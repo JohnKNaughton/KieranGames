@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Arcade | Games by Kieran</title>
+    <meta name="description" content="Little games made in an afternoon with friends. Pick one and play it in your browser.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="The Arcade | Games by Kieran">
+    <meta property="og:description" content="Little games made in an afternoon with friends. Play them in your browser.">
+    <meta property="og:url" content="https://johnknaughton.github.io/KieranGames/games/">
+    <meta property="og:image" content="https://johnknaughton.github.io/KieranGames/media/og-image.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+
+    <!--
+        The list of games lives in games.json (next to this file).
+        Add a game with:   python new_game.py "Game Name" --by "Sam, Alex"
+    -->
+
+    <style>
+        :root {
+            --ink: #0f172a;
+            --muted: #475569;
+            --purple: #7c3aed;
+            --mint: #64ffda;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+        #networkCanvas { position: fixed; inset: 0; z-index: 0; display: block; }
+
+        .page { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 32px 24px 60px; }
+
+        .back { color: var(--mint); text-decoration: none; font-weight: 600; font-size: 0.9rem; }
+        .back:hover { text-decoration: underline; }
+
+        .site-header { text-align: center; margin: 20px 0 32px; }
+        .site-header h1 { font-size: clamp(1.8rem, 5vw, 3rem); font-weight: 800; color: #fff; letter-spacing: -0.5px; line-height: 1.2; }
+        .site-header p { color: #94a3b8; margin-top: 8px; }
+        .header-divider { width: 60px; height: 3px; background: linear-gradient(90deg, var(--mint), var(--purple)); border-radius: 2px; margin: 16px auto 0; }
+
+        .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin-bottom: 28px; }
+        .search {
+            flex: 1 1 260px; max-width: 420px; padding: 10px 16px; border-radius: 999px;
+            border: 1px solid rgba(255,255,255,0.15); background: rgba(15,23,42,0.7); color: #fff; font: inherit;
+        }
+        .search:focus { outline: 2px solid var(--purple); outline-offset: 1px; }
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+        .chip {
+            padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.15);
+            background: rgba(15,23,42,0.7); color: #cbd5e1; font: inherit; font-size: 0.82rem; cursor: pointer;
+        }
+        .chip:hover { border-color: var(--mint); }
+        .chip[aria-pressed="true"] { background: var(--purple); border-color: var(--purple); color: #fff; }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px; }
+
+        .card {
+            display: flex; flex-direction: column;
+            background: rgba(255,255,255,0.95); color: var(--ink);
+            border-radius: 16px; overflow: hidden; text-decoration: none;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .card:hover, .card:focus-visible { transform: translateY(-4px); box-shadow: 0 16px 40px rgba(0,0,0,0.45); }
+        .card:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
+        .thumb { aspect-ratio: 16 / 10; background: #000; overflow: hidden; }
+        .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .thumb.blank { display: grid; place-items: center; font-size: 3.2rem; font-weight: 800; color: rgba(255,255,255,0.9); }
+        .body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+        .title { font-size: 1.15rem; font-weight: 800; line-height: 1.25; }
+        .meta { font-size: 0.78rem; color: var(--muted); }
+        .desc { font-size: 0.9rem; color: var(--muted); }
+        .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; padding-top: 8px; }
+        .tag { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--purple); background: rgba(124,58,237,0.1); padding: 2px 8px; border-radius: 999px; }
+        .play { margin-top: 10px; align-self: flex-start; background: var(--purple); color: #fff; font-weight: 700; font-size: 0.85rem; padding: 7px 16px; border-radius: 999px; }
+
+        .empty { text-align: center; color: #94a3b8; padding: 60px 20px; grid-column: 1 / -1; }
+    </style>
+</head>
+<body>
+<canvas id="networkCanvas"></canvas>
+
+<div class="page">
+    <a class="back" href="../">&larr; Polyreme and other games</a>
+    <header class="site-header">
+        <h1>The Arcade</h1>
+        <p>Little games made in an afternoon with friends. Pick one and play.</p>
+        <div class="header-divider"></div>
+    </header>
+
+    <div class="controls">
+        <input class="search" id="search" type="search" placeholder="Search games, makers, tags…" aria-label="Search games">
+        <div class="chips" id="chips"></div>
+    </div>
+
+    <main class="grid" id="grid"></main>
+</div>
+
+<script>
+(() => {
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const grid = document.getElementById('grid');
+    const chips = document.getElementById('chips');
+    const search = document.getElementById('search');
+    let games = [];
+    let activeTag = '';
+
+    const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+    const fmtDate = d => {
+        const t = new Date(d + 'T00:00:00');
+        return isNaN(t) ? '' : t.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    };
+
+    function card(g) {
+        const href = g.url || `${encodeURIComponent(g.folder)}/`;
+        const external = /^https?:/i.test(href);
+        const h = hue(g.title || '');
+        const thumb = g.thumb
+            ? `<div class="thumb"><img src="${esc(g.thumb)}" alt="" loading="lazy"></div>`
+            : `<div class="thumb blank" style="background:linear-gradient(135deg,hsl(${h} 70% 45%),hsl(${(h + 60) % 360} 70% 30%))">${esc(g.emoji || (g.title || '?')[0].toUpperCase())}</div>`;
+        const meta = [fmtDate(g.date), g.by && `made with ${g.by}`].filter(Boolean).join(' · ');
+        return `<a class="card" href="${esc(href)}"${external ? ' target="_blank" rel="noopener"' : ''}>
+            ${thumb}
+            <div class="body">
+                <div class="title">${esc(g.title)}</div>
+                ${meta ? `<div class="meta">${esc(meta)}</div>` : ''}
+                ${g.desc ? `<div class="desc">${esc(g.desc)}</div>` : ''}
+                ${(g.tags || []).length ? `<div class="tags">${g.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+                <span class="play">Play &rarr;</span>
+            </div>
+        </a>`;
+    }
+
+    function matches(g, q) {
+        if (activeTag && !(g.tags || []).includes(activeTag)) return false;
+        if (!q) return true;
+        return [g.title, g.desc, g.by, ...(g.tags || [])].join(' ').toLowerCase().includes(q);
+    }
+
+    function render() {
+        const q = search.value.trim().toLowerCase();
+        const shown = games.filter(g => matches(g, q));
+        grid.innerHTML = shown.length
+            ? shown.map(card).join('')
+            : `<p class="empty">${games.length ? 'No games match that.' : 'The first games are on their way.'}</p>`;
+    }
+
+    function renderChips() {
+        const tags = [...new Set(games.flatMap(g => g.tags || []))].sort();
+        chips.innerHTML = tags.length
+            ? ['', ...tags].map(t => `<button class="chip" data-tag="${esc(t)}" aria-pressed="${t === activeTag}">${t ? esc(t) : 'All'}</button>`).join('')
+            : '';
+    }
+
+    chips.addEventListener('click', e => {
+        const b = e.target.closest('.chip');
+        if (!b) return;
+        activeTag = b.dataset.tag;
+        renderChips();
+        render();
+    });
+    search.addEventListener('input', render);
+
+    fetch('games.json', { cache: 'no-store' })
+        .then(r => r.json())
+        .then(list => {
+            games = list.filter(g => !g.hidden).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+            renderChips();
+            render();
+        })
+        .catch(() => { grid.innerHTML = '<p class="empty">Couldn\'t load the game list.</p>'; });
+})();
+
+// Background particle network (same as the main page)
+(() => {
+    const canvas = document.getElementById('networkCanvas');
+    const ctx = canvas.getContext('2d');
+    const N = 90, D = 150, ps = [];
+    const resize = () => { canvas.width = innerWidth; canvas.height = innerHeight; };
+    addEventListener('resize', resize); resize();
+    for (let i = 0; i < N; i++) ps.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5, r: Math.random() * 2 + 1 });
+    (function frame() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < N; i++) {
+            const p = ps[i];
+            p.x += p.vx; p.y += p.vy;
+            if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+            if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(100,255,218,0.8)'; ctx.fill();
+            for (let j = i + 1; j < N; j++) {
+                const q = ps[j], d = Math.hypot(p.x - q.x, p.y - q.y);
+                if (d < D) { ctx.beginPath(); ctx.strokeStyle = `rgba(100,255,218,${1 - d / D})`; ctx.lineWidth = 0.5; ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke(); }
+            }
+        }
+        requestAnimationFrame(frame);
+    })();
+})();
+</script>
+</body>
+</html>
