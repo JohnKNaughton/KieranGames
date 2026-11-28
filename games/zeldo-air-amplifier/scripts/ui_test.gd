@@ -1,0 +1,120 @@
+extends RefCounted
+## UI checks run from engine_test.gd: item-slot cycling order, wrap, blocking.
+
+
+static func run(t, p) -> void:
+	var keep_items: Array = Game.items.duplicate()
+	var keep_slot: String = Game.slot_item
+	for id in ["compass", "bombs", "telescope", "pebble"]:
+		Game.give_item(id, false)
+	# world_islands auto-slots the Bomb Bag the first time it sees it
+	Game.flags["bombs_slotted"] = true
+	await t.phys(3)
+	var order: Array = Game.cycle_items()
+	t.check("cycle: fixed order", order == ["telescope", "bombs", "compass", "pebble"], str(order))
+	Game.slot_item = "telescope"
+	Game.cycle_slot(1)
+	t.check("cycle: next", Game.slot_item == "bombs", Game.slot_item)
+	Game.cycle_slot(-1)
+	Game.cycle_slot(-1)
+	t.check("cycle: prev wraps", Game.slot_item == "pebble", Game.slot_item)
+	Game.lock()
+	t.check("cycle: blocked while locked", Game.cycle_blocked() != "")
+	Game.unlock()
+	Game.unlock_time = 0.0
+	# real input: one press of item_next moves exactly one step
+	Game.slot_item = "telescope"
+	await t.phys(4)
+	var before: String = Game.slot_item
+	await t.press("item_next")
+	await t.phys(2)
+	t.check("cycle: input steps once", before == "telescope" and Game.slot_item == "bombs", before + " -> " + Game.slot_item)
+	Game.items.clear()
+	for id in keep_items:
+		Game.items.append(id)
+	Game.slot_item = keep_slot
+	Game.stats_changed.emit()
+	await _title_checks(t)
+
+
+## Title: one Space / A press is confirm AND jump. On New Game (with a save)
+## it must stop at the "Start over?" prompt, not skip past it or bounce back.
+static func _title_checks(t) -> void:
+	var h = Game.hud
+	var keep_path: String = Game.SAVE_PATH
+	Game.SAVE_PATH = "user://ui_test_save.json"
+	var f := FileAccess.open(Game.SAVE_PATH, FileAccess.WRITE)
+	f.store_string("{}")
+	f.close()
+	h.title_open = true
+	h.title.visible = true
+	h._title_main()
+	t.check("title: Continue listed with a save", h.title_entries.size() == 5 and h.title_entries[0] == "continue", str(h.title_entries))
+	h.title_idx = h.title_entries.find("new")
+	h._draw_title()
+	await t.phys(3)
+	await t.get_tree().process_frame
+	Input.action_press("confirm")
+	Input.action_press("jump")
+	await t.get_tree().process_frame
+	Input.action_release("confirm")
+	Input.action_release("jump")
+	await t.phys(6)
+	t.check("title: New Game asks first (one press)", h.title_open and h.title_state == "confirm_new" and h.title_idx == 0, h.title_state + " idx " + str(h.title_idx))
+	await t.press("cancel")
+	await t.phys(3)
+	t.check("title: back from the prompt", h.title_state == "main" and str(h.title_entries[h.title_idx]) == "new", h.title_state)
+	await t.press("nav_down")
+	await t.phys(2)
+	t.check("title: nav moves one row", str(h.title_entries[h.title_idx]) == "settings", str(h.title_entries[h.title_idx]))
+	await t.press("confirm")
+	await t.phys(3)
+	t.check("title: Settings opens", h.title_state == "settings" and h.title_panel.visible)
+	await t.press("menu")
+	await t.phys(3)
+	t.check("title: Settings back", h.title_state == "main" and not h.title_panel.visible)
+	h.title_idx = h.title_entries.find("credits")
+	await t.press("confirm")
+	await t.phys(3)
+	t.check("title: Credits open", h.title_state == "credits" and h.credits_clip.visible)
+	await t.press("cancel")
+	await t.phys(3)
+	t.check("title: Credits back", h.title_state == "main")
+	# mouse: a click on a row picks THAT row; a click on empty space does nothing
+	h.title_idx = h.title_entries.find("new")
+	h._draw_title()
+	await t.phys(3)
+	await _click(t, Vector2(30, 30))
+	t.check("title: stray click ignored", h.title_state == "main" and h.title_open, h.title_state)
+	var row: Control = h.title_menu.get_child(h.title_entries.find("settings"))
+	await _click(t, row.get_global_rect().get_center())
+	t.check("title: clicking a row picks it", h.title_state == "settings", h.title_state + " idx " + str(h.title_idx))
+	await t.press("menu")
+	await t.phys(3)
+	h.title_open = false
+	h.title.visible = false
+	h.title_menu.visible = false
+	h.title_state = "logo"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH))
+	Game.SAVE_PATH = keep_path
+	Game.clear_buffer()
+	await t.phys(3)
+
+
+static func _click(t, at: Vector2) -> void:
+	var pos: Vector2 = at
+	var mm := InputEventMouseMotion.new()
+	mm.position = pos
+	mm.global_position = pos
+	var vp: Viewport = t.get_viewport()
+	vp.push_input(mm, true)   # viewport coords (headless windows are tiny)
+	await t.get_tree().process_frame
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = pos
+		e.global_position = pos
+		vp.push_input(e, true)
+		await t.get_tree().process_frame
+	await t.phys(4)
