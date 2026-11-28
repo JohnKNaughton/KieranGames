@@ -1,8 +1,8 @@
 extends Node3D
-## BeeGee Island (cell 2,3; Bottle Beach moved to share 2,4 with Twin Teeth).
-## A glittering disco musical wonderland: the three brothers (beegee_band.gd)
+## Dolphin Disco Isle (cell 2,3; Bottle Beach moved to share 2,4 with Twin Teeth).
+## A glittering disco musical wonderland: The Disco Dolphins (beegee_band.gd)
 ## play an earnest original disco ballad (beegee_song.gd, Music theme "disco")
-## on a big stage with speaker stacks under an "Islands in the Stream" marquee.
+## on a big stage with speaker stacks under a "Shimmy on the Seafoam" marquee.
 ## Light-up dance floor + mirror ball, neon palms, glitter sand, a giant
 ## jukebox, a bandstand with an animal brass trio, musical stepping stones and
 ## dancing animal fans who cheer when Wren jumps on the floor.
@@ -18,6 +18,7 @@ const CM = preload("res://scripts/char_models.gd")
 const Band = preload("res://scripts/beegee_band.gd")
 const Song = preload("res://scripts/beegee_song.gd")
 const Vox = preload("res://scripts/beegee_vox.gd")
+const Pearls = preload("res://scripts/disco_pearls.gd")
 ## Within this many metres of the island centre (on foot OR in the boat) the
 ## band's set is forced on: it never stops while Wren is around.
 const SET_RANGE := 110.0
@@ -83,7 +84,8 @@ var vox_player: AudioStreamPlayer
 var _vox_task := -1
 var _vox_result: Array = []
 var forcing := false              # we set Music.force_track = "disco"
-var sung: Array = []              # current note per brother (tests)
+var sung: Array = []              # current note per band member (tests)
+var pearls                        # disco_pearls.gd (the playground + Disco Pearls)
 
 
 func build(w) -> void:
@@ -104,7 +106,10 @@ func build(w) -> void:
 	_folk()
 	_karaoke()
 	_vocals()
-	Toon.sign_label(self, "BEEGEE ISLAND", Vector3(0, G + 4.2, R - 10.0), 110, Color("ffe14a"))
+	pearls = Pearls.new()
+	add_child(pearls)
+	pearls.build(self)
+	Toon.sign_label(self, "DOLPHIN DISCO ISLE", Vector3(0, G + 4.2, R - 10.0), 110, Color("ffe14a"))
 	# dock toward Windmere's side lane (south) so Crankshaw can pull in
 	Toon.solid_box(self, Vector3(5, 0.4, 16), Color("a8743f"), Vector3(0, 0.8, R + 4.0))
 	Toon.box(self, Vector3(0.3, 1.4, 0.3), Color("6b4423"), Vector3(2.4, 0.4, R + 11.0))
@@ -230,10 +235,10 @@ func _stage() -> void:
 		var stripe := BoxMesh.new()
 		stripe.size = Vector3(7.4, 0.25, 0.12)
 		_mesh(stripe, glow_mat(Color("1e1530")), s + Vector3(0, 3.0 + k * 0.7, -4.9))
-	var marquee := Toon.sign_label(self, "ISLANDS IN THE STREAM", s + Vector3(0, 8.0, -4.8), 120, Color("ffe14a"))
+	var marquee := Toon.sign_label(self, "SHIMMY ON THE SEAFOAM", s + Vector3(0, 8.0, -4.8), 120, Color("ffe14a"))
 	marquee.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	marquee.outline_modulate = Color("b4206e")
-	var sub := Toon.sign_label(self, "~ live tonight: THE BEEGEES ~", s + Vector3(0, 7.0, -4.8), 64, Color("3ff0ff"))
+	var sub := Toon.sign_label(self, "~ live tonight: THE DISCO DOLPHINS ~", s + Vector3(0, 7.0, -4.8), 64, Color("3ff0ff"))
 	sub.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	# chase bulbs round the backdrop's top edge
 	var bulb := SphereMesh.new()
@@ -270,11 +275,11 @@ func _stage() -> void:
 	for i in 3:
 		var p := s + Vector3((i - 1) * 4.2, STAGE_H, 1.6)
 		Toon.cyl(self, 0.03, 0.03, 1.8, Color("b9b9c9"), p + Vector3(0, 0.9, 0), Vector3.ZERO, false, 6)
-	# the brothers can be chatted to from the front of the stage
+	# the band can be chatted to from the front of the stage
 	var bt := Talk.new()
 	bt.island = self
 	bt.what = "band"
-	bt.prompt_text = "Talk: The Brothers"
+	bt.prompt_text = "Talk: The Disco Dolphins"
 	bt.position = s + Vector3(0, 0.3, 6.6)
 	bt.interact_radius = 3.0
 	add_child(bt)
@@ -595,7 +600,7 @@ func _talk_gus() -> void:
 			start_glow_tiles()
 		return
 	await Game.say([
-		["Glitter Gus", "Welcome to BeeGee Island, the shiniest rock in the sea! I'm Gus. I polish the glitter."],
+		["Glitter Gus", "Welcome to Dolphin Disco Isle, the shiniest rock in the sea! I'm Gus. I polish the glitter."],
 		["Glitter Gus", "Fancy a go at Glow Tiles? A tile lights up GOLD. Step on it before it fades. Seven out of ten wins a prize!"],
 	])
 	Story.start_quest("disco")
@@ -618,10 +623,10 @@ func _talk_nana() -> void:
 
 func _talk_band() -> void:
 	await Game.say([
-		["Barry", "Hey there, little sailor! Welcome to the show. We've been playing this island since the sea was a puddle."],
-		["Robin", "Every wave out there's got a rhythm. We just write it down."],
-		["Maurice", "And I hold it all together with the bass. Nobody claps for the bass. ...You clapped! She clapped, lads!"],
-		["Barry", "Get on that floor and shine, kid. Everyone shines here."],
+		["Splash", "Hey there, little sailor! Welcome to the show. We've been flipping on this stage since the sea was a puddle."],
+		["Finn", "Every wave out there's got a rhythm. I just play it on the keytar. Beep boop, baby."],
+		["Bubbles", "And I hold it all together with the bass. Nobody claps for the bass. ...You clapped! She clapped, fellas! Eee-eee!"],
+		["Splash", "Get on that floor and shine, kid. Everyone shines here."],
 	])
 	for m in band:
 		CM.emote(m, "laugh")
@@ -906,6 +911,7 @@ func debug_views() -> Array:
 		var pos: Vector3 = c + (v[1] as Vector3)
 		var look: Vector3 = c + (v[2] as Vector3) - pos
 		out.append({"name": str(v[0]), "pos": pos, "yaw": atan2(-look.x, -look.z), "pitch": -0.15, "face": atan2(look.x, look.z), "time": float(v[3])})
+	out.append_array(pearls.debug_views())
 	out.append({"name": "67_beegee_sea", "boat": true, "pos": c + Vector3(60, 0, 95), "yaw": atan2(-60.0, -95.0), "pitch": -0.05})
 	return out
 

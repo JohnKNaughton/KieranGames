@@ -6,6 +6,7 @@ extends RefCounted
 const Toon = preload("res://scripts/toon.gd")
 const NPCScript = preload("res://scripts/npc.gd")
 const PropsScript = preload("res://scripts/props.gd")
+const Cine = preload("res://scripts/cine.gd")   # cine agent: shared cutscene camera kit
 
 const ROOK_LOOK := {"skin": Color("f5c9a0"), "shirt": Color("3a6fd9"), "pants": Color("e0c08a"), "hair": Color("8a3b1c"), "hair_style": "spiky", "scale": 1.12}
 const GUESTS := [
@@ -76,6 +77,7 @@ static func _wait(sec: float) -> void:
 ## The whole ending. Called by citadel.gd after Rook is freed.
 static func run() -> void:
 	Game.lock()
+	Cine.begin()
 	var home = Game.main.home
 	await Game.hud.fade(1.0, 1.2)
 	Game.set_flag("boss_active", false)
@@ -92,7 +94,15 @@ static func run() -> void:
 	Game.boat.global_position = home.boat_point()
 	Game.boat.rotation.y = PI * 0.5
 	if "time_of_day" in Game.main:
-		Game.main.time_of_day = 19.4
+		Game.main.time_of_day = 18.2   # cine agent: golden hour for the sail home ("calm and gold")
+	# cine agent: a slow golden-hour track alongside Crankshaw at the dock
+	# (the sail home), fading up from black
+	var bt: Vector3 = Game.boat.global_position
+	var bx: Vector3 = Game.boat.global_basis.x
+	var bz: Vector3 = Game.boat.global_basis.z
+	Cine.dolly(bt + bx * 16.0 + bz * 10.0 + Vector3(0, 2.2, 0), bt + bx * 14.0 - bz * 6.0 + Vector3(0, 3.2, 0), bt + Vector3(0, 2.0, 0), bt + Vector3(0, 2.4, 0), 24.0, 46.0, 42.0)
+	Cine.grade(Color("ffb36a"), 0.12, 1.0)
+	Game.hud.fade(0.0, 1.6)
 	Game.hud.banner("Homeward")
 	await Game.say([
 		["★", "Crankshaw sails home slowly, for once. The sea is calm and gold. Nobody says much for a long while."],
@@ -101,29 +111,64 @@ static func run() -> void:
 		["Crankshaw", "I'm not crying. It's sea spray. I am a BOAT. Everything about me is spray."],
 		["Squall", "He's crying."],
 	])
+	await Game.hud.fade(1.0, 1.0)
 	# --- the celebration
 	var party := _build_party(home)
 	Music.force_track = "gullhaven"
-	Game.rig.cine(home.to_global(Vector3(-4, 7.5, 14)), home.to_global(Vector3(-4, 3.0, -6)))
+	# cine agent: crane down over the lanterns, then a slow orbit of the
+	# party while the guests talk, close-ups for Wren and Rook, and a big
+	# "HOORAY!" with everyone laughing
+	if "time_of_day" in Game.main:
+		Game.main.time_of_day = 19.6   # lanterns after dusk (was 19.4 for the whole ending)
+	var pc: Vector3 = home.to_global(Vector3(-4, 2.2, -6))
+	var wren_at: Vector3 = home.to_global(Vector3(-6.0, 2.2, -3.0))
+	p.global_position = wren_at + Vector3(0, 0.3, 0)
+	var rk: Node3D = null
+	for ch in party.get_children():
+		if ch.get("npc_name") == "Rook":
+			rk = ch
+	Cine.dolly(home.to_global(Vector3(-4, 16.0, 20)), home.to_global(Vector3(-4, 7.5, 14)), home.to_global(Vector3(-4, 6.0, -6)), home.to_global(Vector3(-4, 3.0, -6)), 7.0, 50.0, 55.0)
+	Cine.grade(Color("ffb36a"), 0.1, 1.0)
 	await Game.hud.fade(0.0, 1.2)
 	Sfx.play("glass", 0.05, 2.0)
-	var lines: Array = [["★", "Lanterns everywhere. The whole of Gullhaven is waiting at the foot of the lighthouse, and half of Windmere sailed over too."]]
+	await Game.say([["★", "Lanterns everywhere. The whole of Gullhaven is waiting at the foot of the lighthouse, and half of Windmere sailed over too."]])
+	var a0: float = atan2(home.global_basis.z.x, home.global_basis.z.z)
+	Cine.orbit(pc, 15.5, 7.0, a0 - 0.5, a0 + 0.9, 60.0, 50.0, 1.0)
+	var lines: Array = []
 	for g in GUESTS:
 		lines.append([g[0], g[2]])
 	lines.append_array([
 		["Squall", "That was MY pie. I called it. In my head. Loudly."],
-		["Rook", "Grandma... Grandpa's telescope really can see all the way to tomorrow. I saw Wren coming before she even got there."],
-		["Grandma Oona", "Of course it can, dear. Alder never lied about the important things."],
-		["Wren", "I was scared the whole time, you know. Every single Keep."],
-		["Rook", "Yeah. That's what makes it brave, dummy."],
-		["Crankshaw (from the dock)", "Three cheers for Captain Wren! Hip hip... somebody else say it, I don't have lungs."],
-		["Everyone", "HOORAY!"],
 	])
 	await Game.say(lines)
+	if rk != null and p != null:
+		Cine.turn(p.model, rk.global_position)
+		Cine.turn(rk.model, p.global_position)
+	if rk != null:
+		Cine.face(rk.model, 2.8, 1.3, 0.5)
+	await Game.say([["Rook", "Grandma... Grandpa's telescope really can see all the way to tomorrow. I saw Wren coming before she even got there."]])
+	Cine.orbit(pc, 9.0, 3.0, a0 + 0.9, a0 + 1.2, 8.0, 48.0, 1.0)
+	await Game.say([["Grandma Oona", "Of course it can, dear. Alder never lied about the important things."]])
+	Cine.face(p.model, 2.4, 1.15, -0.45, "sad")
+	await Game.say([["Wren", "I was scared the whole time, you know. Every single Keep."]])
+	if rk != null:
+		Cine.face(rk.model, 2.8, 1.3, 0.5, "laugh")
+	await Game.say([["Rook", "Yeah. That's what makes it brave, dummy."]])
+	Cine.dolly(home.to_global(Vector3(-4, 6.0, 12)), home.to_global(Vector3(-4, 5.0, 9)), pc + Vector3(0, 1.5, 0), pc + Vector3(0, 1.5, 0), 6.0, 55.0, 52.0)
+	await Game.say([["Crankshaw (from the dock)", "Three cheers for Captain Wren! Hip hip... somebody else say it, I don't have lungs."]])
+	Cine.sting("victory")
+	Cine.shake(0.25, 0.5)
+	Cine.flash(Color(1, 0.9, 0.6), 0.35, 0.6)
+	Cine.emote(p.model, "laugh", 2.5)
+	for ch in party.get_children():
+		if ch.get("model") != null:
+			Cine.emote(ch.model, "laugh", 2.5)
+	await Game.say([["Everyone", "HOORAY!"]])
 	# --- credits
 	await Game.hud.fade(1.0, 1.0)
 	Game.rig.end_cine()
 	await roll_credits()
+	Cine.end()
 	# --- back to free play
 	party.queue_free()
 	Game.set_flag("ending_done")

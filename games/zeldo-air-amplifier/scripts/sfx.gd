@@ -849,6 +849,9 @@ func _build_world_loops() -> void:
 		_tone(_rng.randf_range(0.0, 5.9), 0.03, f3, f3 * 1.5, _rng.randf_range(0.1, 0.25), 0.002, 0.01, 0)
 	_store_loop("spring_loop", 0.32)
 	SfxContent.build(self)   # zoo, Fort Turtlebury, Brain Sprouts, naval, waves, bombs, whistle
+	preload("res://scripts/glider_sfx.gd").build(self)   # hang glider: wind rush, flap, whoosh, veggie wheee
+	preload("res://scripts/polish_sfx.gd").build(self)   # Lullaby ambience loops, battle horns
+	preload("res://scripts/living_sfx.gd").build(self)   # living world: bees, aurora shimmer
 
 
 ## Pickleball: paddle pok at a position (bounce=true for the court bounce).

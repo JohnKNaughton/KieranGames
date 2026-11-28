@@ -37,7 +37,7 @@ func _run() -> void:
 		get_tree().quit()
 		return
 	var views := [
-		["windmere", Game.cell_center(2, 2) + Vector3(-30, 2.4, 20), PI * 0.75],
+		["windmere", Game.cell_center(2, 2) + Vector3(-84, 2.9, 4), -1.33],
 		["zoo_gate", c + Vector3(0, 3.0, 56), 0.0],
 		["zoo_plaza", c + Vector3(-4, 3.0, 26), 0.6],
 		["zoo_rays", c + zi.POOL_C + Vector3(4, 3.0, 12), 0.3],

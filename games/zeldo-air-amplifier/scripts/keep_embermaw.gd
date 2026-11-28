@@ -16,6 +16,7 @@ const PropsScript = preload("res://scripts/props.gd")
 const Fx = preload("res://scripts/fx.gd")
 const IceRod = preload("res://scripts/icerod.gd")
 const Story = preload("res://scripts/story.gd")
+const Cine = preload("res://scripts/cine.gd")   # cine agent: shared cutscene camera kit
 
 const ROCK := Color("4a3634")
 const FLOOR := Color("8a6a5a")
@@ -250,6 +251,11 @@ func _on_arena_enter(b: Node) -> void:
 func start_boss() -> void:
 	boss_started = true
 	Game.set_flag("boss_active", true)
+	# cine agent: speaker-driven shots (Sizzleshell over Wren's shoulder, close-ups)
+	Cine.begin(self)
+	Cine.sting("danger")
+	Cine.shake(0.3, 0.5)
+	Cine.boss_auto(boss, ["Lord Sizzleshell", "???"], 16.0, 3.0)
 	await Game.say([
 		["???", "WHO TRACKS ASH INTO MY KITCHEN?!"],
 		["★", "The cauldron bubbles over. Out climbs a crab the size of a cottage, shell glowing like a forge, wearing a cauldron for a crown and a very small apron."],
@@ -257,6 +263,7 @@ func start_boss() -> void:
 		["Wren", "I'm not on the menu!"],
 		say_banter("He's hotter than a stove. Ice him, kid! Freeze him solid, then BONK him over so his soft belly's up!", "He's glowing hot... but hot things hate cold. Freeze him, then knock him over!"),
 	])
+	Cine.end()
 	if is_instance_valid(boss):
 		boss.wake()
 
@@ -269,14 +276,18 @@ func on_boss_phase2() -> void:
 func on_boss_beaten() -> void:
 	Game.set_flag("em_boss")
 	Game.set_flag("boss_active", false)
+	var bs: Node3D = boss
 	boss = null
 	Music.stinger("item_get")
+	Cine.begin(self)
+	Cine.boss_auto(bs, ["Lord Sizzleshell"], 14.0, 2.5)
 	await Game.say([
 		["Lord Sizzleshell", "My... my crown... my APRON... *sizzle*"],
 		["Lord Sizzleshell", "Fine! FINE! I'm closing the restaurant! Terrible reviews! ONE STAR!"],
 		["★", "Lord Sizzleshell scuttles backwards into his cauldron and sinks out of sight with a sad 'blorp'. The heat in the room drops at once."],
 		say_banter("And THAT'S how you cool a kitchen. ...Hey. There's writing scratched on the wall over there.", "It's cooling down... wait. Someone scratched something into the wall over there."),
 	])
+	Cine.end()
 	_after_boss_props()
 	Game.set_objective("Read the scratches on the Cauldron wall")
 
@@ -372,10 +383,13 @@ func warp(inside: bool) -> void:
 	if inside and not Game.flag("em_entered"):
 		Game.set_flag("em_entered")
 		Game.set_objective("Explore Embermaw Keep")
-		await Game.say([
-			["Wren", "Whoa... the whole keep is hanging over a lake of LAVA."],
-			say_banter("Great. A bird. In an oven. This is how my grandmother went.", "Rook, if you're here... I'm coming. Just... carefully."),
-		])
+		Cine.begin(self)
+		Cine.establish(-global_basis.z)
+		Cine.grade(Color("ff6a1f"), 0.08, 2.0)
+		await Game.say([["Wren", "Whoa... the whole keep is hanging over a lake of LAVA."]])
+		Cine.face(p.model, 2.4, 1.15, 0.45)
+		await Game.say([say_banter("Great. A bird. In an oven. This is how my grandmother went.", "Rook, if you're here... I'm coming. Just... carefully.")])
+		Cine.end()
 	elif not inside and Game.flag("em_boss") and not Game.flag("em_done"):
 		await victory()
 
@@ -383,11 +397,19 @@ func warp(inside: bool) -> void:
 func victory() -> void:
 	Game.lock()
 	var eye_pos: Vector3 = keep_node.to_global(Vector3(0, 14, 2.2))
+	# cine agent: look up at the Keep's eye as the seal bursts, then stage the banter
+	Cine.begin(self)
+	Cine.keep_auto(eye_pos)
+	var wp0: Vector3 = Game.player.global_position
+	Cine.dolly(wp0 + (wp0 - eye_pos).normalized() * 6.0 + Vector3(0, 1.0, 0), wp0 + (wp0 - eye_pos).normalized() * 4.0 + Vector3(0, 0.8, 0), eye_pos + Vector3(0, -4, 0), eye_pos, 2.0, 55.0, 42.0)
 	for i in 4:
+		Cine.shake(0.15, 0.25)
 		PropsScript.fx_burst(eye_pos + Vector3(randf_range(-3, 3), randf_range(-2, 2), 0), [LAVA2, IceRod.ICE, Color("fff3a0")].pick_random(), 14)
 		Sfx.play("glass", 0.05, 2.0)
 		await get_tree().create_timer(0.3).timeout
 	_eye_dark()
+	Cine.flash(Color(1, 0.97, 0.85), 0.55, 0.7)
+	Cine.shake(0.3, 0.5)
 	Music.stinger("victory")
 	Game.unlock()
 	Game.set_flag("em_done")
@@ -407,6 +429,7 @@ func victory() -> void:
 	else:
 		lines.append(["Wren", "That's all three... The sea feels different. Like something's waking up."])
 	await Game.say(lines)
+	Cine.end()
 	await Story.keep_cleared("embermaw")
 
 

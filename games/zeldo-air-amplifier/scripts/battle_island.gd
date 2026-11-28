@@ -97,6 +97,7 @@ const SIEGE_R := 175.0
 const Songs = preload("res://scripts/content_songs.gd")
 var _rock_cd := 0.0
 var _sally := 0.0
+var _caps: Array = []          # [cap Node3D, base pos, r, h] (tower tops)
 
 
 func build(w) -> void:
@@ -113,6 +114,7 @@ func build(w) -> void:
 	_fx_pools()
 	_batteries()
 	_folk()
+	_destructibles()
 	Music.register_theme("battle", {}, "siege", 170.0, true)
 	Music.register_theme("siege", Songs.siege())   # at sea: forced by _siege_music()
 	if "--battleperf" in OS.get_cmdline_user_args():
@@ -166,12 +168,19 @@ func _tower(b: Dictionary, p: Vector3, r: float, h: float, banner: Color) -> voi
 	sb.add_child(cs)
 	add_child(sb)
 	GM.add(b, Toon.cyl_mesh(r, r * 1.08, h, 16), GM.xf(p + Vector3(0, G + h * 0.5, 0)), STONE)
-	GM.add(b, Toon.cyl_mesh(r * 1.18, r * 1.1, 1.0, 16), GM.xf(p + Vector3(0, G + h + 0.3, 0)), STONE2)
-	GM.add(b, Toon.cyl_mesh(0.0, r * 1.15, r * 1.6, 16), GM.xf(p + Vector3(0, G + h + 0.8 + r * 0.8, 0)), ROOF)
+	# the cap (parapet ring + roof + banner) is its own node so it can crumble
+	var cap := Node3D.new()
+	cap.position = p + Vector3(0, G + h, 0)
+	add_child(cap)
+	var cb := GM.begin()
+	GM.add(cb, Toon.cyl_mesh(r * 1.18, r * 1.1, 1.0, 16), GM.xf(Vector3(0, 0.3, 0)), STONE2)
+	GM.add(cb, Toon.cyl_mesh(0.0, r * 1.15, r * 1.6, 16), GM.xf(Vector3(0, 0.8 + r * 0.8, 0)), ROOF)
+	GM.place(cap, GM.commit(cb), Vector3.ZERO)
+	_caps.append([cap, p, r, h])
 	for k in 3:
 		var a := k * TAU / 3.0 + 0.4
 		GM.add(b, Toon.box_mesh(Vector3(0.7, 1.1, 0.25)), GM.xf(p + Vector3(cos(a) * (r * 1.09), G + h * 0.7, sin(a) * (r * 1.09)), Vector3(0, -rad_to_deg(a) + 90, 0)), Color("3b3348"))   # arrow slits
-	Toon.wind_flag(self, p + Vector3(0, G + h + 0.8 + r * 1.6, 0), 3.0, banner, 2.6)
+	Toon.wind_flag(cap, Vector3(0, 0.8 + r * 1.6, 0), 3.0, banner, 2.6)
 
 
 func _fortress() -> void:
@@ -378,8 +387,10 @@ func _beachhead() -> void:
 
 
 func _fleet() -> void:
-	var gm: ArrayMesh = BM.galleon(BM.ATK.darkened(0.15), Color("fff4d6"), BM.ATK2)
-	var gm2: ArrayMesh = BM.galleon(Color("5a3a7a"), BM.ATK, BM.ATK2)
+	var gm: ArrayMesh = BM.galleon(BM.ATK.darkened(0.15), Color("fff4d6"), BM.ATK2, false, 1)
+	var gm2: ArrayMesh = BM.galleon(Color("5a3a7a"), BM.ATK, BM.ATK2, false, 1)
+	var rg: ArrayMesh = BM.galleon(BM.ATK.darkened(0.15), Color("fff4d6"), BM.ATK2, false, 2)
+	var rg2: ArrayMesh = BM.galleon(Color("5a3a7a"), BM.ATK, BM.ATK2, false, 2)
 	var i := 0
 	for p in SHIP_POS:
 		var n := Node3D.new()
@@ -387,7 +398,14 @@ func _fleet() -> void:
 		n.rotation.y = 0.0 if i % 2 == 0 else PI
 		add_child(n)
 		GM.place(n, gm if i < 3 else gm2, Vector3.ZERO)
-		Toon.wind_flag(n, Vector3(0, 21.0, 0), 2.0, BM.ATK2, 3.4)
+		var rig := Node3D.new()
+		rig.name = "Rig"
+		rig.position = Vector3(0, 2.5, 0)
+		n.add_child(rig)
+		GM.place(rig, rg if i < 3 else rg2, Vector3(0, -2.5, 0))
+		Toon.wind_flag(rig, Vector3(0, 18.5, 0), 2.0, BM.ATK2, 3.4)
+		n.set_meta("rig", rig)
+		n.set_meta("list", 0.0)
 		# hull collider (top ~ deck height: Crankshaw bumps it, Wren can hop aboard)
 		var sb := StaticBody3D.new()
 		sb.position = Vector3(0, -0.2, 0)
@@ -721,7 +739,7 @@ func _battle_cries(delta: float) -> void:
 
 
 ## At sea near the fight, the stirring siege march plays (register_theme only
-## covers land, so force it like the BeeGee disco does).
+## covers land, so force it like the Dolphin Disco Isle disco does).
 func _siege_music() -> void:
 	var p = Game.player
 	var near := false
@@ -742,6 +760,19 @@ func _exit_tree() -> void:
 	if siege_forcing and Music.force_track == "siege":
 		Music.force_track = ""
 	siege_forcing = false
+
+
+## Wrecked ships / trebuchets stop shooting until they are rebuilt.
+func _battery_down(b: Dictionary) -> bool:
+	var n: Node3D = null
+	if str(b["kind"]) == "ship":
+		n = b["node"]
+	elif str(b["kind"]) == "treb":
+		n = (trebs[int(b["i"])][0] as Node3D).get_parent()
+	if n == null or not n.has_meta("dest"):
+		return false
+	var d: Dictionary = n.get_meta("dest")
+	return is_broken(d)
 
 
 func _launch(from: Vector3, to: Vector3, c: Color, size: float, h: float, lane: bool, speed: float = 1.0) -> void:
@@ -804,6 +835,7 @@ func _impact(pr: Dictionary) -> void:
 	var p: Vector3 = pr["p1"]
 	var c: Color = pr["col"]
 	var sz: float = pr["size"]
+	_damage_at(p)
 	_flash(p + Vector3(0, 0.6, 0), c, 5.0 * sz, 0.5)
 	var gp := to_global(p)
 	var near_p := false
@@ -875,9 +907,10 @@ func tick(delta: float) -> void:
 		_night_cd = 1.0
 		if Game.main and "sky_mat" in Game.main and Game.main.sky_mat:
 			night = clampf(float(Game.main.sky_mat.get_shader_parameter("night")), 0.0, 1.0)
+	_cycle_tick(delta)
 	for b in batteries:
 		b["cd"] = float(b["cd"]) - delta
-		if float(b["cd"]) <= 0.0:
+		if float(b["cd"]) <= 0.0 and phase == "battle" and not _battery_down(b):
 			b["cd"] = float(b["period"]) * randf_range(0.6, 1.4)
 			_fire_battery(b)
 	_animate(delta)
@@ -893,6 +926,9 @@ func _animate(delta: float) -> void:
 		s.position.y = sin(t * 0.9 + ph) * 0.35 - 0.2
 		s.rotation.z = sin(t * 0.7 + ph) * 0.04
 		s.rotation.x = sin(t * 0.55 + ph * 1.3) * 0.02
+		var lst: float = s.get_meta("list", 0.0)
+		s.position.y -= lst * 2.4
+		s.rotation.z += lst * 0.22
 	for e in trebs:
 		var piv: Node3D = e[0]
 		var st: float = e[1] + delta
@@ -1142,6 +1178,10 @@ func debug_views() -> Array:
 	out.append({"name": "X7_battle_camp", "pos": c + Vector3(-40, G + 0.3, 76), "yaw": 0.0, "pitch": 0.0})
 	out.append({"name": "X8_battle_wreck", "boat": true, "pos": c + WRECK_C + Vector3(-30, 0, 12), "yaw": atan2(30.0, -12.0) + PI, "pitch": -0.08, "heading": atan2(30.0, -12.0)})
 	out.append({"name": "X9_battle_harbour", "boat": true, "pos": c + Vector3(104, 0, -15), "yaw": PI * 0.5, "pitch": 0.0, "heading": -PI * 0.5, "time": 19.5})
+	# rebuild crews mid-truce (day) and the ruins by night (polish round)
+	out.append({"name": "X10_battle_truce_crews", "pos": c + Vector3(-50, G + 0.3, 36), "yaw": 0.35, "pitch": 0.08, "time": 11.0, "setup": debug_stage.bind(true)})
+	out.append({"name": "X11_battle_ruins_night", "boat": true, "pos": c + Vector3(96, 0, 10), "yaw": -PI * 0.5 + 0.4, "pitch": 0.06, "heading": PI * 0.5 + 0.4, "time": 22.5, "setup": debug_stage.bind(false)})
+	out.append({"name": "X12_battle_crew_close", "pos": c + Vector3(-58, G + 0.3, 30), "yaw": 0.15, "pitch": 0.12, "time": 15.0, "setup": debug_stage.bind(true)})
 	return out
 
 
@@ -1181,3 +1221,501 @@ func _perf_probe() -> void:
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vrid)
 		print("BATTLEPERF %s t=%.1f: %.2f ms/frame, %d draw calls, gpu %.2f ms, flares %d" % [str(v[0]), float(v[1]), (Time.get_ticks_usec() - t0) / 300000.0, dc / 300, gpu / 300.0, active_flares()])
 	get_tree().quit()
+
+
+# ================================================================== destruction + truce cycle
+## BATTLE (BATTLE_DUR s): hits wreck tower caps, wall hoardings, galleon rigs
+## (ship lists + sinks partway), trebuchets, siege towers; town roofs smoke.
+## TRUCE (TRUCE_DUR s): horn, white flags, guns silent, scaffolds pop up and
+## everything is rebuilt one by one; a tea cart trundles between the lines.
+## Then the war horn and round we go. Each destructible is one pre-built
+## intact node + one rubble node + one scaffold node; `fall` (0..1) drives the
+## pose, so wrecking and rebuilding are the same animation run both ways.
+## Debris = a small pool of plain boxes (no physics bodies).
+
+const CYCLE_ON := true
+const BATTLE_DUR := 150.0
+const TRUCE_DUR := 75.0
+const NDEB := 28
+var phase := "battle"
+var phase_t := 0.0
+var cycles := 0                # completed truces
+var wrecks := 0                # total things wrecked (ever)
+var dest: Array = []           # Dictionaries
+var debris: Array = []         # [MeshInstance3D, vel, spin, life]
+var white_flags: Array = []
+var tea_cart: Node3D
+var last_horn := ""            # tests: the horn sound _horn() last played
+var crews: Array = []          # [Node3D crew, Node3D arm, phase] per scaffold (rebuild crews)
+
+
+func _destructibles() -> void:
+	var rub_c := STONE2.darkened(0.1)
+	# tower caps
+	for c in _caps:
+		var p: Vector3 = c[1]
+		var r: float = c[2]
+		var h: float = c[3]
+		_add_dest("tower", c[0], p + Vector3(0, G + h * 0.7, 0), r + 3.0, 2, p + Vector3(0, G, 0), r * 1.3, rub_c, h)
+	# timber hoardings on the east + south wall tops (galleries that crumble)
+	var hz := [[Vector3(FX1, 0, -31.0), 90.0], [Vector3(FX1, 0, -1.0), 90.0], [Vector3(-62.0, 0, FZ1), 0.0], [Vector3(-14.0, 0, FZ1), 0.0], [Vector3(FX1, 0, -16.0), 90.0]]
+	for e in hz:
+		var p: Vector3 = e[0]
+		var yaw: float = e[1]
+		var hn := Node3D.new()
+		hn.position = p + Vector3(0, G + WH + 1.0, 0)
+		hn.rotation_degrees.y = yaw
+		add_child(hn)
+		var hb := GM.begin()
+		GM.add(hb, Toon.box_mesh(Vector3(8.0, 2.4, WT + 1.6)), GM.xf(Vector3(0, 0.6, 0)), BM.WOOD)
+		GM.add(hb, Toon.cyl_mesh(0.0, 4.6, 1.6, 4), GM.xf(Vector3(0, 2.6, 0), Vector3(0, 45, 0), Vector3(1.25, 1.0, 0.55)), ROOF)
+		for k in 3:
+			GM.add(hb, Toon.box_mesh(Vector3(0.6, 0.8, 0.1)), GM.xf(Vector3(-2.6 + k * 2.6, 0.8, (WT + 1.6) * 0.5 + 0.02)), Color("3b3348"))
+		GM.place(hn, GM.commit(hb), Vector3.ZERO)
+		var foot := p + (Vector3(4.5, G, 0) if yaw > 45.0 else Vector3(0, G, 4.5))
+		_add_dest("wall", hn, p + Vector3(0, G + WH * 0.7, 0), 9.0, 2, foot, 3.0, rub_c, WH)
+	# galleons: the rig topples, the hull lists and settles
+	for s in ships:
+		var sn: Node3D = s
+		_add_dest("ship", sn.get_meta("rig"), sn.position + Vector3(0, 6.0, 0), 11.0, 3, Vector3.ZERO, 0.0, rub_c, 0.0, sn)
+	# trebuchets + siege towers tip over
+	for e in trebs:
+		var tn: Node3D = (e[0] as Node3D).get_parent()
+		_add_dest("treb", tn, tn.position, 9.0, 2, tn.position + Vector3(0, 0, -4.0), 2.2, BM.WOOD, 0.0)
+	for n in siege:
+		var sn: Node3D = n
+		_add_dest("siege", sn, sn.position + Vector3(0, 5.0, 0), 7.0, 3, sn.position + Vector3(0, 0, 6.0), 2.4, BM.WOOD, 0.0)
+	# town roofs: cartoon smoke when hit (the houses are baked, the smoke is not)
+	for p in [Vector3(-72, 0, -24), Vector3(-6, 0, -36), Vector3(2, 0, -12), Vector3(-64, 0, -12), Vector3(2, 0, 2), Vector3(-72, 0, 3)]:
+		var sm := Toon.chimney_smoke(self, (p as Vector3) + Vector3(0, G + 7.0, 0))
+		sm.scale = Vector3.ONE * 2.2
+		sm.visible = false
+		_add_dest("house", sm, (p as Vector3) + Vector3(0, G + 4.0, 0), 9.0, 1, (p as Vector3) + Vector3(3.6, G, 3.6), 1.4, rub_c, 0.0)
+	# debris pool
+	for i in NDEB:
+		var m := Toon.box(self, Vector3(0.9, 0.7, 0.8), STONE if i % 3 != 0 else BM.WOOD, Vector3(0, -60, 0), Vector3.ZERO, false)
+		m.visible = false
+		debris.append([m, Vector3.ZERO, Vector3.ZERO, 0.0])
+	# white flags (truce only)
+	for p in [Vector3(GATE_X, G + WH, FZ1 - 1.0), Vector3(FX1 - 1.0, G + WH, -16.0), Vector3(-40, G, 50), Vector3(-6, G, 50), Vector3(MOLE_X1, 3.4, MOLE_S)]:
+		var wf := Toon.wind_flag(self, p, 4.0, Color("fbfbf8"), 3.0)
+		wf.visible = false
+		white_flags.append(wf)
+	for s in ships:
+		var wf := Toon.wind_flag(s, Vector3(0, 4.9, -6.5), 3.0, Color("fbfbf8"), 2.4)
+		wf.visible = false
+		white_flags.append(wf)
+	# the tea cart that trundles between the lines during a truce
+	tea_cart = Node3D.new()
+	tea_cart.name = "TeaCart"
+	add_child(tea_cart)
+	var tb := GM.begin()
+	GM.add(tb, Toon.box_mesh(Vector3(2.4, 1.0, 1.4)), GM.xf(Vector3(0, 0.9, 0)), Color("ff9bb0"))
+	GM.add(tb, Toon.cyl_mesh(0.45, 0.55, 0.8, 10), GM.xf(Vector3(-0.5, 1.8, 0)), Color("fbfbf8"))
+	GM.add(tb, Toon.box_mesh(Vector3(2.8, 0.15, 1.8)), GM.xf(Vector3(0, 3.0, 0)), Color("fff4d6"))
+	for sx in [-0.9, 0.9]:
+		for sz in [-0.75, 0.75]:
+			GM.add(tb, Toon.cyl_mesh(0.35, 0.35, 0.15, 10), GM.xf(Vector3(sx, 0.35, sz), Vector3(90, 0, 0)), BM.DWOOD)
+	for sx in [-1.3, 1.3]:
+		GM.add(tb, Toon.box_mesh(Vector3(0.12, 1.6, 0.12)), GM.xf(Vector3(sx, 2.2, 0)), BM.DWOOD)
+	GM.place(tea_cart, GM.commit(tb), Vector3.ZERO)
+	tea_cart.visible = false
+
+
+func _add_dest(kind: String, node: Node3D, hit: Vector3, r: float, hp: int, foot: Vector3, rub_r: float, rub_c: Color, h: float, ship: Node3D = null) -> void:
+	var d := {"kind": kind, "node": node, "hit": hit, "r": r, "hp": hp, "max": hp, "fall": 0.0, "state": "ok", "rt": 0.0, "h": h, "ship": ship,
+		"home": node.transform, "rubble": null, "scaf": null, "foot": foot}
+	if rub_r > 0.0:
+		var rb := Node3D.new()
+		rb.position = foot
+		add_child(rb)
+		var b := GM.begin()
+		for k in 6:
+			var a := k * TAU / 6.0 + 0.3
+			var rr := rub_r * (0.35 + 0.15 * float(k % 3))
+			GM.add(b, Toon.box_mesh(Vector3(rub_r * 0.5, rub_r * (0.25 + 0.12 * float(k % 2)), rub_r * 0.45)), GM.xf(Vector3(cos(a) * rr, rub_r * 0.12, sin(a) * rr), Vector3(15.0 * k, 37.0 * k, 11.0 * k)), rub_c if k % 2 == 0 else rub_c.lightened(0.15))
+		GM.add(b, Toon.sphere_mesh(1.0), GM.xf(Vector3(0, 0.1, 0), Vector3.ZERO, Vector3(rub_r, rub_r * 0.45, rub_r)), rub_c.darkened(0.08))
+		GM.place(rb, GM.commit(b), Vector3.ZERO)
+		# smouldering embers so the ruins still read after dark (unshaded, shared)
+		if _ember_mat == null:
+			_ember_mat = StandardMaterial3D.new()
+			_ember_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_ember_mat.albedo_color = Color(2.2, 0.75, 0.2)
+		for k in 3:
+			var ea := k * 2.1 + 0.5
+			var em := MeshInstance3D.new()
+			em.mesh = _ember_mesh()
+			em.material_override = _ember_mat
+			em.position = Vector3(cos(ea) * rub_r * 0.45, rub_r * 0.32, sin(ea) * rub_r * 0.45)
+			em.scale = Vector3.ONE * clampf(rub_r * 0.12, 0.18, 0.5)
+			em.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			em.visibility_range_end = 220.0
+			rb.add_child(em)
+		rb.visible = false
+		d["rubble"] = rb
+	# scaffold (shown while rebuilding): four poles + two planks around the spot
+	var sc := Node3D.new()
+	var base: Vector3 = foot if kind != "ship" else Vector3.ZERO
+	sc.position = base
+	if kind == "ship":
+		ship.add_child(sc)
+	else:
+		add_child(sc)
+	var sh: float = clampf(h + 4.0, 6.0, 20.0) if kind == "tower" or kind == "wall" else 8.0
+	if kind == "ship":
+		sh = 16.0
+	var sw: float = maxf(rub_r, 3.0) + 1.0
+	var sb := GM.begin()
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			GM.add(sb, Toon.box_mesh(Vector3(0.3, sh, 0.3)), GM.xf(Vector3(sx * sw, sh * 0.5, sz * sw)), BM.WOOD)
+	for k in 3:
+		var y := sh * (0.3 + 0.3 * k)
+		GM.add(sb, Toon.box_mesh(Vector3(sw * 2.2, 0.2, 1.0)), GM.xf(Vector3(0, y, sw)), BM.WOOD.lightened(0.1))
+		GM.add(sb, Toon.box_mesh(Vector3(sw * 2.2, 0.2, 1.0)), GM.xf(Vector3(0, y, -sw)), BM.WOOD.lightened(0.1))
+	GM.place(sc, GM.commit(sb), Vector3.ZERO)
+	_crew(sc, sw, sh)
+	sc.add_to_group("audio_hammer")   # hammering + sawing while the crew is up (ambience_world EMIT_GROUPS)
+	sc.visible = false
+	d["scaf"] = sc
+	(ship if ship != null else node).set_meta("dest", d)
+	dest.append(d)
+
+
+static var _crew_meshes: Array = []
+static var _ember: SphereMesh
+var _ember_mat: StandardMaterial3D
+
+
+static func _ember_mesh() -> SphereMesh:
+	if _ember == null:
+		_ember = SphereMesh.new()
+		_ember.radius = 1.0
+		_ember.height = 1.4
+		_ember.radial_segments = 6
+		_ember.rings = 3
+	return _ember
+
+
+
+
+## Baked once: a hard-hatted Shellguard builder, a hammer arm, a carried plank.
+static func _crew_bake() -> Array:
+	if not _crew_meshes.is_empty():
+		return _crew_meshes
+	var b := GM.begin()
+	var skin := Color("8fcf6a")
+	GM.add(b, Toon.sphere_mesh(0.5), GM.xf(Vector3(0, 0.75, -0.08), Vector3.ZERO, Vector3(1.0, 1.05, 0.85)), Color("4f8a3a"))   # shell
+	GM.add(b, Toon.sphere_mesh(0.42), GM.xf(Vector3(0, 0.72, 0.1), Vector3.ZERO, Vector3(0.9, 1.0, 0.6)), Color("f0dc9a"))    # belly
+	GM.add(b, Toon.sphere_mesh(0.3), GM.xf(Vector3(0, 1.32, 0.12)), skin)                                                      # head
+	GM.add(b, Toon.sphere_mesh(0.32, 0.32), GM.xf(Vector3(0, 1.45, 0.1)), Color("ffd23a"))                                    # hard hat
+	GM.add(b, Toon.cyl_mesh(0.42, 0.42, 0.05, 12), GM.xf(Vector3(0, 1.43, 0.14)), Color("ffd23a"))                           # brim
+	for sx in [-0.11, 0.11]:
+		GM.add(b, Toon.sphere_mesh(0.05), GM.xf(Vector3(sx, 1.36, 0.38)), Color("2b2433"))                                    # eyes
+	for sx in [-0.18, 0.18]:
+		GM.add(b, Toon.cyl_mesh(0.1, 0.11, 0.4, 8), GM.xf(Vector3(sx, 0.2, 0.02)), skin)                                       # legs
+	GM.add(b, Toon.box_mesh(Vector3(0.12, 0.42, 0.12)), GM.xf(Vector3(-0.42, 0.78, 0.12), Vector3(0, 0, -18)), skin)         # idle arm
+	var a := GM.begin()   # hammer arm, pivot at the shoulder, hanging forward
+	GM.add(a, Toon.box_mesh(Vector3(0.12, 0.12, 0.5)), GM.xf(Vector3(0, 0, 0.25)), skin)
+	GM.add(a, Toon.box_mesh(Vector3(0.06, 0.06, 0.35)), GM.xf(Vector3(0, 0, 0.62)), Color("8a5a32"))
+	GM.add(a, Toon.box_mesh(Vector3(0.14, 0.26, 0.14)), GM.xf(Vector3(0, 0.02, 0.8)), Color("6a6a78"))
+	var p := GM.begin()   # a carried plank
+	GM.add(p, Toon.box_mesh(Vector3(2.0, 0.12, 0.4)), GM.xf(Vector3.ZERO), Color("d8a76a"))
+	_crew_meshes = [GM.commit(b), GM.commit(a), GM.commit(p)]
+	return _crew_meshes
+
+
+## Two builders per scaffold: one hammering up on a plank, one on the ground
+## with a plank on his head, and a little stack of fresh planks. Animated by
+## _crew_tick only while rebuilding and near the camera.
+func _crew(sc: Node3D, sw: float, sh: float) -> void:
+	var m: Array = _crew_bake()
+	var c := Node3D.new()
+	c.name = "Crew"
+	sc.add_child(c)
+	var y0 := sh * 0.3 + 0.1
+	var w1 := Node3D.new()
+	w1.position = Vector3(-sw * 0.35, y0, sw)
+	w1.rotation.y = PI
+	c.add_child(w1)
+	GM.place(w1, m[0], Vector3.ZERO, 0.0, true, 160.0)
+	var arm := Node3D.new()
+	arm.position = Vector3(0.42, 0.98, 0.12)
+	w1.add_child(arm)
+	GM.place(arm, m[1], Vector3.ZERO, 0.0, true, 160.0)
+	var w2 := Node3D.new()
+	w2.position = Vector3(sw * 0.5, 0.0, -sw - 1.4)
+	c.add_child(w2)
+	GM.place(w2, m[0], Vector3.ZERO, 0.0, true, 160.0)
+	GM.place(w2, m[2], Vector3(0, 1.75, 0.0), 0.3, true, 160.0)
+	var stack := GM.begin()
+	for k in 4:
+		GM.add(stack, Toon.box_mesh(Vector3(2.2, 0.14, 0.42)), GM.xf(Vector3(0, 0.07 + k * 0.15, 0), Vector3(0, k * 9.0, 0)), Color("d8a76a").darkened(0.06 * k))
+	GM.place(c, GM.commit(stack), Vector3(-sw - 1.3, 0.0, sw * 0.4), 0.6, true, 160.0)
+	crews.append([sc, arm, w2, randf() * TAU, w2.position])
+
+
+func _crew_tick(delta: float, force: bool = false) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null and not force:
+		return
+	var cp := cam.global_position if cam != null else Vector3.ZERO
+	for cr in crews:
+		var sc: Node3D = cr[0]
+		if not force and (not sc.visible or sc.global_position.distance_squared_to(cp) > 160.0 * 160.0):
+			continue
+		var ph: float = float(cr[3]) + t * 7.0
+		# hammer: a quick downward strike, slower lift
+		var hit := fmod(ph, TAU) / TAU
+		var sw := (1.0 - hit / 0.25) if hit < 0.25 else (hit - 0.25) / 0.75
+		(cr[1] as Node3D).rotation.x = lerpf(0.5, -1.3, sw)
+		# plank-carrier pacing back and forth with a bob
+		var w2: Node3D = cr[2]
+		var home: Vector3 = cr[4]
+		var walk := sin(t * 0.8 + float(cr[3]))
+		w2.position = home + Vector3(walk * 2.0, absf(sin(t * 6.0 + float(cr[3]))) * 0.12, 0)
+		w2.rotation.y = PI * 0.5 if cos(t * 0.8 + float(cr[3])) > 0.0 else -PI * 0.5
+
+
+## Drives a destructible's look from fall (0 = intact, 1 = wrecked).
+func _pose(d: Dictionary, f: float) -> void:
+	var n: Node3D = d["node"]
+	var home: Transform3D = d["home"]
+	var e := f * f * (3.0 - 2.0 * f)
+	match str(d["kind"]):
+		"tower", "wall":
+			n.visible = f < 0.97
+			var hh: float = d["h"]
+			n.transform = home
+			n.position = home.origin + Vector3(e * 1.5, -e * hh * 0.85, e * 1.0)
+			n.rotation = home.basis.get_euler() + Vector3(e * 0.5, 0.0, e * 1.1)
+			n.scale = Vector3.ONE * (1.0 - e * 0.5)
+		"ship":
+			var sn: Node3D = d["ship"]
+			sn.set_meta("list", e)
+			n.rotation = Vector3(0, 0, -e * 1.3)
+			n.position = Vector3(0, 2.5 - e * 1.2, 0)
+		"treb":
+			n.rotation = Vector3(0, 0, e * 1.35)
+		"siege":
+			n.rotation.x = -e * 1.3
+		"house":
+			n.visible = f > 0.5
+	var rb = d["rubble"]
+	if rb != null:
+		(rb as Node3D).visible = f > 0.03
+		(rb as Node3D).scale = Vector3.ONE * maxf(f, 0.01)
+
+
+func is_broken(d: Dictionary) -> bool:
+	return str(d["state"]) != "ok"
+
+
+func broken_count() -> int:
+	var n := 0
+	for d in dest:
+		if is_broken(d):
+			n += 1
+	return n
+
+
+func _damage_at(p: Vector3) -> void:
+	if not CYCLE_ON or phase != "battle":
+		return
+	for d in dest:
+		if str(d["state"]) != "ok":
+			continue
+		var hp: Vector3 = d["hit"]
+		if str(d["kind"]) == "ship":
+			hp = (d["ship"] as Node3D).position + Vector3(0, 4.0, 0)
+		if Vector2(p.x - hp.x, p.z - hp.z).length() < float(d["r"]):
+			d["hp"] = int(d["hp"]) - 1
+			if int(d["hp"]) <= 0:
+				_wreck_it(d)
+			return
+
+
+func _wreck_it(d: Dictionary) -> void:
+	d["state"] = "falling"
+	d["fall"] = 0.0
+	wrecks += 1
+	var p: Vector3 = d["foot"] if str(d["kind"]) != "ship" else (d["ship"] as Node3D).position
+	var top: Vector3 = d["hit"] if str(d["kind"]) != "ship" else p + Vector3(0, 8.0, 0)
+	# dust poof + tumbling chunks
+	for k in 6:
+		_puff(p + Vector3(randf_range(-2, 2), 0.8, randf_range(-2, 2)), Vector3(randf_range(-2.5, 2.5), randf_range(1.0, 3.0), randf_range(-2.5, 2.5)), Color(0.86, 0.8, 0.7, 0.9), 2.6, 2.0)
+	_flash(top, Color(2.8, 2.2, 1.2), 7.0, 0.5)
+	var nchunk := 5
+	for dd in debris:
+		if nchunk <= 0:
+			break
+		if float(dd[3]) > 0.0:
+			continue
+		var m: MeshInstance3D = dd[0]
+		m.visible = true
+		m.position = top + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
+		dd[1] = Vector3(randf_range(-6, 6), randf_range(5, 10), randf_range(-6, 6))
+		dd[2] = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
+		dd[3] = 2.6
+		nchunk -= 1
+	var gp := to_global(p)
+	var pl = Game.player
+	if pl != null and is_instance_valid(pl) and pl.global_position.distance_to(gp) < 140.0 and Sfx.has_method("play_far"):
+		Sfx.play_far("cannon_far", gp, -2.0, 200.0, 0.2)
+
+
+func _debris_tick(delta: float) -> void:
+	for dd in debris:
+		var life: float = dd[3]
+		if life <= 0.0:
+			continue
+		life -= delta
+		dd[3] = life
+		var m: MeshInstance3D = dd[0]
+		var v: Vector3 = dd[1]
+		v.y -= 18.0 * delta
+		dd[1] = v
+		m.position += v * delta
+		m.rotation += (dd[2] as Vector3) * delta
+		if m.position.y < G and v.y < 0.0:
+			m.position.y = G if _on_land(m.position) else m.position.y
+			dd[1] = Vector3(v.x * 0.4, -v.y * 0.3, v.z * 0.4)
+		if life <= 0.0:
+			m.visible = false
+
+
+func _cycle_tick(delta: float) -> void:
+	_debris_tick(delta)
+	if not CYCLE_ON:
+		return
+	phase_t += delta
+	if phase == "battle" and phase_t >= BATTLE_DUR:
+		_start_truce()
+	elif phase == "truce" and phase_t >= TRUCE_DUR:
+		_start_battle()
+	# wreck animations / rebuilds
+	var queue := 0
+	for d in dest:
+		var st := str(d["state"])
+		if st == "falling":
+			d["fall"] = minf(1.0, float(d["fall"]) + delta / 1.4)
+			if float(d["fall"]) >= 1.0:
+				d["state"] = "down"
+		elif st == "down" and phase == "truce":
+			# crews work through the ruins one by one
+			if phase_t > 3.0 + float(queue) * float(d["rt"]):
+				d["state"] = "rebuild"
+				(d["scaf"] as Node3D).visible = true
+			queue += 1
+		elif st == "rebuild":
+			d["fall"] = maxf(0.0, float(d["fall"]) - delta / 5.0)
+			var sc: Node3D = d["scaf"]
+			sc.position.y = (d["foot"] as Vector3).y if str(d["kind"]) != "ship" else 0.0
+			if float(d["fall"]) <= 0.0:
+				_restore(d)
+		else:
+			continue
+		if str(d["state"]) != "ok":
+			_pose(d, float(d["fall"]))
+	if phase == "truce":
+		_crew_tick(delta)
+	# truce: the tea cart trundles along the beach between the lines
+	if phase == "truce" and tea_cart.visible:
+		var u := fmod(phase_t * 0.04, 2.0)
+		var x := lerpf(-80.0, 5.0, u if u < 1.0 else 2.0 - u)
+		tea_cart.position = Vector3(x, G + absf(sin(phase_t * 6.0)) * 0.08, 24.0)
+		tea_cart.rotation.y = 0.0 if u < 1.0 else PI
+
+
+func _restore(d: Dictionary) -> void:
+	d["state"] = "ok"
+	d["fall"] = 0.0
+	d["hp"] = d["max"]
+	_pose(d, 0.0)
+	(d["node"] as Node3D).transform = d["home"]
+	if str(d["kind"]) == "house":
+		(d["node"] as Node3D).visible = false
+	(d["scaf"] as Node3D).visible = false
+	if str(d["kind"]) != "ship":
+		_puff((d["foot"] as Vector3) + Vector3(0, 1.0, 0), Vector3(0, 2.0, 0), Color(1.0, 0.97, 0.85, 0.8), 2.0, 1.2)
+
+
+func _horn(war: bool) -> void:
+	if Sfx.has_method("play_far"):
+		# real horns (polish_sfx.gd): the goose war-honk horn / the Shellguard ceasefire conch
+		var hn := "goose_horn" if war else "conch_horn"
+		if not Sfx.has_sound(hn):
+			hn = "goose_chant" if war else "turtle_cry"
+		Sfx.play_far(hn, to_global(SIEGE_C), 0.0, 400.0, 0.02)
+		last_horn = hn
+	var pl = Game.player
+	if pl != null and is_instance_valid(pl) and Game.hud and Game.lock_count == 0:
+		if pl.global_position.distance_to(to_global(SIEGE_C)) < SIEGE_R + 60.0:
+			Game.hud.toast("WAR HORN! The flares fly again." if war else "Ceasefire horn! White flags up. Tea and rebuilding.", 4.0)
+
+
+func _start_truce() -> void:
+	phase = "truce"
+	phase_t = 0.0
+	for wf in white_flags:
+		(wf as Node3D).visible = true
+	tea_cart.visible = true
+	# finish any falls; spread the rebuilds over the first ~60 s
+	var n := 0
+	for d in dest:
+		if str(d["state"]) == "falling":
+			d["state"] = "down"
+			d["fall"] = 1.0
+			_pose(d, 1.0)
+		if is_broken(d):
+			n += 1
+	for d in dest:
+		d["rt"] = 50.0 / maxf(1.0, float(n))
+	_horn(false)
+
+
+func _start_battle() -> void:
+	phase = "battle"
+	phase_t = 0.0
+	cycles += 1
+	for wf in white_flags:
+		(wf as Node3D).visible = false
+	tea_cart.visible = false
+	for d in dest:
+		if is_broken(d):
+			_restore(d)
+	_horn(true)
+
+
+## Screenshots: wreck the south wall, its towers and the town roofs; then
+## either mid-truce with every crew at work (truce) or ruins in battle.
+func debug_stage(truce: bool) -> void:
+	if phase == "truce":
+		_start_battle()
+	for d in dest:
+		var k := str(d["kind"])
+		if truce and (k == "ship" or k == "treb" or k == "siege"):
+			continue
+		d["state"] = "down"
+		d["fall"] = 1.0
+		_pose(d, 1.0)
+	if truce:
+		_start_truce()
+		phase_t = 10.0
+		for d in dest:
+			if str(d["state"]) == "down":
+				d["state"] = "rebuild"
+				d["fall"] = 0.6
+				(d["scaf"] as Node3D).visible = true
+				_pose(d, 0.6)
+	else:
+		phase = "battle"
+		phase_t = 0.0
+
+
+## Debug / tests: jump straight to the end of the current phase.
+func debug_skip_phase() -> void:
+	if phase == "battle":
+		_start_truce()
+	else:
+		_start_battle()

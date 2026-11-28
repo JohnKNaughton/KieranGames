@@ -1,6 +1,6 @@
 extends Node3D
 ## Extra side content linking the newer islands (Veggie Survival Island,
-## Spearington Isle, Monkeyshine, Spike Sands, BeeGee Island). Built by
+## Spearington Isle, Monkeyshine, Spike Sands, Dolphin Disco Isle). Built by
 ## veggie_island.gd once the world exists:
 ##   content = ContentScript.new(); add_child(content); content.setup(self)
 ##
@@ -24,7 +24,7 @@ const SEEDS := [
 	["on the croquet lawn, Spearington Isle", "asparagus", Vector3(12, 2.0, -2)],
 	["somewhere on Monkeyshine Isle (the monkeys were juggling it)", "monkey", Vector3(18, 2.0, 22)],
 	["on the beach at Spike Sands", "volley", Vector3(-22, 2.0, 46)],
-	["near the dance floor on BeeGee Island", "beegee", Vector3(24, 2.0, 18)],
+	["near the dance floor on Dolphin Disco Isle", "beegee", Vector3(24, 2.0, 18)],
 ]
 
 var isle            # veggie_island.gd

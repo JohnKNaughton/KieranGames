@@ -40,13 +40,24 @@ static func _cy(b: Dictionary, top: float, bot: float, h: float, c: Color, p: Ve
 
 ## Chunky cartoon galleon, bow toward +Z, ~22 m long. `hull`/`sail`/`trim`
 ## pick the faction. Cannon ports on both sides.
-static func galleon(hull: Color, sail: Color, trim: Color, small: bool = false) -> ArrayMesh:
-	var key := "gal%s%s%s" % [hull.to_html(), sail.to_html(), small]
+## part: 0 = whole ship, 1 = hull only, 2 = masts + sails only (so the rig can topple).
+static func galleon(hull: Color, sail: Color, trim: Color, small: bool = false, part: int = 0) -> ArrayMesh:
+	var key := "gal%s%s%s%d" % [hull.to_html(), sail.to_html(), small, part]
 	if _cache.has(key):
 		return _cache[key]
 	var b := GM.begin()
 	var L := 12.0 if small else 18.0
 	var W := 5.0 if small else 7.0
+	if part != 2:
+		_galleon_hull(b, hull, trim, L, W, small)
+	if part != 1:
+		_galleon_rig(b, sail, trim, L, W, small)
+	var mesh := GM.commit(b)
+	_cache[key] = mesh
+	return mesh
+
+
+static func _galleon_hull(b: Dictionary, hull: Color, trim: Color, L: float, W: float, small: bool) -> void:
 	# hull: fat rounded tub + flat deck
 	_ball(b, 1.0, hull, Vector3(0, 0.6, 0), Vector3(W * 0.55, 2.2, L * 0.55), 14)
 	_bx(b, Vector3(W * 0.95, 0.5, L * 0.9), WOOD.lightened(0.15), Vector3(0, 2.3, 0))
@@ -68,6 +79,9 @@ static func galleon(hull: Color, sail: Color, trim: Color, small: bool = false) 
 		for sx in [-1.0, 1.0]:
 			_bx(b, Vector3(0.1, 0.8, 0.9), INK, Vector3(sx * W * 0.5, 1.15, z))
 			_cy(b, 0.2, 0.24, 0.9, Color("3a3a4a"), Vector3(sx * (W * 0.5 + 0.35), 1.15, z), Vector3(0, 0, 90), 6)
+
+
+static func _galleon_rig(b: Dictionary, sail: Color, trim: Color, L: float, W: float, small: bool) -> void:
 	# masts + puffy sails
 	var masts := [[0.18, 13.0], [-0.12, 11.0]] if small else [[0.25, 16.0], [0.0, 19.0], [-0.22, 14.0]]
 	for m in masts:
@@ -83,9 +97,6 @@ static func galleon(hull: Color, sail: Color, trim: Color, small: bool = false) 
 		_ball(b, 1.0, trim, Vector3(0, 2.5 + h * 0.42, z + 0.95), Vector3(1.05, 1.05, 0.2), 12)
 		_ball(b, 1.0, INK, Vector3(0.25, 2.5 + h * 0.42 + 0.3, z + 1.1), Vector3(0.12, 0.12, 0.05), 6)
 		_bx(b, Vector3(0.1, 0.7, 1.4), trim, Vector3(0, 2.5 + h + 0.2, z - 0.7))
-	var mesh := GM.commit(b)
-	_cache[key] = mesh
-	return mesh
 
 
 ## A bouncy little soldier, ~1.5 m. goose=true: Honking Armada (white goose

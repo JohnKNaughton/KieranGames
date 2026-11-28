@@ -113,6 +113,7 @@ const ITEMS := {
 	"compass": ["Grandpa's Compass", "Rook found it in Thornwood and left it for you. Grandpa's initials are scratched on the back. The needle never points north... Put it in your item slot and press {item}."],
 	"icerod": ["Rime Rod", "A frosty rod forged by the old wind-smiths of Embermaw. Put it in your item slot and press {item} to fire a frost bolt (hold {aim} for the crosshair). Freezes lava into ice platforms, freezes enemies solid, and turns the sea into wobbly ice floes."],
 	"conch": ["Gale Conch", "Grandpa Alder's spiral shell, tuned by Old Moonbeam. Put it in your item slot and press {item}: the wind turns to blow the way you're looking. Sail with it at your back!"],   # side_conch.gd (content agent)
+	"tidelantern": ["Tide Lantern", "A brass lantern from the Moonwell Orrery with a tiny captured moon sloshing inside. Put it in your item slot and press {item}: a ring of moonlight raises or lowers the tide in moon-marked basins, lights up hidden star-paths, and sends starlight beams up over secrets nearby (unopened chests, dig spots, cracked rocks). Glows at night."],   # dungeon_orrery.gd (dungeon2 agent)
 	"spout": ["Spout", "Pell the tinkerer's nervous little robot water tank. Put him in your item slot and he rides on your back: hold {spout} to use a nozzle, {nozzle} to switch (Spray, Hover, Rocket, Turbo). Wade or swim in the sea to refill him."],
 	# --- ship upgrades (Naval Yard, Windmere; ship_upgrades.gd). Shown under SHIP in the Items tab.
 	"ship": ["— SHIP: Crankshaw —", "Upgrades fitted at Windmere's Naval Yard by Bo Barnacle the shipwright. They're bolted on, so they're always on."],
@@ -125,7 +126,7 @@ const ITEMS := {
 	"ship_nest": ["Crow's Nest", "A lookout barrel on the mast. Unopened treasure chests show on the Sea Chart {map}."],
 	"ship_horn": ["Foghorn Figurehead", "A brass horn under Crankshaw's chin. When sea enemies get close, he honks and they scatter."],
 }
-const SLOTTABLE := ["telescope", "pebble", "receipt", "portrait", "grapple", "squall", "bombs", "compass", "icerod", "spout", "conch"]
+const SLOTTABLE := ["telescope", "pebble", "receipt", "portrait", "grapple", "squall", "bombs", "compass", "icerod", "spout", "conch", "tidelantern"]
 
 
 func _ready() -> void:
@@ -435,7 +436,7 @@ func _faint() -> void:
 
 
 ## Fixed order for cycling the item slot (tools first, then keepsakes).
-const CYCLE_ORDER := ["telescope", "grapple", "bombs", "icerod", "spout", "conch", "compass", "squall", "pebble", "receipt", "portrait"]
+const CYCLE_ORDER := ["telescope", "grapple", "bombs", "icerod", "spout", "conch", "tidelantern", "compass", "squall", "pebble", "receipt", "portrait"]
 
 
 ## Owned, slottable items in cycle order.
@@ -502,6 +503,8 @@ func use_item(id: String) -> void:
 			pass   # waterpack.gd reads the held button itself
 		"conch":
 			load("res://scripts/side_conch.gd").use()
+		"tidelantern":
+			load("res://scripts/tide_lantern.gd").use()
 		_:
 			hud.toast("Nothing in your item slot. Pick one in the menu " + btn("menu"))
 

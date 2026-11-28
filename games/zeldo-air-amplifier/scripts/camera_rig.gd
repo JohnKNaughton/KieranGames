@@ -95,6 +95,8 @@ func _process(delta: float) -> void:
 			mode = "boat"
 		elif p.get("riding") != null:
 			mode = "horse"
+		elif str(p.get("state")) == "glide":
+			mode = "glide"
 		elif p.lock_target != null and is_instance_valid(p.lock_target):
 			mode = "lock"
 			lock_t = p.lock_target
@@ -143,6 +145,12 @@ func _process(delta: float) -> void:
 				var rate3 := (2.2 if hs > 14.0 else 0.9) * clampf(hs / 11.0, 0.0, 1.0)
 				yaw = lerp_angle(yaw, behind3, 1.0 - exp(-rate3 * delta))
 				pitch = lerpf(pitch, -0.28, 1.0 - exp(-0.8 * delta))
+	elif p and mode == "glide":
+		# hang glider: ease in behind her heading, looking a touch down
+		if idle_input > 0.5:
+			var gb: float = p.model.rotation.y + PI
+			yaw = lerp_angle(yaw, gb, 1.0 - exp(-1.8 * delta))
+			pitch = lerpf(pitch, -0.2, 1.0 - exp(-1.0 * delta))
 	elif p and mode == "normal" and idle_input > 0.8 and p.is_on_floor():
 		# gentle auto-follow: swing in behind Wren while she runs
 		var hv := Vector2(p.velocity.x, p.velocity.z)
@@ -185,6 +193,11 @@ func _process(delta: float) -> void:
 		"telescope":
 			want_len = 0.01
 			want_fov = 14.0
+		"glide":
+			var gs: float = p.velocity.length()
+			want_len = 10.5 + clampf((gs - 12.0) * 0.12, 0.0, 2.5)
+			want_off = Vector3(0, 1.4, 0)
+			want_fov = 76.0 + clampf((gs - 12.0) * 0.7, 0.0, 16.0)
 		"lock":
 			var dist: float = lock_t.global_position.distance_to(target.global_position) if lock_t else 0.0
 			want_len = clampf(6.5 + dist * 0.25, 6.5, 10.0)
@@ -206,6 +219,7 @@ func _process(delta: float) -> void:
 	hit_len = minf(hit_len, cur_len)
 	cam.position = cur_off + Vector3(0, 0, hit_len)
 	cam.fov = lerpf(cam.fov, want_fov, b)
-	# hide Wren when the camera is inside her head
-	if p:
+	# hide Wren when the camera is inside her head (not while a cutscene camera
+	# films her: the gameplay spring arm may be squashed against a wall)
+	if p and not cine_cam.current:
 		p.model.visible = p.model.visible and hit_len > 0.8

@@ -14,12 +14,13 @@ extends RefCounted
 ## Waves:            hull_slap, hull_slap_b, wave_spray (+ the "swell" storm bed in ambience_world)
 ## Bombs:            bulb_pick, keg_lift, fuse_light
 ## Whistle:          whistle (boat_whistle.gd)
+## Sea giants:       giant_song, spout_whoosh, fin_slap (sea_giants.gd)
 
 const NAMES := ["ray_squeak", "ray_squeak_b", "ray_flutter", "seal_honk", "walrus_snore_loop", "carousel_tune",
 	"shop_bell", "aquarium_loop", "jelly_loop", "cannon_far", "flare_whistle", "turtle_cry", "goose_chant",
 	"quiz_jingle", "quiz_buzz", "quiz_right", "quiz_wrong", "gong", "cannon_boom", "broadside", "harpoon_whizz",
 	"reel_click", "foghorn", "hammer_loop", "hull_slap", "hull_slap_b", "wave_spray", "bulb_pick", "keg_lift",
-	"fuse_light", "whistle"]
+	"fuse_light", "whistle", "giant_song", "spout_whoosh", "fin_slap"]
 
 const SR := 22050
 
@@ -30,6 +31,7 @@ static func build(s) -> void:
 	_quiz(s)
 	_naval(s)
 	_waves_bombs(s)
+	_giants(s)
 
 
 ## Nasal buzzy voice (honks, barks, chants): a clipped pulse with a few
@@ -337,3 +339,36 @@ static func _waves_bombs(s) -> void:
 	s._tone(0.22, 0.34, 4186.0, 4186.0, 0.06, 0.015, 0.2, 0)
 	s._noise(0.0, 0.56, 0.12, 4000.0, 4000.0, 0.02, 0.4, 1500.0)
 	s._store("whistle", 0.42)
+
+
+## Sea giants (sea_giants.gd): a long, low, friendly whale song; a blowhole
+## spout; a big flipper slap on the water.
+static func _giants(s) -> void:
+	# giant_song: three slow sliding calls, each answered a fifth higher, with a
+	# warm sub-octave and a breathy, watery shimmer. Haunting but kind.
+	s._start(6.2)
+	var calls := [[0.0, 2.0, 98.0, 147.0], [1.7, 1.6, 147.0, 131.0], [3.2, 2.6, 110.0, 165.0]]
+	for c in calls:
+		var at: float = c[0]
+		var dur: float = c[1]
+		s._tone(at, dur, c[2], c[3], 0.8, dur * 0.35, dur * 0.5, 4)
+		s._tone(at + 0.08, dur, c[2] * 1.5, c[3] * 1.5, 0.22, dur * 0.4, dur * 0.5, 0)
+		s._tone(at, dur, c[2] * 0.5, c[3] * 0.5, 0.35, dur * 0.4, dur * 0.5, 0)
+		s._noise(at, dur, 0.06, 900.0, 600.0, dur * 0.3, dur * 0.5, 200.0, 5.0)
+	s._tone(5.3, 0.8, 330.0, 392.0, 0.12, 0.2, 0.5, 0)   # a little rising "whoop" at the end
+	s._lowpass(1400.0)
+	s._store("giant_song", 0.5)
+	# spout_whoosh: a hissing PFFFHHH of mist with a low chesty push
+	s._start(1.4)
+	s._noise(0.0, 1.3, 1.0, 3200.0, 1400.0, 0.04, 0.8, 350.0, 7.0)
+	s._noise(0.0, 0.35, 0.5, 700.0, 300.0, 0.02, 0.2, 60.0)
+	s._tone(0.0, 0.4, 70.0, 52.0, 0.45, 0.02, 0.25, 0)
+	s._lowpass(5200.0)
+	s._store("spout_whoosh", 0.6)
+	# fin_slap: a meaty smack on the water and the spray after it
+	s._start(1.1)
+	s._noise(0.0, 0.05, 1.0, 5000.0, 2500.0, 0.0005, 0.02)
+	s._tone(0.0, 0.3, 110.0, 45.0, 0.9, 0.002, 0.12, 0)
+	s._noise(0.02, 1.0, 0.6, 2600.0, 700.0, 0.01, 0.55, 250.0, 9.0)
+	s._lowpass(4500.0)
+	s._store("fin_slap", 0.8)

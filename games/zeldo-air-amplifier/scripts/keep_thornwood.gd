@@ -24,6 +24,7 @@ const GK = preload("res://scripts/keep_galecrag.gd")
 const BombScript = preload("res://scripts/bomb.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Story = preload("res://scripts/story.gd")
+const Cine = preload("res://scripts/cine.gd")   # cine agent: shared cutscene camera kit
 
 const STONE := Color("5a6a4a")
 const FLOOR := Color("93a06c")
@@ -571,6 +572,10 @@ func start_boss() -> void:
 	boss_started = true
 	door_arena.close()
 	Game.set_flag("boss_active", true)
+	# cine agent: speaker-driven shots (Petunia over Wren's shoulder, close-ups)
+	Cine.begin(self)
+	Cine.sting("danger")
+	Cine.boss_auto(boss, ["Petunia", "???"], 16.0, 3.0)
 	await _say([
 		["★", "The flowerbed in the middle of the garden rumbles. Something ENORMOUS uncurls from the dirt..."],
 		["???", "Ohhh, a VISITOR. How lovely. Do you have ANY idea how hard it is to get good fertilizer above the clouds?"],
@@ -582,6 +587,7 @@ func start_boss() -> void:
 		["Wren", "That mouth is HUGE. If she opens it wide... I bet a bomb would give her a REALLY bad tummy ache."],
 		["Squall", "I'm STRINGY! I'm all beak! ...Kid. When she opens that big mouth? Give her something SPICY. Bombs. I mean bombs."],
 	])
+	Cine.end()
 	if is_instance_valid(boss):
 		boss.wake()
 
@@ -616,14 +622,18 @@ func on_boss_beaten() -> void:
 		if is_instance_valid(m):
 			m._die()
 	minions.clear()
+	var bs: Node3D = boss
 	boss = null
 	Music.stinger("item_get")
+	Cine.begin(self)
+	Cine.boss_auto(bs, ["Petunia"], 14.0, 2.5)
 	await _say([
 		["Petunia", "I was going to... bloom... so... BEAUTIFULLY..."],
 		["★", "Petunia droops, flops and wilts into a sad heap of petals. A wisp of Gloam slithers out of her roots and fizzles away into nothing."],
 		["Squall", "She's not dead, relax. She's just... composting. Thinking about her choices."],
 		["Petunia (muffled)", "...rude..."],
 	])
+	Cine.end()
 	_after_boss_props()
 	door_exit.open()
 	door_arena.open(false, false)
@@ -696,10 +706,12 @@ func warp(inside: bool) -> void:
 	if inside and not Game.flag("tw_entered"):
 		Game.set_flag("tw_entered")
 		Game.set_objective("Explore Thornwood Keep and find Rook")
-		await _say([
-			["Wren", "Whoa... a whole garden, up above the clouds!"],
-			["Squall", "A garden that BITES. I can hear it chewing. Stay close to the bird, kid."],
-		])
+		Cine.begin(self)
+		Cine.establish(-global_basis.z)
+		await _say([["Wren", "Whoa... a whole garden, up above the clouds!"]])
+		Cine.face(p.model, 2.6, 1.25, -0.6)
+		await _say([["Squall", "A garden that BITES. I can hear it chewing. Stay close to the bird, kid."]])
+		Cine.end()
 	elif not inside and Game.flag("tw_boss") and not Game.flag("tw_done"):
 		await victory()
 
@@ -707,12 +719,20 @@ func warp(inside: bool) -> void:
 func victory() -> void:
 	Game.lock()
 	var eye_pos: Vector3 = keep_node.to_global(Vector3(0, 14, 2.2))
+	# cine agent: look up at the Keep's eye as the seal bursts, then stage the banter
+	Cine.begin(self)
+	Cine.keep_auto(eye_pos)
+	var wp0: Vector3 = Game.player.global_position
+	Cine.dolly(wp0 + (wp0 - eye_pos).normalized() * 6.0 + Vector3(0, 1.0, 0), wp0 + (wp0 - eye_pos).normalized() * 4.0 + Vector3(0, 0.8, 0), eye_pos + Vector3(0, -4, 0), eye_pos, 2.0, 55.0, 42.0)
 	for i in 4:
+		Cine.shake(0.15, 0.25)
 		PropsScript.fx_burst(eye_pos + Vector3(randf_range(-3, 3), randf_range(-2, 2), 0), [Color("fff3a0"), Color("b8e0a0"), Color("ff7fb0")].pick_random(), 14)
 		PropsScript.fx_burst(keep_node.to_global(Vector3(randf_range(-3, 3), randf_range(2, 9), 3)), Color("fff3a0"), 12)
 		Sfx.play("glass", 0.05, 2.0)
 		await get_tree().create_timer(0.3).timeout
 	_eye_dark()
+	Cine.flash(Color(1, 0.97, 0.85), 0.55, 0.7)
+	Cine.shake(0.3, 0.5)
 	Music.stinger("victory")
 	Game.unlock()
 	var lines := [
@@ -734,6 +754,7 @@ func victory() -> void:
 		["Crankshaw", "Then we get them first. Hrmph. I'm still not climbing a beanstalk."],
 	])
 	await _say(lines)
+	Cine.end()
 	Game.set_flag("tw_done")
 	if Game.flag("squall_joined") and (Game.slot_item == "" or Game.slot_item in ["pebble", "receipt", "portrait"]):
 		Game.slot_item = "squall"

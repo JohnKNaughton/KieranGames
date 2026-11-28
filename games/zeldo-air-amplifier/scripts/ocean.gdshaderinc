@@ -7,7 +7,7 @@ uniform float ocean_amp = 0.05;        // total amplitude (for normalising crest
 uniform float crest_amt = 0.0;         // 0..1 whitecaps on the crests
 uniform sampler2D shore_tex : hint_default_white, filter_linear, repeat_disable;
 
-const float OCEAN_SHORE_HALF = 820.0;
+const float OCEAN_SHORE_HALF = 1137.75;   // = Ocean.SHORE_HALF (ocean.gd)
 
 // 0 at the shore .. 1 in open water
 float ocean_shore(vec2 p) {

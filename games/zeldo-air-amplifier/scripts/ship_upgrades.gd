@@ -165,6 +165,7 @@ static func refresh() -> void:
 
 ## Sea Chart hook (ui_widgets MapView): Crow's Nest marks unopened chests.
 static func draw_chart(ci: CanvasItem, o: Vector2, cell: float) -> void:
+	load("res://scripts/sea_giants.gd").draw_chart(ci, o, cell)   # sea creature agent: the friendly giants (always shown)
 	if not owned("nest") or Game.main == null:
 		return
 	load("res://scripts/naval_encounters.gd").draw_chart(ci, o, cell)   # naval agent: prowling sea foes

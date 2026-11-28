@@ -1,5 +1,5 @@
 extends RefCounted
-## BeeGee Island's show-stopper: an ORIGINAL, earnest late-70s disco ballad
+## Dolphin Disco Isle's show-stopper ("Shimmy on the Seafoam"): an ORIGINAL, earnest late-70s disco ballad
 ## (four-on-the-floor kick, octave bass, funky guitar chops, lush strings and
 ## a high falsetto-ish lead). Registered with Music.register_theme("disco",
 ## ...) by beegee_island.gd; plays on the island and crossfades with the rest.

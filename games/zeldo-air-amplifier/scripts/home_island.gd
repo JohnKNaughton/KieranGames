@@ -7,6 +7,7 @@ const Toon = preload("res://scripts/toon.gd")
 const PropsScript = preload("res://scripts/props.gd")
 const Enemies = preload("res://scripts/enemies.gd")
 const NPCScript = preload("res://scripts/npc.gd")
+const Cine = preload("res://scripts/cine.gd")   # cine agent: shared cutscene camera kit
 
 const G := 2.2
 const SAND := Color("f2dc9b")
@@ -52,6 +53,7 @@ func _ready() -> void:
 	_rook_stash()
 	_npcs()
 	_hat_stand()
+	add_child(preload("res://scripts/house_decor.gd").new())   # photo agent: walk-in house + Decorate mode
 	_spawn_home_cat()
 	# Pell's Pump Shed (NE grass): the optional Spout water pack (waterpack.gd)
 	preload("res://scripts/waterpack.gd").build(self, Vector3(30, G, -30), -45.0)
@@ -531,25 +533,56 @@ func _rook_cutscene() -> void:
 	Game.lock()
 	Game.player.state = "cutscene"
 	Game.player.aiming = false
-	await Game.say([["Rook", "Ha! Three for three! Okay, okay. The secret is... it's about Grandpa, actually, he—"], ["Rook", "...Wren. Do you hear that?"]])
+	# cine agent: staged with cine.gd (two-shot, reaction zooms, the dive, the long pull-away)
+	Cine.begin(self)
+	var wp: Vector3 = Game.player.global_position
 	var rp: Vector3 = rook.global_position
+	var mid := (wp + rp) * 0.5
+	var side := (rp - wp).cross(Vector3.UP).normalized()
+	if side.length() < 0.1:
+		side = Vector3.RIGHT
+	rook.face_player = false
+	Cine.turn(rook.model, wp)
+	Cine.turn(Game.player.model, rp)
+	# a warm two-shot on the lighthouse balcony, drifting slowly in
+	Cine.dolly(mid + side * 8.0 + Vector3(0, 2.2, 0), mid + side * 6.0 + Vector3(0, 1.8, 0), mid + Vector3(0, 1.2, 0), mid + Vector3(0, 1.3, 0), 6.0, 55.0, 50.0)
+	await Game.say([["Rook", "Ha! Three for three! Okay, okay. The secret is... it's about Grandpa, actually, he—"]])
+	# the wind drops: Rook's face, a dramatic zoom, the music cuts to danger
+	Cine.grade(Color("2a1450"), 0.22, 2.0)
+	Cine.sting("danger")
+	Cine.face(rook.model, 2.4, 1.3, 0.4, "surprise")
+	await Game.say([["Rook", "...Wren. Do you hear that?"]])
 	bird = _build_gloamwing()
 	add_child(bird)
 	bird.global_position = rp + Vector3(-60, 40, -110)
 	bird.look_at(rp, Vector3.UP)
-	Game.rig.cine(rp + Vector3(16, 5, 12), bird.global_position)
-	cine_follow = true
+	# low wide angle: the Gloamwing tears in out of the sky
+	Sfx.play("thunder")
+	Cine.flash(Color("d8c8ff"), 0.45, 0.6)
+	Cine.shot(rp + Vector3(16, 3.0, 12), bird.global_position, 62.0)
+	Cine.track(bird)
 	var tw := create_tween()
 	tw.tween_property(bird, "global_position", rp + Vector3(0, 4.2, 0), 3.0).set_trans(Tween.TRANS_SINE)
 	await tw.finished
-	rook.face_player = false
+	Cine.shake(0.55, 0.7)
+	Cine.slowmo(0.35, 0.6)
 	rook.important = false
 	rook.reparent(bird)
 	rook.position = Vector3(0, -4.0, 0)
+	Cine.emote(rook.model, "surprise", 2.0)
+	# close on the bird with Rook dangling from its claws
+	Cine.shot(rp + side * 9.0 + Vector3(0, 1.5, 0), bird.global_position + Vector3(0, -3.0, 0), 48.0)
+	Cine.track(bird, Vector3(0, -3.0, 0))
 	await Game.say([["Rook", "WREN! Get to the boat! Crankshaw knows the w—"]])
 	var dest := rp + Vector3(240, 90, -240)
 	bird.look_at(dest, Vector3.UP)
-	Game.rig.cine(Game.player.global_position + Vector3(-3, 3.5, 4), bird.global_position)
+	# over Wren's shoulder as it carries him off into the clouds
+	Cine.turn(Game.player.model, dest)
+	var back: Vector3 = -(dest - wp).normalized()
+	back.y = 0.0
+	back = back.normalized()
+	Cine.dolly(wp + back * 3.5 + Vector3(0, 2.2, 0) + side * 0.8, wp + back * 5.5 + Vector3(0, 2.8, 0) + side * 1.2, bird.global_position, bird.global_position, 5.0, 55.0, 48.0)
+	Cine.track(bird)
 	var tw2 := create_tween()
 	tw2.tween_property(bird, "global_position", dest, 5.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tw2.finished
@@ -557,8 +590,20 @@ func _rook_cutscene() -> void:
 	bird.queue_free()
 	bird = null
 	rook = null
-	Game.rig.end_cine()
-	await Game.say([["Wren", "ROOK!!!"], ["Wren", "...The boat. He said get to the boat. Crankshaw?"]])
+	# Wren's cry: the Wind Waker zoom on her face
+	Cine.turn(Game.player.model, dest)
+	Cine.face(Game.player.model, 2.3, 1.15, -0.45, "surprise")
+	Cine.shake(0.25, 0.4)
+	await Game.say([["Wren", "ROOK!!!"]])
+	Cine.emote(Game.player.model, "sad", 2.6)
+	Cine.grade(Color("2a1450"), 0.0, 1.5)
+	# she turns toward the dock: a slow pull-back in front of her
+	var dock: Vector3 = Game.boat.global_position if Game.boat else wp + side * 10.0
+	Cine.turn(Game.player.model, dock)
+	var tf: Vector3 = Vector3(dock.x - wp.x, 0, dock.z - wp.z).normalized()
+	Cine.dolly(wp + tf * 3.2 + Vector3(0, 1.6, 0), wp + tf * 5.5 + Vector3(0, 2.4, 0), wp + Vector3(0, 1.2, 0), wp + Vector3(0, 1.0, 0), 5.0, 45.0, 50.0)
+	await Game.say([["Wren", "...The boat. He said get to the boat. Crankshaw?"]])
+	Cine.end()
 	Game.set_flag("rook_taken")
 	Game.set_objective("Run to the boat at the east dock!")
 	oona.position = Vector3(55, 1.0, 8.5)   # on the flat sand by the dock (x=52 sank her into the grass slope)
@@ -610,17 +655,30 @@ func _sail_away_cutscene() -> void:
 	bird.global_position = rp + Vector3(-40, 30, -80)
 	bird.look_at(rp, Vector3.UP)
 	var bp: Vector3 = Game.player.global_position
-	Game.rig.cine(bp + (rp - bp).normalized() * -6.0 + Vector3(0, 6, 0), rp)
-	cine_follow = true
+	# cine agent: from the boat, looking back at the lighthouse as it strikes
+	Cine.begin(self)
+	var st0: String = str(Game.player.state)
+	Game.player.state = "cutscene"   # (like citadel.rise) so the seated model keeps the turn we give it
+	Cine.grade(Color("2a1450"), 0.2, 1.0)
+	Cine.sting("danger")
+	Cine.flash(Color("d8c8ff"), 0.45, 0.6)
+	var away: Vector3 = Vector3(rp.x - bp.x, 0, rp.z - bp.z).normalized()
+	var aside: Vector3 = away.cross(Vector3.UP).normalized()
+	# from the water off Crankshaw's quarter: the boat in the foreground,
+	# the lighthouse (and what's diving at it) behind
+	Cine.dolly(bp - away * 16.0 + aside * 7.0 + Vector3(0, 4.0, 0), bp - away * 13.0 + aside * 5.5 + Vector3(0, 3.2, 0), rp, rp + Vector3(0, 3, 0), 3.8, 50.0, 40.0)
+	Cine.track(bird)
 	Sfx.play("thunder")
 	var tw := create_tween()
 	tw.tween_property(bird, "global_position", rp + Vector3(0, 4.2, 0), 1.6).set_trans(Tween.TRANS_SINE)
 	await tw.finished
+	Cine.shake(0.4, 0.5)
 	if rook and is_instance_valid(rook):
 		rook.face_player = false
 		rook.important = false
 		rook.reparent(bird)
 		rook.position = Vector3(0, -4.0, 0)
+		Cine.emote(rook.model, "surprise", 2.0)
 	var dest := rp + Vector3(240, 90, -240)
 	bird.look_at(dest, Vector3.UP)
 	var tw2 := create_tween()
@@ -630,11 +688,28 @@ func _sail_away_cutscene() -> void:
 	bird.queue_free()
 	bird = null
 	rook = null
-	Game.rig.end_cine()
-	await Game.say([
-		["Wren", "ROOK!!!"],
-		["Crankshaw", "That was the Gloamwing. Hold on, girl. We sail for Windmere."],
-	])
+	# Wren's cry from the deck, then Crankshaw wakes up for real
+	Cine.turn(Game.player.model, rp)
+	Cine.emote(Game.player.model, "surprise")
+	# (seated aboard, her model's facing comes from the seat: frame the side
+	# her face is really on, checked in screenshots)
+	var wm: Node3D = Game.player.model
+	var wf: Vector3 = -wm.global_basis.z
+	wf.y = 0.0
+	wf = wf.normalized() if wf.length() > 0.01 else away
+	var whd: Vector3 = wm.global_position + Vector3(0, 1.2, 0)
+	Cine.dolly(whd + wf * 3.6 + wf.cross(Vector3.UP) * 1.2 + Vector3(0, 0.25, 0), whd + wf * 3.0 + wf.cross(Vector3.UP) * 1.0 + Vector3(0, 0.15, 0), whd, whd, 0.35, 46.0, 34.0)
+	Cine.shake(0.2, 0.35)
+	await Game.say([["Wren", "ROOK!!!"]])
+	Cine.emote(Game.player.model, "sad", 2.6)
+	Cine.grade(Color("2a1450"), 0.0, 1.2)
+	if b:
+		var bf: Vector3 = b.global_basis.z
+		Cine.dolly(b.global_position + bf * 10.0 + Vector3(0, 3.0, 0) + b.global_basis.x * 4.0, b.global_position + bf * 8.0 + Vector3(0, 2.4, 0) + b.global_basis.x * 3.0, b.global_position + Vector3(0, 1.5, 0), b.global_position + Vector3(0, 1.6, 0), 4.0, 50.0)
+	await Game.say([["Crankshaw", "That was the Gloamwing. Hold on, girl. We sail for Windmere."]])
+	Cine.end()
+	if str(Game.player.state) == "cutscene":
+		Game.player.state = st0 if st0 != "cutscene" else "normal"
 	# same end state as the tutorial + Crankshaw's talk
 	for it in ["telescope", "sword", "bow"]:
 		Game.give_item(it, false)

@@ -23,6 +23,7 @@ const Folk = preload("res://scripts/veggie_folk.gd")
 const AsparagusScript = preload("res://scripts/asparagus_isle.gd")
 const TriviaScript = preload("res://scripts/trivia_show.gd")
 const ContentScript = preload("res://scripts/content_quests.gd")
+const PyramidScript = preload("res://scripts/veggie_pyramids.gd")   # step pyramids + Sky Port (glider agent)
 
 const OFFSET := Vector3(15, 0, -10)      # from the cell centre (keeps Monkeyshine clear)
 const ISLET := Vector3(-110, 0, 130)     # asparagus islet, relative to this island
@@ -67,6 +68,7 @@ var world
 var asparagus
 var trivia      # Brain Sprouts! quiz show (trivia_show.gd)
 var content     # Heirloom Seeds + Hot Sauce Diplomacy (content_quests.gd)
+var pyramids    # step pyramids + hang-gliding port (veggie_pyramids.gd)
 var folk: Array = []
 var chief
 var morel
@@ -245,6 +247,9 @@ func build(w) -> void:
 	_plants()
 	_folk()
 	GM.bake(self)
+	pyramids = PyramidScript.new()
+	add_child(pyramids)
+	pyramids.build(self)
 	trivia = TriviaScript.new()
 	add_child(trivia)
 	trivia.build(self)
@@ -927,6 +932,8 @@ func _blocked(x: float, z: float) -> bool:
 			return true
 	if float(river_at(x, z)[0]) < 6.0:
 		return true
+	if PyramidScript.blocked(x, z):
+		return true
 	var ab := TUBE_B - TUBE_A
 	var tq := clampf((Vector2(x, z) - TUBE_A).dot(ab) / ab.length_squared(), 0.0, 1.0)
 	if Vector2(x, z).distance_to(TUBE_A + ab * tq) < 7.0:
@@ -1308,6 +1315,8 @@ func debug_views() -> Array:
 		var mid := (e0 + e1) * 0.5
 		var perp := (e1 - e0).cross(Vector3.UP).normalized()
 		out.append({"name": "94_veggie_bridge_mid", "pos": to_global(mid + Vector3(0, 0.6, 0)), "yaw": atan2(-(e1 - e0).x, -(e1 - e0).z), "pitch": -0.35, "face": atan2(perp.x, perp.z)})
+	if pyramids:
+		out += pyramids.debug_views()
 	if trivia:
 		out += trivia.debug_views()
 	if asparagus:

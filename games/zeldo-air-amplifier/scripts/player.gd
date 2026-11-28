@@ -141,6 +141,7 @@ var charge_ready := false
 var spin_hits: Array = []
 var _charge_fx := 0.0
 var pack: Node = null           # the water pack (waterpack.gd) when worn
+var glider: Node = null         # hang glider (glider.gd): state "glide"
 
 
 func _ready() -> void:
@@ -322,10 +323,18 @@ func _physics_process(delta: float) -> void:
 				_slide(delta, can)
 			"spin":
 				_spin(delta)
+			"glide":
+				if glider != null and is_instance_valid(glider):
+					drained = glider.fly(delta, input, can)
+				else:
+					state = "normal"
 			_:
-				drained = _normal(delta, dir, can)
+				if glider != null and state == "normal":
+					glider.air_deploy(can)
+				if state != "glide":
+					drained = _normal(delta, dir, can)
 		_charge_tick(delta, can)
-		if state != "climb" and state != "mantle" and not (state == "pound" and t_state < POUND_HANG):
+		if state != "climb" and state != "mantle" and state != "glide" and not (state == "pound" and t_state < POUND_HANG):
 			velocity.y -= GRAVITY * delta
 		if is_on_floor():
 			if coyote < -0.25:
@@ -644,7 +653,7 @@ func _mantle(delta: float) -> void:
 ## Soft-lock guard: fell out of the world, or fell for far too long.
 func _void_guard(delta: float) -> void:
 	# counts only real falling, so hovering / gliding moves never trip it
-	if is_on_floor() or swimming or is_climbing or state == "cutscene" or velocity.y > -6.0:
+	if is_on_floor() or swimming or is_climbing or state == "cutscene" or state == "glide" or velocity.y > -6.0:
 		air_time = 0.0
 	else:
 		air_time += delta
@@ -1439,6 +1448,22 @@ func _find_interact(can: bool) -> void:
 	Game.hud.set_prompt(best.get_prompt() if best else "")
 
 
+## While sailing: the nearest "boat_talk" node in reach (sea_giants.gd's
+## friendly giants), measured from Crankshaw's seat.
+func _boat_talk_target() -> Node:
+	var best: Node = null
+	var bd := 1e9
+	for n in get_tree().get_nodes_in_group("boat_talk"):
+		if not n.is_visible_in_tree() or (n.has_method("can_interact") and not n.can_interact()):
+			continue
+		var r: float = n.interact_radius if "interact_radius" in n else 10.0
+		var d: float = (n as Node3D).global_position.distance_to(global_position)
+		if d < r and d < bd:
+			bd = d
+			best = n
+	return best
+
+
 func toggle_telescope() -> void:
 	if swimming:
 		return
@@ -1485,10 +1510,16 @@ func _boat_tick(delta: float) -> void:
 	_update_stamina(delta, false)
 	_animate(delta)
 	interact_target = null
+	var talk_to: Node = _boat_talk_target() if can and not telescope else null
 	if can and not telescope and boat_ref.shore_point != null:
 		Game.hud.set_prompt("Go ashore")
 		if Game.pressed("interact"):
 			boat_ref.disembark()
+	elif talk_to != null:
+		interact_target = talk_to
+		Game.hud.set_prompt(talk_to.get_prompt())
+		if Game.pressed("interact"):
+			talk_to.interact()
 	else:
 		Game.hud.set_prompt("")
 	if can and Game.pressed("item"):
@@ -1499,6 +1530,10 @@ func _boat_tick(delta: float) -> void:
 
 func _on_horse() -> bool:
 	return riding != null or (in_boat and boat_ref != null and boat_ref.get("horse") != null)
+
+
+func _horse_stunting() -> bool:
+	return riding != null and "stunt" in riding and str(riding.stunt) != ""
 
 
 func _ride_tick(delta: float) -> void:
@@ -1525,7 +1560,13 @@ func _ride_tick(delta: float) -> void:
 			shoot()
 	else:
 		model.rotation.y = lerp_angle(model.rotation.y, riding.rotation.y, 1.0 - exp(-14.0 * delta))
-	model.rotation.z = riding.model.rotation.z
+	if _horse_stunting():
+		# glued in the saddle: turn with the horse through every flip and spin
+		var hb: Basis = Basis(Vector3.UP, riding.rotation.y) * riding.stunt_rot * Basis(Vector3.BACK, float(riding.lean_z))
+		model.quaternion = hb.orthonormalized().get_rotation_quaternion()
+	else:
+		model.rotation.x = 0.0
+		model.rotation.z = float(riding.lean_z) if "lean_z" in riding else riding.model.rotation.z
 	_ride_attack(delta, can)
 	_update_stamina(delta, false)
 	_animate(delta)
@@ -1561,7 +1602,7 @@ func _ride_attack(delta: float, can: bool) -> void:
 			combo_window = 0.35
 		elif t_state > dur * 0.6 and combo < 2 and Game.pressed("attack", 0.4):
 			_ride_swing()
-	elif can and Game.has("sword") and not aiming and Game.pressed("attack"):
+	elif can and Game.has("sword") and not aiming and not (riding != null and riding.has_method("dive_ready") and riding.dive_ready()) and Game.pressed("attack"):
 		_ride_swing()
 
 
@@ -1594,6 +1635,44 @@ func _animate(delta: float) -> void:
 		body_pivot.rotation.x = 0.1 + (0.25 if riding != null and hv > 14.0 else 0.0)
 		al = Vector3(-0.9, 0, -0.25)
 		ar = Vector3(-0.9, 0, 0.25)
+		if riding != null and "stunt" in riding:
+			var hst: String = riding.stunt
+			var f := anim_t
+			match hst:
+				"spin":
+					ar = Vector3(-3.0, 0, 0.1)          # one fist punched to the sky
+					al = Vector3(-0.4, 0, -1.3)
+				"flip", "backflip", "sideflip", "stagger":
+					# hold on? never! flail everything
+					al = Vector3(-2.2 + sin(f * 19.0) * 1.0, 0, -1.0 + sin(f * 13.0) * 0.5)
+					ar = Vector3(-2.2 + sin(f * 19.0 + 2.0) * 1.0, 0, 1.0 + sin(f * 13.0 + 1.0) * 0.5)
+					ll = -0.4 + sin(f * 21.0) * 0.7
+					lr = -0.4 + sin(f * 21.0 + PI) * 0.7
+					body_pivot.rotation.x = -0.35 if hst == "backflip" else 0.35
+				"long":
+					body_pivot.rotation.x = 0.55
+					al = Vector3(-2.9, 0, -0.25)
+					ar = Vector3(-2.9, 0, 0.25)
+				"dive", "slide":
+					# superhero: one arm thrust ahead, the other tucked at her side
+					body_pivot.rotation.x = 0.85 if hst == "dive" else 0.7
+					ar = Vector3(-3.05, 0, 0.05)
+					al = Vector3(0.25, 0, -0.3)
+					ll = 0.2
+					lr = 0.2
+				"pound":
+					al = Vector3(-3.1, 0, -0.35)        # arms straight up: wheee
+					ar = Vector3(-3.1, 0, 0.35)
+					ll = -0.2
+					lr = -0.2
+				"splat":
+					body_pivot.rotation.x = 0.5
+					al = Vector3(0, 0, -1.4)
+					ar = Vector3(0, 0, 1.4)
+			if float(riding.cheer_t) > 0.0:
+				al = Vector3(-2.9 + sin(f * 14.0) * 0.25, 0, -0.5)   # both arms up: CHEER
+				ar = Vector3(-2.9 + sin(f * 14.0 + PI) * 0.25, 0, 0.5)
+				body_pivot.rotation.x = -0.1
 	elif in_boat:
 		ll = -1.4
 		lr = -1.4
@@ -1632,6 +1711,15 @@ func _animate(delta: float) -> void:
 			ar = Vector3(-2.6 - p * 0.6, 0, 0.4)
 			ll = p * 0.5
 			lr = -p * 0.5
+	elif state == "glide":
+		# hang glider: prone under the keel, hands on the control bar
+		body_pivot.rotation.x = 1.3
+		body_pivot.rotation.z = -float(glider.get("bank")) * 0.5 if glider != null else 0.0
+		body_pivot.position.y = 0.95
+		al = Vector3(-1.75, 0, -0.45)
+		ar = Vector3(-1.75, 0, 0.45)
+		ll = 0.12 + sin(anim_t * 3.0) * 0.06
+		lr = 0.18 - sin(anim_t * 3.0) * 0.06
 	elif state == "roll":
 		body_pivot.rotation.x = (t_state / ROLL_TIME) * TAU
 		body_pivot.position.y = 0.55
@@ -1769,7 +1857,7 @@ func _animate(delta: float) -> void:
 	# scarf flutter
 	var tail := body_pivot.get_node_or_null("ScarfTail")
 	if tail:
-		var flow := 0.25 + clampf(hv, 0.0, 14.0) * 0.09 + (0.6 if in_boat and Game.boat and absf(Game.boat.speed) > 4.0 else 0.0)
+		var flow := 0.25 + clampf(hv, 0.0, 14.0) * 0.09 + (0.6 if in_boat and Game.boat and absf(Game.boat.speed) > 4.0 else 0.0) + (0.9 if _horse_stunting() else 0.0)
 		var fl := sin(anim_t * (6.0 + hv * 0.5)) * (0.12 + k * 0.12)
 		tail.rotation = Vector3(flow + fl, 0.0, sin(anim_t * 3.1) * 0.12)
 		var tip: Node3D = tail.get_node("Tip")

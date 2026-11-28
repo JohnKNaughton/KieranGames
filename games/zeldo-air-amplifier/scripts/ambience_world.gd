@@ -313,6 +313,9 @@ func _scatter(delta: float) -> void:
 		if _last_hour >= 0 and hr != _last_hour and hr >= 7 and hr <= 20 and kind == "hub" and float(c["dcenter"]) < 220.0:
 			var nrings := hr % 12 if hr % 12 != 0 else 12
 			var bell_at: Vector3 = Game.cell_center(2, 2) + Vector3(0, 25, 0)
+			var wmn = Game.main.world.get("windmere") if Game.main and Game.main.get("world") else null
+			if wmn != null and wmn.has_method("bell_pos"):
+				bell_at = wmn.bell_pos()   # the cathedral bell tower (windmere_city.gd)
 			for i in mini(nrings, 8):
 				get_tree().create_timer(i * 1.6, false).timeout.connect(func() -> void: shot("bell", bell_at, 4.0, 0.0))
 		_last_hour = hr
@@ -416,7 +419,10 @@ const EMIT_GROUPS := {"audio_pool": ["pool_loop", -6.0, 30.0], "audio_tiki": ["t
 	"audio_fire": ["fire_loop", -6.0, 22.0], "audio_lava": ["lava_loop", -2.0, 60.0],
 	"audio_spring": ["spring_loop", -8.0, 20.0],
 	"audio_walrus": ["walrus_snore_loop", -8.0, 22.0], "audio_aquarium": ["aquarium_loop", -8.0, 22.0],
-	"audio_jelly": ["jelly_loop", -9.0, 16.0], "audio_hammer": ["hammer_loop", -4.0, 32.0]}
+	"audio_jelly": ["jelly_loop", -9.0, 16.0], "audio_hammer": ["hammer_loop", -4.0, 32.0],
+	"audio_sheep": ["sheep_loop", -9.0, 26.0], "audio_purr": ["purr_loop", -6.0, 12.0],
+	"audio_owl": ["owl_loop", -8.0, 40.0], "audio_chimes": ["chime_loop", -12.0, 22.0],
+	"audio_bees": ["bee_loop", -14.0, 9.0]}
 
 func _emitters(delta: float) -> void:
 	_emit_scan -= delta
@@ -431,7 +437,7 @@ func _emitters(delta: float) -> void:
 			continue
 		var ep := raw as AudioStreamPlayer3D
 		var par := ep.get_parent() as Node3D
-		var vis := par != null and par.is_visible_in_tree()
+		var vis := par != null and ep.is_inside_tree() and par.is_visible_in_tree()   # pooled critters sit outside the tree
 		if vis and not ep.playing:
 			ep.play()
 		elif not vis and ep.playing:
@@ -447,7 +453,7 @@ func _emitters(delta: float) -> void:
 			# one emitter per spot: skip near-duplicates of the same loop (stacked falls etc.)
 			var dup := false
 			for q in _emit_list:
-				if is_instance_valid(q) and (q as AudioStreamPlayer3D).stream == st and (q as Node3D).global_position.distance_to((n as Node3D).global_position) < 12.0:
+				if is_instance_valid(q) and (q as Node).is_inside_tree() and (q as AudioStreamPlayer3D).stream == st and (q as Node3D).global_position.distance_to((n as Node3D).global_position) < 12.0:
 					dup = true
 					break
 			n.set_meta("audio_emitter", true)

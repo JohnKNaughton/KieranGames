@@ -142,6 +142,7 @@ func _ready() -> void:
 		print("BOOT  player+rig+boat          %7.1f ms" % ((Time.get_ticks_usec() - t1) / 1000.0))
 	_barrels()
 	add_child(load("res://scripts/naval_encounters.gd").new())   # naval agent: enemy boats + sea critters in open-sea patrol zones
+	add_child(load("res://scripts/sea_giants.gd").new())   # sea creature agent: talkable whales, turtle, manta, sunfish
 	for cell in Game.island_kinds:
 		if Game.island_kinds[cell] == "keep":
 			keep_centers.append(Game.cell_center(cell.x, cell.y))
@@ -153,6 +154,7 @@ func _ready() -> void:
 	add_child(preload("res://scripts/eng_safety.gd").new())      # dungeon ammo refills
 	add_child(preload("res://scripts/eng_wind.gd").new())        # Game.wind_dir / wind_strength
 	add_child(preload("res://scripts/eng_dynres.gd").new())      # resolution scaling for 60 fps
+	add_child(load("res://scripts/leviathan_edge.gd").new())    # leviathan agent: Grumbletide tosses us back from the chart's edge
 	var args := OS.get_cmdline_user_args()
 	if not "--noambient" in args:
 		_ambient(home.spawn_point())
@@ -187,8 +189,11 @@ func _ambient(spawn: Vector3) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit:
 		sites["roof"] = hit.position
+	preload("res://scripts/living_world.gd").add_sites(self, sites)   # living world: roof cats, hives, harbours
 	ambient_sites = sites
 	critters = Critters.setup(self, sites)
+	add_child(preload("res://scripts/living_world.gd").new())   # living world: villager routines, night bell
+	add_child(preload("res://scripts/weather_moments.gd").new())   # living world: rainbow, dawn fog, aurora, meteors
 	if OS.get_cmdline_user_args().size() > 0:
 		var clumps := 0
 		for g in get_tree().get_nodes_in_group("cuttable_grass"):
@@ -339,7 +344,7 @@ func _process(delta: float) -> void:
 	var cell := Game.cell_of(p.global_position)
 	if cell != last_cell:
 		last_cell = cell
-		if cell.x >= 0 and cell.x < 5 and cell.y >= 0 and cell.y < 5:
+		if cell.x >= 0 and cell.x < 5 and (cell.y >= 0 or (cell.y == -1 and cell.x >= 1 and cell.x <= 3)) and cell.y < 5:   # row -1: northfront.gd
 			Game.visited[cell] = true
 			var t: float = banner_seen.get(cell, -100.0)
 			if Game.now() - t > 30.0 and Game.island_names.has(cell) and Game.lock_count == 0:
@@ -864,6 +869,9 @@ func _autoshot(dir: String) -> void:
 	shots.append({"name": "17_thornwood_air", "boat": true, "pos": Game.cell_center(0, 0) + Vector3(72, 0, 72), "yaw": PI * 1.25, "pitch": -0.12, "thorn": true})
 	shots.append({"name": "18_horizon", "boat": true, "pos": Game.cell_center(2, 3) + Vector3(0, 0, -150), "yaw": PI * 0.5, "pitch": -0.04})
 	shots.append({"name": "N1_naval_foes", "boat": true, "pos": Vector3(160, 0, 380), "yaw": PI + 0.25, "pitch": -0.16, "heading": 0.0, "spawn": "naval"})   # naval agent: --only=N
+	# --only=W : the friendly sea giants (sea_giants.gd), boat parked beside each
+	for gw in [["W1_humpback", "humpback", 24.0, 11.0], ["W2_blue", "blue", 34.0, 11.0], ["W3_turtle", "turtle", 18.0, 11.0], ["W4_manta", "manta", 16.0, 11.0], ["W5_sunfish", "sunfish", 13.0, 11.0], ["W6_talk", "humpback", 13.0, 11.0], ["W7_turtle_night", "turtle", 18.0, 22.0], ["W8_humpback_far", "humpback", 90.0, 17.5]]:
+		shots.append({"name": gw[0], "boat": true, "pos": Vector3.ZERO, "giant": gw[1], "giant_d": gw[2], "time": gw[3], "pitch": -0.16, "spawn": "talk" if gw[0] == "W6_talk" else ""})
 	# --only=B : Crankshaw close-ups (heading 0 = +Z; wind from astern unless set)
 	var bsea: Vector3 = home.to_global(Vector3(150, 0, 30))
 	shots.append({"name": "B1_boat_quarter", "boat": true, "pos": bsea, "yaw": PI + 0.7, "pitch": -0.28, "heading": 0.0, "wind": Vector2(0, 1)})
@@ -876,6 +884,9 @@ func _autoshot(dir: String) -> void:
 	# ocean swell: a storm and a flat-calm day (B8/B9)
 	shots.append({"name": "B8_boat_storm", "boat": true, "pos": bsea, "yaw": PI * 0.5 + 0.6, "pitch": -0.16, "heading": 0.0, "wind": Vector2(0.8, 0.6), "weather": "storm", "wind_s": 1.0})
 	shots.append({"name": "B9_boat_calm", "boat": true, "pos": bsea, "yaw": PI + 0.9, "pitch": -0.2, "heading": 0.0, "wind": Vector2(0, 1), "wind_s": 0.25})
+	# --only=LV : Grumbletide at the chart's edge (leviathan_edge.gd), "lev_t" s into the toss
+	for lv in [["LV1_rise", 2.2, 11.0, ""], ["LV2_scoop", 3.3, 11.0, ""], ["LV3_toss", 4.6, 11.0, ""], ["LV4_night", 2.4, 22.5, ""], ["LV5_storm", 2.5, 15.0, "storm"], ["LV6_land", 6.0, 11.0, ""]]:
+		shots.append({"name": lv[0], "boat": true, "pos": Vector3(820, 0, -150), "yaw": PI * 0.5, "pitch": -0.2, "heading": PI * 0.5, "spawn": "leviathan", "lev_t": lv[1], "time": lv[2], "weather": lv[3]})
 	# ambient views: cut grass, butterflies, dolphins, pastures, fireflies, a crab
 	var tries := 0
 	while critters == null and tries < 240:
@@ -899,6 +910,7 @@ func _autoshot(dir: String) -> void:
 		var cr = _slot_near("crab", home.spawn_point())
 		if cr:
 			shots.append(_look_at_view("45_beach_crab", cr["pos"], 3.2, 1.2, {"pitch": -0.38}))
+		shots.append_array(preload("res://scripts/living_world.gd").debug_views(self))   # --only=LW : living world
 	# --only=4 renders just the views whose names start with "4" (ambient views)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
@@ -919,6 +931,8 @@ func _autoshot(dir: String) -> void:
 			await get_tree().process_frame
 		time_of_day = s.get("time", 11.0)
 		forced_weather = s.get("weather", "")
+		if has_node("WeatherMoments"):
+			get_node("WeatherMoments").force = s.get("moment", "")
 		if forced_weather == "storm":
 			weather_amt = 1.0
 			storm_amt = 1.0
@@ -929,6 +943,11 @@ func _autoshot(dir: String) -> void:
 		else:
 			weather_amt = 0.0
 			storm_amt = 0.0
+		if s.has("giant") and has_node("SeaGiants"):   # park beside a sea giant, looking at it
+			var gv: Dictionary = get_node("SeaGiants").shot_view(str(s["giant"]), float(s["giant_d"]))
+			s["pos"] = gv["pos"]
+			s["heading"] = gv["heading"]
+			s["yaw"] = gv["yaw"]
 		if s.has("boat"):
 			Game.boat.unlocked = true
 			Game.boat.global_position = s["pos"]
@@ -975,8 +994,15 @@ func _autoshot(dir: String) -> void:
 				Game.boat.speed = minf(Game.boat.speed, 2.5)
 			if i == 41 and sp == "boom":
 				Fx.explosion(base + cf * 7.0 + Vector3(0, 0.3, 0), 3.0)
+			if i == 1 and s.get("setup") is Callable:   # a view can stage its own scene (e.g. battle truce crews)
+				(s["setup"] as Callable).call()
 			if i == 1 and sp == "naval" and has_node("NavalEncounters"):
 				get_node("NavalEncounters").call("shot_lineup", base, cf, side)
+			if i == 1 and sp == "leviathan" and has_node("LeviathanEdge"):
+				get_node("LeviathanEdge").call("debug_start", float(s.get("lev_t", 2.0)))
+			if i == 30 and sp == "talk" and has_node("SeaGiants"):
+				var sgm = get_node("SeaGiants")
+				sgm.talk(sgm.giant(str(s["giant"])))
 			if i == 1 and sp == "dolphins" and critters:
 				critters.spawn_dolphins()
 			if i == 43 and sp == "grasscut":
@@ -986,6 +1012,8 @@ func _autoshot(dir: String) -> void:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(dir + "/" + s["name"] + ".png")
 		print("shot ", s["name"])
+		if sp == "leviathan" and has_node("LeviathanEdge"):
+			get_node("LeviathanEdge").call("debug_abort")
 	get_tree().quit()
 
 
@@ -1051,7 +1079,7 @@ func _perf() -> void:
 	var p = Game.player
 	var views := [
 		["gullhaven", home.spawn_point(), PI, -0.3, false],
-		["windmere", Game.cell_center(2, 2) + Vector3(-30, 2.4, 20), PI * 0.75, -0.2, false],
+		["windmere", Game.cell_center(2, 2) + Vector3(-84, 2.9, 4), -1.33, -0.05, false],   # Gull Square, looking up the spiral city
 		["sailing", home.to_global(Vector3(150, 0, 30)), PI * 1.5, -0.12, true],
 	]
 	if world.galecrag and world.galecrag.has_method("entry_point"):
@@ -1062,6 +1090,23 @@ func _perf() -> void:
 	views.append(["spike_resort", _perf_ground(Game.cell_center(1, 3) + Vector3(-100, 0, 22)), PI, -0.2, false])
 	views.append(["spike_pickleball", _perf_ground(Game.cell_center(1, 3) + Vector3(104, 0, 14)), PI, -0.2, false])
 	views.append(["battle_isle", _perf_ground(Game.cell_center(2, 0) + Vector3(0, 0, 45)), PI, -0.2, false])
+	var nfront = world.get_node_or_null("NorthFront") if world else null   # northfront agent: the secret northern row
+	if nfront and nfront.has_method("perf_views"):
+		for nv in nfront.perf_views():
+			var nva: Array = nv
+			nva.append(_nf_perf_pre.bind(22.5 if str(nva[0]) == "nf_field_night" else 11.0))
+			views.append(nva)
+	# today's content: [name, pos, yaw, pitch, boat, pre (after placing), hold (every measured frame)]
+	views.append(["lullaby", _perf_ground(Game.cell_center(4, 2) + Vector3(0, 0, 40)), 0.0, -0.2, false])
+	views.append(["lullaby_sea", Game.cell_center(4, 2) + Vector3(0, 0, 150), 0.0, -0.1, true])
+	var sg = get_node_or_null("SeaGiants")
+	if sg:
+		var sv: Dictionary = sg.shot_view("humpback", 30.0)
+		views.append(["sea_giants", sv["pos"], sv["yaw"], -0.1, true, func(): Game.boat.rotation.y = sv["heading"]])
+	views.append(["glide_veggie", _perf_ground(Game.cell_center(0, 2)), PI, -0.25, false, _perf_glide_pre, _perf_glide_hold])
+	var lev = get_node_or_null("LeviathanEdge")
+	if lev:
+		views.append(["leviathan", Vector3(825, 0, -150), PI * 0.5, -0.1, true, func(): lev.debug_start(2.3), func(): lev.st = 2.3])
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--perfview="):
@@ -1083,8 +1128,13 @@ func _perf() -> void:
 		Game.rig.yaw = v[2]
 		Game.rig.pitch = v[3]
 		Game.rig.snap()
+		if v.size() > 5:
+			await v[5].call()
+		var hold: Callable = v[6] if v.size() > 6 else Callable()
 		for i in 60:
 			await get_tree().process_frame
+			if hold.is_valid():
+				hold.call()
 		var t0 := Time.get_ticks_usec()
 		perf_acc = [0, 0, 0]
 		var vrid := get_viewport().get_viewport_rid()
@@ -1098,7 +1148,9 @@ func _perf() -> void:
 		var prims := 0.0
 		for i in 300:
 			await get_tree().process_frame
-			dc += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+			if hold.is_valid():
+				hold.call()
+			dc +=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 			objs += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
 			prims += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 			cpu += Performance.get_monitor(Performance.TIME_PROCESS)
@@ -1114,7 +1166,43 @@ func _perf() -> void:
 		if "--perfgpu" in OS.get_cmdline_user_args() and v[0] == "sailing":
 			print("PERFGPU at ", v[0])
 			await _perf_gpu_knobs()
+		if v[0] == "leviathan" and has_node("LeviathanEdge"):
+			get_node("LeviathanEdge").debug_abort()
+		if v[0] == "glide_veggie" and Game.player.glider and Game.player.glider.worn:
+			Game.player.glider.stow("")
 	get_tree().quit()
+
+
+## --perfview=glide_veggie: strap on a Sky Port glider and glide in over Veggie
+## Island from the south, 95 m up (the camera follows her, the flock is near).
+func _perf_glide_pre() -> void:
+	var vi = world.veggie_isle if "veggie_isle" in world else null
+	var pyr = vi.pyramids if vi != null and "pyramids" in vi else null
+	if pyr == null:
+		return
+	Game.player.global_position = pyr.rack.global_position + Vector3(0, 0.3, 0.8)
+	await get_tree().process_frame
+	Game.unlock_time = 0.0
+	pyr.rack.interact()
+	await get_tree().process_frame
+	var g = Game.player.glider
+	if g == null:
+		return
+	Game.player.global_position = vi.global_position + Vector3(0, 95, 170)
+	g.launch(Vector3(0, 0, -1), 13.0)
+	g.test_input = Vector2(0, 0.3)
+
+
+func _perf_glide_hold() -> void:
+	var g = Game.player.glider
+	if g != null and not g.worn:
+		_perf_glide_pre()
+
+
+## --perfview=nf_* (northfront agent): open the secret northern row, set the hour.
+func _nf_perf_pre(hour: float) -> void:
+	Game.set_flag("north_front_open")
+	time_of_day = hour
 
 
 ## Highest collider under (x, z) (mask 1), else sea level + 2 m.

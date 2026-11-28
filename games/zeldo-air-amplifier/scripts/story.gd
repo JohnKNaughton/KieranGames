@@ -85,8 +85,36 @@ static func keep_cleared(id: String) -> void:
 		return
 	Game.set_flag("sigil_" + id)
 	var n := sigils()
+	# cine agent: a proper item-get moment (low hero shot, the Sigil floats up
+	# over Wren's head, then a slow orbit while everyone talks)
+	var Cine = load("res://scripts/cine.gd")
+	var p = Game.player
+	var sig: Node3D = null
+	Cine.begin()
+	if p != null and is_instance_valid(p) and not p.in_boat:
+		var wp: Vector3 = p.global_position
+		var fwd: Vector3 = p.model.global_basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.BACK
+		sig = _sigil_node(id)
+		p.add_child(sig)
+		sig.global_position = wp + fwd * 1.2 + Vector3(0, 0.3, 0)
+		Cine.dolly(wp + fwd * 4.2 + Vector3(0, 0.7, 0), wp + fwd * 3.4 + Vector3(0, 0.9, 0), wp + Vector3(0, 1.6, 0), wp + Vector3(0, 2.1, 0), 2.4, 50.0, 44.0)
+		var tw: Tween = sig.create_tween()
+		tw.tween_property(sig, "global_position", wp + Vector3(0, 2.75, 0), 1.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		Sfx.play("glass", 0.05, 2.0)
+		await Cine.hold(1.3)
+		Cine.flash(_SIGIL_COL.get(id, Color("fff3a0")), 0.5, 0.6)
+		load("res://scripts/fx.gd").light_burst(wp + Vector3(0, 2.75, 0), _SIGIL_COL.get(id, Color("fff3a0")))
+		Cine.emote(p.model, "laugh", 1.6)
 	Music.stinger("item_get")
 	var lines: Array = [["★ Wind Sigil! (%d/3)" % n, "A disc of warm, humming light rises out of the Keep and settles into your hands. The Wind Sigil of %s!" % str(SHORT[id]).split(" ")[0]]]
+	await Game.say(lines)
+	lines = []
+	if sig != null and is_instance_valid(p):
+		var c0: Vector3 = p.global_position
+		var a0: float = atan2(p.model.global_basis.z.x, p.model.global_basis.z.z)
+		Cine.orbit(c0, 4.6, 1.7, a0 + 0.2, a0 + 1.3, 12.0, 50.0, 1.6)
 	match n:
 		1:
 			lines.append(["Wren", "It's... warm. Like it's breathing. That's my first Sigil."])
@@ -97,6 +125,13 @@ static func keep_cleared(id: String) -> void:
 		_:
 			lines.append(["Wren", "That's all three Sigils!"])
 	await Game.say(cast(lines))
+	if sig != null and is_instance_valid(sig):
+		# tucked into her bag (or, with all three, kept for the Citadel scene)
+		var tw2: Tween = sig.create_tween()
+		tw2.tween_property(sig, "scale", Vector3.ONE * 0.01, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		await Cine.hold(0.35)
+		sig.queue_free()
+	Cine.end()
 	if n >= 3:
 		await citadel()
 	else:
@@ -106,21 +141,99 @@ static func keep_cleared(id: String) -> void:
 ## All three Sigils: the Gloam Citadel rises.
 static func citadel() -> void:
 	Game.set_flag("citadel_risen")
-	if Game.rig and Game.rig.has_method("shake"):
-		Game.rig.shake(1.0)
+	# cine agent: the three Sigils spin around Wren and streak away; then a
+	# long look out to sea while the sky turns, thunder and lightning
+	var Cine = load("res://scripts/cine.gd")
+	var Fx = load("res://scripts/fx.gd")
+	var p = Game.player
+	Cine.begin()
+	var ring: Node3D = null
+	var wp: Vector3 = p.global_position if p != null and is_instance_valid(p) else Vector3.ZERO
+	var cit := Vector3(160, 0, 160)
+	var to_c := Vector3(cit.x - wp.x, 0, cit.z - wp.z).normalized()
+	if to_c.length() < 0.1:
+		to_c = Vector3.FORWARD
+	if p != null and is_instance_valid(p):
+		ring = Node3D.new()
+		p.get_parent().add_child(ring)
+		ring.global_position = wp + Vector3(0, 1.4, 0)
+		for i in 3:
+			var s := _sigil_node(KEEPS[i])
+			ring.add_child(s)
+			var a := i * TAU / 3.0
+			s.position = Vector3(cos(a) * 1.6, 0, sin(a) * 1.6)
+		var spin: Tween = ring.create_tween()
+		spin.tween_property(ring, "rotation:y", TAU * 3.0, 2.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		Cine.orbit(wp, 5.5, 1.0, 0.0, 1.6, 2.6, 52.0, 1.5)
+		Sfx.play("glass", 0.05, 2.0)
+	await Cine.hold(2.3)
+	Cine.shake(0.6, 1.2)
+	Cine.flash(Color(1, 1, 1), 0.7, 0.7)
+	Cine.sting("danger")
 	Sfx.play("thunder")
 	Sfx.play("explosion", 0.0, -6.0)
+	if ring != null and is_instance_valid(ring):
+		var up: Tween = ring.create_tween()
+		up.tween_property(ring, "global_position", wp + to_c * 90.0 + Vector3(0, 60, 0), 1.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+		up.tween_callback(ring.queue_free)
+		Cine.track(ring)
 	if Game.hud:
 		Game.hud.toast("The whole sea rumbles...", 4.0)
 	await Game.say(cast([
 		["★", "The three Sigils lift out of your bag and spin around you, faster and faster... then shoot off into the sky like shooting stars."],
+	]))
+	# look out to sea, toward the Citadel's water: the sky darkens, lightning
+	Cine.grade(Color("2a1450"), 0.32, 2.5)
+	Cine.dolly(wp - to_c * 5.0 + Vector3(0, 3.0, 0), wp - to_c * 3.0 + Vector3(0, 2.6, 0), wp + to_c * 120.0 + Vector3(0, 14, 0), wp + to_c * 120.0 + Vector3(0, 8, 0), 10.0, 50.0, 36.0)
+	if p != null and is_instance_valid(p):
+		Cine.turn(p.model, wp + to_c * 10.0)
+	Cine.flash(Color("d8c8ff"), 0.4, 0.5)
+	Cine.shake(0.35, 0.8)
+	await Game.say(cast([
 		["★", "Far across the sea, the water boils. Something huge and dark rises out of the waves, wrapped in Gloam and lightning."],
+	]))
+	Sfx.play("thunder")
+	Cine.flash(Color("d8c8ff"), 0.35, 0.4)
+	# Wren in close-up for her line, everyone else over her shoulder out to sea
+	var sea := func() -> void:
+		Cine.dolly(wp - to_c * 3.5 + Vector3(0, 2.4, 0) + to_c.cross(Vector3.UP) * 1.2, wp - to_c * 2.5 + Vector3(0, 2.2, 0) + to_c.cross(Vector3.UP) * 1.0, wp + to_c * 120.0 + Vector3(0, 8, 0), wp + to_c * 120.0 + Vector3(0, 6, 0), 8.0, 46.0, 40.0)
+	var wren := func() -> void:
+		if p != null and is_instance_valid(p):
+			Cine.face(p.model, 2.4, 1.15, 0.4)
+	Cine.auto({"Wren": wren, "*": sea})
+	await Game.say(cast([
 		["Crankshaw", "...The Gloam Citadel. Alder said it would come back. I hoped he was wrong. He was never wrong. It was INFURIATING."],
 		["Squall", "Okay, I'll say it. That is the scariest castle I've ever seen. And I've seen YOUR boat's paint job."],
 		["Wren", "Rook's in there. I know it. The Sigils went straight for it."],
 		["Crankshaw", "Then we follow them. Hold on to something, girl. And seagull... hold on to HER."],
 	]))
+	Cine.end()
 	Game.set_objective(CITADEL_OBJECTIVE)
+
+
+## cine agent: the glowing Wind Sigil disc used by the Sigil-get and Citadel scenes.
+const _SIGIL_COL := {"galecrag": Color("8fe3ef"), "thornwood": Color("9be86a"), "embermaw": Color("ffb84a")}
+
+
+static func _sigil_node(id: String) -> Node3D:
+	var Toon = load("res://scripts/toon.gd")
+	var c: Color = _SIGIL_COL.get(id, Color("fff3a0"))
+	var root := Node3D.new()
+	root.name = "SigilFx"
+	var disc: MeshInstance3D = Toon.ball(root, 0.42, c, Vector3.ZERO, Vector3(1, 1, 0.22), false)
+	disc.material_override = Toon.mat(c, false, 2.2)
+	var core: MeshInstance3D = Toon.ball(root, 0.2, Color("fffbe8"), Vector3(0, 0, 0.06), Vector3(1, 1, 0.3), false)
+	core.material_override = Toon.mat(Color("fffbe8"), false, 3.0)
+	var l := OmniLight3D.new()
+	l.light_color = c
+	l.light_energy = 2.0
+	l.omni_range = 5.0
+	root.add_child(l)
+	# a slow spin once it's in the tree
+	root.ready.connect(func() -> void:
+		var t2 := root.create_tween().set_loops()
+		t2.tween_property(disc, "rotation:y", TAU, 2.0).from(0.0))
+	return root
 
 
 # ====================================================================== side content
@@ -150,18 +263,30 @@ const SIDE_QUESTS := [
 	["veggie", "The Ember Feast", "Chief Tuberius", "Veggie Survival Island", "Fetch the Ember Pot from Lookout Morel on the volcano rim.", "The three tribes feasted together."],
 	["pickle", "Pickleball Open", "Pickle Pete", "Spike Sands (east courts)", "Beat a captain at singles on Pickle Pete's challenge court. First to 5. Run under the green ring.", "You won at the Pickleball Open!"],
 	["cave", "The Whispering Cave", "Old Moonbeam", "Hollow Crag", "Inside the Hollow Crag one wall hums louder than the others. Bombs might help.", "You found the Whispering Cave."],
-	["disco", "Glow Tiles", "Glitter Gus", "BeeGee Island (south of Windmere)", "On BeeGee Island's dance floor, step on the GOLD tile before it fades. Hit 7 of 10. Talk to Gus to play.", "You're a disco dynamo!"],
+	["pearls", "The Disco Pearls", "The Disco Dolphins", "Dolphin Disco Isle and Pearl Point", "Seven Disco Pearls hide round Dolphin Disco Isle: climb the Glitter Tower against the clock, touch all 8 neon rings, cross the Beat Bridge on the beat, race Zippy down the boardwalk, wake the Glitter Geysers with Spout, pound the drums in the Bass Drum Vault... and one is a secret. Found {pearls}/7.", "All 7 Disco Pearls found! The Disco Dolphins gave you the Mirror Ball Cap."],
+	["disco", "Glow Tiles", "Glitter Gus", "Dolphin Disco Isle (south of Windmere)", "On Dolphin Disco Isle's dance floor, step on the GOLD tile before it fades. Hit 7 of 10. Talk to Gus to play.", "You're a disco dynamo!"],
 	["trivia", "Brain Sprouts!", "Quizmaster Portobello", "Veggie Survival Island (south beach stage)", "Win a Brain Sprouts! quiz match (first to 3 points). Talk to Portobello on the south beach stage to play.", "Brain Sprouts champion! (Play again any time for {cur}.)"],
-	["seeds", "The Heirloom Seeds", "Granny Allium", "Veggie Survival Island and the islands round it", "Find Granny Allium's six glittering seeds: two on Veggie Survival Island, one each on Spearington Isle, Monkeyshine, Spike Sands and BeeGee Island. Bring them to Granny.", "Granny's seed garden is sprouting. And arguing."],
+	["seeds", "The Heirloom Seeds", "Granny Allium", "Veggie Survival Island and the islands round it", "Find Granny Allium's six glittering seeds: two on Veggie Survival Island, one each on Spearington Isle, Monkeyshine, Spike Sands and Dolphin Disco Isle. Bring them to Granny.", "Granny's seed garden is sprouting. And arguing."],
 	["sauce", "Hot Sauce Diplomacy", "Chief Paprika", "Veggie Survival Island / Spike Sands resort", "Carry the Pod Tribe's Volcano Hot Sauce to Tiki Tony at the Spike Sands resort, then tell Chief Paprika what he thought.", "'The Eruption' is on Tiki Tony's menu. The Pods are famous."],
 	["zoo", "The Zoo Passport", "Tour Guide Tilly", "Puddlewick Zoo (north-west of Windmere)", "Get a stamp at every exhibit in Puddlewick Zoo and its Aquarium (poke, pet, wave or cheer at each). Show Tilly at the gate a full passport.", "Honorary Puddlewick Keeper!"],
+	["deep", "Friends of the Deep", "Hummock the humpback", "the open sea (Sea Chart)", "Five gentle giants roam slow loops round the islands: Hummock the humpback (by Mushroom Atoll), Bluebell the blue whale (round Puddlewick Zoo), Mossback the garden turtle (round Gullhaven), Flapjack the manta (round Tollbooth Isle) and Lolly the sunfish (by Bellbuoy Rock). Sail up and say hello to each ({interact} from the boat), then visit Hummock again.", "Hummock gave you the Spout Cap. The whole sea hums your name."],
+	# isles agent (isles_fun.gd): the small islands' multi-step activities
+	["hermits", "Hermit Housing", "Shelly Shellworth, Realtor", "Snapjack Shoal", "Three shivering hermit crabs need new shells: small, medium and big. The empty shells are lying on the beach. Carry each to the crab it fits, then tell Shelly.", "Every hermit crab has a home. Shelly paid commission."],
+	["bottlepost", "Bottle Post", "Cap'n Corky", "Bottle Beach, and the islands its bottles point to", "Follow Cap'n Corky's message bottles from island to island: a lonely palm, an island of lanterns, the biggest bird in the biggest bath... then back to Bottle Beach to dig.", "Cap'n Corky's treasure dug up on Bottle Beach."],
+	["permit", "Permission to Sit", "Tollbooth Isle's bench", "Tollbooth Isle", "Sitting on Tollbooth Isle's bench needs a Permit. Bertie will only stamp it after Brenda, and Brenda only after Bertie. Perhaps the suggestion box can help?", "Double-stamped, and the best sit of your life."],
+	["potion", "A Potion of Mild Fizz", "Sheila (Retired Sea Witch)", "Kelpie Cove", "Find a glowing snail, a starfish and some kelp on Kelpie Cove, and add them to Sheila's cauldron in rhyme order: \"Snail to glow, star to shine, kelp goes last to make it brine!\"", "The potion fizzed. Mildly."],
+	["orrery", "The Drowned Orrery", "Crankshaw", "the whirlpool west of the Hollow Crag (B4)", "A whirlpool with a brass bell on it, west of the Hollow Crag. Sail (or swim) into it: there's a whole drowned star-tower down there, and something in it is counting.", "You beat Professor Octavo and read the Star-Keepers' Log. The Gloam came from a fallen star..."],   # dungeon_orrery.gd (dungeon2 agent)
+	["ducklings", "Duck, Duck, Duckling", "The Duck", "Giant's Bathtub", "The Duck's four ducklings are lost round Giant's Bathtub (one paddled out to sea on a lily pad). Walk up to each one and lead it home.", "All four ducklings are home. The Duck gave you a hat. QUACK."],
 ]
+
+## Dolphin Disco Isle's Disco Pearls (disco_pearls.gd), flags dp_<id>.
+const DISCO_PEARLS := ["tower", "rings", "beat", "secret", "spout", "race", "pound"]
 
 ## Gem Shard sources. 4 shards = +1 Health Gem; keep the count a multiple
 ## of 4 (20 shards = 5 Gems). economy_steps.gd checks each id has a source.
 const SHARDS := ["lighthouse", "sentinel", "ledge", "dig", "sunken", "bandit", "volley", "cave", "aqueduct", "treetop", "lamplighter", "windmill", "disco", "gk_chimney", "tw_sprouts", "em_vault", "trivia", "seeds", "zoo", "pickle"]
 ## Every Gem Container flag in the game (for completion).
-const CONTAINERS := ["c_home_windmill", "c_embermaw", "c_galecrag", "c_thornwood", "c_isle_0_2", "c_isle_3_0", "isle_1_3", "c_sec_0_1", "mk_container", "c_shop", "c_hoofbeat"]
+const CONTAINERS := ["c_home_windmill", "c_embermaw", "c_galecrag", "c_thornwood", "c_isle_0_2", "c_isle_3_0", "isle_1_3", "c_sec_0_1", "mk_container", "c_shop", "c_hoofbeat", "c_orrery"]
 ## Out-of-the-way treasure chests (chest ids) counted by completion():
 ## Rook's stash, the Keep ledge secrets, the veggie tube and the battle wreck.
 const SECRET_CHESTS := ["rook_stash", "gk_secret", "tw_secret", "vg_tube", "battle_wreck"]
@@ -173,6 +298,12 @@ const COSMETICS := {
 	"cat_ears": ["Whisker Ears", "A headband with fuzzy cat ears, from Nettie. Whiskers chewed one ear. It adds character."],
 	"feather_cap": ["Gull Feather Cap", "A cap stuck with gull feathers, from the top of Driftwood Key. Squall pretends not to notice."],
 	"keeper_cap": ["Keeper's Cap", "Wick's spare lighthouse cap. Its little lamp glows at night."],
+	"spout_cap": ["Spout Cap", "A squishy blue whale beanie with a little white spout on top, from Hummock. It hums when it's windy."],
+	"skimmer": ["Skimmer Bandana", "Mo's lucky stone-skipping bandana, for skipping ten. It's been washed. Once."],
+	"bucket_hat": ["Champion's Bucket", "The Cactus Key Sandcastle Contest trophy: a little red bucket. Crabs salute it."],
+	"beret": ["Painter's Beret", "Ines's spare beret. Everything you look at seems more meaningful."],
+	"mirror_cap": ["Mirror Ball Cap", "A glittering mirror-ball beanie from The Disco Dolphins, for finding all seven Disco Pearls. Throws little sparkles on everything."],
+	"duck_hat": ["Duckling Hat", "A small yellow rubber duck that sits on your head. A gift from The Duck. Peep."],
 }
 
 
@@ -197,7 +328,7 @@ static func side_quests() -> Array:
 		var st := quest_state(q[0])
 		if st == "hidden":
 			continue
-		out.append({"id": q[0], "title": q[1], "giver": q[2], "where": q[3], "state": st, "text": Game.fmt(q[4] if st == "active" else q[5])})
+		out.append({"id": q[0], "title": q[1], "giver": q[2], "where": q[3], "state": st, "text": Game.fmt(str(q[4] if st == "active" else q[5]).replace("{pearls}", str(pearl_count())))})
 	return out
 
 
@@ -219,6 +350,14 @@ static func finish_quest(id: String) -> void:
 	var q := quest_row(id)
 	if Game.hud and not q.is_empty():
 		Game.hud.toast("Side quest complete: " + str(q[1]), 4.0)
+
+
+static func pearl_count() -> int:
+	var n := 0
+	for id in DISCO_PEARLS:
+		if Game.flag("dp_" + id):
+			n += 1
+	return n
 
 
 static func shards() -> int:

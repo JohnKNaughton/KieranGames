@@ -18,6 +18,7 @@ const PropsScript = preload("res://scripts/props.gd")
 const Enemies = preload("res://scripts/enemies.gd")
 const Grapple = preload("res://scripts/grapple.gd")
 const Story = preload("res://scripts/story.gd")
+const Cine = preload("res://scripts/cine.gd")   # cine agent: shared cutscene camera kit
 
 const FEATHERS := ["feather_crowley", "feather_mushroom", "feather_whale"]
 const ROCK := Color("5a5f73")
@@ -431,6 +432,10 @@ func start_boss() -> void:
 	boss_started = true
 	door_nest.close()
 	Game.set_flag("boss_active", true)
+	# cine agent: speaker-driven shots (Thundertum over Wren's shoulder, close-ups)
+	Cine.begin(self)
+	Cine.sting("danger")
+	Cine.boss_auto(chick, ["Thundertum", "???"], 16.0, 3.0)
 	await Game.say([
 		["???", "PSST! Hey! You! Over here, in the cage! The one that smells like regret!"],
 		["Seagull", "Name's Squall. Don't stare, it's rude. Also? Don't. Move. HE's waking up."],
@@ -443,6 +448,7 @@ func start_boss() -> void:
 		["Thundertum", "BWAAAAK! *happy flapping*"],
 		["Squall", "Translation: 'Is that a snack I can PLAY with first?' ...Kid, he flies. You don't. Shoot him outta the sky, or yank him down with that claw. Then BONK him while he's seeing stars!"],
 	])
+	Cine.end()
 	if is_instance_valid(chick):
 		chick.wake()
 
@@ -459,13 +465,19 @@ func on_chick_round(round_left: int) -> void:
 func on_chick_beaten() -> void:
 	Game.set_flag("gk_boss")
 	Game.set_flag("boss_active", false)
+	var ck: Node3D = chick
 	chick = null
 	Music.stinger("item_get")
+	Cine.begin(self)
+	Cine.boss_auto(ck, ["Thundertum"], 14.0, 2.5)
+	if ck != null and is_instance_valid(ck):
+		Cine.emote(ck, "sad", 3.0)
 	await Game.say([
 		["Thundertum", "Bwa... bwaaaa... *sniffle*"],
 		["Squall", "Translation: 'I'm telling my MOM.' ...Yeah. That's the part that worries me."],
 		["★", "Thundertum flaps off into the clouds, wobbling like a pillow in a hurricane. Something shiny falls out of its fluff."],
 	])
+	Cine.end()
 	_after_boss_props()
 	door_nest.open(false, false)
 	var tw := create_tween()
@@ -533,10 +545,12 @@ func warp(inside: bool) -> void:
 	if inside and not Game.flag("gk_entered"):
 		Game.set_flag("gk_entered")
 		Game.set_objective("Explore Galecrag Keep and find Rook")
-		await Game.say([
-			["Wren", "Whoa. The whole top of the keep is... floating?!"],
-			["Wren", "The Gloam's wind tore it right off. Rook, I'm coming!"],
-		])
+		Cine.begin(self)
+		Cine.establish(-global_basis.z)
+		await Game.say([["Wren", "Whoa. The whole top of the keep is... floating?!"]])
+		Cine.face(p.model, 2.4, 1.15, 0.45)
+		await Game.say([["Wren", "The Gloam's wind tore it right off. Rook, I'm coming!"]])
+		Cine.end()
 	elif not inside and Game.flag("gk_boss") and not Game.flag("galecrag_done"):
 		await victory()
 
@@ -571,12 +585,20 @@ func _eye_dark() -> void:
 func victory() -> void:
 	Game.lock()
 	var eye_pos: Vector3 = keep_node.to_global(Vector3(0, 14, 2.2))
+	# cine agent: look up at the Keep's eye as the seal bursts, then stage the banter
+	Cine.begin(self)
+	Cine.keep_auto(eye_pos)
+	var wp0: Vector3 = Game.player.global_position
+	Cine.dolly(wp0 + (wp0 - eye_pos).normalized() * 6.0 + Vector3(0, 1.0, 0), wp0 + (wp0 - eye_pos).normalized() * 4.0 + Vector3(0, 0.8, 0), eye_pos + Vector3(0, -4, 0), eye_pos, 2.0, 55.0, 42.0)
 	for i in 4:
+		Cine.shake(0.15, 0.25)
 		PropsScript.fx_burst(eye_pos + Vector3(randf_range(-3, 3), randf_range(-2, 2), 0), [Color("fff3a0"), Color("c9c0ff"), WIND].pick_random(), 14)
 		PropsScript.fx_burst(keep_node.to_global(Vector3(randf_range(-3, 3), randf_range(2, 9), 3)), Color("fff3a0"), 12)
 		Sfx.play("glass", 0.05, 2.0)
 		await get_tree().create_timer(0.3).timeout
 	_eye_dark()
+	Cine.flash(Color(1, 0.97, 0.85), 0.55, 0.7)
+	Cine.shake(0.3, 0.5)
 	Music.stinger("victory")
 	Game.unlock()
 	await Game.say([
@@ -593,6 +615,7 @@ func victory() -> void:
 		["Wren", "Okay! OKAY. Squall says the Gloamwing keeps moving Rook between the Keeps. And it wants the Sigils. So we get them first. Together. Nicely."],
 		["Squall & Crankshaw", "...Hmph."],
 	])
+	Cine.end()
 	Game.set_flag("galecrag_done")
 	if Game.slot_item == "" or Game.slot_item in ["pebble", "receipt", "portrait"]:
 		Game.slot_item = "squall"

@@ -14,7 +14,7 @@ const Ocean = preload("res://scripts/ocean.gd")   # floaters ride the swell
 const NEAR := 62.0      # spawn inside this (metres from camera)
 const FAR := 88.0       # pool beyond this
 const CAPS := {"butterfly": 6, "firefly": 6, "crab": 8, "frog": 5, "chicken": 8, "sheep": 8, "goat": 3,
-	"gull": 6, "turtle": 4, "dog": 1, "cat": 1}
+	"gull": 6, "turtle": 4, "dog": 1, "cat": 3, "bees": 4, "gullwheel": 2, "fishjump": 2}
 
 
 static func setup(main: Node3D, sites: Dictionary) -> Node:
@@ -104,6 +104,17 @@ class Director extends Node3D:
 			if space.intersect_ray(q).is_empty():
 				_slot("turtle", Vector3(w.x, Game.WATER_Y, w.z))
 				n += 1
+		# living world: more roof cats (main.gd raycasts Windmere ridges), bees at
+		# the hives and a few flower spots, gull wheels + jumping fish at harbours
+		for rp in sites.get("roofs", []):
+			_slot("cat", rp)
+		for bp in sites.get("hives", []):
+			_slot("bees", bp)
+		for bq in _sample(grass, 10, 30.0):
+			_slot("bees", bq)
+		for hp in sites.get("harbours", []):
+			_slot("gullwheel", hp)
+			_slot("fishjump", Vector3(hp.x, Game.WATER_Y, hp.z))
 
 	func _slot(t: String, p: Vector3) -> void:
 		slots.append({"type": t, "pos": p, "node": null, "cool": 0.0})
@@ -136,6 +147,12 @@ class Director extends Node3D:
 		match t:
 			"butterfly":
 				return day and w == "clear"
+			"bees":
+				return day and w == "clear"
+			"gullwheel":
+				return w != "storm" and tod > 5.8 and tod < 20.0
+			"fishjump":
+				return w != "storm"
 			"firefly":
 				return night and w != "storm"
 			"frog", "turtle", "gull":
@@ -242,6 +259,12 @@ class Director extends Node3D:
 				return Dog.new()
 			"cat":
 				return Cat.new()
+			"bees":
+				return Bees.new()
+			"gullwheel":
+				return GullWheel.new()
+			"fishjump":
+				return FishSpot.new()
 		return Critter.new()
 
 	# ------------------------------------------------------------------ sea
@@ -935,18 +958,28 @@ class Dog extends Critter:
 		var p = pl()
 		var d := pdist()
 		var moving: bool = p != null and Vector2(p.velocity.x, p.velocity.z).length() > 1.0
-		if follow <= 0.0 and cd <= 0.0 and d < 7.0 and d > 2.0 and moving and not p.in_boat:
-			follow = randf_range(4.0, 7.0)
+		# living world: once Wren comes close he adopts her and tags along all over
+		# Gullhaven (on foot), sitting whenever she stops; he waits at the dock
+		var hc := Game.cell_center(0, 4)
+		var on_isle: bool = p != null and not p.in_boat and Vector2(p.global_position.x - hc.x, p.global_position.z - hc.z).length() < 58.0
+		if follow <= 0.0 and cd <= 0.0 and d < 7.0 and d > 2.0 and moving and on_isle:
+			follow = 9999.0
 			Sfx.play_at("woof", global_position, 0.1, -3.0)
+		if follow > 0.0 and not on_isle:
+			follow = 0.0
+			cd = 3.0
+		if follow > 0.0 and d > 30.0:
+			follow = 0.0     # lost her (teleport / cutscene): trot back later
+			cd = 6.0
+		if follow > 0.0 and moving and randf() < delta * 0.05:
+			Sfx.play_at("woof", global_position, 0.1, -5.0)
 		tail.rotation.y = sin(t * (18.0 if d < 8.0 else 5.0)) * 0.7
+		var chatting: bool = Game.hud != null and Game.hud.dialog_active
 		if follow > 0.0 and p != null:
-			follow -= delta
-			if follow <= 0.0:
-				cd = randf_range(8.0, 14.0)
 			var to_p: Vector3 = p.global_position - global_position
 			to_p.y = 0.0
-			if to_p.length() > 2.2 and global_position.distance_to(home) < 26.0:
-				var v := to_p.normalized() * minf(5.5, to_p.length() * 1.5)
+			if not chatting and to_p.length() > 2.2 and Vector2(global_position.x - hc.x, global_position.z - hc.z).length() < 58.0:
+				var v := to_p.normalized() * minf(5.5 if to_p.length() < 9.0 else 8.0, to_p.length() * 1.5)
 				var np := global_position + v * delta
 				var gy := ground(np.x, np.z, -100.0)
 				if gy > 1.2 and absf(gy - global_position.y) < 0.8:
@@ -1183,3 +1216,135 @@ class Flock extends Node3D:
 			for w in b.get_children():
 				if w.has_meta("sx"):
 					(w as Node3D).rotation.z = sin(t * 6.0 + i * 0.7) * 0.55 * float(w.get_meta("sx"))
+
+
+# ====================================================================== living world
+
+## A little cloud of bees bobbing round a hive or a flower patch (day). Two
+## MultiMeshes (striped bodies + wing flickers) = 2 draw calls per swarm.
+class Bees extends Critter:
+	var body_mm: MultiMesh
+	var wing_mm: MultiMesh
+	var seeds: Array = []
+	var buzz: Node3D
+	const N := 8
+
+	func build() -> void:
+		body_mm = MultiMesh.new()
+		body_mm.transform_format = MultiMesh.TRANSFORM_3D
+		body_mm.mesh = Toon.sphere_mesh(0.09, -1.0, 6, 4)
+		body_mm.instance_count = N
+		wing_mm = MultiMesh.new()
+		wing_mm.transform_format = MultiMesh.TRANSFORM_3D
+		wing_mm.mesh = Toon.box_mesh(Vector3(0.16, 0.01, 0.07))
+		wing_mm.instance_count = N
+		for i in N:
+			seeds.append(Vector3(randf() * TAU, randf_range(0.5, 1.6), randf_range(0.6, 2.2)))
+		var bm := Toon.mat(Color("ffc21a"), false)
+		var wm := Toon.mat(Color("f4fbff"), false)
+		for pair in [[body_mm, bm], [wing_mm, wm]]:
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = pair[0]
+			mi.material_override = pair[1]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.custom_aabb = AABB(Vector3(-3, -0.5, -3), Vector3(6, 3, 6))
+			model.add_child(mi)
+		# the buzz loop rides ambience_world's emitter groups (living_sfx.gd)
+		buzz = Node3D.new()
+		buzz.position.y = 1.0
+		buzz.add_to_group("audio_bees")
+		model.add_child(buzz)
+
+	func _process(delta: float) -> void:
+		t += delta
+		var scare := 1.0 if pdist() < 1.8 else 0.0
+		for i in N:
+			var s: Vector3 = seeds[i]
+			var k := t * (1.1 + i * 0.07) + s.x
+			var p := Vector3(cos(k) * s.z + sin(k * 3.3) * 0.25, s.y + sin(k * 2.7 + i) * 0.25 + scare * 0.8, sin(k * 1.3) * s.z)
+			var yaw := k + PI * 0.5
+			var b := Basis(Vector3.UP, yaw)
+			body_mm.set_instance_transform(i, Transform3D(b.scaled(Vector3(0.8, 0.8, 1.4)), p))
+			var flap := 0.6 + 0.4 * sin(t * 60.0 + i)
+			wing_mm.set_instance_transform(i, Transform3D(b * Basis().scaled(Vector3(flap, 1.0, 1.0)), p + Vector3(0, 0.06, 0)))
+
+
+## Gulls wheeling in slow circles over a harbour (dawn to dusk), crying now
+## and then. Bodies + wings are 2 MultiMeshes (2 draw calls for the flock).
+class GullWheel extends Critter:
+	var body_mm: MultiMesh
+	var wing_mm: MultiMesh
+	var seeds: Array = []
+	var cry := 4.0
+	const N := 7
+
+	func build() -> void:
+		body_mm = MultiMesh.new()
+		body_mm.transform_format = MultiMesh.TRANSFORM_3D
+		body_mm.mesh = Toon.sphere_mesh(0.22, -1.0, 8, 4)
+		body_mm.instance_count = N
+		wing_mm = MultiMesh.new()
+		wing_mm.transform_format = MultiMesh.TRANSFORM_3D
+		wing_mm.mesh = Toon.box_mesh(Vector3(0.9, 0.04, 0.3))
+		wing_mm.instance_count = N * 2
+		for i in N:
+			# radius, height, speed (signed: some wheel the other way), phase
+			seeds.append(Vector4(randf_range(7.0, 16.0), randf_range(9.0, 17.0), randf_range(0.18, 0.32) * (1.0 if i % 3 else -1.0), randf() * TAU))
+		var pairs := [[body_mm, Toon.mat(Color("fbfbf8"), false)], [wing_mm, Toon.mat(Color("dfe3ea"), false)]]
+		for pair in pairs:
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = pair[0]
+			mi.material_override = pair[1]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.custom_aabb = AABB(Vector3(-20, 0, -20), Vector3(40, 24, 40))
+			model.add_child(mi)
+
+	func reset() -> void:
+		t = randf() * 30.0
+
+	func _process(delta: float) -> void:
+		t += delta
+		for i in N:
+			var s: Vector4 = seeds[i]
+			var a := s.w + t * s.z
+			var r := s.x + sin(t * 0.2 + i) * 2.0
+			var p := Vector3(cos(a) * r, s.y + sin(t * 0.5 + i * 1.7) * 1.2, sin(a) * r)
+			# fly along the tangent, banking into the turn
+			var tang := Vector3(-sin(a), 0, cos(a)) * signf(s.z)
+			var yaw := atan2(tang.x, tang.z)
+			var b := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, -0.35 * signf(s.z))
+			body_mm.set_instance_transform(i, Transform3D(b.scaled(Vector3(0.7, 0.7, 1.5)), p))
+			var glide := fmod(t * 0.4 + i * 0.37, 1.0) < 0.6
+			var flap := 0.12 if glide else sin(t * 7.0 + i) * 0.55
+			for sx in [-1.0, 1.0]:
+				var wb := b * Basis(Vector3.BACK, flap * sx)
+				var off: Vector3 = wb * Vector3(0.45 * sx, 0.02, 0.0)
+				wing_mm.set_instance_transform(i * 2 + (0 if sx < 0.0 else 1), Transform3D(wb, p + off))
+		cry -= delta
+		if cry <= 0.0:
+			cry = randf_range(5.0, 11.0)
+			if pdist() < 45.0:
+				Sfx.play_at("gull", global_position + Vector3(0, 12, 0), 0.15, -6.0)
+
+
+## A harbour spot where fish leap now and then while Wren is about on foot
+## (sailing has its own fish around the boat).
+class FishSpot extends Critter:
+	var cd := 2.0
+
+	func _process(delta: float) -> void:
+		cd -= delta
+		if cd > 0.0:
+			return
+		cd = randf_range(3.0, 7.0)
+		var p = pl()
+		if p == null or p.in_boat or pdist() > 40.0:
+			return
+		var a := randf() * TAU
+		var pos := global_position + Vector3(cos(a), 0, sin(a)) * randf_range(4.0, 14.0)
+		var q := PhysicsRayQueryParameters3D.create(Vector3(pos.x, 30, pos.z), Vector3(pos.x, -1.0, pos.z), 1)
+		if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			return
+		var f := Fish.new()
+		get_parent().add_child(f)
+		f.launch(pos, randf() * TAU)

@@ -21,8 +21,8 @@ const W := preload("res://scripts/ui_widgets.gd")
 const STORY := preload("res://scripts/story.gd")
 const CITADEL_POS := Vector3(160, 0, 160)
 
-const TABS := ["items", "chart", "journal", "settings", "controls", "system"]
-const TAB_NAMES := ["Items", "Sea Chart", "Journal", "Settings", "Controls", "System"]
+const TABS := ["items", "chart", "journal", "settings", "controls", "coop", "photos", "system"]
+const TAB_NAMES := ["Items", "Sea Chart", "Journal", "Settings", "Controls", "Co-op", "Photos", "System"]
 const SETTING_ROWS := ["#Sound", "master_vol", "music_vol", "sfx_vol", "voice_vol", "ambience_vol",
 	"#Camera", "mouse_sens", "pad_cam_speed", "invert_x", "invert_y",
 	"#Game", "text_speed", "text_size", "glyphs", "rumble", "tips",
@@ -63,6 +63,7 @@ var toast_glyph: Control
 var banner_label: Label
 var banner_sub: Label
 var banner_card: Control
+var banner_block := false        # leviathan_edge.gd: no island title cards mid-toss
 var banner_deco: Control
 var timer_label: Label
 var hint_label: Label
@@ -175,6 +176,7 @@ func _ready() -> void:
 	root.theme = th
 	add_child(root)
 	_build()
+	add_child(preload("res://scripts/photo_mode.gd").new())   # photo agent: Photo Mode (P / Photos tab)
 	Game.stats_changed.connect(_refresh)
 	Game.objective_changed.connect(func(t): objective_label.text = ("◆ " + t) if t != "" else "")
 	_refresh()
@@ -415,7 +417,7 @@ func _build() -> void:
 		var l := _label(TAB_NAMES[i], 22, Color.WHITE, 5)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(l)
-		cell.custom_minimum_size = Vector2(168, 44)
+		cell.custom_minimum_size = Vector2(minf(150.0, 1080.0 / TABS.size() - 6.0), 44)   # photo agent: fits 8 tabs
 		var idx := i
 		cell.gui_input.connect(func(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
@@ -597,6 +599,8 @@ func toast(text: String, dur: float = 3.5) -> void:
 
 ## Island / area title card; `sub` is an optional small line under the name.
 func banner(text: String, sub: String = "") -> void:
+	if banner_block:
+		return
 	# no automatic "Chart C4" subtitle: just the name, Wind Waker style
 	banner_label.text = text
 	banner_sub.text = sub
@@ -840,7 +844,7 @@ func _dialog_tick(delta: float) -> void:
 	name_tag.position = dialog_panel.position + Vector2(36, -name_tag.size.y + 10)
 	adv_arrow.position = dialog_panel.position + dialog_panel.size - Vector2(56, 46)
 	adv_arrow.visible = not typing and not choosing
-	skip_hint.visible = not choosing
+	skip_hint.visible = not choosing and not preload("res://scripts/cine.gd").active()   # cine agent: the cutscene ring replaces it
 	skip_hint.position = dialog_panel.position + Vector2(dialog_panel.size.x - 250, dialog_panel.size.y + 2)
 	if Game.now() - dialog_opened <= 0.18:
 		return
@@ -1422,6 +1426,11 @@ func _build_tab() -> void:
 		"controls":
 			_build_controls()
 			foot = [["tab_prev", ""], ["tab_next", "Tabs"], ["cancel", "Close"]]
+		"coop":   # couch co-op (coop.gd)
+			preload("res://scripts/coop.gd").ensure().build_menu(self, menu_content)
+			foot = [["nav", "Choose"], ["confirm", "Add / remove"], ["cancel", "Close"]]
+		"photos":   # photo mode + gallery (photo_mode.gd)
+			foot = preload("res://scripts/photo_mode.gd").build_tab(self)
 		"system":
 			_build_system()
 			foot = [["nav", "Choose"], ["confirm", "Select"], ["cancel", "Close"]]
@@ -1610,7 +1619,7 @@ func _build_controls() -> void:
 	right.add_child(_label("MOVES", 16, UI.SKY, 4))
 	for m in [["Backflip", "Crouch + Jump"], ["Long jump", "Run, Crouch + Jump"], ["Side flip", "Turn back + Jump"],
 			["Triple jump", "Jump x3 while running"], ["Wall kick", "Jump at a wall, Jump"], ["Ground pound", "Crouch in the air"],
-			["Dive", "Attack in the air"], ["Finisher", "Sword x3"], ["Spin attack", "Hold Attack, release"], ["Switch target", "Locked on: flick camera"]]:
+			["Dive", "Attack in the air"], ["Hang glider", "Steer, fwd dive, back climb"], ["Finisher", "Sword x3"], ["Spin attack", "Hold Attack, release"], ["Switch target", "Locked on: flick camera"]]:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 12)
 		var n := _label(str(m[0]), 19, UI.GOLD_SOFT, 4)
@@ -1676,6 +1685,11 @@ func _menu_input() -> void:
 		_set_tab(tab - 1)
 		return
 	var t: String = TABS[tab]
+	if t == "coop":   # couch co-op (coop.gd)
+		if not preload("res://scripts/coop.gd").ensure().menu_input(self):
+			UI.play_ui("close")
+			_close_overlays()
+		return
 	if t == "settings":
 		if not _settings_input():
 			_close_overlays()
@@ -1700,6 +1714,8 @@ func _menu_input() -> void:
 		_set_tab(tab + lr)
 		return
 	match t:
+		"photos":   # photo mode + gallery (photo_mode.gd)
+			preload("res://scripts/photo_mode.gd").tab_input(self)
 		"items":
 			if menu_entries.is_empty():
 				return

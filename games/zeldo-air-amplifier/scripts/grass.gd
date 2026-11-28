@@ -206,6 +206,8 @@ static func auto_scatter(main: Node3D, spawn: Vector3 = Vector3.INF) -> Dictiona
 		var c: Vector3 = Game.cell_center(cell.x, cell.y)
 		var step := 3.5 if kind != "small" else 4.0
 		var R := 74.0
+		if kind == "hub":
+			R = 118.0   # Windmere: the pastures are outside the city walls
 		var grass_pts: Array = []
 		var x := -R
 		while x <= R:

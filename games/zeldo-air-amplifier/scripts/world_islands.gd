@@ -10,6 +10,7 @@ const GalecragScript = preload("res://scripts/keep_galecrag.gd")
 const EmbermawScript = preload("res://scripts/keep_embermaw.gd")
 const ThornwoodScript = preload("res://scripts/keep_thornwood.gd")
 const Story = preload("res://scripts/story.gd")
+const Cine = preload("res://scripts/cine.gd")   # cine agent: shared cutscene camera kit
 const Grapple = preload("res://scripts/grapple.gd")
 const WindmereScript = preload("res://scripts/windmere.gd")
 const HoofbeatScript = preload("res://scripts/horse_island.gd")
@@ -19,9 +20,11 @@ const VeggieScript = preload("res://scripts/veggie_island.gd")
 const BeeGeeScript = preload("res://scripts/beegee_island.gd")
 const BattleScript = preload("res://scripts/battle_island.gd")
 const ZooScript = preload("res://scripts/zoo_island.gd")
+const LullabyScript = preload("res://scripts/lullaby_island.gd")
 const LandIsles = preload("res://scripts/land_isles.gd")
 const LandSea = preload("res://scripts/land_sea.gd")
 const GfxMesh = preload("res://scripts/gfx_mesh.gd")
+const IslesFun = preload("res://scripts/isles_fun.gd")   # a mini-activity per small island (isles agent)
 
 const SAND := Color("f2dc9b")
 const GRASS := Color("54a83c")
@@ -35,14 +38,14 @@ const SMALL := [
 	{"cell": Vector2i(0, 3), "name": "Monkeyshine Isle", "kind": "monkey"},   # monkey_island.gd
 	{"cell": Vector2i(1, 3), "name": "Spike Sands", "kind": "custom", "script": "volley"},   # volleyball_island.gd (Lonely Palm moved to 1,2)
 	{"cell": Vector2i(1, 2), "name": "Lonely Palm", "kind": "sparkle", "reward": "container", "id": "isle_1_3", "offset": Vector3(75, 0, 75)},
-	{"cell": Vector2i(2, 3), "name": "BeeGee Island", "kind": "custom", "script": "beegee"},   # beegee_island.gd (Bottle Beach moved to 2,4)
+	{"cell": Vector2i(2, 3), "name": "Dolphin Disco Isle", "kind": "custom", "script": "beegee"},   # beegee_island.gd (Bottle Beach moved to 2,4)
 	{"cell": Vector2i(2, 4), "name": "Bottle Beach", "kind": "sparkle", "reward": "bottle", "id": "isle_2_3", "offset": Vector3(90, 0, 70)},   # moved: shares Twin Teeth's cell
 	{"cell": Vector2i(3, 3), "name": "Tollbooth Isle", "kind": "trader", "npc": "Barnaby, Tollkeeper"},
 	{"cell": Vector2i(4, 3), "name": "Mushroom Atoll", "kind": "chest_high", "glass": 50, "grass": Color("a98be0"), "mushrooms": true, "feather": "feather_mushroom"},
 	{"cell": Vector2i(0, 2), "name": "Veggie Survival Island", "kind": "custom", "script": "veggie"},   # veggie_island.gd (Old Watchtower moved to 0,1)
 	{"cell": Vector2i(1, 2), "name": "Kelpie Cove", "kind": "trader", "npc": "Sheila (Retired Sea Witch)"},
 	{"cell": Vector2i(3, 2), "name": "Bellbuoy Rock", "kind": "targets", "quiver": true},
-	{"cell": Vector2i(4, 2), "name": "Scarecrow Isle", "kind": "trader", "npc": "Crowley"},
+	{"cell": Vector2i(4, 2), "name": "Lullaby Island", "kind": "custom", "script": "lullaby"},   # lullaby_island.gd (Scarecrow Isle moved to 4,1)
 	{"cell": Vector2i(0, 1), "name": "Lantern Rock", "kind": "sparkle", "reward": "glass40", "secret": "container", "offset": Vector3(-55, 0, 40)},
 	{"cell": Vector2i(0, 1), "name": "Old Watchtower", "kind": "heart", "tower": true, "id": "isle_0_2", "offset": Vector3(65, 0, -45)},   # moved: shares Lantern Rock's cell
 	{"cell": Vector2i(1, 1), "name": "Puddlewick Zoo", "kind": "custom", "script": "zoo"},   # zoo_island.gd (Cactus Key moved to 2,1)
@@ -50,6 +53,7 @@ const SMALL := [
 	{"cell": Vector2i(2, 1), "name": "Cactus Key", "kind": "crabs", "glass": 40, "count": 3, "grass": Color("e3c07a"), "cactus": true, "id": "isle_1_1", "offset": Vector3(95, 0, -70)},   # moved: shares Whale Bones' cell
 	{"cell": Vector2i(3, 1), "name": "Painter's Perch", "kind": "trader", "npc": "Ines the Painter"},
 	{"cell": Vector2i(4, 1), "name": "Giant's Bathtub", "kind": "trader", "npc": "The Duck"},
+	{"cell": Vector2i(4, 1), "name": "Scarecrow Isle", "kind": "trader", "npc": "Crowley", "id": "isle_4_2", "offset": Vector3(60, 0, 95)},   # moved: shares Giant's Bathtub's cell
 	{"cell": Vector2i(1, 0), "name": "Mizzen's Market", "kind": "trader", "npc": "Mizzen the Mysterious"},
 	{"cell": Vector2i(2, 0), "name": "Fort Turtlebury", "kind": "custom", "script": "battle"},   # battle_island.gd (Frostbite Islet moved to 3,0)
 	{"cell": Vector2i(3, 0), "name": "Stormwatch Spire", "kind": "heart"},
@@ -73,9 +77,11 @@ var hoofbeat       # horse_island.gd (Hoofbeat Isle, cell 3,4)
 var monkey_isle    # monkey_island.gd (Monkeyshine Isle, cell 0,3)
 var volley         # volleyball_island.gd (Spike Sands, cell 1,3)
 var veggie_isle    # veggie_island.gd (Veggie Survival Island, cell 0,2)
-var beegee_isle    # beegee_island.gd (BeeGee Island, cell 2,3)
+var beegee_isle    # beegee_island.gd (Dolphin Disco Isle, cell 2,3)
 var battle_isle    # battle_island.gd (Fort Turtlebury, cell 2,0)
 var zoo_isle       # zoo_island.gd (Puddlewick Zoo, cell 1,1)
+var lullaby_isle   # lullaby_island.gd (Lullaby Island, cell 4,2)
+var north_front    # northfront.gd (the secret northern row, cells 1..3,-1)
 var last_boat_cell := Vector2i(-9, -9)
 var isle_nodes: Array = []   # [name, node, radius] of the generic small islands (debug views)
 
@@ -85,7 +91,7 @@ const CRANK_LINES := {
 	Vector2i(1, 4): "Pebble Pile. A man who talks to rocks lives here. Finally, someone who'll listen to HIM.",
 	Vector2i(3, 3): "Tollbooth Isle. If he tries to charge ME for floating, I'm ramming the booth.",
 	Vector2i(4, 1): "Is that... a DUCK? A giant duck? I refuse to acknowledge the duck.",
-	Vector2i(4, 2): "Scarecrow Isle. That scarecrow is more famous than I am. It's a POLE with a HAT.",
+	Vector2i(4, 2): "Lullaby Island. Everyone there is asleep. Even the clouds. Don't yawn, Wren, it's catching. I can feel my pistons getting heavy.",
 	Vector2i(2, 1): "Whale Bones. Poor fellow. Probably got steered by a thirteen-year-old. And Cactus Key next door: those crabs are SNAPPY. Like me before coffee. I don't drink coffee. I'm a boat.",
 	Vector2i(1, 1): "Puddlewick Zoo. Rays, seals, a walrus who JUDGES. Go on, Wren. I'll wait. Somebody has to guard the dock from the penguins.",
 	Vector2i(4, 3): "Purple mushrooms. Do NOT eat those. Last sailor who did thought he was a teapot for a week.",
@@ -100,7 +106,7 @@ const CRANK_LINES := {
 	Vector2i(4, 4): "Embermaw Keep. It's warm here. Too warm. I'm made of WOOD, Wren.",
 	Vector2i(3, 0): "Stormwatch Spire. Lightning hits that thing twice a day. Let's not be the third. And Frostbite Islet next door: my planks are freezing. I can't feel my keel.",
 	Vector2i(3, 4): "Hoofbeat Isle. Horses. Jumping. On PURPOSE. And they call ME unseaworthy.",
-	Vector2i(2, 3): "BeeGee Island. Is that a MIRROR BALL? Wren, my hull is tapping. I can't stop it. Don't look at me.",
+	Vector2i(2, 3): "Dolphin Disco Isle. Is that a MIRROR BALL? Wren, my hull is tapping. I can't stop it. Don't look at me.",
 }
 const SQUALL_LINES := [
 	"Squall: You narrate every island, bathtub? That's sad. Even for a boat.",
@@ -161,6 +167,8 @@ func _ready() -> void:
 	add_child(embermaw)
 	embermaw.setup(ek)
 	_bt("embermaw")
+	load("res://scripts/dungeon_orrery.gd").make(self)   # the Moonwell Orrery: optional 4th dungeon under a whirlpool (dungeon2 agent)
+	_bt("orrery")
 	for d in SMALL:
 		if d["kind"] == "monkey":
 			Game.island_names[d["cell"]] = d["name"]
@@ -185,6 +193,11 @@ func _ready() -> void:
 	wb.setup(self)
 	add_child(wb)
 	_bt("world_bombs")
+	# northfront agent: the secret northern row (1..3,-1), hidden until Wren lands at Fort Turtlebury
+	north_front = load("res://scripts/northfront.gd").new()
+	add_child(north_front)
+	north_front.build(self)
+	_bt("north_front")
 
 
 ## Hand-built islands that replace a SMALL entry.
@@ -204,6 +217,13 @@ func _custom(d: Dictionary) -> void:
 		battle_isle.position = Game.cell_center(cell.x, cell.y)
 		add_child(battle_isle)
 		battle_isle.build(self)
+		return
+	if d.get("script", "") == "lullaby":
+		Game.island_kinds[cell] = "lullaby"
+		lullaby_isle = LullabyScript.new()
+		lullaby_isle.position = Game.cell_center(cell.x, cell.y)
+		add_child(lullaby_isle)
+		lullaby_isle.build(self)
 		return
 	if d.get("script", "") == "zoo":
 		Game.island_kinds[cell] = "zoo"
@@ -275,10 +295,15 @@ func spawn_fern() -> void:
 	if fern_npc != null and is_instance_valid(fern_npc):
 		return
 	var look := {"skin": Color("e8b896"), "shirt": Color("4fa83d"), "pants": Color("6b4e3d"), "hair": Color("d97a3b"), "hair_style": "bun", "apron": Color("ffd9e6"), "hat": "straw"}
-	fern_npc = _npc(hub_node, "Fern the Florist", look, Vector3(-4, 2.2, 14), _talk_fern)
+	# her flower stall sits on the spiral city's ring road, near Gull Square
+	var fp: Vector3 = windmere.spot("fern") if windmere and windmere.has_method("spot") else Vector3(-4, 2.2, 14)
+	var fo: Vector3 = Vector3(fp.x - windmere.CC.x, 0, fp.z - windmere.CC.z).normalized() if windmere else Vector3.BACK
+	var ft := Vector3(fo.z, 0, -fo.x)
+	fern_npc = _npc(hub_node, "Fern the Florist", look, fp + fo * 2.2, _talk_fern)
 	for i in 5:
-		Toon.ball(hub_node, 0.3, [Color("ff7fb0"), Color("ffd23f"), Color("e0453a")][i % 3], Vector3(-6.5 + i * 0.6, 2.6, 15.5), Vector3(1, 0.6, 1))
-	Toon.solid_box(hub_node, Vector3(3.4, 0.8, 1.0), Color("c89b62"), Vector3(-5.3, 2.6, 15.5))
+		Toon.ball(hub_node, 0.3, [Color("ff7fb0"), Color("ffd23f"), Color("e0453a")][i % 3], fp + ft * (-1.2 + i * 0.6) + Vector3(0, 0.4, 0), Vector3(1, 0.6, 1))
+	var fs := Toon.solid_box(hub_node, Vector3(3.4, 0.8, 1.0), Color("c89b62"), fp + Vector3(0, 0.4, 0))
+	fs.rotation.y = atan2(fo.x, fo.z)
 
 
 func _talk_fern() -> void:
@@ -607,6 +632,7 @@ func _small(d: Dictionary) -> void:
 			_trader(n, d, g, id)
 	if d.has("secret"):
 		_secret(n, g, r, str(d["secret"]), str(d.get("secret_id", "sec_%d_%d" % [cell.x, cell.y])))
+	IslesFun.new().setup(self, n, d, g, r, id, blockers)   # isles_fun.gd: this island's activity
 	# merge the island's static toon props into one baked mesh (draw calls)
 	GfxMesh.bake(n)
 
@@ -944,6 +970,27 @@ func on_feather() -> void:
 		await Game.say([["★ Gale Feather! (%d/3)" % n, "A huge, glowing feather, still humming with wind. (+15 {cur})"], ["★", lore[clampi(n - 1, 0, 2)]]])
 
 
+## cine agent: the first time Crankshaw sails into Windmere's square, a short
+## Wind Waker style island reveal: a slow sweep around the town from the sea.
+func _windmere_arrival(line: String) -> void:
+	Game.lock()
+	var b = Game.boat
+	if b:
+		b.sail_up = false
+	Cine.begin(self)
+	var c: Vector3 = Game.cell_center(2, 2)
+	var bp: Vector3 = b.global_position if b else c + Vector3(-100, 0, 0)
+	var a0 := atan2(bp.x - c.x, bp.z - c.z)
+	# the spiral city: sweep round the walls, looking up at the cathedral
+	var cc: Vector3 = windmere.to_global(windmere.CC) if windmere else c
+	Cine.orbit(cc, 118.0, 30.0, a0 - 0.25, a0 + 0.35, 4.5, 50.0, 14.0)
+	Cine.sting("small")
+	await Cine.hold(4.0)
+	Cine.end()
+	Game.unlock()
+	Game.hud.toast(line, 6.0)
+
+
 func _process(_delta: float) -> void:
 	var p = Game.player
 	if p == null:
@@ -971,6 +1018,9 @@ func _process(_delta: float) -> void:
 		var line: String = "Crankshaw: " + CRANK_LINES[cell]
 		if Game.flag("squall_joined"):
 			line += "\n" + SQUALL_LINES.pick_random()
+		if cell == Vector2i(2, 2):
+			_windmere_arrival(line)   # cine agent: first sight of Windmere
+			return
 		Game.hud.toast(line, 6.0)
 		return
 	for q in NW_LINES:
@@ -984,7 +1034,7 @@ func _process(_delta: float) -> void:
 func debug_views() -> Array:
 	var hub := Game.cell_center(2, 2)
 	return [
-		{"name": "08_hub", "pos": hub + Vector3(-30, 2.4, 20), "yaw": PI * 0.25 + PI * 0.5, "pitch": -0.2},
+		{"name": "08_hub", "pos": hub + Vector3(-84, 2.9, 4), "yaw": -1.33, "pitch": 0.05},
 		{"name": "09_keep", "boat": true, "pos": Game.cell_center(4, 0) + Vector3(-95, 0, 95), "yaw": PI * 0.75 + PI},
 		{"name": "20_gk_gate", "pos": galecrag.outside_point() + Vector3(0, 0.5, 0), "yaw": galecrag.keep_node.global_rotation.y, "pitch": -0.15},
 		{"name": "21_gk_eyes", "pos": galecrag.to_global(Vector3(0, 0.5, -16)), "yaw": 0.0, "pitch": -0.1},
@@ -992,7 +1042,7 @@ func debug_views() -> Array:
 		{"name": "23_gk_hookgap", "pos": galecrag.to_global(Vector3(3, 0.5, -80)), "yaw": 0.0, "pitch": -0.1},
 		{"name": "24_gk_yank", "pos": galecrag.to_global(Vector3(4, 0.5, -126)), "yaw": 0.3, "pitch": -0.25},
 		{"name": "25_gk_nest", "pos": galecrag.to_global(Vector3(0, 0.5, -157)), "yaw": 0.0, "pitch": -0.05},
-	] + thornwood.debug_views() + embermaw.debug_views() + _secret_views() + windmere.debug_views() + hoofbeat.debug_views() + monkey_isle.debug_views() + (volley.debug_views() if volley else []) + (veggie_isle.debug_views() if veggie_isle else []) + (beegee_isle.debug_views() if beegee_isle else []) + (zoo_isle.debug_views() if zoo_isle else []) + (battle_isle.debug_views() if battle_isle else []) + (get_node("Citadel").debug_views() if has_node("Citadel") else []) + _isle_views()
+	] + thornwood.debug_views() + embermaw.debug_views() + _secret_views() + windmere.debug_views() + hoofbeat.debug_views() + monkey_isle.debug_views() + (volley.debug_views() if volley else []) + (veggie_isle.debug_views() if veggie_isle else []) + (beegee_isle.debug_views() if beegee_isle else []) + (zoo_isle.debug_views() if zoo_isle else []) + (battle_isle.debug_views() if battle_isle else []) + (lullaby_isle.debug_views() if lullaby_isle else []) + (get_node("Citadel").debug_views() if has_node("Citadel") else []) + _isle_views() + IslesFun.views(self) + (get_node("Orrery").debug_views() if has_node("Orrery") else []) + (north_front.debug_views() if north_front else [])   # dungeon2 agent; northfront agent
 
 
 ## --only=5 : a boat-eye view of each generic small island (landmark geography).

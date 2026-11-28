@@ -285,6 +285,8 @@ class Pickup extends Node3D:
 			reach = 3.5
 		if p.global_position.distance_to(global_position) < reach:
 			_collect()
+		elif kind != "container" and kind != "feather" and get_tree().has_group("coop_helper") and load("res://scripts/coop.gd").near_helper(global_position, reach):
+			_collect()   # couch co-op: helpers collect into the shared pool
 
 	func _collect() -> void:
 		collected = true

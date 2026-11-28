@@ -11,6 +11,9 @@ uniform vec3 sun_color : source_color = vec3(1.0, 0.97, 0.82);
 uniform float night = 0.0;   // 0 day .. 1 night (light0 is the moon then)
 uniform float storm = 0.0;   // 0 clear .. 1 storm
 uniform float flash = 0.0;   // lightning
+uniform float meteor_rate = 0.55;   // weather_moments.gd: chance a slot has a shooting star
+uniform float meteor_slot = 7.0;    // seconds per slot (shorter = a meteor shower)
+uniform float aurora = 0.0;         // weather_moments.gd: northern lights 0..1
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -130,10 +133,10 @@ void sky() {
 		col = mix(col, vec3(1.0, 0.97, 0.88), star * vis);
 		// a shooting star every so often: a short bright streak across the sky
 		if (!AT_CUBEMAP_PASS) {
-			float slot = floor(TIME / 7.0);
+			float slot = floor(TIME / meteor_slot);
 			float sh = hash(vec2(slot, 3.7));
-			float st = fract(TIME / 7.0) * 7.0;   // seconds into this slot
-			if (sh > 0.45 && st < 0.7) {
+			float st = fract(TIME / meteor_slot) * meteor_slot;   // seconds into this slot
+			if (sh > 1.0 - meteor_rate && st < 0.7) {
 				float az = hash(vec2(slot, 9.1)) * 6.2831;
 				vec3 a0 = normalize(vec3(cos(az), 0.55 + 0.3 * hash(vec2(slot, 1.3)), sin(az)));
 				vec3 dir = normalize(cross(a0, vec3(0.0, 1.0, 0.0)) * (hash(vec2(slot, 5.5)) > 0.5 ? 1.0 : -1.0) - vec3(0.0, 0.35, 0.0));
@@ -147,6 +150,20 @@ void sky() {
 				float streak = (1.0 - smoothstep(0.0015, 0.004, dd)) * tt * sin(k * 3.14159);
 				col = mix(col, vec3(1.0, 0.98, 0.9), streak * vis);
 			}
+		}
+		// aurora: soft folded curtains low over the northern (-z) sky
+		if (aurora > 0.001 && !AT_CUBEMAP_PASS) {
+			float X = atan(d.x, -d.z);
+			float north = smoothstep(-0.1, 0.55, -d.z);
+			float y0 = 0.07 + 0.035 * sin(X * 3.0 + TIME * 0.11) + 0.02 * sin(X * 7.0 - TIME * 0.17);
+			float above = h - y0;
+			float m = smoothstep(-0.012, 0.015, above) * (1.0 - smoothstep(0.0, 0.3, above));
+			float fold = vn(vec2(X * 5.0 + sin(X * 2.0 + TIME * 0.2) * 1.4, TIME * 0.12));
+			float rays = 0.55 + 0.45 * vn(vec2(X * 46.0 + TIME * 0.35, 0.5));
+			float edge = exp(-max(above, 0.0) * 14.0);
+			vec3 ac = mix(vec3(0.25, 1.0, 0.62), vec3(0.62, 0.36, 1.0), smoothstep(0.04, 0.26, above));
+			ac = mix(ac, vec3(0.4, 1.0, 0.9), 0.5 * edge);
+			col += ac * m * (0.35 + 0.65 * edge) * smoothstep(0.25, 0.75, fold) * rays * aurora * north * vis * 0.75;
 		}
 	}
 	// golden-hour glow: a warm wash on the horizon around a low sun
@@ -192,6 +209,7 @@ void sky() {
 		vec3 cc = mix(shade_c, lit_c, cu.y);
 		// haze the banks into the horizon so they sit far away
 		cc = mix(cc, horizon_color, 0.35 * (1.0 - smoothstep(0.0, 0.12, h)));
+		cc = mix(cc, vec3(0.95, 0.97, 1.0), clamp(flash * 1.4, 0.0, 0.85) * (0.4 + 0.6 * cu.y));   // lightning lights the banks
 		col = mix(col, cc, cu.x * (1.0 - storm * 0.6));
 	}
 	// storm greys and darkens the sky

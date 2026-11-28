@@ -1,5 +1,5 @@
 extends RefCounted
-## Checks for BeeGee Island (beegee_island.gd) and Bottle Beach's move to
+## Checks for Dolphin Disco Isle (beegee_island.gd) and Bottle Beach's move to
 ## (2,4). Driven by side_steps.gd through
 ##   await preload("res://scripts/beegee_steps.gd").run(T)
 
@@ -10,7 +10,7 @@ const PropsScript = preload("res://scripts/props.gd")
 static func run(T) -> void:
 	var w = T.world
 	var bi = w.beegee_isle if "beegee_isle" in w else null
-	T.check("beegee: island built at (2,3)", bi != null and Game.cell_of(bi.global_position) == Vector2i(2, 3) and Game.island_names.get(Vector2i(2, 3), "") == "BeeGee Island" and Game.island_kinds.get(Vector2i(2, 3), "") == "beegee", str(Game.island_names.get(Vector2i(2, 3), "")))
+	T.check("beegee: island built at (2,3)", bi != null and Game.cell_of(bi.global_position) == Vector2i(2, 3) and Game.island_names.get(Vector2i(2, 3), "") == "Dolphin Disco Isle" and Game.island_kinds.get(Vector2i(2, 3), "") == "beegee", str(Game.island_names.get(Vector2i(2, 3), "")))
 	# Bottle Beach: now shares Twin Teeth's cell, sparkle id kept
 	var nm24: String = str(Game.island_names.get(Vector2i(2, 4), ""))
 	var sp: Array = T.collect(w, func(x): return x is PropsScript.Sparkle and x.id == "isle_2_3")
@@ -18,7 +18,7 @@ static func run(T) -> void:
 	T.check("beegee: Bottle Beach moved to (2,4) and keeps its sparkle", nm24.contains("Bottle Beach") and nm24.contains("Twin Teeth") and sp_ok, nm24)
 	if bi == null:
 		return
-	T.check("beegee: the band spawns (3 brothers)", bi.band.size() == 3 and bi.band.all(func(m): return is_instance_valid(m) and m.has_node("Body/ArmR")))
+	T.check("beegee: the band spawns (3 Disco Dolphins)", bi.band.size() == 3 and bi.band.all(func(m): return is_instance_valid(m) and m.has_node("Body/ArmR")))
 	T.check("beegee: dancing fans + floor tiles", bi.fans.size() >= 10 and bi.floor_mm.instance_count == bi.FLOOR_N * bi.FLOOR_N, "%d fans" % bi.fans.size())
 	T.check("beegee: disco theme registered", Music.get("_kind_theme") != null and Music._kind_theme.has("beegee") and str(Music._kind_theme["beegee"][0]) == "disco")
 	var ready: bool = await T._wait_for(func(): return Music.is_ready("disco"), 60.0)
@@ -38,7 +38,7 @@ static func run(T) -> void:
 	var dl: float = Music._streams["disco"].get_length() if Music._streams.has("disco") else -1.0
 	T.check("beegee: falsetto vocals rendered, loop matches the song", vox_ok and bi.vox_notes.size() > 50 and absf(bi.vox_stream.get_length() - dl) < 0.15, "vox %.2f s vs disco %.2f s" % [bi.vox_stream.get_length() if bi.vox_stream else -1.0, dl])
 	var singing: bool = await T._wait_for(func(): return bi.vox_player.playing and bi.sung.any(func(n): return n is Array and not n.is_empty()) and bi.band.any(func(m): return (m.get_meta("mouth") as Node3D).visible), 8.0)
-	T.check("beegee: brothers sing (vocals playing, mouths open)", singing, "playing=%s" % bi.vox_player.playing)
+	T.check("beegee: dolphins sing (vocals playing, mouths open)", singing, "playing=%s" % bi.vox_player.playing)
 	# the karaoke line only shows while a syllable is being sung: wait for one
 	var sung_ok: bool = await T._wait_for(func(): return bi.karaoke_on and _sung_syllable(str(bi.karaoke.text)), 8.0)
 	var kt: String = bi.karaoke.text
@@ -65,6 +65,8 @@ static func run(T) -> void:
 	await T.idle(20.0)
 	T.check("beegee: Glow Tiles won -> Gem Shard", Game.flag("shard_disco") and Story.quest_state("disco") == "done" and Story.shards() == sh0 + 1 and bi.gt_hits >= bi.GT_NEED, "hits %d" % bi.gt_hits)
 	T.check("beegee: the band played on through dialog + minigame", Music.track == "disco" and Music.force_track == "disco", Music.track)
+	# the playground and its seven Disco Pearls
+	await preload("res://scripts/disco_pearl_steps.gd").run(T, bi)
 	# sail off: the set lets go of the music again
 	T.tp(Game.cell_center(2, 3) + Vector3(0, 0.5, 200))
 	var released: bool = await T._wait_for(func(): return Music.force_track != "disco" and not bi.forcing, 3.0)

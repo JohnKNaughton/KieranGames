@@ -28,6 +28,25 @@ const JUMP_V := 11.6            # ~2.6 m high with GRAVITY 26
 const CHAIN_JUMP_V := [11.6, 14.0, 17.0]   # ~2.6 m, ~3.8 m, ~5.6 m
 const CHAIN_WINDOW := 0.3
 const CHAIN_MIN_SPEED := 6.0
+## Horse stunts (same inputs as Wren on foot; crouch = C / R2):
+##   crouch + jump stopped     -> backflip       crouch + jump at a trot/gallop -> long jump
+##   reverse the stick + jump  -> side flip      crouch in the air -> belly-flop ground pound
+##   attack in the air at speed -> superhero dive. Hop 2 of the triple jump spins,
+##   hop 3 is a full front flip. Stunts never hurt anyone riding.
+const HB_BACKFLIP_V := 18.5      # ~6.6 m: the highest horse jump
+const HB_BACKFLIP_BACK := 5.0
+const HB_SIDEFLIP_V := 17.5      # ~5.9 m
+const HB_SIDEFLIP_FWD := 7.0
+const HB_LONG_V := 9.5           # ~1.7 m high, ~16 m long
+const HB_LONG_SPEED := 24.0
+const HB_LONG_MIN := 9.0
+const HB_POUND_HANG := 0.34
+const HB_POUND_V := 34.0
+const HB_POUND_R := 4.2
+const HB_DIVE_MIN := 8.0
+const HB_DIVE_SPEED := 24.0
+const FLIP_DUR := {"spin": 0.75, "flip": 1.05, "backflip": 1.1, "sideflip": 1.0}
+signal stunt_performed(move: String)
 const MAX_SPURS := 4
 const SPUR_TIME := 1.5          # seconds of gallop per spur
 const SPUR_RECHARGE := 2.4      # seconds per spur to refill
@@ -89,7 +108,26 @@ var was_air := false
 var jump_chain := 0             # 0 none, 1-3 = which hop of the triple jump
 var chain_window := 0.0
 var ride_air := false
-var leap_t := -1.0              # >= 0 while doing the big third-hop leap
+var leap_t := -1.0              # (legacy, unused: the third hop is now a front flip)
+# --- stunts
+var stunt := ""                 # "" | spin flip backflip sideflip long pound splat dive slide stagger
+var stunt_t := 0.0
+var stunt_done := false         # the flip's rotation finished in the air
+var stunt_turns := 0.0          # completed fraction of the flip/spin (for tests)
+var stunt_peak_turns := 0.0
+var flip_side := 1.0
+var yaw_off := 0.0              # side flip: visual yaw that unwinds to the new heading
+var stagger_from := Quaternion.IDENTITY
+var cheer_t := 0.0              # > 0: successful landing, Wren cheers
+var skid_t := 0.0
+var skid_dir := 0.0
+var crouch_prev := false
+var crouch_k := 0.0
+var lean_z := 0.0
+var pitch_x := 0.0
+var stunt_rot := Basis()        # the model's stunt rotation (horse-local), Wren copies it
+var stunt_stretch := Vector3.ONE
+var pound_hit := false
 var look_yaw := 0.0
 var graze_k := 0.0
 var perk_k := 0.0
@@ -410,6 +448,8 @@ func dismount() -> Vector3:
 func _release() -> void:
 	var p = rider
 	rider = null
+	_set_stunt("")
+	crouch_k = 0.0
 	if p and is_instance_valid(p):
 		p.riding = null
 		p.state = "normal"
@@ -609,6 +649,7 @@ func _post_move(delta: float) -> void:
 
 
 func _rescue(splash: bool) -> void:
+	_set_stunt("")
 	if splash:
 		Fx.splash(Vector3(global_position.x, 0.0, global_position.z), true)
 		Sfx.play("splash")
@@ -646,6 +687,17 @@ func _ride(delta: float) -> void:
 	var dir := Basis(Vector3.UP, yaw) * Vector3(input.x, 0, input.y)
 	var mag := minf(dir.length(), 1.0)
 	var on_floor := is_on_floor()
+	# --- stunt inputs (same as Wren on foot)
+	var crouch: bool = can and not p.aiming and not p.telescope and InputMap.has_action("crouch") and Input.is_action_pressed("crouch")
+	var crouch_edge := crouch and not crouch_prev
+	crouch_prev = crouch
+	stunt_t += delta
+	cheer_t = maxf(0.0, cheer_t - delta)
+	skid_t = maxf(0.0, skid_t - delta)
+	_stunt_tick()
+	var locked := stunt in ["backflip", "sideflip", "long", "pound", "splat", "dive", "slide"]
+	if stunt == "splat":
+		mag = 0.0
 	# --- spurs: tap sprint for a gallop burst; holding chains the next spur
 	var sp: bool = can and Input.is_action_pressed("sprint") and not p.aiming
 	if sp and gallop_t <= 0.0 and (not sprint_was or mag > 0.3):
@@ -680,6 +732,12 @@ func _ride(delta: float) -> void:
 		target = GALLOP
 	if p.aiming:
 		target = minf(target, WALK * 0.6)
+	var crouching := crouch and on_floor and (stunt == "" or stunt == "settle")
+	if crouching or stunt in ["splat", "slide"]:
+		target = 0.0       # crouch: skid to a halt (a long jump can still follow)
+	elif stunt == "stagger":
+		target *= 0.3
+	crouch_k = lerpf(crouch_k, 1.0 if crouching else 0.0, 1.0 - exp(-14.0 * delta))
 	# --- steering with momentum
 	var want_rate := 0.0
 	if mag > 0.1:
@@ -689,9 +747,23 @@ func _ride(delta: float) -> void:
 		want_rate = clampf(diff * 5.0, -max_turn, max_turn)
 		if absf(diff) > 2.0 and speed > 5.0:
 			target *= 0.45
+		# yank the stick back at speed: a skid, and jump now for a side flip
+		if on_floor and absf(diff) > 2.3 and speed > 6.0 and skid_t <= 0.0 and stunt == "":
+			skid_t = 0.35
+			skid_dir = want
+			Fx.dust(global_position, 6, Color("efe3c8"), 0.45)
+			Sfx.play("hoof", 0.1, -2.0)
+		elif skid_t > 0.0:
+			skid_dir = want
+	if locked or crouching:
+		want_rate = 0.0
 	turn_vel = move_toward(turn_vel, want_rate, 16.0 * delta)
 	heading = wrapf(heading + turn_vel * delta, -PI, PI)
 	var acc := (10.0 if target > speed else 15.0) * (0.25 if not on_floor else 1.0)
+	if stunt == "dive":
+		acc = 0.0
+	elif stunt == "slide":
+		acc = 16.0
 	speed = move_toward(speed, target, acc * delta)
 	var fwd := Vector3(sin(heading), 0, cos(heading))
 	# --- refuse deep water
@@ -709,6 +781,7 @@ func _ride(delta: float) -> void:
 	velocity.y -= GRAVITY * delta
 	# --- triple-jump window: opens on landing from hop 1 or 2
 	if on_floor and ride_air:
+		_stunt_land()
 		if jump_chain >= 1 and jump_chain < 3:
 			chain_window = CHAIN_WINDOW
 		else:
@@ -720,31 +793,304 @@ func _ride(delta: float) -> void:
 			jump_chain = 0
 	ride_air = not on_floor
 	# --- jump: buffered press
-	if can and on_floor and not p.aiming and Game.pressed("jump"):
-		if chain_window > 0.0 and jump_chain >= 1 and jump_chain < 3 and speed > CHAIN_MIN_SPEED:
-			jump_chain += 1
+	var jump_ok := not (stunt == "splat" and stunt_t < 0.3) and stunt != "pound"
+	if can and on_floor and not p.aiming and jump_ok and Game.pressed("jump"):
+		if crouch:
+			_launch("long" if speed >= HB_LONG_MIN else "backflip")
+		elif skid_t > 0.0:
+			_launch("sideflip")
 		else:
-			jump_chain = 1
-		chain_window = 0.0
-		velocity.y = CHAIN_JUMP_V[jump_chain - 1]
-		speed = maxf(speed, 4.0)
-		velocity.x = fwd.x * speed
-		velocity.z = fwd.z * speed
-		Sfx.play("jump", 0.05, -2.0)
-		Sfx.play("neigh", 0.08, -7.0 if jump_chain < 3 else 0.0)
-		Fx.dust(global_position, 6 + jump_chain * 3, Color("efe3c8"), 0.45 + jump_chain * 0.1)
-		if jump_chain == 3:
-			leap_t = 0.0
-			Fx.sparks(global_position + Vector3(0, 1.5 * sz, 0), Color("fff2a8"), 14)
-			if Game.has_method("rumble"):
-				Game.rumble(0.4, 0.6, 0.2)
+			if chain_window > 0.0 and jump_chain >= 1 and jump_chain < 3 and speed > CHAIN_MIN_SPEED:
+				jump_chain += 1
+			else:
+				jump_chain = 1
+			chain_window = 0.0
+			velocity.y = CHAIN_JUMP_V[jump_chain - 1]
+			speed = maxf(speed, 4.0)
+			velocity.x = fwd.x * speed
+			velocity.z = fwd.z * speed
+			Sfx.play("jump", 0.05, -2.0)
+			Sfx.play("neigh", 0.08, -7.0 if jump_chain < 3 else 0.0)
+			Fx.dust(global_position, 6 + jump_chain * 3, Color("efe3c8"), 0.45 + jump_chain * 0.1)
+			_set_stunt("")
+			if jump_chain == 2:
+				_set_stunt("spin")      # hop 2: a full pirouette, horse and rider
+				Sfx.pound_spin()
+			elif jump_chain == 3:
+				_set_stunt("flip")      # hop 3: a full front flip
+				Sfx.play("mv_flip", 0.05, 0.0)
+				if Sfx.has_method("wren_effort"):
+					Sfx.wren_effort("hyah")
+				Fx.sparks(global_position + Vector3(0, 1.5 * sz, 0), Color("fff2a8"), 14)
+				if Game.has_method("rumble"):
+					Game.rumble(0.4, 0.6, 0.2)
+			_emit("jump%d" % jump_chain)
+	# --- air moves: belly-flop ground pound (crouch), superhero dive (attack)
+	if can and not on_floor and air_t > 0.1:
+		if crouch_edge and stunt not in ["pound", "splat", "dive"]:
+			_set_stunt("pound")
+			jump_chain = 0
+			Sfx.pound_spin()
+			Sfx.play("neigh", 0.1, -3.0)
+			_emit("ground_pound")
+		elif dive_ready() and Game.pressed("attack"):
+			var cap := HB_DIVE_SPEED + (4.0 if stunt == "long" else 0.0)
+			_set_stunt("dive")
+			jump_chain = 0
+			speed = clampf(maxf(speed, 0.0) + 6.0, 18.0, cap)
+			velocity.y = maxf(velocity.y * 0.4, 4.5)
+			Sfx.dive()
+			Sfx.play("neigh", 0.1, -2.0)
+			_emit("dive")
+	if stunt == "pound":
+		speed = 0.0
+		if stunt_t < HB_POUND_HANG:
+			velocity = Vector3.ZERO         # hang in the air, flip...
+		else:
+			velocity = Vector3(0, -HB_POUND_V, 0)   # ...then SLAM
+	elif stunt in ["dive", "long", "backflip", "sideflip", "slide", "stagger"]:
+		var f2 := Vector3(sin(heading), 0, cos(heading))
+		velocity.x = f2.x * speed
+		velocity.z = f2.z * speed
 	move_and_slide()
+	if stunt == "pound" and stunt_t >= HB_POUND_HANG and is_on_floor():
+		_pound_impact()
 	if is_on_wall() and speed > 3.0 and get_wall_normal().dot(fwd) < -0.75:
 		if speed > 13.0:
 			Sfx.play("hit", 0.1, -6.0)
 		speed *= 0.4
 	if speed > 12.0 and on_floor:
 		_trample(delta, fwd)
+
+
+# ---------------------------------------------------------------- stunts
+
+func _set_stunt(kind: String) -> void:
+	stunt = kind
+	stunt_t = 0.0
+	stunt_done = false
+	stunt_turns = 0.0
+	stunt_peak_turns = 0.0
+	pound_hit = false
+
+
+func _emit(move: String) -> void:
+	stunt_performed.emit(move)
+	if rider != null and is_instance_valid(rider) and rider.has_signal("move_performed"):
+		rider.move_performed.emit(move)
+
+
+## In the air at speed: attack is a superhero dive, not a sword swing.
+func dive_ready() -> bool:
+	if rider == null or is_on_floor() or air_t < 0.1:
+		return false
+	if stunt in ["pound", "splat", "dive", "slide"]:
+		return false
+	return Vector2(velocity.x, velocity.z).length() > HB_DIVE_MIN
+
+
+## Ground-launched stunts: backflip, side flip, long jump.
+func _launch(kind: String) -> void:
+	_set_stunt(kind)
+	jump_chain = 0
+	chain_window = 0.0
+	match kind:
+		"backflip":
+			velocity.y = HB_BACKFLIP_V
+			speed = -HB_BACKFLIP_BACK
+			Sfx.backflip()
+			Sfx.play("neigh", 0.08, -2.0)
+		"sideflip":
+			var old := heading
+			heading = skid_dir
+			yaw_off = wrapf(old - heading, -PI, PI)
+			flip_side = 1.0 if yaw_off >= 0.0 else -1.0
+			speed = HB_SIDEFLIP_FWD
+			velocity.y = HB_SIDEFLIP_V
+			skid_t = 0.0
+			Sfx.sideflip()
+			Sfx.play("neigh", 0.08, -2.0)
+		"long":
+			velocity.y = HB_LONG_V
+			speed = maxf(speed * 1.3, HB_LONG_SPEED)
+			Sfx.long_jump()
+			Sfx.play("gallop", 0.05, -2.0)
+	var f := Vector3(sin(heading), 0, cos(heading))
+	velocity.x = f.x * speed
+	velocity.z = f.z * speed
+	rotation.y = heading
+	Fx.dust(global_position, 12, Color("efe3c8"), 0.6)
+	if Game.has_method("rumble"):
+		Game.rumble(0.3, 0.5, 0.15)
+	_emit("long_jump" if kind == "long" else kind)
+
+
+## Timed stunt states on the ground.
+func _stunt_tick() -> void:
+	match stunt:
+		"settle":
+			if stunt_t > 0.15:
+				_set_stunt("")
+		"stagger":
+			if stunt_t > 0.9:
+				_set_stunt("")
+		"splat":
+			if stunt_t > 0.65:
+				_set_stunt("")
+				_cheer()
+		"slide":
+			if stunt_t > 0.3 and Engine.get_physics_frames() % 4 == 0:
+				Fx.dust(global_position, 2, Color("efe3c8"), 0.4)
+			if stunt_t > 0.6 or (stunt_t > 0.2 and absf(speed) < 2.0):
+				_set_stunt("")
+				_cheer()
+		"spin", "flip", "backflip", "sideflip", "long", "dive", "pound":
+			if stunt_t > 4.0:
+				_set_stunt("")
+
+
+func _cheer() -> void:
+	cheer_t = 1.0
+	Sfx.play("neigh", 0.06, 0.0)     # happy whinny
+	Fx.sparks(global_position + Vector3(0, 2.6 * sz, 0), Color("fff2a8"), 10)
+
+
+## Just touched down: how did the stunt land?
+func _stunt_land() -> void:
+	match stunt:
+		"pound":
+			if stunt_t >= HB_POUND_HANG:
+				_pound_impact()
+		"dive":
+			_set_stunt("slide")
+			sq = -0.3
+			Fx.dust(global_position, 14, Color("efe3c8"), 0.6)
+			Sfx.play("land", 0.08, 0.0)
+		"long":
+			_set_stunt("settle")
+			stagger_from = Quaternion(stunt_rot.orthonormalized())
+			sq = -0.3
+			_cheer()
+		"spin", "flip", "backflip", "sideflip":
+			var k := stunt_t / float(FLIP_DUR[stunt])
+			var was := stunt
+			stagger_from = Quaternion(stunt_rot.orthonormalized())
+			if k >= 0.8:
+				_set_stunt("settle")
+				sq = -0.28
+				if was != "spin":
+					_cheer()
+			else:
+				# landed mid-flip: a dizzy, wobbly stagger (no damage)
+				_set_stunt("stagger")
+				speed *= 0.35
+				sq = -0.4
+				Sfx.play("nicker", 0.12, 0.0)
+				Sfx.play("land", 0.1, 0.0)
+				Fx.dust(global_position, 10, Color("efe3c8"), 0.55)
+
+
+## Belly-flop slam: breaks what Wren's ground pound breaks.
+func _pound_impact() -> void:
+	if pound_hit:
+		return
+	_set_stunt("splat")
+	pound_hit = true
+	velocity = Vector3.ZERO
+	speed = 0.0
+	sq = -0.5
+	var gp := global_position
+	Fx.dust(gp, 22, Color("efe3c8"), 0.8)
+	for i in 12:
+		var a := TAU * i / 12.0
+		Fx.dust(gp + Vector3(cos(a), 0.1, sin(a)) * 2.6 * sz, 2, Color("efe3c8"), 0.55)
+	Fx.impact(gp + Vector3.UP * 0.3, Color(1, 1, 0.9), 2.2)
+	Fx.hitstop(0.07)
+	if Game.rig != null and is_instance_valid(Game.rig) and Game.rig.cam != null:
+		Fx._shake(Game.rig.cam, 0.25, 0.3)
+	if Game.has_method("rumble"):
+		Game.rumble(0.9, 1.0, 0.25)
+	Sfx.ground_pound()
+	Sfx.play("land", 0.08, 0.0)
+	Sfx.play("nicker", 0.1, -2.0)
+	var space := get_world_3d().direct_space_state
+	var ex: Array = [get_rid()]
+	if rider != null and is_instance_valid(rider):
+		ex.append(rider.get_rid())
+	var rq := PhysicsRayQueryParameters3D.create(gp + Vector3.UP * 0.3, gp - Vector3.UP * 0.8, 1)
+	rq.exclude = ex
+	var under := space.intersect_ray(rq)
+	var cracked: Object = null
+	if under and under.collider != null and under.collider.has_method("on_hit") and under.collider.get("broken") == false:
+		cracked = under.collider
+		cracked.on_hit(1, gp, "bomb")
+	var sh := SphereShape3D.new()
+	sh.radius = HB_POUND_R * sz
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = sh
+	q.transform = Transform3D(Basis(), gp + Vector3.UP * 0.5)
+	q.collision_mask = 1 | 4 | 8
+	q.collide_with_areas = true
+	q.exclude = ex
+	var done := []
+	for r in space.intersect_shape(q, 24):
+		var c = r.collider
+		if c == null or c == cracked or c in done or c == rider or not c.has_method("on_hit"):
+			continue
+		if c.is_in_group("horse"):
+			continue
+		done.append(c)
+		c.on_hit(1, gp, "pound")
+
+
+## The model's stunt rotation and stretch for this frame (horse-local).
+func _calc_stunt() -> void:
+	var R := Basis()
+	var st := Vector3.ONE
+	match stunt:
+		"spin", "flip", "backflip", "sideflip":
+			var k := clampf(stunt_t / float(FLIP_DUR[stunt]), 0.0, 1.0)
+			var e := k * k * (3.0 - 2.0 * k)
+			stunt_turns = e
+			stunt_peak_turns = maxf(stunt_peak_turns, e)
+			match stunt:
+				"spin":
+					R = Basis(Vector3.UP, TAU * e)
+				"flip":
+					R = Basis(Vector3.RIGHT, TAU * e)
+				"backflip":
+					R = Basis(Vector3.RIGHT, -TAU * e)
+				"sideflip":
+					R = Basis(Vector3.UP, yaw_off * (1.0 - e)) * Basis(Vector3.BACK, TAU * e * flip_side)
+			var tk := sin(k * PI)
+			st = Vector3(1.0 + 0.06 * tk, 1.0 - 0.1 * tk, 1.0 - 0.12 * tk)   # tucked ball
+		"long":
+			R = Basis(Vector3.RIGHT, lerpf(-0.3, 0.25, clampf(stunt_t / 0.75, 0.0, 1.0)))
+			st = Vector3(0.88, 0.9, 1.3)
+		"dive":
+			R = Basis(Vector3.RIGHT, 0.22)
+			st = Vector3(0.85, 0.85, 1.4)
+		"slide":
+			R = Basis(Vector3.RIGHT, 0.08)
+			st = Vector3(1.1, 0.8, 1.25)
+		"pound":
+			var hk := clampf(stunt_t / HB_POUND_HANG, 0.0, 1.0)
+			R = Basis(Vector3.RIGHT, TAU * (1.0 - pow(1.0 - hk, 2.0)))
+			stunt_turns = hk
+			stunt_peak_turns = maxf(stunt_peak_turns, hk)
+			if hk >= 1.0:
+				st = Vector3(0.95, 1.15, 0.95)
+		"splat":
+			st = Vector3(1.45, 0.5, 1.2).lerp(Vector3.ONE, clampf((stunt_t - 0.25) / 0.4, 0.0, 1.0))
+		"stagger", "settle":
+			var dur := 0.9 if stunt == "stagger" else 0.15
+			var k2 := clampf(stunt_t / dur, 0.0, 1.0)
+			R = Basis(stagger_from.slerp(Quaternion.IDENTITY, k2 * k2 * (3.0 - 2.0 * k2)))
+			if stunt == "stagger":
+				var w := 1.0 - k2
+				R = R * Basis(Vector3.BACK, sin(t * 13.0) * 0.22 * w) * Basis(Vector3.UP, sin(t * 9.0) * 0.25 * w)
+	stunt_rot = R
+	stunt_stretch = stunt_stretch.lerp(st, 0.35)
 
 
 func _trample(delta: float, fwd: Vector3) -> void:
@@ -885,8 +1231,42 @@ func _animate(delta: float, on_floor: bool) -> void:
 				kb = 0.5 if front else 0.2
 		elif graze_k > 0.5 and front:
 			up = -0.12 if i == 0 else 0.08
-		hip.rotation.x = lerpf(hip.rotation.x, up, bl)
-		knee.rotation.x = lerpf(knee.rotation.x, kb if front else -kb * 0.4, bl)
+		elif crouch_k > 0.05:
+			up = lerpf(up, -0.3 if front else 0.55, crouch_k)
+			kb = lerpf(kb, 1.0 if front else 1.6, crouch_k)
+		# stunt poses: tuck, stretch, starfish splay, wobble
+		var spl := 0.0
+		var lb := bl
+		var sxl := -1.0 if i % 2 == 0 else 1.0
+		match stunt:
+			"spin", "flip", "backflip", "sideflip":
+				up = -1.3 if front else -0.7
+				kb = 2.3 if front else 3.5
+				lb = 1.0 - exp(-20.0 * delta)
+			"long", "dive", "slide":
+				up = -1.45 if front else 1.35
+				kb = 0.15 if front else 0.0
+				lb = 1.0 - exp(-20.0 * delta)
+			"pound":
+				if stunt_t < HB_POUND_HANG:
+					up = -1.3 if front else -0.7
+					kb = 2.3 if front else 3.5
+				else:
+					up = 0.0
+					kb = 0.2
+					spl = sxl * 1.1
+				lb = 1.0 - exp(-24.0 * delta)
+			"splat":
+				up = -0.3 if front else 0.3
+				kb = 0.1
+				spl = sxl * 1.45
+				lb = 1.0 - exp(-30.0 * delta)
+			"stagger":
+				up = sin(t * 15.0 + i * 1.7) * 0.45
+				kb = 0.4 + sin(t * 11.0 + i) * 0.3
+		hip.rotation.x = lerpf(hip.rotation.x, up, lb)
+		hip.rotation.z = lerpf(hip.rotation.z, spl, lb)
+		knee.rotation.x = lerpf(knee.rotation.x, kb if front else -kb * 0.4, lb)
 		# footfalls: hoof clops
 		var fr := fposmod(ph + float(offs[i]), 1.0)
 		if hv > 0.8 and on_floor and near_p and fr < float(foot_prev[i]):
@@ -911,21 +1291,40 @@ func _animate(delta: float, on_floor: bool) -> void:
 	else:
 		bob = sin(t * 2.0) * 0.012   # breathing
 	var pitch := rock
+	var stunting := stunt != "" and stunt != "settle"
 	if air:
 		pitch = clampf(-velocity.y * 0.035, -0.35, 0.35)
+	if stunting:
+		pitch = 0.0
 	# grazing pose
 	var want_graze := 1.0 if (ai == "graze" and rider == null and aboard == null and hv < 0.5) else 0.0
 	graze_k = lerpf(graze_k, want_graze, 1.0 - exp(-3.0 * delta))
 	pitch += graze_k * 0.08
-	torso.position.y = lerpf(torso.position.y, 1.22 + bob - graze_k * 0.04, bl * 1.5)
+	torso.position.y = lerpf(torso.position.y, 1.22 + bob - graze_k * 0.04 - crouch_k * 0.28, bl * 1.5)
 	torso.rotation.x = lerpf(torso.rotation.x, pitch, bl)
 	# neck & head
 	var neck_x := 0.55 + clampf(hv / GALLOP, 0.0, 1.0) * 0.35 + graze_k * 1.55
 	if air:
 		neck_x = 0.35 if velocity.y > 0.0 else 0.75
+	var head_extra := 0.0
+	match stunt:
+		"long", "dive", "slide":
+			neck_x = 1.3            # superhero: neck stretched dead ahead
+			head_extra = -0.75
+		"spin", "flip", "backflip", "sideflip":
+			neck_x = 0.95
+			head_extra = 0.2
+		"pound":
+			neck_x = 0.95 if stunt_t < HB_POUND_HANG else 0.1
+			head_extra = -0.3
+		"splat":
+			neck_x = 1.85           # chin in the dirt
+			head_extra = 0.3
+		"stagger":
+			neck_x = 0.6 + sin(t * 7.0) * 0.35
 	neck.rotation.x = lerpf(neck.rotation.x, neck_x + sin(TAU * ph * 2.0) * 0.05 * amp + sin(t * 1.3) * 0.02, bl)
 	var head_x := -0.25 - clampf(hv / GALLOP, 0.0, 1.0) * 0.15 + graze_k * (0.55 + sin(t * 7.0) * 0.08)
-	head.rotation.x = lerpf(head.rotation.x, head_x, bl)
+	head.rotation.x = lerpf(head.rotation.x, head_x + head_extra, bl)
 	# look at Wren when she's near and we're not ridden
 	var want_look := 0.0
 	var want_perk := 0.0
@@ -937,7 +1336,7 @@ func _animate(delta: float, on_floor: bool) -> void:
 	if rider != null:
 		want_perk = 0.6 if hv < 14.5 else -1.0    # pinned back at a gallop
 	look_yaw = lerpf(look_yaw, want_look, 1.0 - exp(-4.0 * delta))
-	head.rotation.y = look_yaw * 0.6
+	head.rotation.y = look_yaw * 0.6 + (sin(t * 9.0) * 0.4 if stunt == "stagger" else 0.0)
 	neck.rotation.z = -look_yaw * 0.25
 	perk_k = lerpf(perk_k, want_perk, 1.0 - exp(-6.0 * delta))
 	for i in 2:
@@ -946,6 +1345,10 @@ func _animate(delta: float, on_floor: bool) -> void:
 		var tw := sin(t * 9.0 + i * 2.0) * 0.15 if fposmod(t + i * 1.7, 5.0) < 0.4 else 0.0
 		ear.rotation.x = lerpf(-0.35, 0.25, clampf(perk_k, 0.0, 1.0)) + minf(perk_k, 0.0) * 0.7 + tw
 		ear.rotation.z = sx * -lerpf(0.55, 0.12, clampf(perk_k, 0.0, 1.0))
+		if stunting:
+			# ears flop about like socks on a line
+			ear.rotation.x = -0.6 + sin(t * 22.0 + i * 1.3) * 0.7
+			ear.rotation.z = sx * -(1.0 + sin(t * 17.0 + i) * 0.35)
 	# blink
 	blink_t -= delta
 	var shut := blink_t < 0.0
@@ -955,7 +1358,7 @@ func _animate(delta: float, on_floor: bool) -> void:
 		e.scale.y = lerpf(e.scale.y, 0.12 if shut else 1.0, 1.0 - exp(-40.0 * delta))
 	# tail swish, lifting when moving
 	var sw := sin(t * 1.7) * 0.32 + (sin(t * 11.0) * 0.25 if fposmod(t, 6.0) < 0.5 else 0.0)
-	tail.rotation.x = lerpf(tail.rotation.x, 0.5 + clampf(hv / GALLOP, 0.0, 1.0) * 0.75 + (0.5 if air else 0.0), bl)
+	tail.rotation.x = lerpf(tail.rotation.x, 1.6 + sin(t * 14.0) * 0.3 if stunting else 0.5 + clampf(hv / GALLOP, 0.0, 1.0) * 0.75 + (0.5 if air else 0.0), bl)
 	tail.rotation.z = sw * (1.0 - clampf(hv / 10.0, 0.0, 0.7))
 	for i in tail_segs.size():
 		var sg: Node3D = tail_segs[i]
@@ -966,28 +1369,28 @@ func _animate(delta: float, on_floor: bool) -> void:
 		var tf: Node3D = mane_tufts[i]
 		var flow := clampf(hv / GALLOP, 0.0, 1.0)
 		tf.rotation.x = -flow * 0.5 + sin(t * (4.0 + hv * 0.5) + i * 0.9) * (0.05 + flow * 0.18)
+		if stunting:
+			tf.rotation.x += sin(t * 20.0 + i * 1.1) * 0.55 - 0.3
 	# lean into turns + squash on landing
 	var lean := clampf(-turn_vel * hv * 0.028, -0.32, 0.32)
-	model.rotation.z = lerpf(model.rotation.z, lean, 1.0 - exp(-6.0 * delta))
-	# third hop of the triple jump: soar nose-up, then tip nose-down to land
-	if leap_t >= 0.0:
-		leap_t += delta
-		var lk := clampf(leap_t / 1.2, 0.0, 1.0)
-		model.rotation.x = lerpf(-0.45, 0.35, lk)
-		if (not air and leap_t > 0.25) or leap_t > 2.5:
-			leap_t = -1.0
-	else:
-		model.rotation.x = lerpf(model.rotation.x, 0.0, 1.0 - exp(-8.0 * delta))
+	if stunting:
+		lean = 0.0
+	lean_z = lerpf(lean_z, lean, 1.0 - exp(-6.0 * delta))
 	if air and not was_air:
 		sq = 0.12
 	if not air and was_air:
-		sq = -0.16
+		sq = minf(sq, -0.16)
 		Fx.dust(global_position, 8, Color("efe3c8"), 0.5)
 		Sfx.play("land", 0.08, -1.0)
 		Sfx.play("hoof", 0.08, -2.0)
 	was_air = air
 	sq = lerpf(sq, 0.0, 1.0 - exp(-8.0 * delta))
-	model.scale = Vector3(sz * (1.0 - sq * 0.4), sz * (1.0 + sq), sz * (1.0 - sq * 0.4))
+	# stunt rotation turns the whole horse about its barrel (Wren copies it)
+	_calc_stunt()
+	var R: Basis = stunt_rot * Basis(Vector3.BACK, lean_z)
+	var S := Vector3(sz * (1.0 - sq * 0.4) * stunt_stretch.x, sz * (1.0 + sq) * stunt_stretch.y, sz * (1.0 - sq * 0.4) * stunt_stretch.z)
+	var piv := Vector3(0, 1.22 * sz, 0)
+	model.transform = Transform3D(R * Basis.from_scale(S), piv - R * piv)
 	# dust while trotting / galloping
 	dust_t -= delta
 	if on_floor and dust_t <= 0.0 and aboard == null:

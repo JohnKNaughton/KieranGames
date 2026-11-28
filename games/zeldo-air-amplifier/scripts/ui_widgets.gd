@@ -583,16 +583,24 @@ class MapView extends Control:
 	func _draw() -> void:
 		if font == null:
 			font = UI.font()
-		var cell := minf((size.y - (90.0 if embedded else 200.0)) / 5.0, 140.0)
+		var north: bool = Game.flag("north_front_open")   # northfront agent: the secret row above B1..D1
+		var rows := 6.0 if north else 5.0
+		var cell := minf((size.y - (90.0 if embedded else 200.0)) / rows, 140.0)
 		if embedded:
 			cell = minf(cell, (size.x - 40.0) / 5.0)
 		var total := cell * 5.0
 		var o := size * 0.5 - Vector2(total, total) * 0.5 + Vector2(0, -10 if embedded else 10)
+		if north:
+			o.y += cell * 0.5
 		if not embedded:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6))
-			UI.draw_text(self, UI.font_title(), o + Vector2(0, -36), "SEA CHART", 42, Color("fff7e0"), 8, HORIZONTAL_ALIGNMENT_CENTER, total)
+			UI.draw_text(self, UI.font_title(), o + Vector2(0, -36 - (cell if north else 0.0)), "SEA CHART", 42, Color("fff7e0"), 8, HORIZONTAL_ALIGNMENT_CENTER, total)
+		if north:
+			draw_rect(Rect2(o + Vector2(cell - 18, -cell - 18), Vector2(cell * 3.0 + 36, cell + 18)), Color("7a4a24"))
 		draw_rect(Rect2(o - Vector2(18, 18), Vector2(total + 36, total + 36)), Color("7a4a24"))
 		draw_rect(Rect2(o - Vector2(12, 12), Vector2(total + 24, total + 24)), Color("e9d9ae"))
+		if north:
+			_north_row(o, cell)
 		var cols := "ABCDE"
 		for r in 5:
 			for c in 5:
@@ -684,6 +692,7 @@ class MapView extends Control:
 					draw_string(font, hp + Vector2(-30, -12), "Horse", HORIZONTAL_ALIGNMENT_CENTER, 60, 13, Color("1d2540"))
 					break
 		load("res://scripts/ship_upgrades.gd").draw_chart(self, o, cell)   # Crow's Nest: chests
+		load("res://scripts/dungeon_orrery.gd").draw_chart(self, o, cell)   # the Moonwell Orrery whirlpool (dungeon2 agent)
 		var p = Game.player
 		if p and is_instance_valid(p):
 			var wp: Vector3 = p.global_position
@@ -704,6 +713,26 @@ class MapView extends Control:
 			var x := o.x + total * 0.5 - (gw + 10.0 + tw) * 0.5
 			UI.draw_glyph(self, "map", Vector2(x, o.y + total + 76), 30.0)
 			UI.draw_text(self, font, Vector2(x + gw + 10.0, o.y + total + 83), hint, 20, Color.WHITE, 5)
+
+	## northfront agent: the three secret squares north of B1..D1 (once open).
+	func _north_row(o: Vector2, cell: float) -> void:
+		draw_rect(Rect2(o + Vector2(cell - 12, -cell - 12), Vector2(cell * 3.0 + 24, cell + 12)), Color("e9d9ae"))
+		var ics := [Color("2fa3a0"), Color("ff8ad8"), Color("7a3fa0")]
+		for c in [1, 2, 3]:
+			var key := Vector2i(c, -1)
+			var rect := Rect2(o + Vector2(c, -1) * cell, Vector2(cell, cell))
+			var seen: bool = Game.visited.has(key)
+			draw_rect(rect.grow(-2), Color("5aa9e6") if seen else Color("8fb8d6"))
+			if not seen:
+				for i in 4:
+					var y := rect.position.y + (i + 0.5) * cell / 4.0
+					draw_line(Vector2(rect.position.x + 6, y), Vector2(rect.end.x - 6, y), Color(1, 1, 1, 0.18), 2.0)
+			var rad := cell * 0.18
+			draw_circle(rect.get_center(), rad + 3.0, Color("1d2540"))
+			draw_circle(rect.get_center(), rad, ics[c - 1])
+			_cell_name(rect, str(Game.island_names.get(key, "???")), cell)
+			draw_string(font, rect.position + Vector2(5, 15), "%s0" % "ABCDE"[c], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.11, 0.15, 0.25, 0.55))
+		draw_rect(Rect2(o + Vector2(cell, -cell), Vector2(cell * 3.0, cell)), Color("1d2540"), false, 3.0)
 
 	func _wind_arrow(c: Vector2) -> void:
 		if not ("wind_dir" in Game):

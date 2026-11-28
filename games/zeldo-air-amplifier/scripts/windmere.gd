@@ -1,14 +1,19 @@
 extends Node3D
 ## Windmere, the big hub island in the middle of the sea (cell 2,2).
-## Built by world_islands._hub(). Zones (local coords, +x east, +z south):
-##   town core     around the origin: plaza, clock tower, fountain, shop, Zola
-##   harbor        west, along the road to the wide west dock (faces Gullhaven)
-##   hills         north: rolling hill + windmill, Lookout Hill, terraces
-##   farms         east: fields, barn, silo, haystacks, sheep & goat pens
-##   orchard       south of town, with Bea's beehives
-##   stable        south-east: Clementine's Stables + paddock, and the
-##                 Stable Dock toward Hoofbeat Isle
-## NPC dialog for the old town folk stays in world_islands.gd.
+## Built by world_islands._hub(). A walled SPIRAL CITY climbs the hill in four
+## tiers (windmere_city.gd has the full layout + the geometry builder):
+##   T1 Market Ward   Gull Square (well, lamps, Felix, Zola, Toby), Kettle's,
+##                    the Salty Gull + pie contest, stalls, Lost & Found, hen run,
+##                    the rooftop run, a back alley
+##   T2 Hearth Ward   houses, gardens, the windmill (balcony shard), Kick Alley
+##   T3 Lantern Ward  Museum of the Grand Adventure, library, observatory, cannon
+##   T4 Summit        Saint Zephyr's Cathedral + bell tower (zip line), Lambert's
+##                    favourite spot (the highest point on the island)
+## Outside the walls: harbour quay (W: Dulcie's Dock, Fish Market, Naval Yard),
+## farms + sheep/goat pen (E), Clementine's Stables, paddock + riding loop (SE,
+## by the Stable Dock), orchard + Bea's beehives (S).
+## Exhibits / shenanigans live in windmere_fun.gd. NPC dialog for the old town
+## folk stays in world_islands.gd.
 
 const Toon = preload("res://scripts/toon.gd")
 const PropsScript = preload("res://scripts/props.gd")
@@ -17,6 +22,8 @@ const HorseScript = preload("res://scripts/horse.gd")
 const Grass = preload("res://scripts/grass.gd")
 const SideScript = preload("res://scripts/side_content.gd")
 const Story = preload("res://scripts/story.gd")
+const City = preload("res://scripts/windmere_city.gd")
+const FunScript = preload("res://scripts/windmere_fun.gd")
 
 const G := 2.2                 # main plateau height
 const R := 125.0               # beach radius (sand top)
@@ -28,21 +35,24 @@ const FENCE := Color("f4efe2")
 const COBBLE := Color("d8cfc0")
 const DIRT := Color("c9a26b")
 
-## Hill tops (local). Lookout is the tallest point on the island.
-const HILL_A := Vector3(5, 0, -75)          # windmill hill
-const HILL_A_TOP := G + 7.0
-const LOOKOUT := Vector3(-42, 0, -78)
+const CC := City.CC
+## The highest walkable point: the summit garden beside the cathedral.
+const LOOKOUT := Vector3(-18, 0, -2)        # CC + (-6, 0, 12)
 const LOOKOUT_TOP := G + 15.0
-const TERRACE := Vector3(42, 0, -80)
-const STABLE := Vector3(18, 0, 84)          # stable building centre
-const PADDOCK := Vector3(55, 0, 64)         # paddock centre
-const PADDOCK_SIZE := Vector2(34, 24)
-const PEN := Vector3(85, 0, -45)
+const STABLE := Vector3(21.4, 0, 88.7)      # stable building centre (outside the walls, SE)
+const PADDOCK := Vector3(77.0, 0, 50.7)     # paddock centre
+const PADDOCK_SIZE := Vector2(28, 20)
+const PEN := Vector3(76.3, 0, -65.0)        # sheep & goat pen (E farms)
+const PEN_SIZE := Vector2(20, 12)
+const FARM := Vector3(92, 0, -14)
+const ORCHARD := Vector3(-69.4, 0, 67.9)
 const WEST_DOCK_Z := 4.0
 ## direction from Windmere toward Hoofbeat Isle (cell 3,4)
 const SE_DIR := Vector3(0.4472136, 0, 0.8944272)
 
 var world
+var city                       # windmere_city.gd (spots + helpers)
+var fun                        # windmere_fun.gd
 var blades: Node3D
 var clementine
 var pip
@@ -51,37 +61,76 @@ var lamb_model: Node3D
 var horses: Array = []
 var golden_horse
 var side           # side_content.gd (landmarks at sea)
-var lamps: Array = []          # the 4 plaza lamp globes
+var lamps: Array = []          # the 4 Gull Square lamp globes
 var lamps_lit := {}            # lamp index -> lit tonight (Lamplighter quest)
 var lou                        # Lamplighter Lou (night only)
 var night_was := false
 var t := 0.0
+var loop_pts: Array = []       # the riding loop (local, closed polyline)
+var stalls: Array = []         # market stall positions (local)
+var sq_in := Vector3.ZERO      # Gull Square: unit vector toward the city centre
+var sq_tg := Vector3.ZERO      # ... and along the ring road
 
 
 func build(w) -> void:
 	world = w
 	Toon.land(self, R + 8.0, R, -5.0, 1.0, SAND)
 	Toon.land(self, R - 3.0, R - 8.0, 1.0, G, GRASS)
+	var bt := _BootTimer.new()
+	city = City.new()
+	city.build(self)
+	bt.lap("city geometry")
+	fun = FunScript.new()
+	add_child(fun)
+	fun.setup(self, city)
 	_town()
+	bt.lap("exhibits + town")
+	city.finish()
+	bt.lap("city meshes")
 	_harbor()
-	_hills()
 	_farms()
 	_orchard()
 	_stable()
+	_riding_loop()
 	_shore_trees()
 	_meadows()
+	bt.lap("outskirts")
 	_people()
 	_naval_yard()
+	bt.lap("people + naval yard")
 	# perf (engine agent): merge the plain static decor parented straight to the
 	# island (fences, roads, trees, hay, stalls...) into 1-2 meshes; lamps stay live
 	preload("res://scripts/gfx_mesh.gd").bake_direct(self, lamps)
+	bt.lap("bake_direct")
 	# side landmarks out at sea (side_content.gd). Built now, parented next to
 	# the world node (not inside it, so they don't count as small-island folk).
 	side = SideScript.new()
 	side.name = "SideContent"
 	side.build(w)
+	bt.lap("side content")
 	var host: Node = w.get_parent() if w.get_parent() != null else w
 	host.add_child.call_deferred(side)
+
+
+## --boottime: per-part build times for Windmere.
+class _BootTimer:
+	var t0 := Time.get_ticks_usec()
+	var on := "--boottime" in OS.get_cmdline_user_args()
+
+	func lap(what: String) -> void:
+		if on:
+			print("BOOT    windmere %-22s %7.1f ms" % [what, (Time.get_ticks_usec() - t0) / 1000.0])
+		t0 = Time.get_ticks_usec()
+
+
+## Named spot (local), e.g. "square", "kettle", "tavern", "museum", "belfry".
+func spot(key: String) -> Vector3:
+	return city.spots.get(key, Vector3.ZERO) if city else Vector3.ZERO
+
+
+## Where the cathedral bells hang (global): ambience_world rings the hours here.
+func bell_pos() -> Vector3:
+	return to_global(spot("bell_at"))
 
 
 # ====================================================================== helpers
@@ -182,45 +231,56 @@ static func look_yaw(from: Vector3, to: Vector3) -> float:
 	return atan2(-d.x, -d.z)
 
 
-# ====================================================================== town
+## Yaw (degrees) that turns a +z-facing thing at p to face the city centre.
+static func face_cc_deg(p: Vector3) -> float:
+	return rad_to_deg(atan2(CC.x - p.x, CC.z - p.z))
+
+
+# ====================================================================== town (inside the walls)
 
 func _town() -> void:
-	var g := G
-	Toon.cyl(self, 15, 15, 0.1, COBBLE, Vector3(0, g + 0.02, 0), Vector3.ZERO, false, 32)
-	# central clock tower
-	Toon.solid(self, Toon.cyl_mesh(3.2, 4.0, 16.0, 10), Color("e8dcc4"), Vector3(0, g + 8.0, 0))
-	Toon.cyl(self, 0.0, 4.4, 4.0, Color("3f6fd9"), Vector3(0, g + 18.0, 0))
-	var clock := Toon.cyl(self, 1.4, 1.4, 0.2, Color("fff7e0"), Vector3(0, g + 13.0, 3.3), Vector3(90, 0, 0))
-	clock.material_override = Toon.mat(Color("fff7e0"), true, 0.4)
-	Toon.box(self, Vector3(0.12, 1.0, 0.1), Color("161018"), Vector3(0, g + 13.4, 3.45), Vector3.ZERO, false)
-	Toon.cyl(self, 0.05, 0.05, 2.0, DARKWOOD, Vector3(0, g + 21.0, 0))
-	Toon.box(self, Vector3(1.2, 0.7, 0.05), Color("e0453a"), Vector3(0.6, g + 21.6, 0), Vector3.ZERO, false)
-	# fountain
-	Toon.solid(self, Toon.cyl_mesh(2.4, 2.6, 0.8, 16), Color("c9c3d6"), Vector3(9, g + 0.4, -9))
-	Toon.cyl(self, 2.1, 2.1, 0.1, Color("5ac8e6"), Vector3(9, g + 0.75, -9), Vector3.ZERO, false)
-	Toon.cyl(self, 0.3, 0.4, 2.2, Color("c9c3d6"), Vector3(9, g + 1.6, -9))
-	# buildings (the original five)
-	Toon.house(self, Vector3(16, g, 12), 8, 7, 4.5, Color("f7efdc"), Color("e0453a"), -40)
-	Toon.sign_label(self, "Kettle's Everything Shop", Vector3(16, g + 8, 12), 46, Color("ffd23f"))
-	Toon.house(self, Vector3(-20, g, 14), 6, 6, 4, Color("f2e1c4"), Color("3f6fd9"), 30)
-	Toon.house(self, Vector3(22, g, -14), 6, 5, 4, Color("f6d9b8"), Color("4fa83d"), -120)
-	Toon.house(self, Vector3(-6, g, 26), 5, 5, 3.5, Color("f7efdc"), Color("f28a1e"), 10)
-	Toon.house(self, Vector3(4, g, -28), 7, 5, 4, Color("e8dcc4"), Color("8e5bb5"), 180)
-	# more town: a ring of homes around the plaza
-	Toon.house(self, Vector3(30, g, 4), 6, 6, 4.5, Color("f2e1c4"), Color("d94848"), -90)
-	Toon.house(self, Vector3(-28, g, -24), 7, 6, 4, Color("f6d9b8"), Color("3f6fd9"), 45)
-	Toon.house(self, Vector3(20, g, 30), 6, 5, 3.8, Color("e8dcc4"), Color("4fa83d"), -150)
-	# Zola's tent
-	Toon.solid(self, Toon.cyl_mesh(0.2, 4.0, 4.5, 8), Color("8e5bb5"), Vector3(-16, g + 2.25, -14))
-	Toon.cyl(self, 0.0, 0.5, 1.2, Color("ffd23f"), Vector3(-16, g + 5.0, -14))
-	# market stalls around the plaza
-	_stall(Vector3(-11, g, 6), Color("e0453a"), 90)
-	_stall(Vector3(11, g, 2), Color("3f6fd9"), -90)
-	_stall(Vector3(-7, g, -16), Color("4fa83d"), 20)
-	for p in [Vector3(-3, g, 18), Vector3(3, g, 18), Vector3(-24, g, 4), Vector3(26, g, -3), Vector3(12, g, 20)]:
+	var y0: float = City.top_y(0)
+	var sq: Vector3 = spot("square")
+	sq_in = Vector3(CC.x - sq.x, 0, CC.z - sq.z).normalized()
+	sq_tg = Vector3(sq_in.z, 0, -sq_in.x)
+	# Gull Square paving
+	city.cy(9.0, 9.0, 0.08, sq + Vector3(0, 0.1, 0), Color("e8d8b8"), 28, Vector3.ZERO, false, false, 60.0)
+	city.cy(9.4, 9.4, 0.05, sq + Vector3(0, 0.08, 0), Color("b5a586"), 28, Vector3.ZERO, false, false, 60.0)
+	# Kettle's Everything Shop
+	var kp: Vector3 = spot("kettle")
+	var kyaw := deg_to_rad(face_cc_deg(kp))
+	var kf := Vector3(sin(kyaw), 0, cos(kyaw))
+	var kr := Vector3(cos(kyaw), 0, -sin(kyaw))
+	city.house(kp, kyaw, 8.0, 7.0, 4.6, 0, Color("f7efdc"), Color("e0453a"))
+	Toon.sign_label(self, "Kettle's Everything Shop", kp + Vector3(0, 8.4, 0) + kf * 3.6, 46, Color("ffd23f"))
+	city.spots["kettle_npc"] = kp + kf * 4.8 + kr * 1.6
+	city.spots["kettle_bell"] = kp + kf * 4.4 - kr * 2.4
+	city.spots["kettle_sign"] = kp + kf * 3.7 - kr * 2.0 + Vector3(0, 2.4, 0)
+	# The Salty Gull (living_world.gd adds its porch, benches + lamp)
+	var tp: Vector3 = spot("tavern")
+	var tyaw := deg_to_rad(face_cc_deg(tp))
+	var tf := Vector3(sin(tyaw), 0, cos(tyaw))
+	city.house(tp, tyaw, 8.4, 6.6, 5.4, 0, Color("e8dcc4"), Color("2b6b8a"))
+	city.spots["tavern_porch"] = tp + tf * 5.6
+	city.spots["tavern_yaw"] = Vector3(rad_to_deg(tyaw), 0, 0)
+	# a hanging tavern sign
+	city.bx(Vector3(0.12, 0.12, 1.6), tp + Vector3(0, 3.6, 0) + tf * 4.0, Color("6b4423"), Vector3(0, rad_to_deg(tyaw), 0), false, false, 20.0)
+	city.bx(Vector3(1.2, 0.8, 0.08), tp + Vector3(0, 3.0, 0) + tf * 4.4, Color("ffd23f"), Vector3(0, rad_to_deg(tyaw) + 90.0, 0), true, false, 20.0)
+	# Zola's tent (just off the square)
+	var zp: Vector3 = spot("zola")
+	Toon.solid(self, Toon.cyl_mesh(0.2, 3.6, 4.2, 8), Color("8e5bb5"), zp + Vector3(0, 2.1, 0))
+	Toon.cyl(self, 0.0, 0.5, 1.2, Color("ffd23f"), zp + Vector3(0, 4.7, 0))
+	# market stalls along the ring road near the square
+	stalls = [City.pol(64.6, 174.0, y0), City.pol(64.6, 183.0, y0), City.pol(64.6, 145.0, y0)]
+	var awn := [Color("e0453a"), Color("3f6fd9"), Color("4fa83d")]
+	for i in stalls.size():
+		var p: Vector3 = stalls[i]
+		_stall(p, awn[i], face_cc_deg(p) + 180.0)
+	for p in [sq + sq_tg * 8.0 + sq_in * 4.0, sq - sq_tg * 8.2 + sq_in * 3.0, City.pol(66.0, 190.0, y0)]:
 		PropsScript.crate(self, p, "random", true)
-	# lamp posts
-	for p in [Vector3(14, g, -2), Vector3(-14, g, -3), Vector3(5, g, 15), Vector3(-6, g, -15)]:
+	# Lou's four lamps round Gull Square
+	for k in 4:
+		var p: Vector3 = sq + sq_in * (6.0 if k % 2 == 0 else -6.0) + sq_tg * (6.0 if k < 2 else -6.0)
 		Toon.cyl(self, 0.09, 0.12, 3.2, Color("3b3b4a"), p + Vector3(0, 1.6, 0))
 		var l := Toon.ball(self, 0.28, Color("ffe9a8"), p + Vector3(0, 3.35, 0))
 		l.material_override = Toon.mat(Color("ffe9a8"), true, 0.8)
@@ -233,41 +293,50 @@ func _town() -> void:
 		sp.on_use = _light_lamp.bind(li)
 		sp.can = func(): return SideScript.is_night() and Game.flag("sq_lamplighter") and not Game.flag("sq_lamplighter_done") and not lamps_lit.get(li, false)
 		add_child(sp)
-	# roads out of town: west to the harbor, north to the hills, east to the
-	# farms, south-east to the stables
-	_road(Vector3(-15, 0, 4), Vector3(-116, 0, WEST_DOCK_Z), 6.0)
-	_road(Vector3(0, 0, -15), Vector3(2, 0, -44), 5.0, DIRT)
-	_road(Vector3(15, 0, -4), Vector3(56, 0, -6), 5.0, DIRT)
-	_road(Vector3(56, 0, -6), Vector3(78, 0, 18), 4.5, DIRT)
-	_road(Vector3(8, 0, 14), Vector3(30, 0, 60), 5.0, DIRT)
-	_road(Vector3(30, 0, 60), Vector3(SE_DIR.x * 116, 0, SE_DIR.z * 116), 6.0, DIRT)
-	Toon.sign_label(self, "Windmere", Vector3(0, g + 25, 0), 96, Color("ffd23f"))
-	PropsScript.signpost(self, Vector3(-17, g, 7.5), "Signpost", [
-		"WEST: Harbor & Dulcie's Dock (boats to Gullhaven)",
-		"NORTH: Windmill Hill, Lookout Hill, the Terraces",
-		"EAST: Farms. Mind the goats.",
-		"SOUTH-EAST: Clementine's Stables & the Stable Dock (Hoofbeat Isle!)",
-	], 90)
+	# windmill on the Hearth Ward (the balcony chest still hides a shard)
+	_windmill(spot("windmill") + Vector3(0, 0, 0))
+	# names + signposts
+	Toon.sign_label(self, "Windmere", City.pol(0, 0, City.top_y(3) + 44.0), 110, Color("ffd23f"))
+	Toon.sign_label(self, "Gull Square", sq + Vector3(0, 6.6, 0) - sq_in * 7.0, 44, Color("fff7e0"))
+	Toon.sign_label(self, "Hearth Ward", City.pol(City.rim(1) - 4.0, City.GATE_A[1], City.top_y(1) + 7.5), 40, Color("fff7e0"))
+	Toon.sign_label(self, "Lantern Ward", City.pol(City.rim(2) - 4.0, City.GATE_A[2], City.top_y(2) + 7.5), 40, Color("fff7e0"))
+	PropsScript.signpost(self, sq - sq_in * 5.0 + sq_tg * 3.6, "Signpost", [
+		"WELCOME TO WINDMERE, the Spiral City. Mind the gulls.",
+		"UP: follow the road round and round. Every gate goes up a ward. The cathedral's at the top.",
+		"OUT the Harbour Gate: Dulcie's Dock, the Fish Market, Barnacle's Naval Yard.",
+		"OUT the Meadow Gate (south-east): Clementine's Stables & the Stable Dock (Hoofbeat Isle!). Farms east, orchard south.",
+	], face_cc_deg(sq))
+	PropsScript.signpost(self, sq + sq_tg * 7.6, "Rumour board", [
+		"RUMOURS (pinned up by Felix, mostly true)",
+		"South: the Glimmer Point light went out. Keeper Wick is grumpy about it.",
+		"North-east: a stone needle called the Sentinel Spire. A mountaineer camps at the foot.",
+		"South-west: the Hollow Crag hums at night. North: a hermit lives in a cliff on Driftwood Key.",
+		"Far west: an old aqueduct. Far east: cliffs with a door for boats. Near Spike Sands: stacks you can hop.",
+		"Glowing rings at sea? Sail over them. Ask any boat. Not Crankshaw. He'll complain.",
+		"South-west, past Bottle Beach: rings of reef rocks with one way in. A boat-sized puzzle.",
+		"Lamplighter Lou does the Gull Square lamps at night. His ladder's broken. Be nice to Lou.",
+		"The Human Cannon in the Lantern Ward is PERFECTLY SAFE. Signed, the Human Cannon.",
+		"Someone keeps leaving treasure on the rooftops. And down the back alleys. And on top of Kick Alley.",
+	], face_cc_deg(sq))
 
 
-# ====================================================================== harbor
+# ====================================================================== harbor (outside the Harbour Gate)
 
 func _harbor() -> void:
 	var g := G
-	Toon.house(self, Vector3(-62, g, -12), 9, 7, 5, Color("e8dcc4"), Color("8a5a2b"), 0)
-	Toon.sign_label(self, "Fish Market", Vector3(-62, g + 8.5, -12), 46, Color("9ad7f5"))
-	Toon.house(self, Vector3(-84, g, 18), 7, 6, 4.2, Color("f7efdc"), Color("3f6fd9"), 180)
-	Toon.house(self, Vector3(-98, g, -14), 6, 6, 4, Color("f2e1c4"), Color("e0453a"), 0)
-	Toon.house(self, Vector3(-44, g, 20), 6, 5, 4, Color("f6d9b8"), Color("f28a1e"), 180)
-	_stall(Vector3(-74, g, -4), Color("5ac8e6"), 0)
-	_stall(Vector3(-52, g, 10), Color("ffd23f"), 180)
-	for p in [Vector3(-104, g, 10), Vector3(-106, g, 12), Vector3(-90, g, -4), Vector3(-66, g, 10)]:
+	Toon.house(self, Vector3(-106, g, -9), 9, 7, 5, Color("e8dcc4"), Color("8a5a2b"), 0)
+	Toon.sign_label(self, "Fish Market", Vector3(-106, g + 8.5, -9), 46, Color("9ad7f5"))
+	stalls.append(Vector3(-99.5, g, -3.0))
+	_stall(Vector3(-99.5, g, -3.0), Color("5ac8e6"), 0)
+	for p in [Vector3(-110, g, 12), Vector3(-108.5, g, 13.5), Vector3(-101, g, 10)]:
 		PropsScript.crate(self, p, "random")
 	# nets drying on poles
 	for i in 3:
-		var p := Vector3(-80 + i * 4.0, g, -24)
+		var p := Vector3(-114 + i * 4.0, g, -16)
 		Toon.cyl(self, 0.08, 0.1, 2.6, DARKWOOD, p + Vector3(0, 1.3, 0))
-	Toon.box(self, Vector3(8.4, 1.6, 0.05), Color("cfc6a8"), Vector3(-76, g + 1.7, -24), Vector3.ZERO, false)
+	Toon.box(self, Vector3(8.4, 1.6, 0.05), Color("cfc6a8"), Vector3(-110, g + 1.7, -16), Vector3.ZERO, false)
+	# quay road: dock -> Harbour Gate
+	_road(Vector3(-116, 0, WEST_DOCK_Z), spot("harbour_gate") + Vector3(4, 0, 0), 6.0)
 	# THE west dock: wide enough to ride a horse to the end where Crankshaw moors
 	_dock(Vector3(-115, 0, WEST_DOCK_Z), Vector3(-1, 0, 0), 37.0, 8.0)
 	Toon.sign_label(self, "Dulcie's Dock", Vector3(-124, 4.5, WEST_DOCK_Z + 3.0), 52, Color("fff7e0"))
@@ -320,52 +389,6 @@ func dock_point() -> Vector3:
 	return to_global(Vector3(-142, 1.5, WEST_DOCK_Z))
 
 
-# ====================================================================== hills
-
-func _hills() -> void:
-	var g := G
-	# windmill hill: gentle slopes all round (about 27 degrees)
-	Toon.land(self, 30, 18, g - 0.5, HILL_A_TOP, GRASS, HILL_A.x, HILL_A.z)
-	_road(Vector3(2, 0, -44), Vector3(4, 0, -50), 5.0, DIRT)
-	Toon.ramp(self, Vector3(4, g + 0.05, -46.5), Vector3(5, HILL_A_TOP + 0.02, -57.5), 4.5, DIRT, 0.4)
-	_windmill(HILL_A + Vector3(0, HILL_A_TOP, -4))
-	# Lookout Hill: the tallest point, about 37 degree slopes, with a gazebo
-	Toon.land(self, 30, 10, g - 0.5, LOOKOUT_TOP, GRASS, LOOKOUT.x, LOOKOUT.z)
-	# a saddle connecting it to windmill hill
-	Toon.land(self, 16, 9, g - 0.5, g + 5.0, GRASS, -18, -74)
-	# a switchback path up the lookout
-	var p0 := LOOKOUT + Vector3(16.0, g + 3.8, 9.0)
-	var p1 := LOOKOUT + Vector3(6.5, LOOKOUT_TOP + 0.02, 6.5)
-	Toon.ramp(self, LOOKOUT + Vector3(23.0, g + 0.02, 14.0), p0, 3.5, DIRT, 0.4)
-	Toon.ramp(self, p0, p1, 3.5, DIRT, 0.4)
-	_gazebo(LOOKOUT + Vector3(0, LOOKOUT_TOP, 0))
-	PropsScript.signpost(self, LOOKOUT + Vector3(3.5, LOOKOUT_TOP, 5.5), "Lookout Hill", [
-		"LOOKOUT HILL. Highest point in Windmere.",
-		"On a clear day you can see Gullhaven, Hoofbeat Isle, and Gerald.",
-		"(Gerald is not visible from here. We just like to think he is.)",
-	], 30)
-	# terraces: three stepped tiers with vines (each riser about 38 degrees)
-	var tiers := [[30.0, 25.5, g - 0.5, g + 3.0], [22.0, 17.5, g + 2.5, g + 6.0], [14.0, 9.5, g + 5.5, g + 9.0]]
-	for ti in tiers.size():
-		var tr: Array = tiers[ti]
-		Toon.land(self, tr[0], tr[1], tr[2], tr[3], GRASS.darkened(0.04 * ti), TERRACE.x, TERRACE.z)
-		var ring_r: float = float(tr[1]) - 2.5
-		var cnt := 14 - ti * 4
-		for i in cnt:
-			var a := i * TAU / cnt
-			Toon.ball(self, 0.55, Color("3f8f3a"), TERRACE + Vector3(cos(a) * ring_r, float(tr[3]) + 0.45, sin(a) * ring_r), Vector3(1, 0.8, 1))
-			if i % 2 == 0:
-				Toon.ball(self, 0.16, Color("8e5bb5"), TERRACE + Vector3(cos(a) * ring_r, float(tr[3]) + 0.5, sin(a) * ring_r) + Vector3(0.3, 0.1, 0.3), Vector3.ONE, false)
-	tree(TERRACE + Vector3(0, g + 9.0, 0), 4.5, Color("ff9ec4"))
-	Toon.solid_box(self, Vector3(2.4, 0.5, 0.7), WOOD, TERRACE + Vector3(0, g + 9.25, 3.0))
-	# a few smaller rolling hills
-	Toon.land(self, 22, 11, g - 0.5, g + 4.5, GRASS, -82, -48)
-	Toon.land(self, 18, 8, g - 0.5, g + 3.5, GRASS, -70, 66)
-	Toon.land(self, 16, 7, g - 0.5, g + 3.0, GRASS, 95, 62)
-	tree(Vector3(-82, g + 4.5, -48), 4.8)
-	tree(Vector3(-70, g + 3.5, 66), 4.2, Color("3fa34a"))
-
-
 func _windmill(c: Vector3) -> void:
 	Toon.solid(self, Toon.cyl_mesh(2.6, 3.6, 10.0, 10), Color("f4efe2"), c + Vector3(0, 5.0, 0))
 	Toon.cyl(self, 0.0, 3.4, 3.2, Color("d94848"), c + Vector3(0, 11.6, 0))
@@ -393,31 +416,19 @@ func _windmill(c: Vector3) -> void:
 	wc.rotation_degrees.y = 180
 	wc.name = "WindmillChest"
 	add_child(wc)
+	Toon.sign_label(self, "The Old Windmill", c + Vector3(0, 15.0, 0), 40, Color("fff7e0"))
 
 
-func _gazebo(c: Vector3) -> void:
-	Toon.cyl(self, 4.2, 4.2, 0.3, Color("e8dcc4"), c + Vector3(0, 0.15, 0), Vector3.ZERO, true, 10)
-	for i in 6:
-		var a := i * TAU / 6.0
-		Toon.solid(self, Toon.cyl_mesh(0.16, 0.18, 3.6, 8), FENCE, c + Vector3(cos(a) * 3.6, 1.9, sin(a) * 3.6))
-	# solid roof: the camera boom stops at it instead of ending up inside the outline hull (black screen)
-	Toon.solid(self, Toon.cyl_mesh(0.0, 4.8, 2.0, 6), Color("3f6fd9"), c + Vector3(0, 4.7, 0))
-	Toon.ball(self, 0.3, Color("ffd23f"), c + Vector3(0, 5.8, 0))
-	# a coin-op telescope that's just for show
-	Toon.cyl(self, 0.08, 0.1, 1.2, Color("3b3b4a"), c + Vector3(2.2, 0.9, -1.6))
-	Toon.cyl(self, 0.16, 0.2, 0.9, Color("c9a23a"), c + Vector3(2.2, 1.6, -1.6), Vector3(70, 30, 0))
-	Toon.solid_box(self, Vector3(2.0, 0.45, 0.6), WOOD, c + Vector3(-1.8, 0.6, -1.4), Vector3(0, 30, 0))
-
-
-# ====================================================================== farms
+# ====================================================================== farms (east, outside the walls)
 
 func _farms() -> void:
 	var g := G
-	# farmhouse
-	Toon.house(self, Vector3(60, g, -26), 8, 7, 4.5, Color("fbf6ea"), Color("d94848"), 180)
+	var f := FARM
+	# farmhouse (door facing west, toward the city wall)
+	Toon.house(self, f + Vector3(-4, g, 12), 8, 7, 4.5, Color("fbf6ea"), Color("d94848"), -90)
 	# big red barn + silo
 	var barn := Node3D.new()
-	barn.position = Vector3(90, g, 24)
+	barn.position = f + Vector3(8, g, 30)
 	barn.rotation_degrees.y = -90
 	add_child(barn)
 	Toon.solid_box(barn, Vector3(14, 7, 11), Color("c8402f"), Vector3(0, 3.5, 0))
@@ -427,35 +438,38 @@ func _farms() -> void:
 	for s in [-1.0, 1.0]:
 		Toon.box(barn, Vector3(0.25, 6.4, 0.1), Color("fbf6ea"), Vector3(0, 2.5, 5.7), Vector3(0, 0, 45 * s), false)
 	Toon.box(barn, Vector3(1.6, 1.4, 0.15), Color("fbf6ea"), Vector3(0, 7.6, 5.55), Vector3.ZERO, false)
-	Toon.solid(self, Toon.cyl_mesh(2.6, 2.6, 12.0, 14), Color("c9c3d6"), Vector3(98, g + 6.0, 36))
-	Toon.ball(self, 2.6, Color("8a8f99"), Vector3(98, g + 12.0, 36), Vector3(1, 0.6, 1))
-	Toon.sign_label(self, "Oats Family Farm", Vector3(90, g + 13.5, 24), 50, Color("fff7e0"))
+	Toon.solid(self, Toon.cyl_mesh(2.6, 2.6, 12.0, 14), Color("c9c3d6"), f + Vector3(16, g + 6.0, 20))
+	Toon.ball(self, 2.6, Color("8a8f99"), f + Vector3(16, g + 12.0, 20), Vector3(1, 0.6, 1))
+	Toon.sign_label(self, "Oats Family Farm", f + Vector3(8, g + 13.5, 30), 50, Color("fff7e0"))
 	# haystacks: round bales and a big pile you can climb
 	for i in 5:
-		_hay(Vector3(76 + (i % 3) * 2.2, g, 34 + (i / 3) * 2.4), 0)
-	Toon.solid(self, Toon.cyl_mesh(0.8, 3.0, 3.0, 10), Color("e8c45a"), Vector3(70, g + 1.5, 40))
-	# wheat field (east) and a veggie patch (north-east)
-	_field(Vector3(72, g, 6), Vector2(22, 14), Color("e8c45a"), Color("d9a83a"))
-	_field(Vector3(96, g, -12), Vector2(16, 14), Color("4fa83d"), Color("e0453a"))
-	_fence(Vector3(60.5, g, -1.5), Vector3(83.5, g, -1.5), 1.0, false, Color("c9a26b"))
-	_fence(Vector3(83.5, g, -1.5), Vector3(83.5, g, 13.5), 1.0, false, Color("c9a26b"))
+		_hay(f + Vector3(-2 + (i % 3) * 2.2, g, 40 + (i / 3) * 2.4), 0)
+	Toon.solid(self, Toon.cyl_mesh(0.8, 3.0, 3.0, 10), Color("e8c45a"), f + Vector3(-8, g + 1.5, 42))
+	# wheat field and a veggie patch
+	_field(f + Vector3(6, g, -2), Vector2(16, 12), Color("e8c45a"), Color("d9a83a"))
+	_field(f + Vector3(-6, g, -16), Vector2(12, 10), Color("4fa83d"), Color("e0453a"))
+	_fence(f + Vector3(-2.5, g, -8.5), f + Vector3(14.5, g, -8.5), 1.0, false, Color("c9a26b"))
+	_fence(f + Vector3(14.5, g, -8.5), f + Vector3(14.5, g, 4.5), 1.0, false, Color("c9a26b"))
 	# a scarecrow (Crowley's cousin, apparently)
-	Toon.cyl(self, 0.08, 0.08, 3.0, DARKWOOD, Vector3(72, g + 1.5, 6))
-	Toon.box(self, Vector3(2.2, 0.1, 0.1), DARKWOOD, Vector3(72, g + 2.3, 6), Vector3.ZERO, false)
-	Toon.ball(self, 0.4, Color("e8cf7a"), Vector3(72, g + 3.1, 6))
-	Toon.cyl(self, 0.55, 0.55, 0.05, Color("e8cf7a"), Vector3(72, g + 3.4, 6))
-	Toon.box(self, Vector3(0.9, 1.0, 0.4), Color("6b8a3b"), Vector3(72, g + 2.2, 6), Vector3.ZERO, false)
+	var sc := f + Vector3(6, g, -2)
+	Toon.cyl(self, 0.08, 0.08, 3.0, DARKWOOD, sc + Vector3(0, 1.5, 0))
+	Toon.box(self, Vector3(2.2, 0.1, 0.1), DARKWOOD, sc + Vector3(0, 2.3, 0), Vector3.ZERO, false)
+	Toon.ball(self, 0.4, Color("e8cf7a"), sc + Vector3(0, 3.1, 0))
+	Toon.cyl(self, 0.55, 0.55, 0.05, Color("e8cf7a"), sc + Vector3(0, 3.4, 0))
+	Toon.box(self, Vector3(0.9, 1.0, 0.4), Color("6b8a3b"), sc + Vector3(0, 2.2, 0), Vector3.ZERO, false)
+	# farm track from the Meadow Gate road
+	_road(f + Vector3(-12, 0, 12), f + Vector3(-4, 0, 30), 4.5, DIRT)
 	# sheep & goat pens, gates left open for wandering critters
-	_pen(PEN + Vector3(0, g, 0), Vector2(26, 14), 3, 5.0)
-	_fence(PEN + Vector3(0, g, -7), PEN + Vector3(0, g, 3), 1.2)
-	Toon.sign_label(self, "Sheep  |  Goats", PEN + Vector3(0, g + 3.0, 7.5), 44, Color("fff7e0"))
-	Toon.solid_box(self, Vector3(3.0, 0.6, 0.9), Color("8a8f99"), PEN + Vector3(-6, g + 0.3, -4))
-	Toon.box(self, Vector3(2.7, 0.06, 0.7), Color("5ac8e6"), PEN + Vector3(-6, g + 0.62, -4), Vector3.ZERO, false)
+	_pen(PEN + Vector3(0, g, 0), PEN_SIZE, 3, 5.0)
+	_fence(PEN + Vector3(0, g, -6), PEN + Vector3(0, g, 2), 1.2)
+	Toon.sign_label(self, "Sheep  |  Goats", PEN + Vector3(0, g + 3.0, 6.5), 44, Color("fff7e0"))
+	Toon.solid_box(self, Vector3(3.0, 0.6, 0.9), Color("8a8f99"), PEN + Vector3(-5, g + 0.3, -3))
+	Toon.box(self, Vector3(2.7, 0.06, 0.7), Color("5ac8e6"), PEN + Vector3(-5, g + 0.62, -3), Vector3.ZERO, false)
 	# a little lean-to shed for the goats, which they climb on, obviously
-	Toon.solid_box(self, Vector3(5, 2.4, 4), WOOD, PEN + Vector3(8, g + 1.2, -3))
-	Toon.solid_box(self, Vector3(5.6, 0.3, 4.6), Color("8a5a2b"), PEN + Vector3(8, g + 2.55, -3), Vector3(0, 0, 8))
-	# Lambert's home and Pip's stool
-	Toon.solid_box(self, Vector3(0.8, 0.5, 0.8), WOOD, PEN + Vector3(-15, g + 0.25, 3))
+	Toon.solid_box(self, Vector3(5, 2.4, 4), WOOD, PEN + Vector3(6, g + 1.2, -2.5))
+	Toon.solid_box(self, Vector3(5.6, 0.3, 4.6), Color("8a5a2b"), PEN + Vector3(6, g + 2.55, -2.5), Vector3(0, 0, 8))
+	# Pip's stool
+	Toon.solid_box(self, Vector3(0.8, 0.5, 0.8), WOOD, PEN + Vector3(-12.5, g + 0.25, 3))
 
 
 func _field(c: Vector3, size: Vector2, crop: Color, accent: Color) -> void:
@@ -470,24 +484,30 @@ func _field(c: Vector3, size: Vector2, crop: Color, accent: Color) -> void:
 				Toon.ball(self, 0.22, accent, c + Vector3(-size.x * 0.4 + k * size.x * 0.27, 0.8, z), Vector3.ONE, false)
 
 
-# ====================================================================== orchard
+# ====================================================================== orchard (south, outside the walls)
 
 func _orchard() -> void:
 	var g := G
 	var fruits := [Color("e0453a"), Color("f28a1e"), Color("ffd23f")]
 	for ix in 3:
 		for iz in 3:
-			var p := Vector3(-8 + ix * 7.5, g, 50 + iz * 7.5)
+			var p := ORCHARD + Vector3(-7.5 + ix * 7.5, g, -7.5 + iz * 7.5)
 			tree(p, 3.6 + (ix + iz) % 2 * 0.6, Color("4fb848"), fruits[(ix + iz) % 3])
 	# Bea's beehives
 	for i in 4:
-		var p := Vector3(-24 + i * 2.6, g, 58)
+		var p := ORCHARD + Vector3(-15 + i * 2.6, g, 7)
 		Toon.solid_box(self, Vector3(1.2, 1.4, 1.2), Color("fbf6ea"), p + Vector3(0, 0.7, 0))
 		Toon.box(self, Vector3(1.4, 0.2, 1.4), Color("ffd23f"), p + Vector3(0, 1.5, 0))
-	Toon.sign_label(self, "Bea's Bees  (they bite. emotionally.)", Vector3(-20, g + 4.0, 58), 40, Color("ffd23f"))
+	Toon.sign_label(self, "Bea's Bees  (they bite. emotionally.)", ORCHARD + Vector3(-11, g + 4.0, 7), 40, Color("ffd23f"))
+	_road(City.pol(City.R_WALL + 6.0, 125.0), ORCHARD + Vector3(4, 0, -6), 4.0, DIRT)
 
 
-# ====================================================================== stable
+## The hive spot (local) for living_world's bees.
+func hive_spot() -> Vector3:
+	return ORCHARD + Vector3(-11, G + 0.7, 7)
+
+
+# ====================================================================== stable (south-east, outside the walls)
 
 func _stable() -> void:
 	var g := G
@@ -506,14 +526,14 @@ func _stable() -> void:
 	Toon.solid(s, Toon.prism_mesh(Vector3(w + 1.2, 2.8, d + 1.6)), roof, Vector3(0, h + 1.4, 0))
 	Toon.box(s, Vector3(w + 1.0, 0.3, 0.3), roof.darkened(0.3), Vector3(0, h + 0.05, -d * 0.5 - 0.6), Vector3.ZERO, false)
 	# front posts, and stall dividers with half-doors
-	var stalls := 5
-	for i in stalls + 1:
-		var x := -w * 0.5 + i * (w / stalls)
+	var stalls_n := 5
+	for i in stalls_n + 1:
+		var x := -w * 0.5 + i * (w / stalls_n)
 		Toon.solid_box(s, Vector3(0.4, h, 0.4), DARKWOOD, Vector3(x, h * 0.5, -d * 0.5 + 0.2))
-		if i > 0 and i < stalls:
+		if i > 0 and i < stalls_n:
 			Toon.solid_box(s, Vector3(0.25, 2.2, d - 1.5), WOOD, Vector3(x, 1.1, 0.4))
-	for i in stalls:
-		var cx := -w * 0.5 + (i + 0.5) * (w / stalls)
+	for i in stalls_n:
+		var cx := -w * 0.5 + (i + 0.5) * (w / stalls_n)
 		Toon.box(s, Vector3(2.0, 0.25, 0.8), Color("e8c45a"), Vector3(cx, 0.15, d * 0.5 - 1.2), Vector3.ZERO, false)
 		var plate := Toon.sign_label(s, ["BISCUIT", "DUCHESS", "SNUGGLES", "MARMY", "VIP"][i], Vector3(cx, h - 0.6, -d * 0.5 - 0.1), 32, Color("fff7e0"))
 		plate.billboard = BaseMaterial3D.BILLBOARD_DISABLED
@@ -540,7 +560,39 @@ func _stable() -> void:
 			Toon.box(self, Vector3(0.2, 1.2, 0.2), Color("e0453a"), p + Vector3(sx, 0.6, 0))
 		Toon.box(self, Vector3(3.2, 0.14, 0.14), FENCE, p + Vector3(0, 0.7, 0))
 		_collider(self, p + Vector3(0, 0.4, 0), Vector3(3.0, 0.8, 0.3))
+	# roads: Meadow Gate -> stables -> the Stable Dock, and over to the paddock
+	var mg: Vector3 = spot("meadow_gate")
+	_road(mg, STABLE + Vector3(-4, 0, -10), 5.0, DIRT)
+	_road(STABLE + Vector3(6, 0, -10), SE_DIR * 116.0, 5.0, DIRT)
+	_road(mg, PADDOCK + Vector3(-PADDOCK_SIZE.x * 0.5 - 2.0, 0, 0), 4.5, DIRT)
 	_spawn_horses()
+
+
+## A dirt riding loop round the stables and paddock, with log jumps.
+func _riding_loop() -> void:
+	var c := (STABLE + PADDOCK) * 0.5
+	var out := Vector3(c.x - CC.x, 0, c.z - CC.z).normalized()
+	c += out * 9.0
+	var axis := (PADDOCK - STABLE).normalized()
+	var perp := Vector3(-axis.z, 0, axis.x)
+	loop_pts.clear()
+	var n := 40
+	for i in n:
+		var a := TAU * i / n
+		loop_pts.append(c + axis * cos(a) * 46.0 + perp * sin(a) * 19.0)
+	for i in n:
+		_road(loop_pts[i], loop_pts[(i + 1) % n], 4.0, Color("b8935c"), G + 0.02)
+	# log jumps every quarter lap
+	for i in [5, 15, 25, 35]:
+		var a2: Vector3 = loop_pts[i]
+		var b2: Vector3 = loop_pts[(i + 1) % n]
+		var d := (b2 - a2).normalized()
+		var yaw := atan2(d.x, d.z) + PI * 0.5
+		Toon.solid(self, Toon.cyl_mesh(0.32, 0.32, 3.6, 8), Color("8a5a2b"), a2 + Vector3(0, G + 0.35, 0), Vector3(0, rad_to_deg(yaw), 90))
+	PropsScript.signpost(self, loop_pts[20] + Vector3(0, G, 0) + out * 3.5, "Riding Loop", [
+		"THE RIDING LOOP. Once round = one lap. Four logs to jump.",
+		"Clementine times every lap. (She doesn't. She just says 'WOW' at all of them.)",
+	], rad_to_deg(atan2(-out.x, -out.z)))
 
 
 ## Clementine's babies. Official name -> her nickname for them.
@@ -563,7 +615,7 @@ static func horse_look(i: int) -> Dictionary:
 
 func _spawn_horses() -> void:
 	var g := G
-	var spots := [Vector3(-10, 0, -6), Vector3(0, 0, -7), Vector3(10, 0, -4), Vector3(-8, 0, 6), Vector3(4, 0, 7)]
+	var spots := [Vector3(-9, 0, -5), Vector3(0, 0, -6), Vector3(9, 0, -4), Vector3(-7, 0, 5), Vector3(4, 0, 6)]
 	for i in 5:
 		var p: Vector3 = PADDOCK + spots[i] + Vector3(0, g, 0)
 		var h := HorseScript.spawn(self, p, horse_look(i), str(HORSES[i][0]))
@@ -595,9 +647,9 @@ func _shore_trees() -> void:
 		if dir.dot(Vector3(-1, 0, 0)) > 0.97 or dir.dot(SE_DIR) > 0.97 or dir.dot(Vector3(0.7071, 0, -0.7071)) > 0.98:
 			continue
 		Toon.palm(self, dir * (R - 6.0) + Vector3(0, 1.0, 0), randf_range(5.0, 7.5))
-	for p in [Vector3(30, G, 20), Vector3(-34, G, -10), Vector3(38, G, -36), Vector3(-36, G, 36), Vector3(-100, G, 40), Vector3(-104, G, -36)]:
+	for p in [Vector3(-100, G, 40), Vector3(-104, G, -36), Vector3(-98, G, -50), Vector3(60, G, 96), Vector3(104, G, 40), Vector3(-40, G, 100)]:
 		Toon.palm(self, p, randf_range(5.0, 7.0))
-	for p in [Vector3(-60, G, -40), Vector3(-50, G, 46), Vector3(-90, G, 56), Vector3(62, G, 30), Vector3(110, G, 10), Vector3(-30, G, 100), Vector3(70, G, 92)]:
+	for p in [Vector3(-88, G, 56), Vector3(-48, G, 96), Vector3(-10, G, 104), Vector3(108, G, -38), Vector3(100, G, 50), Vector3(52, G, -94), Vector3(-20, G, -108), Vector3(-86, G, -62)]:
 		tree(p, randf_range(3.6, 5.0), Color("4fb848").darkened(randf_range(0.0, 0.15)))
 	for i in 10:
 		var a := randf() * TAU
@@ -606,14 +658,12 @@ func _shore_trees() -> void:
 
 func _meadows() -> void:
 	var g := G
-	Grass.patch(self, Vector3(-58, g, 62), 13.0, 34)
-	Grass.patch(self, Vector3(-34, g, 88), 10.0, 24)
-	Grass.patch(self, Vector3(-88, g, 30), 9.0, 18)
-	Grass.patch(self, Vector3(40, g, -48), 8.0, 16)
-	Grass.patch(self, Vector3(PADDOCK.x + 24, g, PADDOCK.z + 22), 8.0, 18)
-	Grass.patch(self, Vector3(-82, g + 4.5, -48), 7.0, 12)
-	Grass.patch(self, HILL_A + Vector3(-10, HILL_A_TOP, 8), 6.0, 12)
-	Grass.patch(self, Vector3(105, g, 40), 7.0, 14)
+	Grass.patch(self, ORCHARD + Vector3(10, g, 12), 9.0, 22)
+	Grass.patch(self, Vector3(-40, g, 98), 8.0, 18)
+	Grass.patch(self, Vector3(-96, g, 46), 7.0, 14)
+	Grass.patch(self, Vector3(PADDOCK.x + 18, g, PADDOCK.z + 18), 7.0, 16)
+	Grass.patch(self, FARM + Vector3(16, g, -26), 7.0, 14)
+	Grass.patch(self, Vector3(40, g, -90), 7.0, 12)
 
 
 # ====================================================================== people
@@ -621,45 +671,44 @@ func _meadows() -> void:
 func _people() -> void:
 	var g := G
 	var w = world
+	var sq: Vector3 = spot("square")
 	w.dulcie = w._npc(self, "Harbormaster Dulcie", {"skin": Color("7a4a2e"), "shirt": Color("2b4a8a"), "pants": Color("e8e2d0"), "hair": Color("1d140e"), "hair_style": "long", "hat": "captain", "hat_color": Color("f7f3ea"), "scale": 1.15}, Vector3(-121, 1.0, WEST_DOCK_Z - 1.5), Callable(w, "_talk_dulcie"))
 	w.dulcie.important = not Game.flag("met_dulcie")
 	w.dulcie.rotation.y = -PI * 0.5
-	w.shop_npc = w._npc(self, "Mama Kettle", {"skin": Color("f2c6a0"), "shirt": Color("e0453a"), "pants": Color("5a4a6b"), "hair": Color("c9c3d6"), "hair_style": "bun", "apron": Color("ffffff"), "wide": 1.35}, Vector3(13.5, g, 16.5), Callable(w, "_talk_shop"))
-	w._npc(self, "Felix the Bard", {"skin": Color("f5d0b0"), "shirt": Color("4fa83d"), "pants": Color("8a5a2b"), "hair": Color("f2c230"), "hair_style": "short", "hat": "straw"}, Vector3(4, g, 8), Callable(w, "_talk_felix"))
-	w._npc(self, "Madame Zola", {"skin": Color("c98b5e"), "shirt": Color("5b3a7a"), "pants": Color("2b1d3a"), "hair": Color("161018"), "hair_style": "long", "hat": "wizard", "hat_color": Color("8e5bb5"), "glasses": true}, Vector3(-12, g, -10), Callable(w, "_talk_zola"))
-	w._npc(self, "Toby", {"skin": Color("8d5a3b"), "shirt": Color("f28a1e"), "pants": Color("3b5f8a"), "hair": Color("1d140e"), "hair_style": "short", "scale": 0.72}, Vector3(7, g, -6), Callable(w, "_talk_toby"))
+	var kn: Vector3 = spot("kettle_npc")
+	w.shop_npc = w._npc(self, "Mama Kettle", {"skin": Color("f2c6a0"), "shirt": Color("e0453a"), "pants": Color("5a4a6b"), "hair": Color("c9c3d6"), "hair_style": "bun", "apron": Color("ffffff"), "wide": 1.35}, kn, Callable(w, "_talk_shop"))
+	w.shop_npc.rotation.y = deg_to_rad(face_cc_deg(kn))
+	w._npc(self, "Felix the Bard", {"skin": Color("f5d0b0"), "shirt": Color("4fa83d"), "pants": Color("8a5a2b"), "hair": Color("f2c230"), "hair_style": "short", "hat": "straw"}, sq + sq_in * 3.4 + sq_tg * 3.2, Callable(w, "_talk_felix"))
+	var zp: Vector3 = spot("zola")
+	w._npc(self, "Madame Zola", {"skin": Color("c98b5e"), "shirt": Color("5b3a7a"), "pants": Color("2b1d3a"), "hair": Color("161018"), "hair_style": "long", "hat": "wizard", "hat_color": Color("8e5bb5"), "glasses": true}, zp - (CC - zp).normalized() * 4.4, Callable(w, "_talk_zola"))
+	w._npc(self, "Toby", {"skin": Color("8d5a3b"), "shirt": Color("f28a1e"), "pants": Color("3b5f8a"), "hair": Color("1d140e"), "hair_style": "short", "scale": 0.72}, sq - sq_in * 2.6 - sq_tg * 3.6, Callable(w, "_talk_toby"))
 	PropsScript.signpost(self, Vector3(-112, g, WEST_DOCK_Z - 5.0), "Notice board", [
 		"WINDMERE NOTICE BOARD",
 		"LOST: one (1) parrot. Answers to 'Admiral'. Does NOT answer to 'Admiral'.",
 		"{Cur} wanted! Kettle's Everything Shop pays in... goods. Kettle's sells goods.",
 		"Have you seen the GLOAMWING? Do NOT approach. Do NOT feed. Do NOT try to ride it, Gerald.",
 		"HORSES are NOT boats. Please stop asking Dulcie to moor them. -- Mgmt",
+		"ZIP LINE riders: please land ON the haystack, not the Fish Market. -- Brill",
 	], 90)
-	PropsScript.signpost(self, Vector3(-17, g, -3.5), "Rumour board", [
-		"RUMOURS (pinned up by Felix, mostly true)",
-		"South: the Glimmer Point light went out. Keeper Wick is grumpy about it.",
-		"North-east: a stone needle called the Sentinel Spire. A mountaineer camps at the foot.",
-		"South-west: the Hollow Crag hums at night. North: a hermit lives in a cliff on Driftwood Key.",
-		"Far west: an old aqueduct. Far east: cliffs with a door for boats. Near Spike Sands: stacks you can hop.",
-		"Glowing rings at sea? Sail over them. Ask any boat. Not Crankshaw. He'll complain.",
-		"South-west, past Bottle Beach: rings of reef rocks with one way in. A boat-sized puzzle.",
-		"Lamplighter Lou does the plaza lamps at night. His ladder's broken. Be nice to Lou.",
-	], 90)
-	# --- the pastoral folk
+	# --- the pastoral folk (outside the walls)
 	clementine = w._npc(self, "Clementine", {"skin": Color("f5d0b0"), "shirt": Color("e86a9a"), "pants": Color("3b5f8a"), "hair": Color("d97a3b"), "hair_style": "long", "hat": "straw", "apron": Color("fbf6ea")}, STABLE + Vector3(0, g, -8.5), talk_clementine)
 	clementine.important = not Game.flag("met_clementine")
-	w._npc(self, "Farmer Oats", {"skin": Color("e8b896"), "shirt": Color("c8402f"), "pants": Color("3b5f8a"), "hair": Color("c9c3d6"), "beard": Color("e8e2d0"), "hat": "straw", "wide": 1.25}, Vector3(66, g, 1.5), talk_oats)
-	w._npc(self, "Bea the Beekeeper", {"skin": Color("8d5a3b"), "shirt": Color("ffd23f"), "pants": Color("fbf6ea"), "hair": Color("1d140e"), "hair_style": "bun", "hat": "fisher", "hat_color": Color("fbf6ea"), "glasses": true}, Vector3(-19, g, 61.5), talk_bea)
-	pip = w._npc(self, "Pip the Shepherd", {"skin": Color("f2c6a0"), "shirt": Color("4fa83d"), "pants": Color("8a5a2b"), "hair": Color("f2c230"), "hair_style": "spiky", "scale": 0.75}, PEN + Vector3(-15, g + 0.5, 3), talk_pip)
+	w._npc(self, "Farmer Oats", {"skin": Color("e8b896"), "shirt": Color("c8402f"), "pants": Color("3b5f8a"), "hair": Color("c9c3d6"), "beard": Color("e8e2d0"), "hat": "straw", "wide": 1.25}, FARM + Vector3(-9.5, g, 12), talk_oats)
+	w._npc(self, "Bea the Beekeeper", {"skin": Color("8d5a3b"), "shirt": Color("ffd23f"), "pants": Color("fbf6ea"), "hair": Color("1d140e"), "hair_style": "bun", "hat": "fisher", "hat_color": Color("fbf6ea"), "glasses": true}, ORCHARD + Vector3(-10, g, 10.5), talk_bea)
+	pip = w._npc(self, "Pip the Shepherd", {"skin": Color("f2c6a0"), "shirt": Color("4fa83d"), "pants": Color("8a5a2b"), "hair": Color("f2c230"), "hair_style": "spiky", "scale": 0.75}, PEN + Vector3(-12.5, g + 0.5, 3), talk_pip)
 	pip.important = not Game.flag("wm_lamb_done")
-	lou = w._npc(self, "Lamplighter Lou", {"skin": Color("e8b896"), "shirt": Color("3b3b4a"), "pants": Color("2b2f45"), "hair": Color("c9c3d6"), "beard": Color("c9c3d6"), "hat": "fisher", "hat_color": Color("2b2f45"), "scale": 0.95}, Vector3(8, g, -5), talk_lou)
+	lou = w._npc(self, "Lamplighter Lou", {"skin": Color("e8b896"), "shirt": Color("3b3b4a"), "pants": Color("2b2f45"), "hair": Color("c9c3d6"), "beard": Color("c9c3d6"), "hat": "fisher", "hat_color": Color("2b2f45"), "scale": 0.95}, sq + sq_in * 2.4 - sq_tg * 1.6 + Vector3(0, City.top_y(0) - g, 0) * 0.0, talk_lou)
 	lou.important = not Game.flag("sq_lamplighter_done")
 	lou.visible = false
 	_spawn_lamb()
 
 
+func _lamb_home() -> Vector3:
+	return PEN + Vector3(-9, G, 4)
+
+
 func _spawn_lamb() -> void:
-	var home := PEN + Vector3(-11, G, 4)
+	var home := _lamb_home()
 	var hill := LOOKOUT + Vector3(-3.0, LOOKOUT_TOP, 2.5)
 	var where := home if Game.flag("wm_lamb_found") else hill
 	lamb_model = Node3D.new()
@@ -791,7 +840,7 @@ func talk_pip() -> void:
 		return
 	if Game.flag("wm_lamb_found"):
 		await Game.say([
-			["Pip", "LAMBERT! You found him! On LOOKOUT HILL?! He thinks he's a goat. He's not a goat, Lambert!"],
+			["Pip", "LAMBERT! You found him! At the very TOP of the city, by the CATHEDRAL?! He thinks he's a goat. He's not a goat, Lambert!"],
 			["Pip", "Here, my whole savings! It's {cur}. I was saving it for a horse. A small one."],
 		])
 		Game.add_glass(30)
@@ -802,7 +851,7 @@ func talk_pip() -> void:
 	await Game.say([
 		["Pip", "Forty-one... forty-two... FORTY-TWO?! I'm supposed to have forty-three!"],
 		["Pip", "Lambert's gone! He's the little one. He likes high places. He thinks he's a goat."],
-		["Pip", "Can you find him? Try somewhere high. Like a hill. The HIGHEST hill. He's very ambitious."],
+		["Pip", "Can you find him? Try somewhere high. The HIGHEST place in all of Windmere. He's very ambitious."],
 	])
 	Game.set_flag("wm_lamb_asked")
 	if is_instance_valid(lamb):
@@ -813,9 +862,9 @@ func talk_lamb() -> void:
 	if Game.flag("wm_lamb_found"):
 		Game.say([["Lambert", ["Baa.", "Baa. (He is very pleased with himself.)", "Baaa? (He's looking at the goats with envy.)"].pick_random()]])
 		return
-	await Game.say([["Lambert", "Baa! (A lamb, at the top of Lookout Hill. He looks extremely proud of himself.)"], ["Wren", "Come on, Lambert. Pip's worried sick."], ["★", "Lambert trots off home down the hill. You decide not to ask how he got up here."]])
+	await Game.say([["Lambert", "Baa! (A lamb, in the summit garden beside the cathedral. He looks extremely proud of himself.)"], ["Wren", "Come on, Lambert. Pip's worried sick."], ["★", "Lambert trots off home, round and round and down the spiral road. You decide not to ask how he got up here."]])
 	Game.set_flag("wm_lamb_found")
-	var home := PEN + Vector3(-11, G, 4)
+	var home := _lamb_home()
 	lamb_model.position = home
 	lamb.position = home + Vector3(0, 0, 0.9)
 	lamb.important = false
@@ -838,7 +887,7 @@ func talk_lou() -> void:
 	if Game.flag("sq_lamplighter"):
 		var n := lamps_lit.size()
 		if n >= lamps.size():
-			await Game.say([["Lamplighter Lou", "All four! Look at the plaza glow. Here, you've earned this."]])
+			await Game.say([["Lamplighter Lou", "All four! Look at Gull Square glow. Here, you've earned this."]])
 			Game.add_glass(40)
 			await Story.give_shard("lamplighter")
 			Story.finish_quest("lamplighter")
@@ -849,7 +898,7 @@ func talk_lou() -> void:
 		return
 	await Game.say([
 		["Lamplighter Lou", "Evening. I'm Lou. I light the lamps. Or I did, before my ladder snapped."],
-		["Lamplighter Lou", "Four lamps round the plaza. Could you light them for me? Just touch each globe."],
+		["Lamplighter Lou", "Four lamps round Gull Square. Could you light them for me? Just touch each globe."],
 	])
 	Story.start_quest("lamplighter")
 
@@ -897,6 +946,50 @@ func _process(delta: float) -> void:
 		lamb_model.position.y = (PEN.y + G if Game.flag("wm_lamb_found") else LOOKOUT_TOP) + absf(sin(t * 3.0)) * 0.06
 
 
+# ====================================================================== for other systems
+
+## living_world.gd: where the tavern, signs, bell and villager routes go (local).
+func lw_spots() -> Dictionary:
+	var y0: float = City.top_y(0)
+	var tp: Vector3 = spot("tavern_porch")
+	var tyaw: float = spot("tavern_yaw").x
+	var tf := Vector3(sin(deg_to_rad(tyaw)), 0, cos(deg_to_rad(tyaw)))
+	var tr := Vector3(cos(deg_to_rad(tyaw)), 0, -sin(deg_to_rad(tyaw)))
+	var gate_in := City.pol(80.0, 168.0, y0)
+	var gate_out := Vector3(-99, G, 3.5)
+	var signs: Array = []
+	for p in stalls:
+		signs.append((p as Vector3) + Vector3(0, 2.0, 0))
+	return {
+		"tavern": tp, "tavern_yaw": tyaw, "tavern_sign": tp - tf * 1.8 + Vector3(0, 3.6, 0),
+		"benches": [tp - tr * 1.8, tp + tr * 1.8],
+		"kettle_sign": spot("kettle_sign"), "kettle_bell": spot("kettle_bell"), "stall_signs": signs,
+		# Brill: fish stall on the quay by day, the Salty Gull porch in the evening, home upstairs
+		"brill": [Vector3(-100, G, -0.6), gate_out, gate_in, City.pol(70.5, 176.0, y0), tp + tf * 1.4 + tr * 1.2, spot("tavern") + tf * 3.9 - tr * 2.6],
+		# Plum: market stalls -> the Salty Gull -> home on the ring road
+		"plum": [City.pol(66.8, 145.0, y0), City.pol(67.0, 172.0, y0), City.pol(67.0, 183.0, y0), tp + tf * 1.4 - tr * 1.4, City.pol(74.0, 190.0, y0)],
+		# Wynn: her porch bench up the ring road
+		"wynn": [City.pol(70.5, 132.0, y0), City.pol(70.5, 127.0, y0), City.pol(72.5, 124.0, y0), City.pol(74.5, 124.0, y0)],
+		"wynn_bench": City.pol(72.4, 124.6, y0), "wynn_bench_yaw": 124.0,
+		# Jory: dock -> Fish Market -> crates, home on the quay
+		"jory": [Vector3(-112, G, 7.0), Vector3(-104, G, 6.5), Vector3(-103, G, -4.5), Vector3(-104, G, 6.5), Vector3(-109, G, 12.0), Vector3(-108, G, 15.5)],
+		# Ned: the harbour road at night, quay to gate and in to the square
+		"ned": [Vector3(-108, G, 15.0), Vector3(-108, G, 7.0), gate_out, City.pol(76.0, 170.0, y0)],
+		"views": {
+			"market": [City.pol(58.0, 166.0, y0 + 0.3) + Vector3(0, 0, 0), spot("square")],
+			"tavern": [tp + tf * 7.0 + tr * 3.0, spot("tavern") + Vector3(0, 1, 0)],
+			"kettle": [spot("kettle_npc") + (CC - spot("kettle_npc")).normalized() * 5.5, spot("kettle_bell") + Vector3(0, 1.5, 0)],
+			"bees": [hive_spot() + Vector3(0, 0, -6), hive_spot()],
+			"ned": [Vector3(-96, G + 0.3, 12), Vector3(-106, G + 1.0, 4)],
+		},
+	}
+
+
+## Roof probe points (local) for living_world's roof cats.
+func roof_probes() -> Array:
+	return [spot("kettle"), spot("tavern"), City.pol(56.0, 100.0, 0.0)]
+
+
 func debug_views() -> Array:
 	var c := global_position
 	# --only=08n: the Naval Yard, and Crankshaw with every upgrade fitted
@@ -906,15 +999,26 @@ func debug_views() -> Array:
 				Game.flags["ship_" + str(u[0])] = true
 			Game.flags["ship_sail_worn"] = "sunset"
 			load("res://scripts/ship_upgrades.gd").refresh()
-	return [
+	var y0: float = City.top_y(0)
+	var sq: Vector3 = spot("square")
+	var K: Vector3 = City.pol(0, 0, City.top_y(3))
+	var views := [
 		{"name": "08n_naval_yard", "pos": c + Vector3(-96, G + 0.3, 40), "yaw": look_yaw(Vector3(-96, 0, 40), Vector3(-118, 0, 28)), "pitch": -0.18},
 		{"name": "08n2_ship_upgrades", "boat": true, "pos": c + Vector3(-150, 0, 40), "heading": PI * 0.5, "yaw": PI * 0.5 + PI * 0.75, "pitch": -0.25},
 		{"name": "08n3_ship_night", "boat": true, "pos": c + Vector3(-150, 0, 40), "heading": PI * 0.5, "yaw": PI * 0.5 + PI * 0.75 + PI * 0.4, "pitch": -0.2, "time": 22.0},
-		{"name": "08b_wm_harbor", "pos": c + Vector3(-108, G + 0.3, 14), "yaw": look_yaw(Vector3(-108, 0, 14), Vector3(-135, 0, 0)), "pitch": -0.2},
-		{"name": "08c_wm_stable", "pos": c + STABLE + Vector3(-14, G + 0.3, -26), "yaw": look_yaw(STABLE + Vector3(-14, 0, -26), PADDOCK + Vector3(0, 0, 10)), "pitch": -0.22},
-		{"name": "08d_wm_hills", "pos": c + Vector3(10, G + 0.3, -28), "yaw": look_yaw(Vector3(10, 0, -28), Vector3(-10, 0, -78)), "pitch": -0.05},
-		{"name": "08e_wm_lookout", "pos": c + LOOKOUT + Vector3(4, LOOKOUT_TOP + 0.3, 4), "yaw": look_yaw(LOOKOUT + Vector3(4, 0, 4), Vector3(20, 0, 40)), "pitch": -0.3},
-		{"name": "08f_wm_farm", "pos": c + Vector3(50, G + 0.3, -8), "yaw": look_yaw(Vector3(50, 0, -8), Vector3(90, 0, 10)), "pitch": -0.18},
-		{"name": "08g_wm_town", "pos": c + Vector3(-22, G + 0.3, 24), "yaw": look_yaw(Vector3(-22, 0, 24), Vector3(5, 0, 0)), "pitch": -0.15},
-		{"name": "08h_wm_lamps_night", "pos": c + Vector3(10, G + 0.3, 6), "yaw": look_yaw(Vector3(10, 0, 6), Vector3(0, 0, -6)), "pitch": -0.1, "time": 22.0},
-	] + (side.debug_views() if side else [])
+		{"name": "08b_wm_harbor", "pos": c + Vector3(-112, G + 0.3, 16), "yaw": look_yaw(Vector3(-112, 0, 16), Vector3(-90, 0, -4)), "pitch": 0.05},
+		{"name": "08c_wm_stable", "pos": c + STABLE + Vector3(30, G + 0.3, 4), "yaw": look_yaw(STABLE + Vector3(30, 0, 4), Vector3(40, 0, 62)), "pitch": -0.12},
+		{"name": "08d_wm_sea", "boat": true, "pos": c + Vector3(-200, 0, 30), "heading": PI * 0.5, "yaw": look_yaw(Vector3(-200, 0, 30), CC), "pitch": 0.05},
+		{"name": "08e_wm_summit", "pos": c + K + Vector3(-16, 0.3, 6), "yaw": look_yaw(K + Vector3(-16, 0, 6), K), "pitch": 0.12},
+		{"name": "08f_wm_farm", "pos": c + FARM + Vector3(-16, G + 0.3, 20), "yaw": look_yaw(FARM + Vector3(-16, 0, 20), FARM + Vector3(6, 0, 0)), "pitch": -0.18},
+		{"name": "08g_wm_town", "pos": c + sq - sq_in * 2.0 + sq_tg * 8.0 + Vector3(0, 0.3, 0), "yaw": look_yaw(sq + sq_tg * 8.0, sq + sq_in * 6.0), "pitch": -0.05},
+		{"name": "08h_wm_lamps_night", "pos": c + sq - sq_in * 7.0 + Vector3(0, 0.3, 0), "yaw": look_yaw(sq - sq_in * 7.0, sq), "pitch": -0.1, "time": 22.0},
+		{"name": "08i_wm_nave", "pos": c + K + Vector3(-8, 0.3, 0), "yaw": look_yaw(K + Vector3(-8, 0, 0), K + Vector3(10, 0, 0)), "pitch": 0.1},
+		{"name": "08j_wm_rose_night", "pos": c + K + Vector3(-24, 0.3, 0), "yaw": look_yaw(K + Vector3(-24, 0, 0), K), "pitch": 0.25, "time": 22.5},
+		{"name": "08k_wm_hearth", "pos": c + City.pol(50.0, 262.0, City.top_y(1) + 0.3), "yaw": look_yaw(City.pol(50.0, 262.0), City.pol(50.0, 300.0)), "pitch": 0.0},
+		{"name": "08l_wm_lantern", "pos": c + City.pol(30.0, 50.0, City.top_y(2) + 0.3), "yaw": look_yaw(City.pol(30.0, 50.0), City.pol(34.0, 82.0)), "pitch": 0.0},
+		{"name": "08m_wm_aerial", "pos": c + City.pol(150.0, 200.0, 70.0), "yaw": look_yaw(City.pol(150.0, 200.0), CC), "pitch": -0.38},
+		{"name": "08o_wm_belfry", "pos": c + spot("belfry") + Vector3(0, 0.3, 0), "yaw": look_yaw(spot("belfry"), Vector3(-104, 0, -20)), "pitch": -0.3},
+		{"name": "08p_wm_ring_road", "pos": c + City.pol(68.9, 140.0, y0 + 0.3), "yaw": look_yaw(City.pol(68.9, 140.0), City.pol(68.9, 115.0)), "pitch": 0.0},
+	]
+	return views + (side.debug_views() if side else [])

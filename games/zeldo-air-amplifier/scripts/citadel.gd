@@ -12,6 +12,7 @@ const PropsScript = preload("res://scripts/props.gd")
 const GK = preload("res://scripts/keep_galecrag.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Ending = preload("res://scripts/ending.gd")
+const Cine = preload("res://scripts/cine.gd")   # cine agent: shared cutscene camera kit
 
 const CENTER := Vector3(160, 0, 160)
 const ROCK := Color("3a3150")
@@ -148,16 +149,28 @@ func rise() -> void:
 	b.global_position = dock_point()
 	b.look_at(CENTER, Vector3.UP)
 	b.rotate_y(PI)
-	Game.rig.cine(CENTER + Vector3(-95, 18, -40), CENTER + Vector3(0, 12, 0))
+	# cine agent: behind Crankshaw, pushing in on the whirlpool; then a low
+	# tilt-up as the Citadel rises, lightning and shakes; then a slow orbit
+	Cine.begin(self)
+	var bpos: Vector3 = b.global_position
+	var to_c := Vector3(CENTER.x - bpos.x, 0, CENTER.z - bpos.z).normalized()
+	Cine.grade(Color("2a1450"), 0.18, 2.0)
+	Cine.dolly(bpos - to_c * 16.0 + Vector3(0, 7, 0), bpos - to_c * 11.0 + Vector3(0, 5, 0), CENTER + Vector3(0, 2, 0), CENTER + Vector3(0, 4, 0), 7.0, 55.0, 46.0)
 	await Game.say([["Crankshaw", "The Sigils... they're pulling us right to that whirlpool. Hold on, Wren. Something BIG is coming up."]])
 	_build()
 	fort.position.y = -45.0
 	Sfx.play("thunder")
+	Cine.sting("danger")
+	Cine.flash(Color("d8c8ff"), 0.5, 0.6)
+	Cine.grade(Color("2a1450"), 0.3, 3.0)
+	var low: Vector3 = CENTER - to_c * 95.0 + to_c.cross(Vector3.UP) * 25.0 + Vector3(0, 3, 0)
+	Cine.dolly(low, low + to_c * 12.0 + Vector3(0, 2, 0), CENTER + Vector3(0, 2, 0), CENTER + Vector3(0, 22, 0), 6.0, 58.0, 50.0)
 	var tw := create_tween()
 	tw.tween_property(fort, "position:y", 0.0, 6.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	for i in 12:
-		if Game.rig.has_method("shake"):
-			Game.rig.shake(0.6)
+		Cine.shake(0.45 if i < 9 else 0.25, 0.5)
+		if i % 4 == 1:
+			Cine.flash(Color("d8c8ff"), 0.3, 0.35)
 		var a := randf() * TAU
 		var sp := CENTER + Vector3(cos(a) * 45.0, 0.2, sin(a) * 45.0)
 		Fx.splash(sp, true)
@@ -171,13 +184,21 @@ func rise() -> void:
 	fort.position.y = 0.0
 	whirl.visible = false
 	Game.set_flag("citadel_up")
+	# the reveal: a slow, wide orbit around the risen fortress
+	var a0 := atan2(-to_c.x, -to_c.z)
+	Cine.orbit(CENTER, 100.0, 24.0, a0 - 0.35, a0 + 0.35, 14.0, 52.0, 14.0)
 	await Game.say([
 		["★", "Water pours off black towers in roaring waterfalls. The Gloam Citadel looms over the sea, crackling with purple lightning."],
 		["Squall", "Okay. OKAY. I take back everything I said about the scary castle. This one's scarier."],
-		["Wren", "Rook's in there. I can feel it."],
-		["Crankshaw", "Then go get him, Captain. I'll keep the sail warm."],
 	])
-	Game.rig.end_cine()
+	# Wren's resolve, then Crankshaw sends her off
+	Cine.turn(p.model, CENTER)
+	Cine.face(p.model, 2.6, 1.35, 1.1)
+	await Game.say([["Wren", "Rook's in there. I can feel it."]])
+	Cine.grade(Color("2a1450"), 0.12, 1.5)
+	Cine.dolly(bpos - to_c * 9.0 + Vector3(0, 3.5, 0), bpos - to_c * 7.0 + Vector3(0, 3.0, 0), CENTER + Vector3(0, 12, 0), CENTER + Vector3(0, 14, 0), 5.0, 50.0)
+	await Game.say([["Crankshaw", "Then go get him, Captain. I'll keep the sail warm."]])
+	Cine.end()
 	p.state = "normal"
 	rising = false
 	Game.unlock()
@@ -305,36 +326,87 @@ func start_boss() -> void:
 	Game.set_flag("boss_active", true)
 	Game.set_flag("final_boss_active", true)
 	Music.force_track = "boss"
-	await Game.say([
-		["Rook (in the cocoon)", "W-Wren?! Get out of here! It's not a monster, it's... it's EVERYTHING you're scared of!"],
-		["The Gloam", "Little sister. Little Wren. Always one step behind him. Let me show you what you remember..."],
-		["★", "The shadows twist into wings. Into a beak. Into the thing that took Rook from the lighthouse."],
-		["Squall", "Oh, come ON. It's the bird AGAIN?! Shoot it down, kid! Arrows or the claw, then bonk it!"],
-	])
+	# cine agent: the cocoon, the Gloam's voice, the reveal, Squall's call to arms
+	Cine.begin(self)
+	var ac := _arena_c()
+	var wp: Vector3 = Game.player.global_position
+	var away := Vector3(wp.x - ac.x, 0, wp.z - ac.z).normalized()
+	if away.length() < 0.1:
+		away = Vector3.BACK
+	var cc: Vector3 = cocoon.global_position if cocoon else ac + Vector3(0, 10, 0)
+	Cine.dolly(wp + away * 4.0 + Vector3(0, 1.5, 0), wp + away * 2.5 + Vector3(0, 1.3, 0), cc, cc + Vector3(0, -0.5, 0), 6.0, 52.0, 40.0)
+	await Game.say([["Rook (in the cocoon)", "W-Wren?! Get out of here! It's not a monster, it's... it's EVERYTHING you're scared of!"]])
+	Cine.grade(Color("2a1450"), 0.28, 2.0)
+	Cine.dolly(ac + away * 18.0 + Vector3(0, 2.0, 0), ac + away * 14.0 + Vector3(0, 3.0, 0), ac + Vector3(0, 3, 0), ac + Vector3(0, 6, 0), 6.0, 60.0, 50.0)
+	await Game.say([["The Gloam", "Little sister. Little Wren. Always one step behind him. Let me show you what you remember..."]])
+	await _reveal(1, ac, away)
+	await Game.say([["★", "The shadows twist into wings. Into a beak. Into the thing that took Rook from the lighthouse."]])
+	Cine.turn(Game.player.model, ac)
+	Cine.face(Game.player.model, 2.4, 1.15, 0.45)
+	await Game.say([["Squall", "Oh, come ON. It's the bird AGAIN?! Shoot it down, kid! Arrows or the claw, then bonk it!"]])
+	Cine.end()
 	if boss and is_instance_valid(boss):
 		boss.set_phase(1)
 	Game.set_objective("Defeat the Gloam!")
 
 
+## cine agent: the arena's middle (where the Gloam takes shape).
+func _arena_c() -> Vector3:
+	return fort.to_global(Vector3(0, 3.8, 4)) if fort else to_global(Vector3(0, 3.8, 4))
+
+
+## cine agent: a low wide shot as the Gloam takes its next shape (visual only:
+## set_phase() still owns the real visibility once the dialog is done).
+func _reveal(n: int, ac: Vector3, away: Vector3) -> void:
+	Sfx.play("thunder")
+	Cine.sting("danger")
+	Cine.flash(Color("d8c8ff"), 0.6, 0.6)
+	Cine.shake(0.5, 0.8)
+	if boss and is_instance_valid(boss):
+		boss.wing.visible = n == 1
+		boss.crank.visible = n == 2
+		boss.storm.visible = n == 3
+	var side := away.cross(Vector3.UP)
+	var h := 10.0 if n == 3 else 6.0
+	Cine.dolly(ac + away * 24.0 + side * 8.0 + Vector3(0, 1.0, 0), ac + away * 20.0 + side * 5.0 + Vector3(0, 1.6, 0), ac + Vector3(0, 3, 0), ac + Vector3(0, h, 0), 3.5, 64.0, 58.0)
+	await Cine.hold(0.6)
+
+
 func on_phase(n: int) -> void:
 	Music.set_boss_phase(n)
+	Cine.begin(self)
+	var ac := _arena_c()
+	var wp: Vector3 = Game.player.global_position
+	var away := Vector3(wp.x - ac.x, 0, wp.z - ac.z).normalized()
+	if away.length() < 0.1:
+		away = Vector3.BACK
+	Cine.slowmo(0.3, 0.5)
+	Cine.grade(Color("2a1450"), 0.3, 1.0)
+	Cine.dolly(ac + away * 16.0 + Vector3(0, 6, 0), ac + away * 12.0 + Vector3(0, 5, 0), ac + Vector3(0, 3, 0), ac + Vector3(0, 4, 0), 5.0, 55.0, 48.0)
 	match n:
 		2:
 			Game.set_flag("cit_boss1")
+			await Game.say([["The Gloam", "You lost him once on that lighthouse. You'll sink the next one too. Just like your grandfather did."]])
+			await _reveal(2, ac, away)
+			await Game.say([["★", "The shadows rise up into a giant, rotten Crankshaw, jaws creaking open."]])
+			Cine.turn(Game.player.model, ac)
+			Cine.dolly(wp + away * 3.5 + Vector3(0, 1.8, 0), wp + away * 4.5 + Vector3(0, 2.2, 0), ac + Vector3(0, 4, 0), ac + Vector3(0, 4, 0), 6.0, 50.0)
 			await Game.say(Ending_cast([
-				["The Gloam", "You lost him once on that lighthouse. You'll sink the next one too. Just like your grandfather did."],
-				["★", "The shadows rise up into a giant, rotten Crankshaw, jaws creaking open."],
 				["Crankshaw (from the shore)", "THAT IS NOT MY FACE. My face is HANDSOME."],
 				["Squall", "Big mouth, kid. You know what goes in big mouths. Bombs. Bombs go in big mouths."],
 			]))
 		3:
 			Game.set_flag("cit_boss2")
-			await Game.say(Ending_cast([
-				["The Gloam", "ENOUGH. You are small. You are ALONE."],
-				["★", "The Gloam tears upward into a towering storm with a burning heart, wrapped in four shadow seals."],
-				["Wren", "I'm not small. And I'm NOT alone. ...Squall, Crankshaw, Rook. Let's finish this."],
-				["Squall", "Hit every seal with something different, kid! Arrow, claw, bomb, ice! Then go for the heart!"],
-			]))
+			await Game.say([["The Gloam", "ENOUGH. You are small. You are ALONE."]])
+			await _reveal(3, ac, away)
+			await Game.say([["★", "The Gloam tears upward into a towering storm with a burning heart, wrapped in four shadow seals."]])
+			# Wren's answer: the big Wind Waker zoom, and the colour comes back
+			Cine.turn(Game.player.model, ac)
+			Cine.grade(Color("ffd890"), 0.1, 1.2)
+			Cine.face(Game.player.model, 2.4, 1.15, -0.45)
+			await Game.say([["Wren", "I'm not small. And I'm NOT alone. ...Squall, Crankshaw, Rook. Let's finish this."]])
+			await Game.say(Ending_cast([["Squall", "Hit every seal with something different, kid! Arrow, claw, bomb, ice! Then go for the heart!"]]))
+	Cine.end()
 
 
 static func Ending_cast(lines: Array) -> Array:
@@ -350,24 +422,50 @@ func on_boss_beaten() -> void:
 	Game.set_flag("boss_active", false)
 	Game.set_flag("final_boss_active", false)
 	Music.force_track = ""
-	Music.stinger("victory")
+	# cine agent: the finishing blow plays out wide in slow motion, then the
+	# Gloam's last words, Wren's answer, and the sun breaking through
+	Cine.begin(self)
+	var ac := _arena_c()
+	var wp: Vector3 = Game.player.global_position
+	var away := Vector3(wp.x - ac.x, 0, wp.z - ac.z).normalized()
+	if away.length() < 0.1:
+		away = Vector3.BACK
+	var side := away.cross(Vector3.UP)
+	Cine.dolly(ac + away * 20.0 + side * 8.0 + Vector3(0, 1.5, 0), ac + away * 24.0 + side * 10.0 + Vector3(0, 3.0, 0), ac + Vector3(0, 8, 0), ac + Vector3(0, 10, 0), 4.0, 60.0, 64.0)
+	Cine.slowmo(0.35, 1.2)
+	Cine.sting("victory")
 	for i in 5:
 		Fx.explosion(to_global(Vector3(randf_range(-6, 6), randf_range(6, 16), randf_range(-8, 2))), 5.0)
+		Cine.shake(0.35, 0.4)
+		if i % 2 == 0:
+			Cine.flash(Color(1, 0.95, 0.85), 0.35, 0.3)
 		await get_tree().create_timer(0.25).timeout
 	beacon.visible = false
-	await Game.say(Ending_cast([
-		["The Gloam", "...but... you were... afraid..."],
-		["Wren", "I was. I still am. I came anyway."],
-		["★", "The storm breaks apart like a sigh. Sunlight falls on the Citadel for the first time in fifty years, and the cocoon drifts down."],
-	]))
+	Cine.grade(Color("2a1450"), 0.2, 0.6)
+	Cine.dolly(ac + away * 12.0 + Vector3(0, 5, 0), ac + away * 10.0 + Vector3(0, 4.5, 0), ac + Vector3(0, 4, 0), ac + Vector3(0, 4, 0), 5.0, 50.0, 44.0)
+	await Game.say([["The Gloam", "...but... you were... afraid..."]])
+	Cine.turn(Game.player.model, ac)
+	Cine.face(Game.player.model, 2.4, 1.15, 0.45)
+	await Game.say([["Wren", "I was. I still am. I came anyway."]])
+	# sunlight: the grade swings from purple to warm gold, the camera tilts up
+	Cine.grade(Color("ffd890"), 0.16, 2.5)
+	Cine.flash(Color(1, 0.95, 0.8), 0.5, 1.6)
+	var cc: Vector3 = cocoon.global_position if cocoon else ac + Vector3(0, 10, 0)
+	Cine.dolly(wp + away * 5.0 + side * 2.0 + Vector3(0, 1.2, 0), wp + away * 7.0 + side * 3.0 + Vector3(0, 1.8, 0), ac + Vector3(0, 4, 0), cc + Vector3(0, 8, 0), 8.0, 55.0, 60.0)
+	await Game.say([["★", "The storm breaks apart like a sigh. Sunlight falls on the Citadel for the first time in fifty years, and the cocoon drifts down."]])
 	_cocoon_down()
+	if cocoon:
+		Cine.dolly(wp + away * 6.0 + Vector3(0, 2.0, 0), wp + away * 5.0 + Vector3(0, 1.8, 0), cc, fort.to_global(Vector3(0, 5.6, 9.5)), 2.0, 52.0, 46.0)
+		await Cine.hold(2.0)
+	Cine.end()
 
 
 func _cocoon_down() -> void:
 	if cocoon == null:
 		return
 	var tw := create_tween()
-	tw.tween_property(cocoon, "position", Vector3(0, 5.6, 4), 2.0).set_trans(Tween.TRANS_SINE)
+	# cine agent: drift down in FRONT of the central tower (z=4 sat inside its base)
+	tw.tween_property(cocoon, "position", Vector3(0, 5.6, 9.5), 2.0).set_trans(Tween.TRANS_SINE)
 	var it := CocoonSpot.new()
 	it.cit = self
 	it.position = Vector3(0, 3.8, 6.5)
@@ -386,21 +484,51 @@ func free_rook() -> void:
 	var r = preload("res://scripts/npc.gd").new()
 	r.npc_name = "Rook"
 	r.look = Ending.ROOK_LOOK
-	r.position = Vector3(0, 3.8, 4)
+	r.position = Vector3(0, 3.8, 9.5)   # cine agent: out of the tower's base, where the cocoon landed
 	fort.add_child(r)
 	Music.stinger("item_get")
+	# cine agent: the reunion, framed close, with reaction zooms and a warm grade
+	Cine.begin(self)
+	var wp: Vector3 = Game.player.global_position
+	var rp: Vector3 = r.global_position
+	var mid := (wp + rp) * 0.5
+	var side := (rp - wp).cross(Vector3.UP)
+	side = side.normalized() if side.length() > 0.05 else Vector3.RIGHT
+	Cine.flash(Color(1, 0.95, 0.85), 0.6, 0.8)
+	Cine.grade(Color("ffd890"), 0.14, 1.0)
+	Cine.dolly(mid + side * 6.5 + Vector3(0, 1.8, 0), mid + side * 5.0 + Vector3(0, 1.6, 0), mid + Vector3(0, 1.1, 0), mid + Vector3(0, 1.2, 0), 8.0, 50.0, 46.0)
+	await get_tree().process_frame
+	if is_instance_valid(r) and r.model:
+		r.face_player = false
+		Cine.turn(r.model, wp)
+		Cine.turn(Game.player.model, rp)
+		Cine.emote(r.model, "surprise", 0.8)
+	await Game.say([["★", "You tear the cocoon open. Rook tumbles out, blinking, covered in shadow goo."]])
+	if is_instance_valid(r) and r.model:
+		Cine.face(r.model, 2.6, 1.3, 0.45)
+	await Game.say([["Rook", "...Wren? You came all this way. By yourself?"]])
+	Cine.face(Game.player.model, 2.4, 1.15, -0.45, "laugh")
 	await Game.say(Ending_cast([
-		["★", "You tear the cocoon open. Rook tumbles out, blinking, covered in shadow goo."],
-		["Rook", "...Wren? You came all this way. By yourself?"],
 		["Wren", "Not by myself. I had a grumpy boat and a rude seagull."],
 		["Squall", "ADULT seagull."],
-		["Rook", "I heard everything it said to you. About being small. About being behind me."],
-		["Rook", "It was wrong. You're the bravest person I know. Grandpa's compass always pointed to you, you know. Not north. You."],
-		["Wren", "...Don't you EVER get kidnapped by a bird again."],
-		["Rook", "Deal. Hug?"],
-		["★", "It's a very long hug. Squall pretends to look at the clouds."],
-		["Crankshaw (from the shore)", "Are we DONE? Some of us are SOAKING over here! Let's go HOME!"],
 	]))
+	Cine.dolly(mid + side * -5.5 + Vector3(0, 1.5, 0), mid + side * -4.5 + Vector3(0, 1.4, 0), mid + Vector3(0, 1.2, 0), mid + Vector3(0, 1.2, 0), 10.0, 46.0, 42.0)
+	await Game.say([["Rook", "I heard everything it said to you. About being small. About being behind me."]])
+	if is_instance_valid(r) and r.model:
+		Cine.face(r.model, 2.6, 1.3, 0.45)
+	await Game.say([["Rook", "It was wrong. You're the bravest person I know. Grandpa's compass always pointed to you, you know. Not north. You."]])
+	Cine.emote(Game.player.model, "sad", 2.4)
+	Cine.face(Game.player.model, 2.4, 1.15, -0.45)
+	await Game.say([["Wren", "...Don't you EVER get kidnapped by a bird again."]])
+	if is_instance_valid(r) and r.model:
+		Cine.emote(r.model, "laugh", 1.4)
+	Cine.dolly(mid + side * 5.0 + Vector3(0, 1.6, 0), mid + side * 7.5 + Vector3(0, 3.5, 0), mid + Vector3(0, 1.1, 0), mid + Vector3(0, 1.4, 0), 9.0, 46.0, 52.0)
+	await Game.say([["Rook", "Deal. Hug?"]])
+	Cine.emote(Game.player.model, "laugh", 2.0)
+	await Game.say(Ending_cast([["★", "It's a very long hug. Squall pretends to look at the clouds."]]))
+	Cine.shake(0.2, 0.4)
+	await Game.say([["Crankshaw (from the shore)", "Are we DONE? Some of us are SOAKING over here! Let's go HOME!"]])
+	Cine.end(true)   # ending.gd fades out from this shot and stages the homecoming
 	await Ending.run()
 	# Rook went home with Wren: he waits at the lighthouse now, not in the arena
 	if is_instance_valid(r):

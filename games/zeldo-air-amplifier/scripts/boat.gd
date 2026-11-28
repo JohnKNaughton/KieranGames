@@ -58,8 +58,8 @@ const BUMP_LINES := [
 	"Crankshaw: I've had barnacles with better aim.",
 ]
 const EDGE_LINES := [
-	"Crankshaw: Nope. Nothing out there but fog and regret. Turn around.",
-	"Crankshaw: The edge of the chart! Here be... nothing. Absolutely nothing. Go back.",
+	"Crankshaw: Nope. Nothing out there but fog and regret. And something BIG. Turn around.",
+	"Crankshaw: The edge of the chart! Here be... a very large grumpy something. Go back.",
 ]
 
 
@@ -249,14 +249,23 @@ func _physics_process(delta: float) -> void:
 		else:
 			position.x = np.x
 			position.z = np.z
-	var lim := Game.CELL * 2.5 - 20.0
-	if absf(position.x) > lim or absf(position.z) > lim:
+	# No invisible wall at the chart's edge any more: past it, Grumbletide
+	# (leviathan_edge.gd) tosses us back. This far clamp is only a failsafe.
+	var lim := Game.CELL * 2.5 + 160.0
+	# northfront agent: the secret northern row (x -480..480, z -1120..-800) once open
+	var north := Game.flag("north_front_open") and absf(position.x) < Game.CELL * 1.5 + 160.0
+	var zlo := -(Game.CELL * 3.5 + 160.0) if north else -lim
+	if absf(position.x) > lim or position.z > lim or position.z < zlo:
 		position.x = clampf(position.x, -lim, lim)
-		position.z = clampf(position.z, -lim, lim)
+		position.z = clampf(position.z, zlo, lim)
 		speed *= 0.5
-		if grumble_cd <= 0.0 and occupied:
-			Game.hud.toast(EDGE_LINES.pick_random())
-			grumble_cd = 6.0
+	var warn := Game.CELL * 2.5 - 12.0
+	var edgy := absf(position.x) > warn or absf(position.z) > warn
+	if north and position.z < 0.0 and absf(position.x) < Game.CELL * 1.5:
+		edgy = absf(position.x) > warn or position.z > warn or absf(position.x) > Game.CELL * 1.5 - 12.0 and position.z < -Game.CELL * 2.5 or position.z < -(Game.CELL * 3.5 - 12.0)
+	if occupied and grumble_cd <= 0.0 and edgy:
+		Game.hud.toast(EDGE_LINES.pick_random())
+		grumble_cd = 9.0
 	sail_furl = lerpf(sail_furl, 0.0 if sail_up else 1.0, 1.0 - exp(-5.0 * delta))
 	canvas.scale.y = lerpf(1.0, 0.16, sail_furl)
 	_sail_wind(delta)

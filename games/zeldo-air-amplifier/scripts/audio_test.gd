@@ -107,6 +107,18 @@ func _ready() -> void:
 		check("emitter group " + g, spec.size() == 3 and Sfx._streams.has(str(spec[0])))
 		if spec.size() == 3 and Sfx._streams.has(str(spec[0])):
 			print("MIX emit %-15s %6.1f dB" % [g, _rms_db(Sfx._streams[str(spec[0])]) + float(spec[1])])
+	# polish round: Lullaby ambience loops + battle horns (polish_sfx.gd)
+	var PolishSfx = load("res://scripts/polish_sfx.gd")
+	for n in PolishSfx.NAMES:
+		var ok2: bool = Sfx._streams.has(n)
+		check("polish sound " + n, ok2)
+		if ok2:
+			var pk2 := _peak(Sfx._streams[n])
+			check("polish sound %s does not clip" % n, pk2 < 0.99, "peak %.3f" % pk2)
+			print("MIX polish %-14s %6.1f dB rms" % [n, _rms_db(Sfx._streams[n])])
+	for g in PolishSfx.GROUPS:
+		var spec2: Array = Sfx.ambience.EMIT_GROUPS.get(g, [])
+		check("emitter group " + g, spec2.size() == 3 and Sfx._streams.has(str(spec2[0])))
 	check("Sfx.has_sound", Sfx.has_method("has_sound") and Sfx.has_sound("foghorn") and not Sfx.has_sound("zz_nope"))
 	check("Sfx.play_far", Sfx.has_method("play_far"))
 	Sfx.play_far("cannon_far", Game.player.global_position + Vector3(80, 0, 0), -3.0, 320.0)

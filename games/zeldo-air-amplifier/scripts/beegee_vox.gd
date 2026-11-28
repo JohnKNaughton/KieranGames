@@ -1,5 +1,5 @@
 extends RefCounted
-## Wordless pseudo-falsetto "ooh / aah / hoo" vocals for the BeeGee band.
+## Wordless pseudo-falsetto "ooh / aah / hoo" vocals for The Disco Dolphins.
 ## Three voices (one per brother) sing the ORIGINAL lead line of
 ## beegee_song.gd in close diatonic harmony (melody, a third below, a fifth
 ## below), with formant-shaped wavetables, breath and a little vibrato.

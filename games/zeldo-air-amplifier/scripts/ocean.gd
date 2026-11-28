@@ -23,8 +23,8 @@ const PINCH := 2.0        # Gerstner horizontal pull (x amplitude): rounder trou
 const SPEED := 0.85       # slows the deep-water dispersion speed a touch: lazier, more toon
 const G := 9.8
 # shore map: SHORE_RES^2 texels over [-SHORE_HALF, SHORE_HALF]^2
-const SHORE_RES := 160
-const SHORE_HALF := 820.0
+const SHORE_RES := 222         # northfront agent: 160 + 2*31 rows (same 10.25 m texel lattice as before)
+const SHORE_HALF := 1137.75     # northfront agent: 820 + 31 texels, covers the secret northern row (z to -1120)
 const SHORE_ROWS_PER_FRAME := 16
 const SHORE_NEAR := 8.0   # m from land: flat
 const SHORE_FAR := 60.0   # m from land: full swell

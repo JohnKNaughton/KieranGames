@@ -17,6 +17,9 @@ var tag: Label3D
 var bang: Label3D
 var t := 0.0
 var spin_body := false
+var sleepy := false        # living_world.gd: dozes at night (zz), wakes up when talked to
+var zz: Label3D
+var awake_t := 0.0
 
 
 func _ready() -> void:
@@ -57,16 +60,47 @@ func _process(delta: float) -> void:
 	tag.modulate.a = clampf((8.0 - d) / 2.5, 0.0, 1.0)
 	tag.outline_modulate.a = tag.modulate.a
 	bang.visible = important and not (Game.hud != null and Game.hud.dialog_active)
-	if face_player and d < 6.0:
+	var asleep := false
+	if sleepy:
+		asleep = _sleep_tick(delta, d, busy)
+	if face_player and d < 6.0 and not asleep:
 		var to: Vector3 = p.global_position - global_position
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(to.x, to.z) - rotation.y, 1.0 - exp(-6.0 * delta))
 
 
+## Night-time doze: a drifting "z z Z", head nodding. Talking wakes them for a bit.
+func is_asleep() -> bool:
+	if not sleepy or awake_t > 0.0 or Game.main == null or not ("time_of_day" in Game.main):
+		return false
+	var h := float(Game.main.time_of_day)
+	return h >= 20.5 or h < 5.0
+
+
+func _sleep_tick(delta: float, d: float, busy: bool) -> bool:
+	awake_t = maxf(0.0, awake_t - delta)
+	var asleep := is_asleep()
+	if zz == null:
+		zz = Toon.sign_label(self, "z z Z", Vector3(0.5, 2.3, 0), 40, Color("e8f0ff"))
+	var cyc := fmod(t * 0.35, 1.0)
+	var s: float = look.get("scale", 1.0)
+	zz.position = Vector3(0.45, (2.2 + cyc * 0.7) * s, 0)
+	var near := clampf((16.0 - d) / 5.0, 0.0, 1.0)
+	zz.visible = asleep and near > 0.0 and not busy
+	zz.modulate.a = (1.0 - cyc) * near
+	zz.outline_modulate.a = zz.modulate.a
+	body.rotation.x = lerpf(body.rotation.x, 0.16 + sin(t * 0.9) * 0.04 if asleep else 0.0, 1.0 - exp(-3.0 * delta))
+	return asleep
+
+
 func get_prompt() -> String:
+	if is_asleep():
+		return "Wake: " + npc_name
 	return prompt + ": " + npc_name
 
 
 func interact() -> void:
+	if is_asleep():
+		awake_t = 40.0
 	if on_talk.is_valid():
 		Sfx.npc_greet(npc_name)
 		on_talk.call()

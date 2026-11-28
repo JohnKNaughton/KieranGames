@@ -1,5 +1,32 @@
 # ZAA backlog: requested, not started yet
 
+## Couch co-op drop-in multiplayer: BUILT 2026-11-28 (coop*.gd). Still to do: helper climbing and wall kicks, glider and horse for helpers, co-op save persistence
+- Extra controllers of the same type join as players 2+. Player 1's camera, screen and everything else stay EXACTLY as in single player.
+- On joining, a player picks from a cute roster of original characters (not Rook).
+- Helpers can run, jump, use the moves, hop on the boat, fight enemies, and collect items into the shared pool. Only upsides, except that damage they take comes out of the shared health pool.
+- Non-P1 characters get +20% speed when moving toward or alongside P1, so they can catch up easily.
+- Going offscreen rubber-bands them back toward P1 with a cartoon ragdoll toss.
+- User's answers (2026-11-28):
+  - Up to 8 players total ("4 would be great, 8 would be awesome"). Design for 8 and watch perf.
+  - Joining and leaving: from the pause menu (a Co-op tab where P1 adds and removes players and assigns pads).
+  - Items: helpers use whatever P1 has EQUIPPED, with UNLIMITED ammo for helpers.
+  - Roster: a mix of original characters, including a monkey and a veggie from Veggie Island. Not Rook.
+  - Markers: a coloured ground ring plus a small floating "P2"/"P3" tag.
+  - Boat: when P1 sails, helpers auto-hop aboard and ride on the deck (and can shoot from it).
+  - Collisions: full collision between players.
+
+## Fort Turtlebury: destruction and truce cycle, queued while the user playtests
+- Much more destruction: wall sections and towers crumble into rubble, galleons lose masts and sails, list and sink, trebuchets and siege towers topple, and the town takes cartoon damage (smoke and fires).
+- A repeating cycle: BATTLE (everything gets wrecked), then a TRUCE (white flags, a ceasefire horn, and both sides visibly rebuild walls, towers, ships and machines with scaffolding and work crews, maybe even trading tea), then the horn sounds, battle resumes, and it all gets destroyed again. Loop forever.
+- Keep it cute and goofy. Destruction must stay cheap: pre-baked damaged variants plus pooled debris.
+- The sail-through lane stays safe in every phase.
+
+## Lullaby Island (right middle, cell (4,2)), queued while the user playtests
+- A new custom island at cell (4,2), currently Scarecrow Isle (Crowley). Move Scarecrow Isle into another cell as a tiny neighbour, per the standing rule.
+- Cozy and sleepy: fluffy sheep, low drifting clouds you can maybe bounce on, a lazy river you can float along, and other fluffy ambient animals.
+- Adorable weather (gentle sun-showers with rainbows, dandelion fluff, soft snowflakes at night) and its own gentle lullaby music (original).
+- Note: Hummock the humpback's loop circles Scarecrow Isle, so re-check its route clearance after the island changes.
+
 ## Veggie trivia contest (Veggie Survival Island)
 - A trivia contest between two vegetable tribes, held at a spot on the island that Wren can visit and watch or join.
 

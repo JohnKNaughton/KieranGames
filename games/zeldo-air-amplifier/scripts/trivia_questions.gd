@@ -23,7 +23,7 @@ const QUESTIONS := [
 	["Which Keep stands in the far northeast?", "Galecrag Keep", "Thornwood Keep", "Embermaw Keep", "Stormwatch Spire"],
 	["Which Keep stands in the far southeast, where it's much too warm?", "Embermaw Keep", "Galecrag Keep", "Thornwood Keep", "Frostbite Islet"],
 	["Which Keep is wrapped in thorns and brambles?", "Thornwood Keep", "Embermaw Keep", "Galecrag Keep", "Mushroom Atoll"],
-	["Who runs the Glow Tiles dance floor on BeeGee Island?", "Glitter Gus", "Tiki Tony", "Pickle Pete", "Floretta"],
+	["Who runs the Glow Tiles dance floor on Dolphin Disco Isle?", "Glitter Gus", "Tiki Tony", "Pickle Pete", "Floretta"],
 	["Who hosts the horse jumping course on Hoofbeat Isle?", "Colonel Canter", "Coach Honk", "Chief Paprika", "Lookout Morel"],
 	["Who serves coconuts at the tiki bar by Spike Sands?", "Tiki Tony", "Tomasina", "Spindleton", "Pickle Pete"],
 	["Who lights the lamps round Windmere's plaza at night?", "Lamplighter Lou", "Keeper Wick", "Old Moonbeam", "Nettie the Courier"],

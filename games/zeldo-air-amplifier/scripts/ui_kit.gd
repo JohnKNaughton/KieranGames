@@ -321,6 +321,14 @@ static func draw_item_icon(ci: CanvasItem, id: String, c: Vector2, r: float, alp
 			ci.draw_colored_polygon(g, Color(Color("aef3ff"), alpha))
 			g.append(g[0])
 			ci.draw_polyline(g, ink, 2.0, true)
+		"tidelantern":
+			# a brass lantern with a little moon inside (dungeon_orrery.gd)
+			ci.draw_line(c + Vector2(0, -r * 0.75), c + Vector2(0, -r * 0.5), ink, w * 1.4, true)
+			ci.draw_arc(c + Vector2(0, -r * 0.78), r * 0.16, PI, TAU, 8, ink, w, true)
+			draw_rr(ci, Rect2(c - Vector2(r * 0.42, r * 0.52), Vector2(r * 0.84, r * 1.12)), Color(INK, alpha), r * 0.18)
+			draw_rr(ci, Rect2(c - Vector2(r * 0.33, r * 0.42), Vector2(r * 0.66, r * 0.92)), Color(Color("d9a84a"), alpha), r * 0.14)
+			ci.draw_circle(c + Vector2(0, r * 0.04), r * 0.26, Color(Color("cfe6ff"), alpha))
+			ci.draw_circle(c + Vector2(r * 0.1, -r * 0.02), r * 0.2, Color(Color("d9a84a"), alpha))
 		"ship", "ship_cannon", "ship_harpoon", "ship_broadside", "ship_sails", "ship_hull", "ship_lantern", "ship_nest", "ship_horn":
 			# a tiny sailboat (ship upgrades, naval yard)
 			var hull := PackedVector2Array([c + Vector2(-r * 0.75, r * 0.2), c + Vector2(r * 0.75, r * 0.2), c + Vector2(r * 0.45, r * 0.6), c + Vector2(-r * 0.45, r * 0.6)])

@@ -350,7 +350,8 @@ func _hub_steps() -> void:
 
 
 func _trader_steps() -> void:
-	var traders := collect(world, func(x): return x.get_script() == NPCScript and Game.island_kinds.get(Game.cell_of(x.global_position), "") == "small" and x.npc_name != "Gerald")
+	# (isles_fun.gd's activity folk live on the small islands too: not traders)
+	var traders := collect(world, func(x): return x.get_script() == NPCScript and Game.island_kinds.get(Game.cell_of(x.global_position), "") == "small" and x.npc_name != "Gerald" and x.get_parent().get_script() != preload("res://scripts/isles_fun.gd"))
 	check("found 7 small-island traders", traders.size() == 7, str(traders.size()))
 	Game.add_glass(100)
 	for n in traders:
@@ -395,7 +396,7 @@ func _island_steps() -> void:
 	check("all crabs dead", collect(main, func(x): return x is Enemies.Crab and not x.is_queued_for_deletion()).is_empty())
 	# --- chests (incl. the ones that just appeared)
 	# keeps and Monkeyshine (side_steps opens its treetop chest) test their own chests
-	var own := [world.galecrag, world.thornwood, world.monkey_isle]
+	var own := [world.galecrag, world.thornwood, world.monkey_isle, world.get_node_or_null("Orrery")]   # + the Moonwell Orrery (dungeon2_steps.gd)
 	var chests := collect(world, func(x): return x is PropsScript.Chest and not str(x.id).begins_with("em_") and own.all(func(o): return o == null or not o.is_ancestor_of(x)))
 	# 4 high + 2 target + 2 crab, plus any the content/graphics passes add
 	check("found 8+ chests (4 high + 2 target + 2 crab + extras)", chests.size() >= 8, str(chests.size()))
@@ -1085,7 +1086,8 @@ func _thornwood_steps() -> void:
 
 func _secret_steps() -> void:
 	player.invuln = 999.0
-	var rocks := collect(main, func(x): return x is PropsScript.CrackedRock)
+	var orr: Node = world.get_node_or_null("Orrery")   # the Moonwell Orrery tests its own cracks (dungeon2_steps.gd)
+	var rocks := collect(main, func(x): return x is PropsScript.CrackedRock and (orr == null or not orr.is_ancestor_of(x)))
 	check("secrets: 3 overworld cracked rocks", rocks.size() == 3, str(rocks.size()))
 	for r in rocks:
 		var id: String = r.id

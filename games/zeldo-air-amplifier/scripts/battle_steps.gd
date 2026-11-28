@@ -31,6 +31,48 @@ static func run(T) -> void:
 		peak = maxi(peak, bi.active_flares())
 	T.check("battle: flares fly and land (pooled)", bi.shots_fired > s0 + 20 and bi.impacts > i0 + 10 and peak > 3 and peak <= bi.NP, "fired %d, landed %d, peak %d" % [bi.shots_fired - s0, bi.impacts - i0, peak])
 	T.check("battle: the sail-through lane is clear", bi.lane_clear())
+	if bi.CYCLE_ON:
+		# battle: keep the guns going ~70 s and things get wrecked (towers, ships, machines)
+		# start from a fresh battle: everything standing, the truce far off (earlier
+		# steps may have left half the targets wrecked, so few were left to hit)
+		for d in bi.dest:
+			if bi.is_broken(d):
+				bi._restore(d)
+		if bi.phase != "battle":
+			bi._start_battle()
+		bi.phase_t = 0.0
+		var w0: int = bi.wrecks
+		for k in 700:
+			bi.tick(0.1)
+		var kinds := {}
+		for d in bi.dest:
+			if bi.is_broken(d):
+				kinds[str(d["kind"])] = true
+		T.check("battle: hits wreck things during BATTLE", bi.phase == "battle" and bi.wrecks > w0 + 2 and bi.broken_count() > 2, "%d wrecked (%s), %d dest" % [bi.wrecks - w0, ",".join(kinds.keys()), bi.dest.size()])
+		# truce: guns fall silent, crews rebuild everything within the truce
+		bi.debug_skip_phase()
+		var s1: int = bi.shots_fired
+		var b0: int = bi.broken_count()
+		for k in int(bi.TRUCE_DUR / 0.25) - 8:
+			bi.tick(0.25)
+		T.check("battle: TRUCE silences guns + rebuilds the ruins", bi.phase == "truce" and bi.shots_fired == s1 and b0 > 0 and bi.broken_count() == 0 and bi.white_flags[0].visible and bi.lane_clear(), "%d broken -> %d" % [b0, bi.broken_count()])
+		T.check("battle: ceasefire conch horn (not a reused cry)", bi.last_horn == "conch_horn" and Sfx.has_sound("conch_horn"), bi.last_horn)
+		var cr: Array = bi.crews[0] if not bi.crews.is_empty() else []
+		var arm_a := 0.0
+		var arm_b := 0.0
+		if not cr.is_empty():
+			bi._crew_tick(0.0, true)
+			arm_a = (cr[1] as Node3D).rotation.x
+			bi.t += 0.37
+			bi._crew_tick(0.0, true)
+			arm_b = (cr[1] as Node3D).rotation.x
+		T.check("battle: every scaffold has a busy rebuild crew (hammer swings)", bi.crews.size() == bi.dest.size() and absf(arm_a - arm_b) > 0.1, "%d crews / %d dest, arm %.2f -> %.2f" % [bi.crews.size(), bi.dest.size(), arm_a, arm_b])
+		# ...then the war horn: back to battle, flares fly again (loops forever)
+		var c0: int = bi.cycles
+		for k in 40:
+			bi.tick(0.25)
+		T.check("battle: cycle loops back to BATTLE", bi.phase == "battle" and bi.cycles == c0 + 1 and bi.shots_fired > s1 and not bi.white_flags[0].visible, "phase %s, cycles %d" % [bi.phase, bi.cycles])
+		T.check("battle: goose war-honk horn sounds the attack", bi.last_horn == "goose_horn", bi.last_horn)
 	T.check("battle: battle theme registered for the island", Music._kind_theme.has("siege"))
 	T.near(bi.npcs[0], Vector3(0, 0.3, 1.6))
 	await T.frames(2)

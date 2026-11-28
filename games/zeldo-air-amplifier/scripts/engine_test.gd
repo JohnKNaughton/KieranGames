@@ -595,6 +595,10 @@ func _horse_tests(p) -> void:
 	check("horse: triple jump chains 1-2-3", hchains == [1, 2, 3], htxt)
 	check("horse: triple jump hops climb", hpeaks[1] > hpeaks[0] + 0.6 and hpeaks[2] > hpeaks[1] + 0.9, htxt)
 	await phys(40)
+	# --- horse stunts: spin/flip triple jump, backflip, side flip, long jump, pound, dive
+	await preload("res://scripts/horse_moves_test.gd").run(self, p, horse)
+	horse.global_position = top + Vector3(0, 0.2, 0)
+	await phys(20)
 	# --- refuses deep water: trot at the edge for a long time
 	Input.action_press("move_forward")
 	await phys(300)

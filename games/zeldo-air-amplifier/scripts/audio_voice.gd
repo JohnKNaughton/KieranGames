@@ -78,6 +78,13 @@ const CAST := {
 	"pig": {"f0": 210.0, "wave": "square", "form": 1.05, "len": 0.08, "jit": 4.0, "vowels": "oi", "breath": 0.2, "nasal": 0.9, "squawk": 0.2, "contour": "up", "cons": 0.4, "greet": "honk"},
 	"goat": {"f0": 280.0, "wave": "saw", "form": 1.1, "len": 0.1, "jit": 2.5, "vowels": "ae", "breath": 0.1, "vib": 0.09, "vrate": 9.0, "nasal": 0.6, "contour": "down", "cons": 0.4, "greet": "baa"},
 	"crowd": {"f0": 200.0, "wave": "saw", "form": 1.0, "len": 0.09, "jit": 5.0, "vowels": "aeo", "breath": 0.15, "sub": 0.3, "contour": "hop", "cons": 0.4, "greet": "hey"},
+	"titan": {"f0": 44.0, "wave": "saw", "form": 0.7, "len": 0.17, "jit": 1.5, "vowels": "ouo", "breath": 0.3, "creak": 0.3, "vib": 0.05, "vrate": 2.5, "sub": 0.8, "contour": "down", "cons": 0.25, "greet": "gloam", "vol": 3.0},   # Grumbletide (leviathan_edge.gd)
+	# --- sea giants (sea_giants.gd registers these with Sfx.register_voice) ---
+	"whale_deep": {"f0": 56.0, "wave": "tri", "form": 0.7, "len": 0.2, "jit": 2.0, "vowels": "ouo", "breath": 0.22, "vib": 0.05, "vrate": 2.6, "sub": 0.65, "contour": "sing", "cons": 0.12, "greet": "gloam", "vol": 2.5},
+	"whale_blue": {"f0": 92.0, "wave": "tri", "form": 0.8, "len": 0.15, "jit": 3.0, "vowels": "oeu", "breath": 0.3, "vib": 0.06, "vrate": 4.0, "sub": 0.45, "contour": "hop", "cons": 0.18, "greet": "oh", "vol": 1.5},
+	"turtle_old": {"f0": 105.0, "wave": "saw", "form": 0.86, "len": 0.12, "jit": 4.0, "vowels": "eao", "breath": 0.18, "creak": 0.45, "contour": "down", "cons": 0.5, "greet": "grunt"},
+	"manta": {"f0": 240.0, "wave": "saw", "form": 1.12, "len": 0.075, "jit": 5.0, "vowels": "aeo", "breath": 0.12, "squawk": 0.35, "contour": "up", "cons": 0.55, "greet": "squawk"},
+	"sunfish": {"f0": 190.0, "wave": "tri", "form": 1.0, "len": 0.16, "jit": 2.5, "vowels": "ooa", "breath": 0.45, "vib": 0.03, "vrate": 3.0, "contour": "down", "cons": 0.15, "greet": "hm", "vol": -1.0},
 }
 
 ## Words inside a speaker name that pick a species voice (volleyball teams etc.).
