@@ -14,6 +14,7 @@ extends Node3D
 
 const Toon = preload("res://scripts/toon.gd")
 const Story = preload("res://scripts/story.gd")
+const MG = preload("res://scripts/minigame_ui.gd")   # UX agent: shared minigame start / score / results cards
 const CM = preload("res://scripts/char_models.gd")
 const Band = preload("res://scripts/beegee_band.gd")
 const Song = preload("res://scripts/beegee_song.gd")
@@ -647,7 +648,7 @@ func start_glow_tiles() -> void:
 	gt_round = 0
 	gt_hits = 0
 	_gt_next()
-	Game.hud.toast("Glow Tiles! Step on the GOLD tile!", 2.5)
+	MG.start("Glow Tiles", "Step on the GOLD tile before it fades! %d of %d to win." % [GT_NEED, GT_ROUNDS], [["move", "Dance"]])
 
 
 func _gt_next() -> void:
@@ -660,7 +661,7 @@ func _gt_next() -> void:
 		nl = (nl + 9) % (FLOOR_N * FLOOR_N)
 	gt_lit = nl
 	gt_left = lerpf(3.2, 1.9, float(gt_round) / GT_ROUNDS)
-	Game.hud.set_timer("Glow Tiles  %d/%d   hits %d" % [gt_round, GT_ROUNDS, gt_hits])
+	MG.score("Glow Tiles  %d/%d   hits %d" % [gt_round, GT_ROUNDS, gt_hits])
 
 
 func _gt_tick(delta: float) -> void:
@@ -679,7 +680,11 @@ func _gt_tick(delta: float) -> void:
 func _gt_end() -> void:
 	gt_on = false
 	gt_lit = -1
-	Game.hud.set_timer("")
+	MG.score("")
+	var best0 := int(Game.flags.get("gt_best", 0))
+	if gt_hits > best0:
+		Game.flags["gt_best"] = gt_hits
+	var first_win := gt_hits >= GT_NEED and not Game.flag("sq_disco_done")
 	if gt_hits >= GT_NEED:
 		cheer = 3.0
 		for m in band:
@@ -693,6 +698,9 @@ func _gt_end() -> void:
 			await Game.say([["Glitter Gus", "%d out of %d! Still got it!" % [gt_hits, GT_ROUNDS]]])
 	else:
 		await Game.say([["Glitter Gus", "%d out of %d. So close! The floor believes in you. Talk to me to try again." % [gt_hits, GT_ROUNDS]]])
+	if await MG.results("Glow Tiles", {"score": "%d / %d tiles" % [gt_hits, GT_ROUNDS], "best": "%d / %d" % [maxi(best0, gt_hits), GT_ROUNDS],
+			"new_best": gt_hits > best0 and best0 > 0, "reward": "Gem Shard" if first_win else "", "won": gt_hits >= GT_NEED}):
+		start_glow_tiles()
 
 
 # ------------------------------------------------------------------ runtime

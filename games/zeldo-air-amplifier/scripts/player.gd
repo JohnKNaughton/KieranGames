@@ -1434,6 +1434,10 @@ func _find_interact(can: bool) -> void:
 		return
 	var best: Node = null
 	var bd := 1e9
+	# UX agent: when two things are in reach, prefer the one Wren faces
+	# (score = distance x 0.85 straight ahead .. x 1.45 behind her: gentle, so a
+	# thing right at her feet still beats one a few steps ahead)
+	var face := Vector3(sin(model.rotation.y), 0.0, cos(model.rotation.y))
 	for n in get_tree().get_nodes_in_group("interactable"):
 		if not n.is_visible_in_tree():
 			continue
@@ -1441,8 +1445,14 @@ func _find_interact(can: bool) -> void:
 			continue
 		var r: float = n.interact_radius if "interact_radius" in n else 2.8
 		var d: float = n.global_position.distance_to(global_position)
-		if d < r and d < bd:
-			bd = d
+		if d >= r:
+			continue
+		var to: Vector3 = n.global_position - global_position
+		to.y = 0.0
+		var dot: float = face.dot(to.normalized()) if to.length() > 0.05 else 1.0
+		var sc: float = d * (1.15 - 0.3 * dot)
+		if sc < bd:
+			bd = sc
 			best = n
 	interact_target = best
 	Game.hud.set_prompt(best.get_prompt() if best else "")

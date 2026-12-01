@@ -1,5 +1,21 @@
 # ZAA backlog: requested, not started yet
 
+## NEXT UP: visual clarity and gentle overworld pass (interrupted 2026-11-28, partial edits in dev only, NOT shipped)
+- The user's direction: "like early Nintendo games: grandma could pick up the controller and run around aimlessly and have a good time." The overworld is forgiving, navigable and uncluttered; quests stay meaningful.
+- Decisions:
+  - Gentle overworld; Keeps, the Citadel and the Orrery keep Classic difficulty. No difficulty toggle.
+  - Minimal guidance: hints only when idle or stuck.
+- Scope:
+  - HUD decluttering, and one message at a time
+  - the objective arrow appears only after ~20 s idle
+  - fewer and gentler overworld enemies, capped at half a heart of damage
+  - no fall, drowning or hazard damage, and a "Whoops!" respawn
+  - thin out visual noise per island; make interactables, docks and paths read clearly
+  - a camera a newcomer never has to steer
+  - TV-sized, high-contrast text
+- Known camera blockers: the banana-race START pole by Monkeyshine's dock, and the volcano smoke puffs while gliding.
+- Also noted: boot time rose to ~14-17 s (the north front, Orrery and Windmere builds). Build those after the first frame.
+
 ## Couch co-op drop-in multiplayer: BUILT 2026-11-28 (coop*.gd). Still to do: helper climbing and wall kicks, glider and horse for helpers, co-op save persistence
 - Extra controllers of the same type join as players 2+. Player 1's camera, screen and everything else stay EXACTLY as in single player.
 - On joining, a player picks from a cute roster of original characters (not Rook).

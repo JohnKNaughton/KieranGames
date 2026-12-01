@@ -64,6 +64,8 @@ var home := Vector3.ZERO
 var anchor := Vector3.ZERO
 var last_safe := Vector3.ZERO
 var rider = null                # the player while ridden
+var follow: Node3D = null       # co-op spare horse: trots after this horse (no rider)
+var follow_off := Vector3.ZERO  # where, in the leader's frame
 var aboard = null               # the boat while on Crankshaw's deck
 var heading := 0.0
 var speed := 0.0
@@ -622,11 +624,59 @@ func _physics_process(delta: float) -> void:
 			_ride(delta)
 			_post_move(delta)
 			return
+	if follow != null:
+		if is_instance_valid(follow):
+			_follow_tick(delta)
+			_post_move(delta)
+			return
+		follow = null
 	var p = Game.player
 	if p != null and is_instance_valid(p) and p.global_position.distance_to(global_position) > 160.0:
 		return    # far away: sleep
 	_wander(delta, p)
 	_post_move(delta)
+
+
+## Couch co-op (coop.gd): a spare horse for extra helpers trots after the
+## leader (P1's horse) at `follow_off` (leader-local), hops when it hops and
+## copies its flips. Nobody steers it.
+func _follow_tick(delta: float) -> void:
+	var f: Node3D = follow
+	var fh: float = float(f.get("heading"))
+	var want: Vector3 = f.global_position + Basis(Vector3.UP, fh) * follow_off
+	var to := want - global_position
+	to.y = 0.0
+	if to.length() > 30.0 or absf(want.y - global_position.y) > 12.0:
+		global_position = want + Vector3(0, 0.4, 0)
+		velocity = Vector3.ZERO
+		Fx.dust(global_position, 8, Color("efe3c8"), 0.5)
+		return
+	var lead := Vector3(f.velocity.x, 0, f.velocity.z)
+	var hv := lead + to * 2.2
+	hv = hv.limit_length(GALLOP * 1.4)
+	if to.length() < 0.6 and lead.length() < 0.5:
+		hv = Vector3.ZERO
+	var hs := hv.length()
+	if hs > 1.0:
+		heading = lerp_angle(heading, atan2(hv.x, hv.z), 1.0 - exp(-8.0 * delta))
+	else:
+		heading = lerp_angle(heading, fh, 1.0 - exp(-3.0 * delta))
+	speed = hs
+	velocity.x = hv.x
+	velocity.z = hv.z
+	var fl: String = str(f.get("stunt"))
+	if fl in ["spin", "flip", "backflip", "sideflip"]:
+		if stunt != fl:
+			_set_stunt(fl)
+		stunt_t = float(f.get("stunt_t"))
+		flip_side = float(f.get("flip_side"))
+	elif stunt != "":
+		_set_stunt("")
+	if is_on_floor() and f.velocity.y > 6.0 and not f.is_on_floor():
+		velocity.y = f.velocity.y
+		Fx.dust(global_position, 5, Color("efe3c8"), 0.4)
+	velocity.y -= GRAVITY * delta
+	move_and_slide()
 
 
 func _post_move(delta: float) -> void:

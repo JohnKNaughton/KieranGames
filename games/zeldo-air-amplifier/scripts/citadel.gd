@@ -707,7 +707,7 @@ class GloamBoss extends Area3D:
 	func _process(delta: float) -> void:
 		t += delta
 		hit_cd -= delta
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if phase >= 1 and phase <= 3 and not busy:
 			supply_t -= delta
 			if supply_t <= 0.0:
@@ -731,7 +731,7 @@ class GloamBoss extends Area3D:
 						model.global_position += to * minf(1.0, delta * 3.0)
 						if to.length() < 3.0 and hit_cd <= 0.0 and Game.can_act():
 							hit_cd = 1.2
-							Game.damage(3, model.global_position)
+							Game.damage_body(p, 3, model.global_position)
 				elif state == "down":
 					model.position = model.position.lerp(Vector3(model.position.x, 0.0, model.position.z), delta * 6.0)
 					if t > 5.0:
@@ -754,7 +754,7 @@ class GloamBoss extends Area3D:
 					if Game.rig.has_method("shake"):
 						Game.rig.shake(0.5)
 					if p.is_on_floor() and p.global_position.distance_to(global_position) < 24.0:
-						Game.damage(2, global_position)
+						Game.damage_body(p, 2, global_position)
 			3:
 				storm.rotation.y += delta * 0.6
 				model.position.y = 0.0

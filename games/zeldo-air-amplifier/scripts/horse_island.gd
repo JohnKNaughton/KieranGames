@@ -12,6 +12,7 @@ extends Node3D
 const Toon = preload("res://scripts/toon.gd")
 const PropsScript = preload("res://scripts/props.gd")
 const NPCScript = preload("res://scripts/npc.gd")
+const MG = preload("res://scripts/minigame_ui.gd")   # UX agent: shared minigame start / results cards
 const HorseScript = preload("res://scripts/horse.gd")
 const Grass = preload("res://scripts/grass.gd")
 const WindmereScript = preload("res://scripts/windmere.gd")
@@ -430,7 +431,8 @@ func course_start() -> void:
 		if is_instance_valid(tg) and tg.hit:
 			tg.hit = false
 			tg.ring.material_override = Toon.mat(Color("e0453a"), false)
-	Game.hud.toast("Colonel Canter: AND THEY'RE OFF! Three checkpoints, then the finish!", 2.5)
+	Game.hud.toast("Colonel Canter: AND THEY'RE OFF!", 2.0)
+	MG.start("Hoofbeat Jump Course", "Ride through all three arches, then the finish! Gold under %d s." % int(GOLD_T), [["sprint", "Gallop"], ["jump", "Jump"]])
 
 
 func course_cancel(why: String) -> void:
@@ -469,7 +471,12 @@ func course_finish() -> void:
 	elif tm <= BRONZE_T:
 		medal = "bronze"
 	last_medal = medal
+	var fresh_medal := medal != "" and not Game.flag("hb_" + medal)
 	_award(medal, tm)
+	var mname: String = {"gold": "Gold medal", "silver": "Silver medal", "bronze": "Bronze medal", "": "No medal"}[medal]
+	MG.results("Hoofbeat Jump Course", {"score": "%.1f s  (%s)" % [tm, mname], "best": "%.1f s" % float(Game.flags.get("hb_best_time", tm)),
+		"new_best": best <= 0.0 or tm < best, "reward": (Game.cur(int(PRIZE[medal])) if fresh_medal else ""), "won": medal != "",
+		"note": "Ride through START to go again"}, false)
 
 
 func _award(medal: String, tm: float) -> void:

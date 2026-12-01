@@ -11,6 +11,7 @@ extends Node3D
 const Toon = preload("res://scripts/toon.gd")
 const Story = preload("res://scripts/story.gd")
 const JoinPlay = preload("res://scripts/side_joinplay.gd")
+const MG = preload("res://scripts/minigame_ui.gd")   # UX agent: shared minigame start / score / results cards
 ## Tuning for joining live matches (side_joinplay.gd)
 var join := {"half": 8.0, "width": 4.0, "arc": 5.0, "catch": 2.4, "kind": "volley", "ring": Color("ffd23f")}
 
@@ -454,7 +455,7 @@ func start_challenge(ri: int) -> void:
 			Game.rig.yaw = -PI * 0.5
 			Game.rig.snap()
 	ch_ball.position = CHALLENGE + Vector3(-6, G + 1.5, 0)
-	Game.hud.toast(Game.fmt("Run under the yellow ring to bump the ball back! First to %d." % CH_WIN), 4.0)
+	MG.start("Volleyball Challenge", "Run under the yellow ring to bump the ball back! First to %d." % CH_WIN, [["move", "Run"]])
 	if TAUNTS.has(int(r[0])):
 		Game.say([[str(TAUNTS[int(r[0])][0]), str(TAUNTS[int(r[0])][1])], ["Otto", "*chitter* (Otto bites the ball. For luck.)"]])
 	_ch_board()
@@ -462,9 +463,9 @@ func start_challenge(ri: int) -> void:
 
 func _ch_board() -> void:
 	if ch.is_empty():
-		Game.hud.set_timer("")
+		MG.score("")
 		return
-	Game.hud.set_timer("Wren & Otto  %d  -  %d  %s" % [ch["sw"], ch["so"], TEAMS[ch["team"]][0]])
+	MG.score("Wren & Otto  %d  -  %d  %s" % [ch["sw"], ch["so"], TEAMS[ch["team"]][0]])
 
 
 ## side: -1 = toward Wren's half (x < centre), +1 = toward the rivals.
@@ -512,8 +513,13 @@ func _ch_end(won: bool) -> void:
 	_ch_board()
 	ch_ball.position = CHALLENGE + Vector3(0, G + 0.35, 6.5)
 	if not won:
-		Game.say([["Coach Honk", "%s to them. Good hustle! Have a fishstick and try again. HONK." % score]])
+		await Game.say([["Coach Honk", "%s to them. Good hustle! Have a fishstick and try again. HONK." % score]])
+		if await MG.results("Volleyball Challenge", {"score": "%s vs %s" % [score, TEAMS[RIVALS[ri][0]][0]], "won": false}):
+			start_challenge(ri)
 		return
+	var reward := "Gem Shard" if not Game.flag("shard_volley") else Game.cur(20)
+	if ri == RIVALS.size() - 1 and not Game.flag("cos_visor"):
+		reward += " + Champion's Visor"
 	ch_wins += 1
 	Music.stinger("item_get")
 	await Game.say([["Coach Honk", "WREN AND OTTO WIN, %s! The crowd goes WILD! Otto bit the referee! The referee is ME!" % score]])
@@ -526,6 +532,8 @@ func _ch_end(won: bool) -> void:
 	if ri == RIVALS.size() - 1 and not Game.flag("cos_visor"):
 		await Game.say([["Coach Honk", "You beat THE WALRUS WALL?! Nobody beats the Wall! Here, the champion's visor. Wear it with pride. Wash it sometimes."]])
 		await Story.give_cosmetic("visor")
+	if await MG.results("Volleyball Challenge", {"score": "%s vs %s" % [score, TEAMS[RIVALS[ri][0]][0]], "reward": reward, "won": true}):
+		start_challenge(ri)
 
 
 func _ch_tick(delta: float) -> void:

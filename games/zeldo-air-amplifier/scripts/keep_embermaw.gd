@@ -640,7 +640,7 @@ class MagmaSlug extends CharacterBody3D:
 			if frozen <= 0.0:
 				_thaw()
 		else:
-			var p = Game.player
+			var p = Game.target_near(global_position)
 			var move := Vector3.ZERO
 			if p and not p.in_boat:
 				var to: Vector3 = p.global_position - global_position
@@ -649,7 +649,7 @@ class MagmaSlug extends CharacterBody3D:
 					move = to.normalized() * 1.6
 					if to.length() < 1.8 and cd <= 0.0 and Game.can_act():
 						cd = 1.2
-						Game.damage(1, global_position)
+						Game.damage_body(p, 1, global_position)
 						Fx.sparks(p.global_position + Vector3(0, 1, 0), LAVA2, 5)
 			velocity.x = move.x
 			velocity.z = move.z
@@ -805,7 +805,7 @@ class Sizzleshell extends Area3D:
 		t = 0.0
 
 	func _pl() -> Vector3:
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if p == null:
 			return center
 		return get_parent().to_local(p.global_position)
@@ -844,7 +844,7 @@ class Sizzleshell extends Area3D:
 					Fx.sparks(hitp, LAVA2, 10)
 					Fx.dust(hitp, 6, Color("8a7f7a"), 0.7)
 					if to.length() < 5.5 and Game.can_act():
-						Game.damage(2 if phase == 1 else 3, get_parent().to_global(position))
+						Game.damage_body(Game.target_near(global_position), 2 if phase == 1 else 3, get_parent().to_global(position))
 				if k >= 1.3:
 					cd = 2.0 if phase == 1 else 1.2
 					_go("walk")

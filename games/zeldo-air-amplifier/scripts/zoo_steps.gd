@@ -84,7 +84,7 @@ static func run(T) -> void:
 			s.interact()
 			break
 	for s in zi.get_children():
-		if s is ZooSpot and s.prompt_text.begins_with("Offer the hermit"):
+		if s is ZooSpot and s.prompt_text.begins_with("Swap shells"):
 			s.interact()
 			break
 	for k in 40:

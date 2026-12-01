@@ -1188,6 +1188,9 @@ class Spot extends Node3D:
 
 	func _ready() -> void:
 		add_to_group("interactable")
+		# UX agent: every "Play: ..." spot gets the activity ★ (activities.gd)
+		if prompt.begins_with("Play:"):
+			load("res://scripts/activities.gd").add_marker(self, 2.6, can_interact)
 
 	func can_interact() -> bool:
 		return not can.is_valid() or bool(can.call())

@@ -198,6 +198,11 @@ func _ready() -> void:
 	add_child(north_front)
 	north_front.build(self)
 	_bt("north_front")
+	var ws = load("res://scripts/activities.gd").WelcomeSigns.new()   # UX agent: "Things to do here" sign at each custom island's landing
+	ws.world = self
+	add_child(ws)
+	load("res://scripts/isle_extras.gd").attach_all(self)   # islandcontent agent: extra activities on the custom islands
+	_bt("isle_extras")
 
 
 ## Hand-built islands that replace a SMALL entry.

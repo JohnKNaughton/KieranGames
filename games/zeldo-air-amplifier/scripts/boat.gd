@@ -347,7 +347,7 @@ func _find_shore():
 	for i in 16:
 		var a := i * TAU / 16.0
 		var dir := Vector3(sin(a), 0, cos(a))
-		for dist in [3.0, 4.5, 6.0, 8.0, 9.5]:
+		for dist in [3.0, 4.5, 6.0, 8.0, 9.5, 11.0]:   # UX agent: 11 m covers a gentle beach slope
 			var p: Vector3 = global_position + dir * dist
 			var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 60.0, p.z), Vector3(p.x, -6.0, p.z), 1)
 			var hit := space.intersect_ray(q)

@@ -174,7 +174,7 @@ func _cathedral_bits() -> void:
 		choir.append(ch)
 	organ_spot = _spot(sp("organ"), "Play the organ", _play_organ)
 	# bells + the bell-rope lift
-	lift_up = _spot(sp("lift_bottom"), "Ride the bell-rope lift", _lift_up)
+	lift_up = _spot(sp("lift_bottom"), "Ride the lift up", _lift_up)
 	lift_down = _spot(sp("belfry") + Vector3(1.6, 0, 1.6), "Ride the lift down", _lift_down)
 	ring_spot = _spot(sp("belfry") + Vector3(1.6, 0, -1.6), "Ring the bells", _ring_bells)
 	_sign("Bell-rope lift  (pull gently. Mostly.)", sp("lift_bottom") + Vector3(0, 3.4, -0.6), 34)
@@ -510,7 +510,7 @@ func _well() -> void:
 	city.bx(Vector3(3.0, 0.12, 0.12), c + Vector3(0, 3.1, 0), Color("6b4423"), Vector3.ZERO, false, false, 30.0)
 	city.cy(0.25, 0.3, 0.4, c + Vector3(0.3, 2.2, 0), Color("8a5a2b"), 8, Vector3.ZERO, true, false, 20.0)
 	_sign("Wishing Well", c + Vector3(0, 5.0, 0), 40, Color("9ad7f5"))
-	well_spot = _spot(c + Vector3(0, 0, 0), "Toss a coin in the well", _toss_coin, func(): return Game.glass >= 1, 2.9)
+	well_spot = _spot(c + Vector3(0, 0, 0), "Toss a coin", _toss_coin, func(): return Game.glass >= 1, 2.9)
 
 
 const WISHES := [

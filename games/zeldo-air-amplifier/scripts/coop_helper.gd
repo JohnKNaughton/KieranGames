@@ -5,6 +5,8 @@ extends CharacterBody3D
 ## Reads ONLY its own pad (Input.get_joy_axis / is_joy_button_pressed by
 ## device), or `sim` (tests). Uses P1's bow and equipped item with unlimited
 ## ammo. Damage comes out of the shared health (coop.gd hurt()).
+## Round 2: free climbing (own stamina), wall kicks, side flips, belly dives,
+## a glider of their own, Spout (P1's nozzle, bottomless) and the horse tower.
 ## Owned and spawned by coop.gd.
 
 const Roster = preload("res://scripts/coop_roster.gd")
@@ -12,6 +14,9 @@ const Toon = preload("res://scripts/toon.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Ocean = preload("res://scripts/ocean.gd")
 const Arrow = preload("res://scripts/arrow.gd")
+const PL = preload("res://scripts/player.gd")          # P1's move numbers (climb, wall kick, flips, dive)
+const GliderS = preload("res://scripts/glider.gd")
+const GM = preload("res://scripts/gfx_mesh.gd")
 
 const LAYER := 1 << 12            # helpers' own physics layer (bit 13)
 const WALK := 6.5
@@ -31,6 +36,10 @@ const SPIN_CHARGE := 0.75
 const OFFSCREEN_GRACE := 1.2
 const FAR := 38.0
 const TOSS_TIME := 0.95
+const MAX_STAMINA := 100.0        # helpers' own climbing stamina (P1's drains at half rate)
+const STAMINA_REGEN := 40.0
+const HOVER_LIFT := 1.2
+const TURBO_SPEED := 20.0
 
 var num := 2                     # player number (2..8)
 var device := -1                 # joypad id (-1 = simulated only)
@@ -77,6 +86,32 @@ var anim_t := 0.0
 var last_speed_mult := 1.0       # read by tests (catch-up)
 var hurt_cd := 0.0
 var held_bomb = null
+var tag_rect := Rect2()          # coop.gd's on-screen tag layout (tests)
+var stamina := MAX_STAMINA
+var climb_n := Vector3.BACK
+var climb_push := 0.0
+var climb_cd := 0.0
+var climb_lunge := 0.0
+var climb_lunge_v := Vector3.ZERO
+var climb_ph := 0.0
+var mantle_from := Vector3.ZERO
+var mantle_to := Vector3.ZERO
+var wall_kick_t := 0.0
+var wall_kick_n := Vector3.BACK
+var jump_buf := 0.0
+var skid_t := 0.0
+var skid_dir := Vector3.FORWARD
+var spout_charge := 0.0
+var spout_used := ""             # last Spout nozzle fired (tests)
+var backpack: Node3D             # a little Spout on their back while P1 has him slotted
+var wing: Node3D                 # their own hang glider (state "glide")
+var glide_speed := 0.0
+var glide_heading := 0.0
+var p1_glided := false
+var hop_t := 0.0
+var hop_from := Vector3.ZERO
+var moves_done := {}             # move name -> times (tests)
+var in_boat := false             # enemies read this on their target (helpers on deck never are one)
 
 
 func _ready() -> void:
@@ -123,6 +158,22 @@ func _ready() -> void:
 	tag.render_priority = 10
 	tag.outline_render_priority = 9
 	add_child(tag)
+	# mini Spout (P1's water tank, helper-sized) and a hang glider of their own
+	backpack = Node3D.new()
+	model.add_child(backpack)
+	backpack.position = Vector3(0, 0.85, -0.28)
+	Toon.box(backpack, Vector3(0.34, 0.42, 0.22), Color("3fb8b0"), Vector3.ZERO)
+	Toon.box(backpack, Vector3(0.2, 0.08, 0.24), Color("d9a84a"), Vector3(0, 0.24, 0))
+	backpack.visible = false
+	wing = Node3D.new()
+	wing.position = Vector3(0, 1.85, 0)
+	wing.scale = Vector3.ONE * 0.5
+	model.add_child(wing)
+	var sail := MeshInstance3D.new()
+	sail.mesh = GliderS.wing_mesh(col, col.lightened(0.45))
+	sail.material_override = GM.vmat(true)
+	wing.add_child(sail)
+	wing.visible = false
 	set_player(num, col)
 	set_character(char_i)
 
@@ -220,6 +271,13 @@ func _physics_process(delta: float) -> void:
 	fire_cd = maxf(0.0, fire_cd - delta)
 	item_cd = maxf(0.0, item_cd - delta)
 	combo_t = maxf(0.0, combo_t - delta)
+	climb_cd = maxf(0.0, climb_cd - delta)
+	wall_kick_t = maxf(0.0, wall_kick_t - delta)
+	jump_buf = maxf(0.0, jump_buf - delta)
+	skid_t = maxf(0.0, skid_t - delta)
+	if just("jump"):
+		jump_buf = 0.18
+	backpack.visible = Game.slot_item == "spout"
 	model.visible = invuln <= 0.0 or int(invuln * 16.0) % 2 == 0
 	sword.visible = Game.has("sword")
 	var locked: bool = not Game.can_act() or str(p.state) == "cutscene"
@@ -235,6 +293,15 @@ func _physics_process(delta: float) -> void:
 		return
 	if mode == "boat":
 		_hop_off()
+	var lead = p.get("riding")
+	if lead != null and is_instance_valid(lead) and (mode == "play" or mode == "horse"):
+		if mode != "horse":
+			_mount_horse()
+		_horse_tick(delta, locked)
+		_ring_tick()
+		return
+	if mode == "horse":
+		_hop_off_horse()
 	if locked:
 		_frozen(delta, p)
 		was_locked = true
@@ -271,6 +338,8 @@ func _play(delta: float, p) -> void:
 	var sy := -1.0 + Ocean.height_at(global_position.x, global_position.z) - Game.WATER_Y
 	if not swimming and global_position.y < sy - 0.15:
 		swimming = true
+		if state == "glide":
+			_stow_glider()
 		state = "normal"
 		Sfx.play_at("splash", global_position, 0.1, -4.0)
 	elif swimming and global_position.y > sy + 0.2:
@@ -286,6 +355,19 @@ func _play(delta: float, p) -> void:
 			mult = CATCH_UP
 	last_speed_mult = mult
 	t_state += delta
+	# stamina: their own, refills whenever they're not hanging on a wall
+	if state != "climb" and state != "mantle":
+		stamina = minf(MAX_STAMINA, stamina + STAMINA_REGEN * delta)
+	# P1 took off on her glider: everyone nearby launches with her
+	var p_glide: bool = str(p.state) == "glide"
+	if p_glide and not p1_glided and state != "glide" and global_position.distance_to(p.global_position) < 20.0:
+		var side := Vector3(-cos(p.model.rotation.y), 0, sin(p.model.rotation.y))
+		global_position = p.global_position + side * (2.2 * float((num % 2) * 2 - 1)) * float(num / 2) + Vector3(0, 0.4 * num, 0)
+		_start_glide(Vector3(p.velocity.x, 0, p.velocity.z), Vector2(p.velocity.x, p.velocity.z).length())
+	elif p_glide and state == "normal" and not swimming and not is_on_floor() and velocity.y < -1.0 and _high_up():
+		# tossed back to a gliding P1 (or fell off a cliff next to her)
+		_start_glide(Vector3(p.velocity.x, 0, p.velocity.z), Vector2(p.velocity.x, p.velocity.z).length())
+	p1_glided = p_glide
 	if swimming:
 		var sp := SWIM_SPEED * (2.0 if held("sprint") else 1.0) * mult
 		velocity.x = move_toward(velocity.x, dir.x * sp, 20.0 * delta)
@@ -323,6 +405,16 @@ func _play(delta: float, p) -> void:
 					_strike(global_position + Vector3(0, 0.4, 0), 3.0, 2, "pound")
 				elif t_state > 4.0:
 					state = "normal"
+			"climb":
+				_climb(delta, mv)
+			"mantle":
+				_mantle(delta)
+			"dive":
+				_dive(delta, dir)
+			"slide":
+				_slide(delta)
+			"glide":
+				_glide(delta, mv)
 			"hurt":
 				velocity.x = knock.x
 				velocity.z = knock.z
@@ -332,7 +424,7 @@ func _play(delta: float, p) -> void:
 			_:
 				_normal(delta, dir, mult)
 		_charge_tick(delta)
-		if not (state == "pound" and t_state < 0.22):
+		if not (state == "pound" and t_state < 0.22) and state != "climb" and state != "mantle" and state != "glide":
 			velocity.y -= GRAVITY * delta
 		if is_on_floor():
 			if coyote <= 0.0 and velocity.y <= 0.5:
@@ -349,7 +441,19 @@ func _play(delta: float, p) -> void:
 		else:
 			coyote -= delta
 	_separate(p, delta)
-	move_and_slide()
+	var want_h := Vector3(velocity.x, 0, velocity.z)
+	if state != "mantle":
+		move_and_slide()
+	# touched a wall mid-air while moving into it: wall-kick window (as P1)
+	if state == "normal" and not swimming and not is_on_floor() and is_on_wall() and want_h.length() > 2.0:
+		var wn := get_wall_normal()
+		if absf(wn.y) < 0.4 and want_h.normalized().dot(Vector3(wn.x, 0, wn.z).normalized()) < -0.3:
+			wall_kick_t = PL.WALLKICK_WINDOW
+			wall_kick_n = Vector3(wn.x, 0, wn.z).normalized()
+			if jump_buf > 0.0 and not is_on_floor():
+				_wall_kick()
+	if state == "normal":
+		_try_grab(dir, delta)
 	_items(dir)
 	_hurt_check()
 	_animate(delta)
@@ -363,6 +467,12 @@ func _normal(delta: float, dir: Vector3, mult: float) -> void:
 		speed = minf(speed, WALK * 0.55)
 	var crouch := held("crouch") and on_ground
 	var target := Vector3.ZERO if crouch else dir * speed
+	var hv0 := Vector2(velocity.x, velocity.z).length()
+	if on_ground and not crouch and dir.length() > 0.5 and hv0 > 5.0:
+		# yanked the stick against a run: a skid, ready for a side somersault
+		if dir.normalized().dot(Vector3(velocity.x, 0, velocity.z) / hv0) < -0.5:
+			skid_t = PL.SKID_WINDOW
+			skid_dir = dir.normalized()
 	var accel := 60.0 if on_ground else 22.0
 	if air_move != "" and not on_ground:
 		target = dir * maxf(speed, air_keep) if dir.length() > 0.1 else Vector3(velocity.x, 0, velocity.z)
@@ -371,7 +481,17 @@ func _normal(delta: float, dir: Vector3, mult: float) -> void:
 	velocity.z = move_toward(velocity.z, target.z, accel * delta)
 	if not crouch:
 		_face(dir, delta, 14.0)
-	# air: ground pound
+	# air: wall kick, belly dive, ground pound
+	if not on_ground and coyote <= 0.0 and wall_kick_t > 0.0 and jump_buf > 0.0:
+		_wall_kick()
+		return
+	var hva := Vector2(velocity.x, velocity.z).length()
+	if not on_ground and coyote <= 0.0 and just("attack") and hva > 3.0 and (air_move == "long" or not Game.has("sword") or (absf(velocity.y) < 4.5 and air_move == "")):
+		_start_dive(dir)
+		return
+	if not on_ground and coyote <= 0.0 and just("jump") and _high_up() and velocity.y < -2.0 and Game.flag(GliderS.FLAG):
+		_start_glide(Vector3(velocity.x, 0, velocity.z), maxf(hva, 10.0))
+		return
 	if not on_ground and coyote <= 0.0 and (just("roll") or just("crouch")):
 		state = "pound"
 		t_state = 0.0
@@ -383,8 +503,20 @@ func _normal(delta: float, dir: Vector3, mult: float) -> void:
 		return
 	if coyote > 0.0 and just("jump"):
 		coyote = 0.0
+		jump_buf = 0.0
 		var hv := Vector2(velocity.x, velocity.z).length()
 		var f := _facing()
+		if skid_t > 0.0 and not (crouch or held("crouch")):
+			skid_t = 0.0
+			model.rotation.y = atan2(skid_dir.x, skid_dir.z)
+			velocity = skid_dir * PL.SIDEFLIP_FWD + Vector3.UP * PL.SIDEFLIP_V
+			air_move = "sideflip"
+			air_keep = PL.SIDEFLIP_FWD
+			jump_chain = 0
+			_did("sideflip")
+			Sfx.play_at("jump", global_position, 0.05, 1.0)
+			Fx.dust(global_position, 6, Color("efe3c8"), 0.35)
+			return
 		if crouch or held("crouch"):
 			if hv >= 4.5:
 				var d := Vector3(velocity.x, 0, velocity.z).normalized()
@@ -525,6 +657,444 @@ func _separate(p, delta: float) -> void:
 			velocity += away * (0.95 - l) * 30.0 * delta * 4.0
 
 
+# ------------------------------------------------------------------ acrobatics (P1's numbers, player.gd)
+
+func _did(move: String) -> void:
+	moves_done[move] = int(moves_done.get(move, 0)) + 1
+
+
+func _ray(from: Vector3, to: Vector3) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+## Same climbable rule (and cache) as P1: player.gd _climbable().
+func _climbable(c: Object) -> bool:
+	var p = Game.player
+	if p != null and is_instance_valid(p) and p.has_method("_climbable"):
+		return p._climbable(c)
+	return c is StaticBody3D and ((c as StaticBody3D).collision_layer & 1) != 0
+
+
+## High enough over ground / sea to open a glider (glider.gd air_deploy rule).
+func _high_up() -> bool:
+	var from := global_position + Vector3(0, 0.5, 0)
+	if not _ray(from, from - Vector3(0, 8.0, 0)).is_empty():
+		return false
+	var sea_gap := global_position.y - (Ocean.height_at(global_position.x, global_position.z) - Game.WATER_Y)
+	return sea_gap >= 7.0
+
+
+func _wall_kick() -> void:
+	wall_kick_t = 0.0
+	jump_buf = 0.0
+	climb_push = 0.0
+	climb_cd = 0.3
+	jump_chain = 0
+	air_move = "wallkick"
+	air_keep = PL.WALLKICK_PUSH
+	velocity = wall_kick_n * PL.WALLKICK_PUSH + Vector3.UP * PL.WALLKICK_V
+	model.rotation.y = atan2(wall_kick_n.x, wall_kick_n.z)
+	Fx.dust(global_position + Vector3.UP * 0.8 - wall_kick_n * 0.35, 4, Color("efe3c8"), 0.3)
+	Sfx.play_at("jump", global_position, 0.05, 3.0)
+	_did("wall_kick")
+
+
+func _start_dive(dir: Vector3) -> void:
+	state = "dive"
+	t_state = 0.0
+	hits.clear()
+	jump_chain = 0
+	var hd := Vector3(velocity.x, 0, velocity.z)
+	var d := dir.normalized() if dir.length() > 0.3 else (hd.normalized() if hd.length() > 0.5 else _facing())
+	var spd := clampf(hd.length() + 4.0, 10.0, PL.DIVE_SPEED + 3.0)
+	if air_move != "long":
+		spd = minf(spd, PL.DIVE_SPEED)
+	air_move = ""
+	model.rotation.y = atan2(d.x, d.z)
+	velocity = d * spd + Vector3.UP * maxf(velocity.y * 0.4, 3.5)
+	Sfx.play_at("roll", global_position, 0.05, -2.0)
+	_did("dive")
+
+
+func _dive(delta: float, dir: Vector3) -> void:
+	var hd := Vector3(velocity.x, 0, velocity.z)
+	if dir.length() > 0.3 and hd.length() > 0.5:
+		var nd := hd.normalized().slerp(dir.normalized(), clampf(2.5 * delta, 0.0, 1.0))
+		hd = nd * hd.length()
+		velocity.x = hd.x
+		velocity.z = hd.z
+		model.rotation.y = atan2(nd.x, nd.z)
+	_strike(global_position + _facing() * 0.8 + Vector3(0, 0.4, 0), 0.8, 1, "roll")
+	if is_on_floor() and t_state > 0.05:
+		state = "slide"
+		t_state = 0.0
+		Fx.dust(global_position, 6, Color("efe3c8"), 0.35)
+		Sfx.play_at("land", global_position, 0.08, -4.0)
+	elif is_on_wall() and t_state > 0.05 and hd.length() < 2.0:
+		state = "normal"
+		velocity = -_facing() * 3.0 + Vector3.UP * 2.0
+	elif t_state > 3.0:
+		state = "normal"
+
+
+func _slide(delta: float) -> void:
+	var hd := Vector3(velocity.x, 0, velocity.z).move_toward(Vector3.ZERO, 13.0 * delta)
+	velocity.x = hd.x
+	velocity.z = hd.z
+	_strike(global_position + _facing() * 0.8 + Vector3(0, 0.4, 0), 0.8, 1, "roll")
+	if not is_on_floor() and coyote <= 0.0:
+		state = "dive"
+		t_state = 0.1
+		return
+	if t_state > 0.1 and just("jump"):
+		state = "normal"
+		velocity.y = 8.0
+		coyote = 0.0
+		Sfx.play_at("jump", global_position, 0.05, 1.0)
+		return
+	if t_state >= PL.SLIDE_T and hd.length() < 3.0:
+		state = "normal"
+
+
+# ------------------------------------------------------------------ free climbing (player.gd rules)
+
+## Push into a steep climbable wall (briefly on the ground, at once in the air).
+func _try_grab(dir: Vector3, delta: float) -> void:
+	if climb_cd > 0.0 or swimming or stamina < 4.0 or dir.length() < 0.3 or not is_on_wall() or held_bomb != null:
+		climb_push = 0.0
+		return
+	var wn := Vector3.ZERO
+	var colr: Object = null
+	for i in get_slide_collision_count():
+		var k := get_slide_collision(i)
+		var n := k.get_normal()
+		if absf(n.y) < 0.6 and _climbable(k.get_collider()):
+			wn = n
+			colr = k.get_collider()
+			break
+	if colr == null:
+		var fd := Vector3(dir.x, 0, dir.z).normalized()
+		var hit := _ray(global_position + Vector3.UP * 0.9, global_position + Vector3.UP * 0.9 + fd * 0.9)
+		if hit and absf(hit.normal.y) < 0.6 and _climbable(hit.collider):
+			wn = hit.normal
+			colr = hit.collider
+	if colr == null:
+		climb_push = 0.0
+		return
+	var hn := Vector3(wn.x, 0, wn.z).normalized()
+	if dir.normalized().dot(-hn) < 0.55:
+		climb_push = 0.0
+		return
+	climb_push += delta
+	if is_on_floor() and climb_push < 0.16:
+		return
+	if not is_on_floor() and climb_push < PL.AIR_GRAB_DELAY:
+		return
+	climb_push = 0.0
+	climb_n = wn
+	if _ray(global_position + Vector3.UP * 1.25 + hn * 0.2, global_position + Vector3.UP * 1.25 - hn * 1.1).is_empty():
+		_try_mantle(hn)
+		return
+	state = "climb"
+	t_state = 0.0
+	climb_lunge = 0.0
+	jump_chain = 0
+	air_move = ""
+	velocity = Vector3.ZERO
+	model.rotation.y = atan2(-hn.x, -hn.z)
+	Sfx.play_at("land", global_position, 0.08, -6.0)
+	_did("climb")
+
+
+func _let_go(push: float, up: float = 0.0) -> void:
+	state = "normal"
+	climb_cd = 0.35
+	climb_lunge = 0.0
+	var hn := Vector3(climb_n.x, 0, climb_n.z).normalized()
+	velocity = hn * push + Vector3(0, up, 0)
+	coyote = 0.0
+
+
+func _climb(delta: float, stick: Vector2) -> void:
+	var n := climb_n
+	var hn := Vector3(n.x, 0, n.z).normalized()
+	var upw := (Vector3.UP - n * Vector3.UP.dot(n)).normalized()
+	var right := (-hn).cross(Vector3.UP).normalized()
+	var mv := Vector2(stick.x, -stick.y)
+	model.rotation.y = lerp_angle(model.rotation.y, atan2(-hn.x, -hn.z), 1.0 - exp(-14.0 * delta))
+	if stamina <= 0.0:
+		_let_go(2.0)
+		return
+	if just("roll") or just("crouch"):
+		_let_go(2.5)
+		return
+	if climb_lunge <= 0.0 and just("jump"):
+		if mv.y < -0.5:
+			_let_go(6.0, 7.5)
+			model.rotation.y = atan2(hn.x, hn.z)
+			Sfx.play_at("jump", global_position, 0.05)
+			return
+		var ld := right * mv.x + upw * maxf(mv.y, 0.0)
+		if ld.length() < 0.3:
+			ld = upw
+		climb_lunge_v = ld.normalized() * 9.5
+		climb_lunge = PL.CLIMB_LUNGE_T
+		stamina -= PL.COST_CLIMB_JUMP * 0.5
+		Sfx.play_at("jump", global_position, 0.05, -2.0)
+	if climb_lunge > 0.0:
+		climb_lunge -= delta
+		velocity = climb_lunge_v - n * 1.5
+		climb_ph += delta * 14.0
+	else:
+		velocity = (right * mv.x + upw * mv.y) * PL.CLIMB_SPEED - n * 1.5
+		climb_ph += delta * 7.0 * mv.length()
+		stamina -= (PL.CLIMB_DRAIN * clampf(mv.length(), 0.0, 1.0) + PL.CLIMB_HOLD) * 0.5 * delta
+	var gp := global_position
+	var chest := _ray(gp + Vector3.UP * 1.25 + hn * 0.2, gp + Vector3.UP * 1.25 - hn * 1.1)
+	if chest and _climbable(chest.collider):
+		var cn: Vector3 = chest.normal
+		if cn.y > 0.72:
+			_try_mantle(hn)
+			return
+		if cn.y > -0.45:
+			climb_n = climb_n.slerp(cn, 1.0 - exp(-12.0 * delta)).normalized()
+	elif chest:
+		_let_go(1.5)
+		return
+	else:
+		var feet := _ray(gp + Vector3.UP * 0.3 + hn * 0.2, gp + Vector3.UP * 0.3 - hn * 1.1)
+		if feet:
+			if not _try_mantle(hn) and velocity.y > 0.0:
+				velocity.y = 0.0
+		else:
+			_let_go(1.0)
+			return
+	if gp.y < PL.SWIM_Y - 0.1:
+		_let_go(0.5)
+		return
+	if is_on_floor() and mv.y < -0.2 and t_state > 0.2:
+		_let_go(0.6)
+
+
+func _try_mantle(hn: Vector3) -> bool:
+	var gp := global_position
+	for reach in [0.7, 1.0]:
+		var top: Vector3 = gp - hn * float(reach) + Vector3.UP * 2.3
+		var hit := _ray(top, top - Vector3.UP * 2.6)
+		if hit.is_empty() or hit.normal.y < 0.7:
+			continue
+		var to: Vector3 = hit.position + Vector3.UP * 0.05
+		if to.y < gp.y - 0.4 or to.y > gp.y + 2.2:
+			continue
+		if test_move(Transform3D(global_basis, to), Vector3.UP * 0.5):
+			continue
+		mantle_from = gp
+		mantle_to = to
+		state = "mantle"
+		t_state = 0.0
+		velocity = Vector3.ZERO
+		Sfx.play_at("jump", global_position, 0.05, -5.0)
+		_did("mantle")
+		return true
+	return false
+
+
+func _mantle(_delta: float) -> void:
+	var k := clampf(t_state / PL.MANTLE_T, 0.0, 1.0)
+	var lift := mantle_to.y + 0.15
+	var q := mantle_from
+	if k < 0.6:
+		q.y = lerpf(mantle_from.y, lift, 1.0 - pow(1.0 - k / 0.6, 2.0))
+	else:
+		var b := (k - 0.6) / 0.4
+		q = Vector3(lerpf(mantle_from.x, mantle_to.x, b), lerpf(lift, mantle_to.y, b), lerpf(mantle_from.z, mantle_to.z, b))
+	global_position = q
+	velocity = Vector3.ZERO
+	if k >= 1.0:
+		state = "normal"
+		climb_cd = 0.25
+		coyote = 0.12
+
+
+# ------------------------------------------------------------------ hang glider (glider.gd numbers)
+
+func _start_glide(dir: Vector3, spd: float) -> void:
+	dir.y = 0.0
+	if dir.length() < 0.1:
+		dir = _facing()
+	dir = dir.normalized()
+	state = "glide"
+	t_state = 0.0
+	swimming = false
+	air_move = ""
+	jump_chain = 0
+	glide_heading = atan2(dir.x, dir.z)
+	glide_speed = clampf(spd, GliderS.MIN_SPEED, GliderS.MAX_SPEED)
+	velocity = dir * glide_speed + Vector3(0, 1.0, 0)
+	model.rotation.y = glide_heading
+	wing.visible = true
+	Sfx.play_at("glide_whoosh", global_position, 0.05, -6.0)
+	_did("glide")
+
+
+func _stow_glider() -> void:
+	if wing:
+		wing.visible = false
+	if state == "glide":
+		state = "normal"
+	if char_node:
+		char_node.rotation.x = 0.0
+
+
+## Steer left / right, push forward to dive (faster), pull back to climb.
+func _glide(delta: float, stick: Vector2) -> void:
+	if t_state > 0.35 and (just("roll") or just("crouch")):
+		_stow_glider()
+		return
+	if t_state > 0.25 and is_on_floor():
+		_stow_glider()
+		Sfx.play_at("land", global_position, 0.05, -2.0)
+		return
+	var push := -stick.y
+	glide_heading = wrapf(glide_heading - stick.x * GliderS.TURN * delta, -PI, PI)
+	glide_speed += (push * 9.0 - (glide_speed - GliderS.TRIM) * 0.35) * delta
+	var vy := -GliderS.SINK - maxf(push, 0.0) * 4.0
+	if push < 0.0 and glide_speed > GliderS.STALL:
+		vy += -push * 3.0
+		glide_speed -= -push * 5.0 * delta
+	glide_speed = clampf(glide_speed, GliderS.MIN_SPEED, GliderS.MAX_SPEED)
+	vy += GliderS.lift_at(global_position)
+	var fwd := Vector3(sin(glide_heading), 0, cos(glide_heading))
+	velocity = fwd * glide_speed + Vector3(0, vy, 0) + GliderS.wind_vec() * 0.3
+	model.rotation.y = lerp_angle(model.rotation.y, glide_heading, 1.0 - exp(-10.0 * delta))
+
+
+# ------------------------------------------------------------------ Spout (P1's nozzle, unlimited water)
+
+## Hold Triangle while P1 has Spout slotted: her current nozzle, bottomless tank.
+func _spout(delta: float) -> void:
+	if not held("item") or mode != "play" or swimming or state == "climb" or state == "glide":
+		spout_charge = 0.0
+		return
+	var nz := "hover"
+	var pk = Game.player.get("pack") if Game.player else null
+	if pk != null and is_instance_valid(pk) and "nozzle" in pk:
+		nz = str(pk.nozzle)
+	var f := _facing()
+	match nz:
+		"hover":
+			air_move = ""
+			if is_on_floor():
+				velocity.y = maxf(velocity.y, 4.0)
+			else:
+				velocity.y = move_toward(velocity.y, HOVER_LIFT, 60.0 * delta)
+			if Engine.get_physics_frames() % 3 == 0:
+				Fx.sparks(global_position + Vector3(0, 0.3, 0), Color("bfeaff"), 2)
+		"rocket":
+			spout_charge += delta
+			velocity.x *= exp(-8.0 * delta)
+			velocity.z *= exp(-8.0 * delta)
+			if spout_charge >= 0.85:
+				spout_charge = 0.0
+				velocity.y = 25.0
+				air_move = ""
+				jump_chain = 0
+				coyote = 0.0
+				Sfx.play_at("splash", global_position, 0.05, 2.0)
+				Fx.splash(global_position)
+		"turbo":
+			velocity.x = f.x * TURBO_SPEED
+			velocity.z = f.z * TURBO_SPEED
+			var sea_y: float = Ocean.height_at(global_position.x, global_position.z)
+			if not is_on_floor() and global_position.y < sea_y + 0.4:
+				velocity.y = (sea_y + 0.08 - global_position.y) * 14.0
+				swimming = false
+				coyote = 0.12
+		_:
+			# spray: a squirt that calls on_water() on things ahead
+			if Engine.get_physics_frames() % 4 == 0:
+				Fx.sparks(global_position + Vector3(0, 1.1, 0) + f * 1.5, Color("6fd0ff"), 3)
+				var sh := SphereShape3D.new()
+				sh.radius = 1.2
+				var q := PhysicsShapeQueryParameters3D.new()
+				q.shape = sh
+				q.transform = Transform3D(Basis(), global_position + Vector3(0, 1.0, 0) + f * 2.4)
+				q.collision_mask = 1 | 4 | 8
+				q.collide_with_areas = true
+				q.exclude = [get_rid()]
+				for r in get_world_3d().direct_space_state.intersect_shape(q, 12):
+					var c = r.collider
+					if c != null and c.has_method("on_water"):
+						c.on_water(self)
+	spout_used = nz
+
+
+# ------------------------------------------------------------------ horse tower (coop.gd seats)
+
+func _mount_horse() -> void:
+	mode = "horse"
+	state = "normal"
+	shape.disabled = true
+	swimming = false
+	_stow_glider()
+	if held_bomb != null and is_instance_valid(held_bomb):
+		held_bomb.queue_free()
+		held_bomb = null
+	hop_t = 0.0
+	hop_from = global_position
+	velocity = Vector3.ZERO
+	Sfx.play_at("jump", global_position, 0.05, 3.0)
+
+
+## Stacked on Wren's head (or a spare horse's saddle): glued to the horse,
+## flailing through every flip it does.
+func _horse_tick(delta: float, locked: bool) -> void:
+	var co = load("res://scripts/coop.gd").inst
+	if co == null:
+		return
+	var seat: Array = co.horse_seat(self)
+	var hz: Node3D = seat[0]
+	if hz == null or not is_instance_valid(hz):
+		return
+	var lvl: int = seat[1]
+	var on_p1: bool = seat[2]
+	var hb: Basis = (Basis(Vector3.UP, hz.rotation.y) * hz.stunt_rot).orthonormalized()
+	var h_off := (1.0 + 1.25 * float(lvl - 1)) if on_p1 else (-0.35 if lvl == 0 else 0.8 + 1.25 * float(lvl - 1))
+	var wobble := Vector3(sin(anim_t * 2.3 + num) * 0.05 * float(lvl), 0, 0)
+	var want: Vector3 = hz.seat_point() + hb * (Vector3.UP * h_off + wobble)
+	hop_t += delta
+	if hop_t < 0.4:
+		var k := hop_t / 0.4
+		global_position = hop_from.lerp(want, k) + Vector3(0, sin(k * PI) * 2.5, 0)
+	else:
+		global_position = want
+	velocity = hz.velocity
+	model.transform.basis = hb
+	var wild: bool = str(hz.get("stunt")) != "" or not hz.is_on_floor()
+	if char_node:
+		var amp := 0.5 if wild else 0.08
+		char_node.rotation.z = sin(anim_t * (17.0 if wild else 3.0) + num) * amp
+		char_node.rotation.x = sin(anim_t * 13.0 + num * 2.0) * 0.35 if wild else lerpf(char_node.rotation.x, 0.0, 0.2)
+		char_node.position.y = absf(sin(anim_t * 9.0 + num)) * (0.15 if wild else 0.03)
+	if not locked:
+		_items(Vector3.ZERO)
+
+
+func _hop_off_horse() -> void:
+	mode = "play"
+	state = "normal"
+	model.transform.basis = Basis(Vector3.UP, model.rotation.y)
+	if char_node:
+		char_node.rotation = Vector3.ZERO
+		char_node.position.y = 0.0
+	shape.disabled = false
+	place_near_p1()
+	velocity = Vector3(0, 5.0, 0)
+	Fx.dust(global_position, 5, Color("efe3c8"), 0.4)
+
+
 # ------------------------------------------------------------------ items
 
 func _items(dir: Vector3) -> void:
@@ -532,7 +1102,9 @@ func _items(dir: Vector3) -> void:
 		held_bomb.global_position = global_position + Vector3(0, 2.0, 0)
 	if just("fire") and fire_cd <= 0.0:
 		shoot_bow()
-	if just("item") and item_cd <= 0.0:
+	if Game.slot_item == "spout":
+		_spout(get_physics_process_delta_time())
+	elif just("item") and item_cd <= 0.0:
 		use_item()
 
 
@@ -587,6 +1159,8 @@ func use_item() -> String:
 			Sfx.play_at("arrow", global_position, 0.05, 2.0)
 		"grapple":
 			_grapple(f)
+		"spout":
+			pass    # held, not tapped: _spout()
 		"":
 			pass
 		_:
@@ -641,7 +1215,7 @@ func _cable_flash(a: Vector3, b: Vector3) -> void:
 # ------------------------------------------------------------------ damage
 
 ## Enemy contact: a helper standing in a fight gets nipped now and then.
-## (Enemies only target P1; this is how helpers share the risk.)
+## (On top of enemies targeting the nearest player: Game.target_near.)
 func _hurt_check() -> void:
 	if invuln > 0.0 or hurt_cd > 0.0 or state == "roll" or state == "spin":
 		return
@@ -825,7 +1399,7 @@ func _hop_off() -> void:
 
 
 func is_aboard() -> bool:
-	return mode == "boat"
+	return mode == "boat" or mode == "horse"
 
 
 # ------------------------------------------------------------------ looks
@@ -838,14 +1412,32 @@ func _animate(delta: float) -> void:
 	if is_on_floor() and hv > 0.5 and state == "normal":
 		bob = absf(sin(anim_t * (9.0 + hv))) * 0.12
 	char_node.position.y = lerpf(char_node.position.y, bob, 1.0 - exp(-20.0 * delta))
-	# flips: backflip and the 3rd jump spin the body
+	char_node.rotation.y = 0.0
+	if state == "glide":
+		char_node.rotation.x = lerp_angle(char_node.rotation.x, 1.25, 1.0 - exp(-10.0 * delta))
+		char_node.rotation.z = lerpf(char_node.rotation.z, clampf(-(inp.get("move", Vector2.ZERO) as Vector2).x * 0.4, -0.4, 0.4), 1.0 - exp(-6.0 * delta))
+		return
+	if state == "climb" or state == "mantle":
+		char_node.rotation.x = lerp_angle(char_node.rotation.x, -0.12, 1.0 - exp(-10.0 * delta))
+		char_node.rotation.z = sin(climb_ph) * 0.12
+		char_node.position.y = absf(sin(climb_ph)) * 0.05
+		return
+	if state == "dive" or state == "slide":
+		char_node.rotation.x = lerp_angle(char_node.rotation.x, 1.35, 1.0 - exp(-14.0 * delta))
+		char_node.position.y = lerpf(char_node.position.y, 0.25, 1.0 - exp(-14.0 * delta))
+		return
+	# flips: backflip and the 3rd jump spin the body; side flip / wall kick cartwheel
+	var cart := not is_on_floor() and (air_move == "sideflip" or air_move == "wallkick")
+	if cart:
+		char_node.rotation.z += delta * 12.0
 	if not is_on_floor() and (air_move == "backflip" or jump_chain == 3):
 		char_node.rotation.x -= delta * (11.0 if air_move == "backflip" else -11.0)
 	elif state == "roll":
 		char_node.rotation.x += delta * 18.0
 	else:
 		char_node.rotation.x = lerp_angle(char_node.rotation.x, 0.0, 1.0 - exp(-14.0 * delta))
-	char_node.rotation.z = lerpf(char_node.rotation.z, clampf(-hv * 0.012, -0.12, 0.12), 1.0 - exp(-6.0 * delta))
+	if not cart:
+		char_node.rotation.z = lerp_angle(wrapf(char_node.rotation.z, -PI, PI), clampf(-hv * 0.012, -0.12, 0.12), 1.0 - exp(-10.0 * delta))
 	if state != "attack":
 		sword.rotation.y = lerpf(sword.rotation.y, 0.0, 1.0 - exp(-10.0 * delta))
 

@@ -693,6 +693,7 @@ class MapView extends Control:
 					break
 		load("res://scripts/ship_upgrades.gd").draw_chart(self, o, cell)   # Crow's Nest: chests
 		load("res://scripts/dungeon_orrery.gd").draw_chart(self, o, cell)   # the Moonwell Orrery whirlpool (dungeon2 agent)
+		load("res://scripts/activities.gd").draw_chart(self, o, cell)   # UX agent: activity badges on visited islands
 		var p = Game.player
 		if p and is_instance_valid(p):
 			var wp: Vector3 = p.global_position

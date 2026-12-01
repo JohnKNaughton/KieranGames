@@ -72,7 +72,7 @@ static func run(T, bi) -> void:
 	T.check("pearls: too slow -> Zippy wins", lost and not Game.flag("dp_race"))
 	T.tp(base + Vector3(ds.BW_X0 - 1.0, ds.G + 0.8, ds.BW_Z + 1.0))
 	await T.frames(2)
-	var sp: Array = T.collect(ds, func(x): return x.has_method("get_prompt") and str(x.get_prompt()) == "Race Zippy!")
+	var sp: Array = T.collect(ds, func(x): return x.has_method("get_prompt") and str(x.get_prompt()) == "Play: Race Zippy")
 	T.check("pearls: Zippy offers a race", sp.size() == 1 and await T.talk(sp[0], [0]) and ds.racing)
 	T.tp(base + Vector3(ds.BW_X1 + 1.5, ds.G + 0.8, ds.BW_Z))
 	await T._wait_for(func(): return ds.race_result == "won", 4.0)

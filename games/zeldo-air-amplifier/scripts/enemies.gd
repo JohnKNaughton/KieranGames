@@ -62,7 +62,7 @@ class Crab extends CharacterBody3D:
 		flash -= delta
 		model.visible = flash <= 0.0 or int(flash * 20.0) % 2 == 0
 		velocity.y -= 26.0 * delta
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		var move := Vector3.ZERO
 		stun -= delta
 		if knock.length() > 0.1:
@@ -101,7 +101,7 @@ class Crab extends CharacterBody3D:
 						move = to_p.normalized() * 4.0
 						model.position.z = lerpf(model.position.z, 0.2, 1.0 - exp(-20.0 * delta))
 					if lunge <= 0.16 and lunge + delta > 0.16 and dist < 2.4:
-						Game.damage(1, global_position)
+						Game.damage_body(p, 1, global_position)
 				else:
 					model.position.z = lerpf(model.position.z, 0.0, 1.0 - exp(-10.0 * delta))
 			else:
@@ -192,7 +192,7 @@ class Gull extends Area3D:
 		var flap := sin(t * 10.0) * 0.6
 		wing_l.rotation.z = flap
 		wing_r.rotation.z = -flap
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if p == null or life <= 0.0 or global_position.distance_to(p.global_position) > 140.0:
 			queue_free()
 			return
@@ -213,7 +213,7 @@ class Gull extends Area3D:
 				var k := clampf(t / 1.1, 0.0, 1.0)
 				global_position = dive_from.lerp(dive_to, k)
 				if Game.can_act() and global_position.distance_to(p.global_position + Vector3(0, 1.0, 0)) < 1.8:
-					Game.damage(1, global_position)
+					Game.damage_body(p, 1, global_position)
 					state = "climb"
 					t = 0.0
 				elif k >= 1.0:
@@ -284,7 +284,7 @@ class Puffgust extends Area3D:
 		cd -= delta
 		model.position.y = sin(t * 2.5) * 0.25
 		model.scale = Vector3.ONE * (1.0 + sin(t * 4.0) * 0.06)
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if p == null or popped:
 			return
 		var target: Vector3 = p.global_position + Vector3(0, 1.1, 0)
@@ -295,7 +295,7 @@ class Puffgust extends Area3D:
 			model.rotation.y = atan2(d.x, d.z)
 			if d.length() < 1.3 and cd <= 0.0 and Game.can_act():
 				cd = 1.5
-				Game.damage(1, global_position)
+				Game.damage_body(p, 1, global_position)
 				global_position -= d.normalized() * 2.5
 		else:
 			global_position = global_position.lerp(parent_home, 1.0 - exp(-0.8 * delta))
@@ -358,7 +358,7 @@ class Shellbrute extends CharacterBody3D:
 		clang_t -= delta
 		model.visible = flash <= 0.0 or int(flash * 20.0) % 2 == 0
 		velocity.y -= 26.0 * delta
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		var move := Vector3.ZERO
 		if flipped > 0.0:
 			flipped -= delta
@@ -390,7 +390,7 @@ class Shellbrute extends CharacterBody3D:
 						model.rotation.x = 0.0
 						preload("res://scripts/fx.gd").dust(global_position + to_p.normalized() * 1.2, 6, Color("8a7f64"), 0.5)
 						if dist < 2.8 and Game.can_act():
-							Game.damage(2, global_position)
+							Game.damage_body(p, 2, global_position)
 		if knock.length() > 0.1:
 			move = knock
 			knock = knock.move_toward(Vector3.ZERO, 30.0 * delta)
@@ -540,7 +540,7 @@ class Snapbulb extends Area3D:
 		flash -= delta
 		if dead:
 			return
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		var to := Vector3.ZERO
 		var d := 99.0
 		if p and not p.in_boat:
@@ -578,7 +578,7 @@ class Snapbulb extends Area3D:
 				if k >= 1.0:
 					Sfx.play("plant_chomp", 0.1)
 					if d < 2.4 and Game.can_act():
-						Game.damage(1, global_position)
+						Game.damage_body(p, 1, global_position)
 					_go("up")
 			"up":
 				model.visible = vis
@@ -685,7 +685,7 @@ class Puffcap extends StaticBody3D:
 		if dead:
 			return
 		model.visible = flash <= 0.0 or int(flash * 20.0) % 2 == 0
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		var near: bool = p != null and not p.in_boat and p.global_position.distance_to(global_position) < 12.0
 		var warn := next - t
 		if warn < 0.8 and near:
@@ -708,9 +708,9 @@ class Puffcap extends StaticBody3D:
 		Sfx.play("land", 0.1, 2.0)
 		cloud.visible = true
 		cloud.scale = Vector3.ONE * 0.6
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if p and p.global_position.distance_to(global_position) < 2.9 and Game.can_act():
-			Game.damage(1, global_position)
+			Game.damage_body(p, 1, global_position)
 			if randf() < 0.4:
 				if Game.flag("squall_joined"):
 					Game.hud.toast(["Wren: ACHOO! ...Ugh, spores.", "Squall: Don't breathe that. My cousin breathed that and now he's a pigeon."].pick_random())

@@ -266,7 +266,8 @@ func _build() -> void:
 	root.add_child(objective_label)
 	timer_label = _label("", 44, Color("ffd23f"), 12)
 	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_anchor(timer_label, 0.5, 0, -200, 90, 400, 60)
+	timer_label.clip_text = true
+	_anchor(timer_label, 0.5, 0, -520, 90, 1040, 60)
 	root.add_child(timer_label)
 	toast_label = _label("", 26, Color.WHITE, 10)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -657,6 +658,10 @@ func _fanfare_hide() -> void:
 
 func set_timer(text: String) -> void:
 	timer_label.text = text
+	# UX agent: one minigame score/timer widget: long scorelines shrink to fit, and the
+	# objective arrow (same spot) steps aside while a minigame shows its score
+	timer_label.add_theme_font_size_override("font_size", 44 if text.length() <= 20 else (36 if text.length() <= 32 else 30))
+	obj_arrow.modulate.a = 0.0 if text != "" else 1.0
 
 
 func fade(to: float, dur: float = 0.5) -> void:
@@ -1531,6 +1536,10 @@ func _build_journal() -> void:
 	q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	q.custom_minimum_size = Vector2(730, 0)
 	lv.add_child(q)
+	var acts := _label(load("res://scripts/activities.gd").journal_text(), 19, Color.WHITE, 4)   # UX agent: per-island activities with ticks
+	acts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	acts.custom_minimum_size = Vector2(730, 0)
+	lv.add_child(acts)
 	# right: completion, gem shards, extras
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 4)

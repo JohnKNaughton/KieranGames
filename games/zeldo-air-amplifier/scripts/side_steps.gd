@@ -364,6 +364,8 @@ static func run(T) -> void:
 	await preload("res://scripts/coop_steps.gd").run(T)   # couch co-op drop-in helpers (coop agent)
 	await preload("res://scripts/photo_steps.gd").run(T)   # Photo Mode + gallery (photo agent)
 	await preload("res://scripts/decor_steps.gd").run(T)   # Wren's house + Decorate mode + catalogue (photo agent)
+	await preload("res://scripts/island_extras_steps.gd").run(T)   # custom islands' extra activities (islandcontent agent)
+	await preload("res://scripts/ux_steps.gd").run(T)   # shared minigame UI, activities, prompts, go-ashore at every custom island (UX agent)
 	# --- completion
 	var comp: Dictionary = Story.completion()
 	T.check("completion: percent + parts", int(comp["percent"]) > 0 and int(comp["percent"]) <= 100 and (comp["parts"] as Array).size() >= 8, str(comp["percent"]))

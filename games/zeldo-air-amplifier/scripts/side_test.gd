@@ -131,7 +131,7 @@ func _ray_y(at: Vector3) -> float:
 
 
 func _run() -> void:
-	get_tree().create_timer(480.0, true).timeout.connect(func():
+	get_tree().create_timer(900.0, true).timeout.connect(func():
 		print("==== SIDE TEST TIMEOUT ====")
 		get_tree().quit(2))
 	await frames(3)
@@ -149,6 +149,7 @@ func _run() -> void:
 	hud.title.visible = false
 	get_tree().paused = false
 	Game.unlock_time = 0.0
+	preload("res://scripts/minigame_ui.gd").allow_retry = false   # UX agent: no "Play again?" choice for the auto-answerer
 	main.on_game_start()
 	await frames(5)
 	await idle()

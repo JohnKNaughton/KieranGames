@@ -9,6 +9,7 @@ extends Node3D
 const Toon = preload("res://scripts/toon.gd")
 const Story = preload("res://scripts/story.gd")
 const JoinPlay = preload("res://scripts/side_joinplay.gd")
+const MG = preload("res://scripts/minigame_ui.gd")   # UX agent: shared minigame start / score / results cards
 ## Tuning for joining live matches (side_joinplay.gd)
 var join := {"half": HALF, "width": WIDTH, "arc": 1.8, "catch": 2.0, "kind": "pickle", "ring": Color("9ff06a")}
 
@@ -288,12 +289,12 @@ func start_challenge(team: int, skill: float) -> void:
 		p.global_position = to_global(CHALLENGE + Vector3(-3.0, G + 0.3, 0))
 		p.velocity = Vector3.ZERO
 	ch_ball.position = CHALLENGE + Vector3(4.0, G + 1.0, 0)
-	Game.hud.toast("Run under the green ring to dink it back! First to %d." % CH_WIN, 3.5)
+	MG.start("Pickleball Challenge", "Run under the green ring to dink it back! First to %d." % CH_WIN, [["move", "Run"]])
 	_ch_board()
 
 
 func _ch_board() -> void:
-	Game.hud.set_timer("" if ch.is_empty() else "Wren  %d  -  %d  %s" % [ch["sw"], ch["so"], TEAMS[ch["team"]][0]])
+	MG.score("" if ch.is_empty() else "Wren  %d  -  %d  %s" % [ch["sw"], ch["so"], TEAMS[ch["team"]][0]])
 
 
 func _ch_launch(side: int) -> void:
@@ -330,12 +331,18 @@ func _ch_point(wren: bool) -> void:
 
 func _ch_end(won: bool) -> void:
 	var score_txt := "%d-%d" % [ch["sw"], ch["so"]]
+	var team: int = ch["team"]
+	var skill: float = ch["skill"]
+	var vs := "%s vs %s" % [score_txt, TEAMS[team][0]]
 	ch = {}
 	ch_ring.visible = false
 	_ch_board()
 	if not won:
-		Game.say([["Pickle Pete", "%s. Close one! Shake paws and try again." % score_txt]])
+		await Game.say([["Pickle Pete", "%s. Close one! Shake paws and try again." % score_txt]])
+		if await MG.results("Pickleball Challenge", {"score": vs, "won": false}):
+			start_challenge(team, skill)
 		return
+	var reward := Game.cur(40) + " + Gem Shard" if not Game.flag("sq_pickle_done") else Game.cur(10)
 	ch_wins += 1
 	Music.stinger("item_get")
 	if not Game.flag("sq_pickle_done"):
@@ -345,7 +352,9 @@ func _ch_end(won: bool) -> void:
 		await Story.give_shard("pickle")
 	else:
 		Game.add_glass(10)
-		Game.say([["Pickle Pete", "%s! Again! Ten {cur}, champ." % score_txt]])
+		await Game.say([["Pickle Pete", "%s! Again! Ten {cur}, champ." % score_txt]])
+	if await MG.results("Pickleball Challenge", {"score": vs, "reward": reward, "won": true}):
+		start_challenge(team, skill)
 
 
 func _ch_tick(delta: float) -> void:

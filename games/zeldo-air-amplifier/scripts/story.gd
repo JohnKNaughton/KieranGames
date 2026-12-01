@@ -277,6 +277,9 @@ const SIDE_QUESTS := [
 	["potion", "A Potion of Mild Fizz", "Sheila (Retired Sea Witch)", "Kelpie Cove", "Find a glowing snail, a starfish and some kelp on Kelpie Cove, and add them to Sheila's cauldron in rhyme order: \"Snail to glow, star to shine, kelp goes last to make it brine!\"", "The potion fizzed. Mildly."],
 	["orrery", "The Drowned Orrery", "Crankshaw", "the whirlpool west of the Hollow Crag (B4)", "A whirlpool with a brass bell on it, west of the Hollow Crag. Sail (or swim) into it: there's a whole drowned star-tower down there, and something in it is counting.", "You beat Professor Octavo and read the Star-Keepers' Log. The Gloam came from a fallen star..."],   # dungeon_orrery.gd (dungeon2 agent)
 	["ducklings", "Duck, Duck, Duckling", "The Duck", "Giant's Bathtub", "The Duck's four ducklings are lost round Giant's Bathtub (one paddled out to sea on a lily pad). Walk up to each one and lead it home.", "All four ducklings are home. The Duck gave you a hat. QUACK."],
+	# islandcontent agent (isle_extras_*.gd): multi-step extras on the custom islands
+	["xt_dig", "Clicky's Treasure Dig", "Beachcomber Bea", "Spike Sands", "Walk Clicky the metal-detecting crab round Spike Sands. The faster he beeps, the closer the treasure. When he spins and goes BEEPBEEPBEEP, dig ({interact}). Six treasures are buried.", "All six treasures dug up. Clicky is a legend."],
+	["xt_zoo", "The Escape Artists", "Keeper Pim", "Puddlewick Zoo", "Five animals have gone on 'holiday' around Puddlewick Zoo: a penguin, a flamingo, a goat, a tortoise and a capybara. Find each one and ask it nicely to go home, then tell Keeper Pim by the gate. She has hints.", "Everybody's home. Keeper Pim gave you the signed WANTED poster."],
 ]
 
 ## Dolphin Disco Isle's Disco Pearls (disco_pearls.gd), flags dp_<id>.

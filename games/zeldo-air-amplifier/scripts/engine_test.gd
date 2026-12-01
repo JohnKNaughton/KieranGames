@@ -53,6 +53,7 @@ func _stage1() -> void:
 	hud.title.visible = false
 	get_tree().paused = false
 	Game.unlock_time = 0.0
+	preload("res://scripts/minigame_ui.gd").allow_retry = false   # UX agent: no "Play again?" choice for the auto-answerer
 	main.on_game_start()
 	Game.give_item("sword", false)
 	await phys(10)

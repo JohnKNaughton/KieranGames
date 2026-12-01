@@ -1155,7 +1155,7 @@ class Petunia extends Node3D:
 		return head.to_global(Vector3(0, -0.35, 0.9))
 
 	func _player_local() -> Vector3:
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if p == null:
 			return Vector3(0, 0, 8)
 		return to_local(p.global_position)
@@ -1218,9 +1218,9 @@ class Petunia extends Node3D:
 				head.position = head_from.lerp(lunge_to, k2 * k2)
 				_jaw(1.0 - k2)
 				if k2 >= 1.0:
-					var p = Game.player
+					var p = Game.target_near(head.global_position)
 					if p and Game.can_act() and p.global_position.distance_to(head.global_position) < 2.8:
-						Game.damage(2 if phase == 1 else 3, head.global_position)
+						Game.damage_body(p, 2 if phase == 1 else 3, head.global_position)
 					Fx.dust(head.global_position - Vector3(0, 1.0, 0), 6, Color("8a7f64"), 0.5)
 					_go("back")
 			"back":
@@ -1424,10 +1424,10 @@ class ThornSeed extends Node3D:
 		vel.y -= 18.0 * delta
 		global_position += vel * delta
 		rotation.x += delta * 8.0
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if p and (p.global_position + Vector3(0, 0.9, 0)).distance_to(global_position) < 0.9:
 			if Game.can_act():
-				Game.damage(1, global_position)
+				Game.damage_body(p, 1, global_position)
 			queue_free()
 			return
 		var q := PhysicsRayQueryParameters3D.create(global_position, global_position + vel * delta + Vector3(0, -0.2, 0), 1)

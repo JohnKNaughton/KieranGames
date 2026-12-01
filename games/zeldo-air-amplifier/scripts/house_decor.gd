@@ -82,6 +82,16 @@ const DECOR := {
 	"race_ribbon": {"name": "Race Ribbon", "w": 1, "d": 1, "flag": "race_won", "h": 0.4, "desc": "Beat Gus round Gullhaven!"},
 	"rook_portrait": {"name": "Portrait of Rook", "w": 1, "d": 1, "flag": "rook_rescued", "h": 0.4, "desc": "Home safe. Still mysterious."},
 	"trivia_trophy": {"name": "Brain Sprouts Trophy", "w": 1, "d": 1, "flag": "sq_trivia_done", "h": 0.9, "desc": "Big brain, little sprout."},
+	# islandcontent agent: trophies from the custom islands' extras (models: isle_extras_trophies.gd)
+	"xt_trophy_stunt": {"name": "Stunt Show Rosette", "w": 1, "d": 1, "flag": "xt_trophy_stunt", "h": 0.4, "desc": "Gold at Trixie's Stunt Show!"},
+	"xt_trophy_dance": {"name": "Lucky Dancing Shoes", "w": 1, "d": 1, "flag": "xt_trophy_dance", "h": 0.4, "desc": "Out-funked Funky Fernando."},
+	"xt_trophy_dig": {"name": "Beachcomber's Treasure Chest", "w": 1, "d": 1, "flag": "xt_trophy_dig", "h": 0.6, "desc": "Six treasures and one old boot."},
+	"xt_trophy_zoo": {"name": "Escape Artists Poster", "w": 1, "d": 1, "flag": "xt_trophy_zoo", "h": 0.4, "desc": "Signed by all five. Pickles ate a corner."},
+	"xt_trophy_sheep": {"name": "Sheep Plush", "w": 1, "d": 1, "flag": "xt_trophy_sheep", "h": 0.0, "desc": "Very soft. Smells of sleep."},
+	"xt_trophy_talent": {"name": "Golden Banana Award", "w": 1, "d": 1, "flag": "xt_trophy_talent", "h": 0.9, "desc": "For judging so judgily."},
+	"xt_trophy_cannon": {"name": "Golden Glitter Ball", "w": 1, "d": 1, "flag": "xt_trophy_cannon", "h": 0.9, "desc": "Five decoys, five hits."},
+	"xt_trophy_race": {"name": "Banana Boat Cup", "w": 1, "d": 1, "flag": "xt_trophy_race", "h": 0.9, "desc": "Round Monkeyshine under par."},
+	"xt_trophy_cook": {"name": "Golden Ladle", "w": 1, "d": 1, "flag": "xt_trophy_cook", "h": 0.9, "desc": "The vegetables agreed, for once."},
 }
 const CATALOGUE := ["fern", "barrel", "sunflowers", "gull_plush", "round_rug", "floor_lamp", "toy_boat", "bookcase", "fishbowl", "armchair", "globe", "wardrobe", "piano"]
 const DEFAULT_LAYOUT := [["bed", 0, 0, 0], ["nightstand", 2, 0, 0], ["shelves", 4, 0, 0], ["chest", 9, 0, 0],
@@ -1204,6 +1214,9 @@ func _model(n: Node3D, id: String) -> void:
 			Toon.cyl(n, 0.015, 0.015, 0.14, Color("46963a"), Vector3(0, 1.04, 0), Vector3.ZERO, false)
 			Toon.ball(n, 0.05, Color("54a83c"), Vector3(0.04, 1.11, 0), Vector3(1.4, 0.5, 0.8), false)
 			_plaque(n, "BRAIN SPROUTS")
+		_:
+			if id.begins_with("xt_trophy_"):
+				preload("res://scripts/isle_extras_trophies.gd").model(n, id)   # islandcontent agent
 
 
 func _books(n: Node3D, start: Vector3, count: int) -> void:

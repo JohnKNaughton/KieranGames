@@ -18,6 +18,7 @@ extends Node3D
 ## MultiMeshes; no lights; animation only within ANIM_DIST of the camera.
 
 const Toon = preload("res://scripts/toon.gd")
+const MG = preload("res://scripts/minigame_ui.gd")   # UX agent: shared minigame results card
 const Story = preload("res://scripts/story.gd")
 const CM = preload("res://scripts/char_models.gd")
 const GM = preload("res://scripts/gfx_mesh.gd")
@@ -338,7 +339,7 @@ func _tidepools() -> void:
 				sh.rotation.y = hc.rotation.y
 				add_child(sh)
 				hermits.append([hc, sh])
-			_spot("tidepools", "Offer the hermit crabs a shell swap", base + Vector3(0, 0.3, 0.6), _swap_shells, 1.9)
+			_spot("tidepools", "Swap shells with the crabs", base + Vector3(0, 0.3, 0.6), _swap_shells, 1.9)
 	_plaque(Vector3(38, 0, 14), "TIDEPOOLS", 90.0)
 
 
@@ -452,7 +453,7 @@ func _octopus() -> void:
 	octo.rotation.y = 0.6
 	add_child(octo)
 	_plaque(OCTO + Vector3(3.8, 0, 2.0), "THE OCTOPUS OF MANY TALENTS", -30.0)
-	_spot("octopus", "Ask the octopus what it's up to", p + Vector3(2.4, 0.3, 1.6), _ask_octo, 2.8)
+	_spot("octopus", "Ask the octopus", p + Vector3(2.4, 0.3, 1.6), _ask_octo, 2.8)
 
 
 func _walrus_pile() -> void:
@@ -474,7 +475,7 @@ func _walrus_pile() -> void:
 	walruses.append(judge)
 	Sfx.register_voice("Sir Reginald (awake)", "walrus")
 	_plaque(WALRUS + Vector3(-4.0, 0, 2.6), "THE WALRUS PILE", 20.0)
-	_spot("walrus", "Tiptoe up to the walrus pile", p + Vector3(-2.6, 0.3, 2.6), _judge_me, 3.0)
+	_spot("walrus", "Tiptoe to the walruses", p + Vector3(-2.6, 0.3, 2.6), _judge_me, 3.0)
 
 
 func _carousel() -> void:
@@ -542,7 +543,7 @@ func _tiny_exhibit() -> void:
 	shrimp_big.visible = false
 	add_child(shrimp_big)
 	_plaque(TINY + Vector3(-1.8, 0, 0.4), "THE VERY SMALL EXHIBIT", 0.0)
-	_spot("tiny", "Peer through the magnifying glass", p + Vector3(0, 0.3, 1.8), _peek_tiny, 2.0)
+	_spot("tiny", "Peek through the magnifier", p + Vector3(0, 0.3, 1.8), _peek_tiny, 2.0)
 
 
 func _gift_shop() -> void:
@@ -683,10 +684,14 @@ func on_wrangle_won(first: bool) -> void:
 		await Game.say([["Keeper Marnie", "Wrangled again! Here's a little something."]])
 		Game.add_glass(WRANGLE_AGAIN)
 		Game.hud.toast("+" + Game.cur(WRANGLE_AGAIN), 2.5)
+	if await MG.results("Ray Wrangle", {"score": "5 / 5 rays penned", "reward": "+" + Game.cur(WRANGLE_FIRST if first else WRANGLE_AGAIN), "won": true}):
+		rays.start_wrangle()
 
 
 func on_wrangle_lost(penned: int) -> void:
 	await Game.say([["Keeper Marnie", "%d of 5! Time's up, but the rays had a lovely time. Talk to me to try again!" % penned]])
+	if await MG.results("Ray Wrangle", {"score": "%d / 5 rays penned" % penned, "won": false}):
+		rays.start_wrangle()
 
 
 func _talk_gordo() -> void:

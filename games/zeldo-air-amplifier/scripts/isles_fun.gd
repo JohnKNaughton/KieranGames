@@ -12,6 +12,7 @@ const Side = preload("res://scripts/side_content.gd")
 const Story = preload("res://scripts/story.gd")
 const Fx = preload("res://scripts/fx.gd")
 const CM = preload("res://scripts/char_models.gd")
+const MG = preload("res://scripts/minigame_ui.gd")   # UX agent: shared minigame start / results cards
 
 ## Bottle Post: the chain of message bottles, in order (island names).
 const BOTTLE_CHAIN := ["Bottle Beach", "Lonely Palm", "Lantern Rock", "Giant's Bathtub"]
@@ -285,7 +286,7 @@ func _skip_build() -> void:
 	for k in 5:
 		Toon.ball(isle, 0.28, Color("9a96a8").lightened(0.06 * k), p - out * 1.4 + side * (1.6 + k * 0.25) + Vector3(0, 0.12 + k * 0.1, 0), Vector3(1.2, 0.35, 1.0))
 	_sign(p - out * 2.0 - side * 2.2 + Vector3(0, 0.2, 0), "Mo's Skipping Record", ["MO'S SKIPPING RECORD: %d SKIPS.\n(Kevin also did %d. Kevin is a rock. I threw him.)" % [SKIP_RECORD, SKIP_RECORD], "Aim down the lane between the buoys, then throw at the top of your swing. Flat stones only. No crying."], _face(p, p + out))
-	_spot("skip", p, "Skip a stone", _skip_start)
+	_spot("skip", p, "Play: Stone Skipping", _skip_start)
 	var best := Toon.sign_label(self, "", p - out * 2.0 - side * 2.2 + Vector3(0, 2.9, 0), 40, Color("fff2a8"))
 	bits["best"] = best
 	_skip_best_label()
@@ -316,7 +317,7 @@ func _skip_start() -> void:
 	st["pt"] = 0.0
 	(bits["arrow"] as Node3D).visible = true
 	(bits["arrow"] as Node3D).position = p + Vector3(0, 0.3, 0)
-	Game.hud.toast(Game.fmt("AIM: press {interact} when the arrow points down the lane between the buoys.  ({cancel} to stop)"), 4.0)
+	MG.start("Stone Skipping", "Aim down the lane between the buoys, then throw at the top of the swing! Beat %d skips." % SKIP_RECORD, [["interact", "Aim / Throw"], ["cancel", "Stop"]])
 
 
 func _skip_tick(delta: float) -> void:
@@ -425,9 +426,13 @@ func _skip_result(n: int) -> void:
 			_pay(40, "if_skip_won")
 		else:
 			await Game.say([["Mo", "%d! You're a natural. Have you considered a career in rocks?" % n]])
-	if n >= SKIP_HAT and not Game.flag("cos_skimmer"):
+	var hat := n >= SKIP_HAT and not Game.flag("cos_skimmer")
+	if hat:
 		await Game.say([["Mo", "TEN?! Nobody does ten. Here. My lucky skimming bandana. It's been washed. Once."]])
 		await Story.give_cosmetic("skimmer")
+	if await MG.results("Stone Skipping", {"score": "%d skips" % n, "best": "%d skips" % maxi(best, n), "new_best": n > best and best > 0,
+			"reward": "Skimmer Bandana" if hat else "", "won": n > SKIP_RECORD}):
+		_skip_start()
 
 
 # ====================================================================== Twin Teeth: the tide cave
@@ -656,7 +661,7 @@ func _palm_build() -> void:
 	var pp := _free(a, 10.0, 3.0)
 	Toon.palm(isle, pp, 7.0, 8)
 	Toon.ball(isle, 0.5, Color("f28a1e"), pp + Vector3(0.5, 0.25, 0.9))
-	_spot("palm", pp + Vector3(0, 0, 0.8), "Talk to the palm", _talk_palm, Callable(), 2.4)
+	_spot("palm", pp + Vector3(0, 0, 0.8), "Talk: Palm", _talk_palm, Callable(), 2.4)
 	_spot("shake", pp + Vector3(0, 0, -0.8), "Shake the palm", _shake_palm, func() -> bool: return not bool(st["coco"]) and palms_planted() < 3, 2.0)
 	bits["palm_at"] = pp
 	for k in 3:
@@ -744,7 +749,7 @@ func _bottle_build() -> void:
 	Toon.cyl(b, 0.06, 0.06, 0.1, Color("8a5a2b"), Vector3(0, 0.5, 0))
 	Toon.box(b, Vector3(0.14, 0.3, 0.02), Color("f4efe2"), Vector3(0, 0.0, 0), Vector3.ZERO, false)
 	bits["bottle"] = b
-	_spot("bottle", bp, "Read the message in a bottle", read_bottle.bind(k), func() -> bool: return bottle_stage() == k, 2.0)
+	_spot("bottle", bp, "Read the bottle", read_bottle.bind(k), func() -> bool: return bottle_stage() == k, 2.0)
 	if nm == "Bottle Beach":
 		var xp := _shore(a0 + PI - 0.5, 3.5)
 		var x := Node3D.new()
@@ -1079,7 +1084,7 @@ func _fish_build() -> void:
 	var end := b + out * 8.0 + Vector3(0, 0.4, 0)
 	st["end"] = end
 	st["out"] = out
-	_spot("fish", end, "Fish in the derby", _fish_start, Callable(), 1.8)
+	_spot("fish", end, "Play: Fishing Derby", _fish_start, Callable(), 1.8)
 	_npc("gully", "Captain Gully", {"species": "bird", "fur": Color("f4fbff"), "shirt": Color("2b4a8a"), "pants": Color("2b2f45"), "hat": "souwester", "hat_color": Color("2b4a8a")}, b + out * 2.0 + out.cross(Vector3.UP) * 0.55 + Vector3(0, 0.4, 0), _talk_gully).important = not Game.flag("if_fish_won")
 	# Squawkins on a post by the jetty's end
 	var post := end + out.cross(Vector3.UP) * 2.2 + out * 0.5
@@ -1129,7 +1134,7 @@ func _fish_start() -> void:
 	(bits["score"] as Label3D).visible = true
 	_fish_score()
 	Sfx.play("swish")
-	Game.hud.toast(Game.fmt("Watch the float! When it dips, press {interact}!  ({cancel} to stop)"), 4.0)
+	MG.start("Fishing Derby", "Watch the float! When it dips, reel in. Land 3 fish before Squawkins does!", [["interact", "Reel in"], ["cancel", "Stop"]])
 
 
 func _fish_new_bite() -> void:
@@ -1214,6 +1219,8 @@ func _fish_end(won: bool, quit: bool = false) -> void:
 	Game.unlock()
 	if quit:
 		return
+	var score := "You %d  -  %d Squawkins" % [int(st["me"]), int(st["gull_n"])]
+	var first := won and not Game.flag("if_fish_won")
 	if won:
 		if not Game.flag("if_fish_won"):
 			await Game.say([["Captain Gully", "THREE FISH! You beat Squawkins! Forty years! FORTY!"], ["Squawkins", "...skraw."], ["Captain Gully", "Here's the derby purse. Squawkins usually spends it on chips."]])
@@ -1225,6 +1232,8 @@ func _fish_end(won: bool, quit: bool = false) -> void:
 			_pay(5, "")
 	else:
 		await Game.say([["Squawkins", "SKRAAAAW! SKRAW SKRAW!"], ["Captain Gully", "He says 'better luck next time'. He doesn't. He's laughing. Try again!"]])
+	if await MG.results("Fishing Derby", {"score": score, "reward": ("+" + Game.cur(40 if first else 5)) if won else "", "won": won}):
+		_fish_start()
 
 
 # ====================================================================== Lantern Rock: the lantern relay
@@ -1679,7 +1688,7 @@ func _pose_build() -> void:
 	var sp := _free(a0 + PI + 0.6, 8.5, 2.0)
 	Toon.solid(self, Toon.cyl_mesh(0.9, 1.0, 0.5, 12), Color("a59ea8"), sp + Vector3(0, 0.25, 0))
 	bits["stone"] = sp
-	_spot("pose", sp, "Pose for a proper portrait", _pose_start, func() -> bool: return str(st["phase"]) == "", 2.0)
+	_spot("pose", sp, "Pose for a portrait", _pose_start, func() -> bool: return str(st["phase"]) == "", 2.0)
 	var lab := Toon.sign_label(self, "", sp + Vector3(0, 3.0, 0), 80, Color("fff2a8"))
 	lab.visible = false
 	bits["count"] = lab
@@ -1878,6 +1887,7 @@ func _crow_start() -> void:
 	st["scared"] = 0
 	st["spawn"] = 0.0
 	(bits["count"] as Label3D).visible = true
+	MG.start("Crow Scaring", "Run straight at the crows! Scare off %d in %d seconds." % [CROW_GOAL, int(CROW_TIME)], [["move", "Run"], ["sprint", "Dash"]])
 
 
 func _crow_tick(delta: float) -> void:
@@ -1934,15 +1944,18 @@ func _crow_end(won: bool) -> void:
 		tw.tween_property(cn, "position", cn.position + Vector3(0, 14, 0), 1.0)
 		tw.tween_callback(cn.queue_free)
 	(st["crows"] as Array).clear()
+	var first := won and not Game.flag("if_crow_won")
 	if won:
 		if not Game.flag("if_crow_won"):
 			await Game.say([["Crowley", "LOOK AT THEM GO! All %d! You're a natural crow-scarer!" % CROW_GOAL], ["Crowley", "I'm putting you in the union. Here's your first wage packet. Don't spend it on bird seed."]])
 			_pay(30, "if_crow_won")
 		else:
-			Game.say([["Crowley", "Brilliant! Overtime pay!"]])
+			await Game.say([["Crowley", "Brilliant! Overtime pay!"]])
 			_pay(5, "")
 	else:
-		Game.say([["Crowley", "%d crows. Not bad! They're cheeky, though. Run straight at them. Ring again to have another go." % int(st["scared"])]])
+		await Game.say([["Crowley", "%d crows. Not bad! They're cheeky, though. Run straight at them. Ring again to have another go." % int(st["scared"])]])
+	if await MG.results("Crow Scaring", {"score": "%d / %d crows" % [mini(int(st["scared"]), CROW_GOAL), CROW_GOAL], "reward": ("+" + Game.cur(30 if first else 5)) if won else "", "won": won}):
+		_crow_start()
 
 
 # ====================================================================== Mizzen's Market: find the pearl
@@ -1969,7 +1982,7 @@ func _cups_build() -> void:
 	var pearl := Toon.ball(self, 0.14, Color("f4fbff"), _cup_at(1) + Vector3(0, 0.14, 0))
 	pearl.visible = false
 	bits["pearl"] = pearl
-	_spot("cups", tp + inward * -0.0, "Play Find-the-Pearl", _cups_play, Callable(), 2.4)
+	_spot("cups", tp + inward * -0.0, "Play: Find-the-Pearl", _cups_play, Callable(), 2.4)
 
 
 func _cup_at(slot: int) -> Vector3:

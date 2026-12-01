@@ -104,7 +104,7 @@ class Bulwark extends CharacterBody3D:
 		return stun <= 0.0 and shield.visible
 
 	func _pok() -> bool:
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		return p != null and is_instance_valid(p) and not p.in_boat and not p.swimming
 
 	func _physics_process(delta: float) -> void:
@@ -126,7 +126,7 @@ class Bulwark extends CharacterBody3D:
 		else:
 			model.rotation.z = 0.0
 			if _pok() and global_position.distance_to(home) < 14.0:
-				var p = Game.player
+				var p = Game.target_near(global_position)
 				var to: Vector3 = p.global_position - global_position
 				to.y = 0
 				var dist := to.length()
@@ -152,7 +152,7 @@ class Bulwark extends CharacterBody3D:
 						move = f * 9.0
 						shield.position.z = 1.05
 						if dist < 2.0 and Game.can_act():
-							Game.damage(1, global_position)
+							Game.damage_body(p, 1, global_position)
 							bash = 0.0
 						if bash <= 0.0:
 							cd = 1.8
@@ -278,7 +278,7 @@ class Blobbit extends CharacterBody3D:
 		t = randf() * 2.0
 
 	func _pok() -> bool:
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		return p != null and is_instance_valid(p) and not p.in_boat and not p.swimming
 
 	func _physics_process(delta: float) -> void:
@@ -293,8 +293,8 @@ class Blobbit extends CharacterBody3D:
 				model.scale = Vector3(1.35, 0.65, 1.35) * (1.0 if size >= 2 else 0.6)
 				velocity.x = 0.0
 				velocity.z = 0.0
-				if _pok() and Game.can_act() and Game.player.global_position.distance_to(global_position) < (1.5 if size >= 2 else 1.0):
-					Game.damage(1, global_position)
+				if _pok() and Game.can_act() and Game.target_near(global_position).global_position.distance_to(global_position) < (1.5 if size >= 2 else 1.0):
+					Game.damage_body(Game.target_near(global_position), 1, global_position)
 			hop_cd -= delta
 			var sq := 1.0 + sin(t * 5.0) * 0.06
 			var s := 1.0 if size >= 2 else 0.6
@@ -302,7 +302,7 @@ class Blobbit extends CharacterBody3D:
 			if hop_cd <= 0.0:
 				hop_cd = randf_range(0.9, 1.4) * (1.0 if size >= 2 else 0.7)
 				var dir := Vector3.ZERO
-				var p = Game.player
+				var p = Game.target_near(global_position)
 				if _pok() and p.global_position.distance_to(global_position) < 11.0 and global_position.distance_to(home) < 15.0:
 					dir = p.global_position - global_position
 				else:
@@ -417,7 +417,7 @@ class Twanglet extends CharacterBody3D:
 		tip.visible = false
 
 	func _pok() -> bool:
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		return p != null and is_instance_valid(p) and not p.in_boat and not p.swimming
 
 	func _physics_process(delta: float) -> void:
@@ -436,7 +436,7 @@ class Twanglet extends CharacterBody3D:
 			model.rotation.z = sin(t * 9.0) * 0.2
 		else:
 			model.rotation.z = 0.0
-			var p = Game.player
+			var p = Game.target_near(global_position)
 			if _pok() and p.global_position.distance_to(global_position) < 18.0 and global_position.distance_to(home) < 14.0:
 				var to: Vector3 = p.global_position - global_position
 				to.y = 0
@@ -537,7 +537,7 @@ class Dart extends Area3D:
 		global_position += vel * delta
 		if vel.length() > 0.1:
 			look_at(global_position + vel, Vector3.UP)
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if p != null and is_instance_valid(p) and Game.can_act():
 			var d: float = global_position.distance_to(p.global_position + Vector3(0, 1.0, 0))
 			if d < 0.9:
@@ -545,7 +545,7 @@ class Dart extends Area3D:
 					Sfx.play("blip", 0.0, 3.0)
 					Fx.sparks(global_position, Color("ff8fd0"), 4)
 				else:
-					Game.damage(1, global_position)
+					Game.damage_body(p, 1, global_position)
 				queue_free()
 				return
 		if life <= 0.0:

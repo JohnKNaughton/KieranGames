@@ -911,6 +911,8 @@ func _autoshot(dir: String) -> void:
 		if cr:
 			shots.append(_look_at_view("45_beach_crab", cr["pos"], 3.2, 1.2, {"pitch": -0.38}))
 		shots.append_array(preload("res://scripts/living_world.gd").debug_views(self))   # --only=LW : living world
+	shots.append_array(preload("res://scripts/isle_extras.gd").debug_views(self))   # --only=XT : island extras (islandcontent agent)
+	shots.append_array(preload("res://scripts/ux_views.gd").debug_views(self))   # --only=UX : arrival views at every custom island (UX agent)
 	# --only=4 renders just the views whose names start with "4" (ambient views)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):

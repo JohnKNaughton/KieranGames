@@ -31,7 +31,12 @@ func _ready() -> void:
 	var s: float = look.get("scale", 1.0)
 	var hat_y := 0.35 if str(look.get("hat", "none")) != "none" else 0.0
 	tag = Toon.sign_label(self, npc_name, Vector3(0, (2.55 + hat_y) * s, 0), 44)
-	bang = Toon.sign_label(self, "!", Vector3(0, 3.0 * s, 0), 110, Color("ffd23f"))
+	bang = Toon.sign_label(self, "!", Vector3(0, 3.0 * s, 0), 170, Color("ffd23f"))   # UX agent: bigger, clearer (was 110)
+	# UX agent: activity hosts (activities.gd) wear a little ★ until their game is won
+	var acts = load("res://scripts/activities.gd")
+	if acts.is_host(npc_name):
+		var nm := npc_name
+		acts.add_marker(self, (3.4 + hat_y) * s, func() -> bool: return not important and acts.host_pending(nm))
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 8
 	sb.collision_mask = 0
@@ -49,7 +54,7 @@ func _process(delta: float) -> void:
 	t += delta
 	body.position.y = absf(sin(t * 2.2)) * 0.03
 	bang.visible = important
-	bang.position.y = 3.0 * model.scale.y + sin(t * 4.0) * 0.08
+	bang.position.y = 3.35 * model.scale.y + sin(t * 4.0) * 0.08   # UX agent: clears the name tag
 	var p = Game.player
 	if p == null:
 		return

@@ -1048,7 +1048,7 @@ class Thundertum extends Area3D:
 		t = 0.0
 
 	func _player_local() -> Vector3:
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if p == null:
 			return center
 		return get_parent().to_local(p.global_position)
@@ -1091,7 +1091,7 @@ class Thundertum extends Area3D:
 				_face(dive_to - dive_from, delta)
 				if hit_cd <= 0.0 and Game.can_act() and to_p.length() < 3.0:
 					hit_cd = 1.0
-					Game.damage(2, get_parent().to_global(position))
+					Game.damage_body(Game.target_near(global_position), 2, get_parent().to_global(position))
 				if k >= 1.0:
 					_go("takeoff")
 			"fall":

@@ -415,6 +415,35 @@ func damage(halves: int, from: Vector3 = Vector3.INF) -> void:
 		_faint()
 
 
+## Couch co-op (coop agent): the player body an enemy at `pos` goes for:
+## P1 or the nearest playing helper (coop_helper.gd, group "coop_helper").
+## Solo (nobody joined) this is always `player`, so nothing changes.
+func target_near(pos: Vector3):
+	if player == null:
+		return player
+	var hs: Array = get_tree().get_nodes_in_group("coop_helper")
+	if hs.is_empty():
+		return player
+	var best = player
+	var bd: float = player.global_position.distance_squared_to(pos)
+	for h in hs:
+		if not is_instance_valid(h) or str(h.get("mode")) != "play":
+			continue
+		var d: float = (h as Node3D).global_position.distance_squared_to(pos)
+		if d < bd:
+			bd = d
+			best = h
+	return best
+
+
+## Hurt whichever body `who` is: P1 -> damage(), a co-op helper -> its hurt().
+func damage_body(who, halves: int, from: Vector3 = Vector3.INF) -> void:
+	if who != null and who != player and is_instance_valid(who) and who.has_method("hurt"):
+		who.hurt(halves, from)
+	else:
+		damage(halves, from)
+
+
 func _faint() -> void:
 	if preload("res://scripts/combat_fx.gd").try_fairy():   # combat agent: a carried fairy revives her
 		return
@@ -913,6 +942,8 @@ func finish_continue() -> void:
 	stats_changed.emit()
 	unlock_time = now() + 0.3
 	hud.toast("Welcome back, Wren!")
+	if has_meta("coop_carry"):   # couch co-op: "Keep your co-op players?"
+		load("res://scripts/coop.gd").offer_carry()
 
 
 func new_game() -> void:

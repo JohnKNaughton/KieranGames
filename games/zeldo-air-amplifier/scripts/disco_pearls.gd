@@ -26,6 +26,8 @@ const Toon = preload("res://scripts/toon.gd")
 const Story = preload("res://scripts/story.gd")
 const CM = preload("res://scripts/char_models.gd")
 const Side = preload("res://scripts/side_content.gd")
+const MG = preload("res://scripts/minigame_ui.gd")   # UX agent: shared minigame start / score / results cards
+var _mg_show := ""   # last text this script put in the shared score widget
 const Fx = preload("res://scripts/fx.gd")
 
 const G := 2.0
@@ -365,7 +367,7 @@ func _boardwalk() -> void:
 	zippy.position = Vector3(BW_X0, 0.2, BW_Z + 5.0)
 	zippy.rotation.y = -PI * 0.5
 	var sp = Side.Spot.new()
-	sp.prompt = "Race Zippy!"
+	sp.prompt = "Play: Race Zippy"
 	sp.on_use = _talk_zippy
 	sp.interact_radius = 3.2
 	sp.position = Vector3(BW_X0 - 1.0, G + 0.6, BW_Z)
@@ -546,8 +548,7 @@ func start_tower() -> void:
 	if Game.flag("dp_tower") or tower_t > 0.0:
 		return
 	tower_t = TOWER_TIME
-	if Game.hud:
-		Game.hud.toast("Glitter Tower: reach the pearl at the top before the clock runs out!", 3.0)
+	MG.start("Glitter Tower", "Climb to the pearl at the top before the clock runs out!", [["jump", "Jump"], ["move", "Climb"]])
 	_refresh()
 
 
@@ -602,8 +603,7 @@ func start_race() -> void:
 	racing = true
 	race_t = 0.0
 	race_result = ""
-	if Game.hud:
-		Game.hud.toast("GO! Beat Zippy to the FINISH flag!", 2.0)
+	MG.start("Race Zippy", "GO! Beat Zippy to the FINISH flag down the boardwalk. Mind the gaps!", [["sprint", "Sprint"], ["jump", "Jump"]])
 
 
 func _race_tick(delta: float) -> void:
@@ -615,15 +615,18 @@ func _race_tick(delta: float) -> void:
 	if absf(lp.x - BW_X1) < 2.5 and absf(lp.z - BW_Z) < 3.0 and lp.y > G - 0.5:
 		racing = false
 		race_result = "won"
+		var first := not Game.flag("dp_race")
 		await Game.say([["Zippy", "WHAT?! Beaten by a land-walker! Eee-hee-hee! Here, you earned this."]])
 		award("race")
 		_zippy_home()
+		MG.results("Race Zippy", {"score": "%.1f s" % race_t, "reward": "Disco Pearl" if first else "", "won": true, "note": "Talk to Zippy to race again"}, false)
 	elif race_t >= RACE_TIME:
 		racing = false
 		race_result = "lost"
 		if Game.hud:
-			Game.hud.toast("Zippy wins! \"Eee-hee! Again? Talk to me at the start!\"", 3.0)
+			Game.hud.toast("Zippy: Eee-hee! Again? Talk to me at the start!", 3.0)
 		_zippy_home()
+		MG.results("Race Zippy", {"score": "Zippy won", "won": false, "note": "Talk to Zippy to race again"}, false)
 
 
 func _zippy_home() -> void:
@@ -651,8 +654,11 @@ func _process(delta: float) -> void:
 		if racing:
 			show = "Race Zippy!  %.1f" % maxf(0.0, RACE_TIME - race_t)
 			_race_tick(delta)
-		hud_label.visible = show != "" and not get_tree().paused
-		hud_label.text = show
+		# UX agent: the shared HUD score widget instead of a private label
+		hud_label.visible = false
+		if show != _mg_show:
+			_mg_show = show
+			MG.score(show)
 		# the gold pad starts the climb
 		if tower_t <= 0.0 and not Game.flag("dp_tower") and Vector2(lp.x - tower_pad.x, lp.z - tower_pad.z).length() < 1.3 and absf(lp.y - tower_pad.y) < 1.2:
 			start_tower()

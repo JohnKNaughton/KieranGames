@@ -16,6 +16,7 @@ extends Node
 const Roster = preload("res://scripts/coop_roster.gd")
 const HelperScript = preload("res://scripts/coop_helper.gd")
 const UI = preload("res://scripts/ui_kit.gd")
+const Fx = preload("res://scripts/fx.gd")
 
 const MAX_PLAYERS := 8
 const NO_PAD := 99                 # device id nobody has: P1 on keyboard only
@@ -83,9 +84,217 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	stash_carry()
+	_free_spare_horses(false)
 	_set_filter(false)
 	if inst == self:
 		inst = null
+
+
+# ------------------------------------------------------------------ keep players across a Continue
+
+const CARRY_META := "coop_carry"
+
+## The world is being rebuilt (Continue / reload): remember who was playing.
+func stash_carry() -> void:
+	var list: Array = []
+	for h in helpers:
+		if is_instance_valid(h) and h.mode != "pick":
+			list.append({"num": h.num, "device": h.device, "char": h.char_i})
+	if list.is_empty():
+		return
+	Game.set_meta(CARRY_META, {"p1": p1_device, "list": list})
+
+
+static func has_carry() -> bool:
+	return Game.has_meta(CARRY_META)
+
+
+## Game.finish_continue(): "Keep your co-op players?" once the world is back.
+static func offer_carry() -> void:
+	if not has_carry():
+		return
+	var d: Dictionary = Game.get_meta(CARRY_META)
+	var n: int = (d.get("list", []) as Array).size()
+	await Game.get_tree().create_timer(0.8).timeout
+	if not has_carry() or Game.hud == null:
+		return
+	var r: int = await Game.ask("Co-op", "Keep your %d co-op player%s?" % [n, "" if n == 1 else "s"], ["Yes, everyone stays!", "No, just Wren"])
+	if r == 0:
+		restore_carry()
+	else:
+		Game.remove_meta(CARRY_META)
+
+
+## Re-creates the remembered helpers (pads still plugged in) beside P1.
+static func restore_carry() -> int:
+	if not has_carry():
+		return 0
+	var d: Dictionary = Game.get_meta(CARRY_META)
+	Game.remove_meta(CARRY_META)
+	var co = ensure()
+	co.p1_device = int(d.get("p1", -1))
+	var pads: Array = Input.get_connected_joypads()
+	var made := 0
+	for e in d.get("list", []):
+		var dev := int(e.get("device", -1))
+		if co._device_taken(dev) or (dev >= 0 and not dev in pads and not co.allow_missing_pads):
+			continue
+		var h = co.claim(dev)
+		if h == null:
+			continue
+		h.set_character(int(e.get("char", h.char_i)))
+		co.pick_confirm(h)
+		made += 1
+	co.picking = null
+	co.claiming = false
+	co._refilter()
+	return made
+
+
+var allow_missing_pads := false   # tests: simulated pads aren't "connected"
+
+
+# ------------------------------------------------------------------ horse tower
+
+const ON_P1_HORSE := 2             # helpers stacked on Wren's horse
+const PER_SPARE := 3               # riders per spare horse
+const SPARE_OFFS := [Vector3(-2.8, 0, -3.6), Vector3(2.8, 0, -3.6), Vector3(0, 0, -6.5)]
+var spare_horses: Array = []
+
+
+## Helpers riding (mode "horse"), in player-number order.
+func horse_riders() -> Array:
+	var out: Array = []
+	for h in helpers:
+		if is_instance_valid(h) and h.mode == "horse":
+			out.append(h)
+	out.sort_custom(func(a, b): return a.num < b.num)
+	return out
+
+
+## [horse, level, on_p1] for a riding helper. Level 1+ on P1's horse stands on
+## Wren's head (1) or on the helper below; on a spare horse 0 is the saddle.
+func horse_seat(h) -> Array:
+	var p = Game.player
+	var lead = p.get("riding") if p != null else null
+	if lead == null or not is_instance_valid(lead):
+		return [null, 0, false]
+	var k := horse_riders().find(h)
+	if k < 0:
+		return [null, 0, false]
+	if k < ON_P1_HORSE:
+		return [lead, k + 1, true]
+	var j := (k - ON_P1_HORSE) / PER_SPARE
+	return [spare_horse(j, lead), (k - ON_P1_HORSE) % PER_SPARE, false]
+
+
+func spare_horse(j: int, lead: Node3D) -> Node3D:
+	while spare_horses.size() <= j:
+		var HorseS = load("res://scripts/horse.gd")
+		var kinds: Array = HorseS.preset_names()
+		var look: Dictionary = HorseS.preset(str(kinds[(spare_horses.size() * 3 + 1) % kinds.size()]))
+		var off: Vector3 = SPARE_OFFS[mini(spare_horses.size(), SPARE_OFFS.size() - 1)]
+		var fh: float = float(lead.get("heading"))
+		var at: Vector3 = lead.global_position + Basis(Vector3.UP, fh) * off + Vector3(0, 0.3, 0)
+		var host: Node = Game.main if Game.main else self
+		var hz: Node3D = HorseS.spawn(host, at, look, "CoopHorse%d" % (spare_horses.size() + 1))
+		# a co-op prop: never saved, never offered to P1, never in the stable
+		hz.remove_from_group("horse")
+		hz.remove_from_group("interactable")
+		hz.id = "coop_spare_%d" % spare_horses.size()
+		hz.follow = lead
+		hz.follow_off = off
+		hz.rotation.y = fh
+		hz.heading = fh
+		Fx.dust(at, 10, Color("efe3c8"), 0.6)
+		Sfx.play_at("neigh", at, 0.1, -3.0)
+		spare_horses.append(hz)
+	var hz2: Node3D = spare_horses[j]
+	hz2.follow = lead
+	return hz2
+
+
+func _free_spare_horses(puff: bool = true) -> void:
+	for hz in spare_horses:
+		if is_instance_valid(hz):
+			if puff:
+				Fx.dust(hz.global_position, 10, Color("efe3c8"), 0.6)
+			hz.queue_free()
+	spare_horses.clear()
+
+
+func _horse_tick() -> void:
+	if spare_horses.is_empty():
+		return
+	var need := 0
+	var n := horse_riders().size() - ON_P1_HORSE
+	if n > 0:
+		need = (n + PER_SPARE - 1) / PER_SPARE
+	if need == 0:
+		_free_spare_horses()
+		return
+	while spare_horses.size() > need:
+		var hz = spare_horses.pop_back()
+		if is_instance_valid(hz):
+			Fx.dust(hz.global_position, 10, Color("efe3c8"), 0.6)
+			hz.queue_free()
+
+
+# ------------------------------------------------------------------ name tags
+
+const TAG_BASE_Y := 2.05
+
+
+## On-screen size (px) of a helper's fixed-size tag (Label3D fixed_size: its
+## world size grows with depth, so the screen size depends only on the fov).
+static func tag_px(h, cam: Camera3D, vp_h: float) -> Vector2:
+	var tg: Label3D = h.tag
+	var per: float = tg.pixel_size / (2.0 * tan(deg_to_rad(cam.fov) * 0.5)) * vp_h
+	var uh: float = float(tg.font_size) * 1.15 + float(tg.outline_size)
+	var uw: float = float(tg.font_size) * 0.62 * float(tg.text.length()) + float(tg.outline_size)
+	return Vector2(uw * per, uh * per)
+
+## Tags never overlap on screen: later players' tags hop up above earlier ones
+## (all seven aboard Crankshaw, the horse tower...), and they shrink a bit far away.
+func _layout_tags() -> void:
+	if Game.rig == null or Game.rig.cam == null:
+		return
+	var cam: Camera3D = Game.rig.cam
+	var vp_h: float = maxf(1.0, cam.get_viewport().get_visible_rect().size.y)
+	var placed: Array = []      # Rect2 in screen px
+	var list := helpers.duplicate()
+	list.sort_custom(func(a, b): return a.num < b.num)
+	for h in list:
+		if not is_instance_valid(h) or h.tag == null or not h.visible or h.mode == "pick":
+			continue
+		var base: Vector3 = h.global_position + Vector3(0, TAG_BASE_Y if h.mode != "horse" else 1.75, 0)
+		var dist := cam.global_position.distance_to(base)
+		var shrink := clampf(1.0 - (dist - 18.0) / 60.0, 0.6, 1.0)
+		h.tag.pixel_size = 0.0016 * shrink
+		if cam.is_position_behind(base):
+			h.tag.position.y = base.y - h.global_position.y
+			continue
+		var sp := cam.unproject_position(base)
+		var w := tag_px(h, cam, vp_h).x
+		var ht := tag_px(h, cam, vp_h).y
+		var r := Rect2(sp.x - w * 0.5, sp.y - ht, w, ht)
+		var bumps := 0
+		var moved := true
+		while moved and bumps < 8:
+			moved = false
+			for o in placed:
+				if r.intersects(o):
+					r.position.y = (o as Rect2).position.y - ht - 2.0
+					bumps += 1
+					moved = true
+					break
+		placed.append(r)
+		# screen px back to metres at this depth
+		var up_px := sp.y - (r.position.y + ht)
+		var m_per_px := 2.0 * dist * tan(deg_to_rad(cam.fov) * 0.5) / vp_h
+		h.tag.position.y = (base.y - h.global_position.y) + up_px * m_per_px
+		h.tag_rect = r
 
 
 # ------------------------------------------------------------------ devices
@@ -287,6 +496,8 @@ func _process(delta: float) -> void:
 	var in_menu: bool = hud != null and hud.menu_open
 	if not in_menu and (claiming or picking != null):
 		_confirm_pickers()
+	_horse_tick()
+	_layout_tags()
 	for h in helpers.duplicate():
 		if not is_instance_valid(h):
 			helpers.erase(h)
@@ -402,8 +613,8 @@ func build_menu(hud, parent: Control) -> void:
 		_free_preview()
 		var t := UI.label("Helper controls", 30, UI.GOLD_SOFT, 6)
 		cv.add_child(t)
-		var txt := "Left stick: run (faster when heading to P1)\nCross: jump (x3 = triple jump)\nSquare: sword (hold for a spin)\nCircle: roll  /  in the air: ground pound\nL2 or L1 + Cross: backflip / long jump\nR1: sprint\nR2: shoot P1's bow\nTriangle: use P1's equipped item\n\nAmmo is unlimited for helpers. Rubies and hearts go in the shared pool, but ouches come out of the shared health! Wander off screen and you get tossed back to P1."
-		var l := UI.label(txt, 20, Color.WHITE, 4)
+		var txt := "Left stick: run (faster when heading to P1)\nCross: jump (x3 = triple jump)  /  touching a wall in the air: wall kick\nRun, flick the stick back + Cross: side flip\nSquare: sword (hold for a spin)  /  in the air: belly dive\nCircle: roll  /  in the air: ground pound\nL2 or L1 + Cross: backflip / long jump\nPush into a wall: climb (Cross lunges, Circle lets go)\nFalling from up high: Cross opens your glider\nR1: sprint     R2: shoot P1's bow\nTriangle: P1's equipped item (hold it for Spout)\n\nAmmo and Spout's water are unlimited for helpers. P1 on a horse? Everyone piles on! Enemies chase whoever is closest, and ouches come out of the shared health. Wander off screen and you get tossed back to P1."
+		var l := UI.label(txt, 17, Color.WHITE, 3)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(520, 0)
 		cv.add_child(l)

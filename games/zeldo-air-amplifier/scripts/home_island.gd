@@ -493,7 +493,7 @@ func _talk_nettie() -> void:
 	if r == 0:
 		racing = true
 		race_t = 13.0
-		Game.hud.toast("GO! Run to the end of the east dock!")
+		load("res://scripts/minigame_ui.gd").start("Nettie's Dock Dash", "GO! Run to the end of the east dock in 13 seconds!", [["sprint", "Sprint"], ["jump", "Jump"]])   # UX agent: shared start card
 
 
 func _talk_rook() -> void:
@@ -768,10 +768,11 @@ func _process(delta: float) -> void:
 			Game.set_flag("race_won")
 			Game.add_glass(20)
 			Game.say([["Nettie (from way back there)", "WHAT?! Nobody's EVER— fine. FINE. 20 {cur}, it's yours. Don't tell anyone."]])
+			load("res://scripts/minigame_ui.gd").results("Nettie's Dock Dash", {"score": "%.1f s to spare" % maxf(race_t, 0.0), "reward": Game.cur(20), "won": true}, false)
 		elif race_t <= 0.0:
 			racing = false
 			Game.hud.set_timer("")
-			Game.hud.toast("Time's up! Talk to Nettie to try again.")
+			load("res://scripts/minigame_ui.gd").results("Nettie's Dock Dash", {"score": "Time's up!", "won": false, "note": "Talk to Nettie to try again"}, false)
 
 
 func _build_gloamwing() -> Node3D:

@@ -197,19 +197,19 @@ class Puffington extends Area3D:
 					queue_free()
 
 	func Bosses_pl() -> Vector3:
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if p == null or not is_instance_valid(p) or keep == null:
 			return position
 		return keep.to_local(p.global_position)
 
 	func _contact(dmg: int) -> void:
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if p == null or not is_instance_valid(p) or hurt_cd > 0.0:
 			return
 		var gp: Vector3 = get_parent().to_global(position + Vector3(0, 1.0, 0))
 		if p.global_position.distance_to(gp) < 2.0 * model.scale.x and Game.can_act():
 			hurt_cd = 1.0
-			Game.damage(dmg, gp)
+			Game.damage_body(p, dmg, gp)
 
 	func _wall_bonk() -> void:
 		Sfx.play("explosion", 0.1, -6.0)
@@ -441,7 +441,7 @@ class Octavo extends Area3D:
 			Game.hud.boss_bar("Professor Octavo", (float(2 - phase) * 3.0 + float(3 - hits)) / 6.0)
 
 	func _plv() -> Vector3:
-		var p = Game.player
+		var p = Game.target_near(global_position)
 		if p == null or not is_instance_valid(p) or keep == null:
 			return Vector3(0, 0, BOSS_Z)
 		return keep.to_local(p.global_position)
@@ -543,7 +543,7 @@ class Octavo extends Area3D:
 			var pp: Vector3 = (pn as Node3D).position + position
 			if Vector2(pl.x - pp.x, pl.z - pp.z).length() < 1.6 and pl.y < 1.1:
 				hurt_cd = 1.2
-				Game.damage(2, keep.to_global(pp))
+				Game.damage_body(Game.target_near(global_position), 2, keep.to_global(pp))
 				return
 
 	func _slam() -> void:
@@ -558,7 +558,7 @@ class Octavo extends Area3D:
 		var pl := _plv()
 		if Vector2(pl.x - target.x, pl.z - target.z).length() < 2.4 and Game.can_act() and hurt_cd <= 0.0:
 			hurt_cd = 1.0
-			Game.damage(2, gp)
+			Game.damage_body(Game.target_near(global_position), 2, gp)
 		_clear_tip()
 		tip = StuckTip.new()
 		tip.boss = self

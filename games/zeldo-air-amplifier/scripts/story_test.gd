@@ -144,6 +144,7 @@ func _run() -> void:
 	hud.title.visible = false
 	get_tree().paused = false
 	Game.unlock_time = 0.0
+	preload("res://scripts/minigame_ui.gd").allow_retry = false   # UX agent: no "Play again?" choice for the auto-answerer
 	main.on_game_start()
 	await frames(5)
 	check("title skipped, story started", Game.objective == "Talk to Grandma Oona", Game.objective)

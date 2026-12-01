@@ -68,6 +68,7 @@ func _ready() -> void:
 	hud.title_open = false
 	hud.title.visible = false
 	get_tree().paused = false
+	preload("res://scripts/minigame_ui.gd").allow_retry = false   # UX agent: no "Play again?" choice for the auto-answerer
 	main.on_game_start()
 	# --- buses
 	for b in ["Master", "Music", "SFX", "Ambience", "Voice"]:

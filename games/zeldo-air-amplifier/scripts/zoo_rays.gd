@@ -12,6 +12,7 @@ const ZM = preload("res://scripts/zoo_models.gd")
 const CM = preload("res://scripts/char_models.gd")
 const Toon = preload("res://scripts/toon.gd")
 const Spot = preload("res://scripts/zoo_spot.gd")
+const MG = preload("res://scripts/minigame_ui.gd")   # UX agent: shared minigame start / score / results cards
 
 const RX := 10.0
 const RZ := 7.0
@@ -169,13 +170,13 @@ func start_wrangle() -> void:
 		r["vel"] = Vector2.ZERO
 		r["goal"] = _rand_goal()
 		(r["spot"] as Node).set("enabled", false)
-	Game.hud.toast("RAY WRANGLE! Wade in and shoo all five rays into the pen. They swim away from you!", 4.0)
+	MG.start("Ray Wrangle", "Wade in and shoo all five rays into the pen. They swim away from you!", [["move", "Wade"]])
 	Sfx.play("score_ding")
 
 
 func _end_wrangle(won: bool) -> void:
 	game_on = false
-	Game.hud.set_timer("")
+	MG.score("")
 	_release_in = 3.0
 	if won:
 		wins += 1
@@ -213,7 +214,7 @@ func tick(delta: float, wren: Vector3) -> void:
 				(r["spot"] as Node).set("enabled", true)
 	if game_on:
 		game_left -= delta
-		Game.hud.set_timer("Ray Wrangle   penned %d/%d   %d s" % [penned_count(), rays.size(), int(ceil(game_left))])
+		MG.score("Ray Wrangle   penned %d/%d   %d s" % [penned_count(), rays.size(), int(ceil(game_left))])
 	for i in rays.size():
 		var r: Dictionary = rays[i]
 		var p: Vector2 = r["pos"]
