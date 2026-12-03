@@ -306,6 +306,8 @@ class WelcomeSigns extends Node:
 	func _ready() -> void:
 		name = "WelcomeSigns"
 		for i in 3:
+			if not is_inside_tree():   # the world reloaded while we waited
+				return
 			await get_tree().physics_frame
 		var nodes := {"Monkeyshine Isle": world.monkey_isle, "Spike Sands": world.volley, "Hoofbeat Isle": world.hoofbeat,
 			"Veggie Survival Island": world.veggie_isle, "Dolphin Disco Isle": world.beegee_isle, "Puddlewick Zoo": world.zoo_isle,

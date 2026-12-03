@@ -242,6 +242,8 @@ func _boot_run(ambient: bool) -> void:
 		for c in Game.island_kinds:
 			_near_cells[c] = true
 		ambient_sites = await Grass.auto_scatter(self, _ambient_spawn)
+		if not is_inside_tree() or Game.main != self:
+			return   # the scene was reloaded meanwhile
 	else:
 		ambient_done = true
 	# a step per frame from here: a signal (not an await) so a scene reload
@@ -287,6 +289,8 @@ var _boot_wait := 2            # let the title's first frames draw before the he
 
 
 func _boot_tick() -> void:
+	if not is_inside_tree():
+		return   # the scene was reloaded: this one is on its way out
 	if _boot_wait > 0:
 		_boot_wait -= 1
 		return
@@ -302,9 +306,9 @@ func _boot_tick() -> void:
 
 ## The rest of the grass and the critters, once every island exists.
 func _boot_far_ambient() -> void:
-	var t2 := Time.get_ticks_usec()
-	var sites: Dictionary = await Grass.auto_scatter(self, _ambient_spawn, _near_cells)
-	_boot_worst = maxi(_boot_worst, Time.get_ticks_usec() - t2)
+	var sites: Dictionary = await Grass.auto_scatter(self, _ambient_spawn, _near_cells)   # an island per frame
+	if not is_inside_tree() or Game.main != self:
+		return   # the scene was reloaded meanwhile
 	for k in sites:
 		if sites[k] is Array and ambient_sites.get(k) is Array:
 			(ambient_sites[k] as Array).append_array(sites[k])
@@ -320,7 +324,8 @@ func _boot_step() -> void:
 		return
 	if world.title_step_next() or (_finishing and not world.is_built()):
 		world.build_step()
-		_recull()
+		if not world.step_was_load():
+			_recull()
 		return
 	_boot_post_world()
 
@@ -379,11 +384,11 @@ func _ambient_finish(sites: Dictionary) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit:
 		sites["roof"] = hit.position
-	preload("res://scripts/living_world.gd").add_sites(self, sites)   # living world: roof cats, hives, harbours
+	load("res://scripts/living_world.gd").add_sites(self, sites)   # living world: roof cats, hives, harbours
 	ambient_sites = sites
 	critters = Critters.setup(self, sites)
-	add_child(preload("res://scripts/living_world.gd").new())   # living world: villager routines, night bell
-	add_child(preload("res://scripts/weather_moments.gd").new())   # living world: rainbow, dawn fog, aurora, meteors
+	add_child(load("res://scripts/living_world.gd").new())   # living world: villager routines, night bell
+	add_child(load("res://scripts/weather_moments.gd").new())   # living world: rainbow, dawn fog, aurora, meteors
 	if OS.get_cmdline_user_args().size() > 0:
 		var clumps := 0
 		for g in get_tree().get_nodes_in_group("cuttable_grass"):
@@ -1168,9 +1173,9 @@ func _autoshot(dir: String) -> void:
 		var cr = _slot_near("crab", home.spawn_point())
 		if cr:
 			shots.append(_look_at_view("45_beach_crab", cr["pos"], 3.2, 1.2, {"pitch": -0.38}))
-		shots.append_array(preload("res://scripts/living_world.gd").debug_views(self))   # --only=LW : living world
+		shots.append_array(load("res://scripts/living_world.gd").debug_views(self))   # --only=LW : living world
 	shots.append_array(preload("res://scripts/isle_extras.gd").debug_views(self))   # --only=XT : island extras (islandcontent agent)
-	shots.append_array(preload("res://scripts/ux_views.gd").debug_views(self))   # --only=UX : arrival views at every custom island (UX agent)
+	shots.append_array(load("res://scripts/ux_views.gd").debug_views(self))   # --only=UX : arrival views at every custom island (UX agent)
 	# --only=4 renders just the views whose names start with "4" (ambient views)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):

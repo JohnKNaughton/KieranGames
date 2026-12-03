@@ -188,8 +188,11 @@ static func _hittables(root: Node, out: Array) -> void:
 ## `skip` (staged boot): cells already scattered by an earlier call.
 static func auto_scatter(main: Node3D, spawn: Vector3 = Vector3.INF, skip: Dictionary = {}) -> Dictionary:
 	var sites := {"grass": [], "beach": [], "dock": [], "edge": [], "hub": [], "home": [], "patches": [], "spawn": spawn}
+	var tree := main.get_tree()
 	for i in 2:
-		await main.get_tree().physics_frame
+		await tree.physics_frame
+		if not is_instance_valid(main) or not main.is_inside_tree() or Game.main != main:
+			return sites   # the scene was reloaded meanwhile
 	var space := main.get_world_3d().direct_space_state
 	var zones: Array = []
 	_decal_zones(main, zones)
@@ -202,10 +205,15 @@ static func auto_scatter(main: Node3D, spawn: Vector3 = Vector3.INF, skip: Dicti
 		root = Node3D.new()
 		root.name = "CuttableGrass"
 		main.add_child(root)
-	for cell in Game.island_kinds:
+	for cell in Game.island_kinds.keys():
 		var kind: String = Game.island_kinds[cell]
 		if kind == "keep" or skip.has(cell):
 			continue
+		if not skip.is_empty():   # staged far pass: an island per frame behind the title
+			await tree.process_frame
+			if not is_instance_valid(main) or not main.is_inside_tree() or Game.main != main:
+				return sites   # the scene was reloaded meanwhile
+			space = main.get_world_3d().direct_space_state
 		var c: Vector3 = Game.cell_center(cell.x, cell.y)
 		var step := 3.5 if kind != "small" else 4.0
 		var R := 74.0

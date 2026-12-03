@@ -1,34 +1,36 @@
-# ZAA: how we build it (notes for future sessions)
+# Goober Lagoon: how we build it (notes for future sessions)
 
-Zeldo Air Amplifier is a family-and-friends Wind Waker-style sailing adventure. It's built entirely from GDScript, with no asset files: models, music, sound and voices are all generated in code. It's played on a TV with PS5-style controllers, solo or in couch co-op.
+Goober Lagoon ("Goober" for short; it was called Zeldo Air Amplifier / ZAA until 2026-11-30) is a family-and-friends Wind Waker-style sailing adventure. It's built entirely from GDScript, with no asset files: models, music, sound and voices are all generated in code. It's played on a TV with PS5-style controllers, solo or in couch co-op.
 
 ## Folders and the pipeline
-- `VIBECODINGFRIENDS/ZeldoAirAmplifier_dev`: the only place agents edit. It is not a git repo.
-- `VIBECODINGFRIENDS/ZeldoAirAmplifier`: the playtest copy. The Desktop shortcut "ZAA Playtest" runs it. Only the lead copies tested builds into it.
-- `KieranGames/games/zeldo-air-amplifier`: the git home, on `main`. Never commit `Play.bat` (it contains a local user path), `.godot/` or `*.import`.
+- `VIBECODINGFRIENDS/GooberLagoon_dev`: the only place agents edit. It is not a git repo.
+- `VIBECODINGFRIENDS/GooberLagoon`: the playtest copy. The Desktop shortcut "Goober Playtest" runs it. Only the lead copies tested builds into it.
+- `KieranGames/games/goober-lagoon`: the git home, on `main`. Never commit `Play.bat` (it contains a local user path), `.godot/` or `*.import`.
 - To ship a build:
   1. Copy dev to a scratch snapshot and rename `config/name` to "... STAGE" so it doesn't touch real saves.
   2. Import, then run the parse check.
   3. Run all four suites in parallel.
-  4. If they're green, copy `scripts/` and `scenes/` into the playtest folder, restoring the name "Zeldo Air Amplifier".
+  4. If they're green, copy `scripts/` and `scenes/` into the playtest folder, restoring the name "Goober Lagoon". Copy project.godot too (dev's says "Goober Lagoon DEV").
   5. Do a muted boot check.
   6. Copy into KieranGames, commit and push.
 - Always snapshot. Agents keep editing dev, so a live folder is never a stable test target.
 
 ## Running Godot (the user's rule: ALWAYS MUTED)
-- Godot: the Godot 4.6.2 console exe from your local install (the "ZAA Playtest" shortcut points at it; see Play.bat).
+- Godot: the Godot 4.6.2 console exe from your local install (the "Goober Playtest" shortcut points at it; see Play.bat).
 - Every launch uses `--audio-driver Dummy`. Add `--headless` unless you need pixels (screenshots).
 - Parse check: `--headless --audio-driver Dummy --path <proj> --quit` (exit 0, no "SCRIPT ERROR").
 - Suites, each printing `==== X TEST DONE ====`:
 
   | Suite | Last green count | Notes |
   |---|---|---|
-  | `res://scenes/story_test.tscn` | 1046 / 0 | whole game; give it a 30-min timeout |
-  | `res://scenes/side_test.tscn` | 685 / 0 | |
+  | `res://scenes/story_test.tscn` | 1183 / 0 | whole game; give it a 30-min timeout |
+  | `res://scenes/side_test.tscn` | 822 / 0 | |
   | `res://scenes/engine_test.tscn` | 0 failed | |
   | `res://scenes/audio_test.tscn` | 0 failed | |
 
-  Smaller focused suites: `coop_test`, `ux_test`, `photo_test`.
+  Smaller focused suites (last green): `coop_test` 64/0, `ux_test` 48/0, `spout_test` 26/0, `photo_test` 26/0. Fast filter: `side_test.tscn -- --steps=isles,trivia` (add `--give=all` to give every item).
+- Test waits count physics steps and game time, never process frames or wall-clock time (headless runs uncapped, and a loaded machine runs fewer physics steps per second). Wait on a condition, not a frame count; that one rule fixed most of the flaky tests on 2026-11-30.
+- Camera: `scenes/cam_shots.tscn -- --camshot=<dir>` is a hands-off camera tour. Big props that may block the view can opt into fading with `add_to_group("cam_fade")`.
 - Screenshots: `-- --shot=<dir> --only=<prefix>`. Read the PNGs: looking is how you catch real problems.
 - Perf: `-- --perf [--perfview=a,b]`. Boot timing: `-- --boottime --bootquit`.
 - Staged boot (main.gd `_boot_run`, world_islands.gd `_boot_steps`): a normal launch builds only what the title flyover at Gullhaven's dock can see, then the rest of the world one step per frame behind the title. Starting a game calls `main.finish_boot()`. Tests (main under a test scene), Continue, `--shot`, `--perf` and `-- --syncboot` build everything in `_ready` as before. New world content: add it as a step in `_boot_steps` (mark it near only if it's visible from the home dock), and keep far scripts `load()`ed at build time, not `preload()`ed by world_islands.gd.
@@ -53,6 +55,7 @@ Each brief is self-contained. Include:
   - `Sfx` voice, play and emitter groups
   - `Story`: SIDE_QUESTS, SHARDS, give_shard
   - `Ocean.height_at`
+- **Where new islands go (the user's rule, 2026-12-02):** every new standard island goes in the SOUTH grid, a second 5x5 directly below the first (cells (0..4, 5..9); chart A6-E10). Fill it starting at the cell straight south of Gullhaven, (0,5), then the empty cell closest to it: (0,5) Pikpik Island, then (1,5), (0,6), (1,6), (2,5), (0,7)... Don't squeeze new islands into the old grid or move its small islands for them any more; the "takes a cell" rule below is history.
 - Custom islands follow the same pattern. Look at beegee/zoo/lullaby/battle in `world_islands.gd`. When an island takes a cell, the small island already there moves next door, keeping its `id` and `secret_id`, with at most 2-3 per cell.
 - Economy rules: Gem Shards only in sets of 4 (economy_steps checks this). The currency is rubies, written with `{cur}` or `Game.cur(n)`.
 - Ask agents for a final report with test counts, files touched and known issues. Route every failure to the agent who owns that area.
@@ -67,19 +70,38 @@ Each brief is self-contained. Include:
 - **Visual clarity is a must**, like early Nintendo games: grandma-friendly, uncluttered, readable from the couch.
   - The overworld is gentle; dungeons keep Classic Zelda difficulty.
   - Guidance stays minimal: hints only when idle or stuck.
-  - Tools make things easier, never possible: everything is approachable early.
+  - Tools make things easier but are never required: everything is approachable early.
 - Keep frame rates high on the user's iGPU laptop (Intel Arc 140V): MultiMesh, baking, LODs, animate only near the camera, no real lights for effects.
 
-## State at the end of 2026-11-28
-- Shipped and green: the build described in `KieranGames` commit history. It includes:
-  - the Windmere spiral city with its cathedral
-  - the Moonwell Orrery dungeon
-  - couch co-op for up to 8 players
-  - photo mode and house decorating
-  - the Northern War Front
-  - Dolphin Disco Isle with its Disco Pearls
-  - horse stunts
-  - island extras and the UX pass
-- **Unfinished: the visual clarity / gentle overworld pass.** It was interrupted by the account's weekly usage limit. Its partial edits exist ONLY in the dev copy and were NOT shipped.
-  - Next session: run the parse check and all suites on dev first, then either finish that pass (see BACKLOG.md) or revert the unfinished parts.
-- Open ideas are in `BACKLOG.md`.
+## Things that are easy to get wrong
+- Names: the game is **Goober Lagoon**, the talking boat is **Old Rudder** (a carved seal figurehead; he was "Crankshaw"), the overworld crabs and gulls are the **goobers**. Internal ids such as `crankshaw_face` and `talk_crankshaw` kept their old names on purpose.
+- Controls at the helm: ✕ hops (triple hop like on foot), ○ raises and lowers the sail, D-pad ↓ fires the harpoon. On foot with Spout equipped: R1 fires, D-pad ↓ switches nozzles; without Spout, R1 is sprint.
+- Island name cards show only near an island: register new islands with `Game.add_island_spot(name, centre, radius)`.
+- Overworld falls, drowning and hazards do a "Whoops!" back to the last safe step with no damage (`Game.hazard()`, `player.whoops()`); dungeons (`Game.in_dungeon(pos)`) keep classic damage. Enemy difficulty stays as it is: the user likes it.
+- Interactables get the shared bobbing icon from `interact_cue.gd` automatically (anything with `npc_name`); use `set_meta("cue", ...)` or `set_meta("no_cue", true)` to adjust.
+- Toasts go through one queue in hud.gd (`toast(text, time, prio)`); don't build a second message system.
+- Staged boot: see above. Windmere builds in 14 steps (`windmere.build_steps`).
+
+## State at the end of 2026-11-30
+- Shipped and green (all four suites plus the focused ones) to the playtest folder and KieranGames `main`. That day's round added:
+  - the rename to Goober Lagoon, a new title logo, and Old Rudder's seal makeover
+  - the visual-clarity / gentle-overworld pass: HUD declutter and one-message queue, bigger TV text, idle-only guidance, the newcomer camera, landing flags and stone paths, one interact cue, less clutter, "Whoops!" respawns, and goober variety
+  - Windmere rebuilt as a parkour city (rooftops, sky bridges, aqueduct, zip lines, rooftop folk, the Sky Road Dash)
+  - the new Spout water pack (4 nozzles, a tank, a gauge) and boat hops (triple hop with a barrel roll)
+  - co-op round 3 (helper climbing, glider flock, horse somersault, saved roster), a faster staged boot, the quit-crash fix, and a flaky-test cleanup
+- Open items are in `BACKLOG.md`.
+
+## State at the end of 2026-12-02
+- Shipped and green (story 1183/0, side 822/0, engine, audio, coop 64/0, ux 48/0, spout 26/0, photo 26/0, and a driven title-screen run 3/3) to the playtest folder and KieranGames `main`. That round added:
+  - the title screen: "Start new Goober Lagoon adventure" (each new adventure is its own save file), Load Runs (the three most recent runs), and the JohnBOX Games party menu with four placeholder games (`johnbox.gd`)
+  - Bubble Bath, a couch co-op minigame (`bubble_bath.gd`)
+  - a smoother title flyover (the longest boot step went from ~1 s to ~0.2 s), Old Rudder's lid, the Spout pack on co-op helpers
+  - two fixes for awaits that crashed when the world reloaded (`main._boot_tick`, `isle_extras._late_snap`) and two race fixes in the co-op tests
+- **In the dev copy only, NOT shipped and NOT tested together** (the session's agents were cut off by a sign-in expiry, some mid-edit):
+  - the south 5x5 grid (rows 5-9, chart North/South sheets), finished and tested alone
+  - pause menu > System > "Reset island" (`island_reset.gd`, `Game.reset_island()`), finished and tested alone (90/0 in a driven run); also adds `is_inside_tree()` guards in landmarks, activities and world_bombs
+  - Monkeysphere Island (1,5) and the shared split screen `split_views.gd`, finished (side 1109/0, story 1470/0 on a dev snapshot)
+  - Pikpik Island (0,5): the core (squad, camera, controls) is finished; the level was in its final pass (fix the Nav.clear() first-sample height jam in pikpik_squad.gd, then every gate and treasure with the real squad)
+  - Fall Dudes (0,6): part-built, interrupted mid-edit
+  - Trivia Murder Party 0 lobby (JohnBOX's first real game, `tmp0_*.gd`): part-built, interrupted
+  - Next session: parse check on dev first, then finish or set aside the interrupted pieces, then one combined snapshot with all suites.

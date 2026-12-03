@@ -230,26 +230,52 @@ func gh(x: float, z: float) -> float:
 # ================================================================ build
 
 func build(w) -> void:
+	for st in build_steps(w):
+		(st as Callable).call()
+
+
+## Boot time: build() in pieces, in order (a staged boot runs one per frame).
+func build_steps(w) -> Array:
+	return [_b_ground.bind(w), _b_water, _b_villages, _b_folk, _b_pyramids, _b_shows.bind(w)]
+
+
+func _b_ground(w) -> void:
+	set_process(false)   # until every piece exists
 	world = w
 	position += OFFSET
 	props_body = StaticBody3D.new()
 	props_body.name = "VeggieProps"
 	add_child(props_body)
 	_terrain()
+
+
+func _b_water() -> void:
 	_river()
 	_volcano_bits()
 	_stairs()
 	_springs()
 	_tube()
 	_bridge()
+
+
+func _b_villages() -> void:
 	_villages()
 	_cove()
 	_plants()
+
+
+func _b_folk() -> void:
 	_folk()
 	GM.bake(self)
+
+
+func _b_pyramids() -> void:
 	pyramids = PyramidScript.new()
 	add_child(pyramids)
 	pyramids.build(self)
+
+
+func _b_shows(w) -> void:
 	trivia = TriviaScript.new()
 	add_child(trivia)
 	trivia.build(self)
@@ -261,6 +287,7 @@ func build(w) -> void:
 	asparagus.position = position + ISLET
 	w.add_child(asparagus)
 	asparagus.build(w)
+	set_process(true)
 	if "--vperf" in OS.get_cmdline_user_args():
 		_vperf.call_deferred()
 

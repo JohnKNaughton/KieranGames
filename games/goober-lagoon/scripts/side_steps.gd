@@ -368,6 +368,7 @@ static func run(T) -> void:
 	await preload("res://scripts/island_extras_steps.gd").run(T)   # custom islands' extra activities (islandcontent agent)
 	await preload("res://scripts/ux_steps.gd").run(T)   # shared minigame UI, activities, prompts, go-ashore at every custom island (UX agent)
 	await preload("res://scripts/gentle_steps.gd").run(T)   # no fall/drown/hazard damage overworld ("Whoops!"), goober variety (gentle agent)
+	await preload("res://scripts/bubble_bath_steps.gd").run(T)   # Bubble Bath at Giant's Bathtub (bubble bath agent)
 	# --- completion
 	var comp: Dictionary = Story.completion()
 	T.check("completion: percent + parts", int(comp["percent"]) > 0 and int(comp["percent"]) <= 100 and (comp["parts"] as Array).size() >= 8, str(comp["percent"]))

@@ -10,6 +10,7 @@ extends CharacterBody3D
 ## Owned and spawned by coop.gd.
 
 const Roster = preload("res://scripts/coop_roster.gd")
+const SpoutLook = preload("res://scripts/waterpack_model.gd")
 const Toon = preload("res://scripts/toon.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Ocean = preload("res://scripts/ocean.gd")
@@ -17,6 +18,19 @@ const Arrow = preload("res://scripts/arrow.gd")
 const PL = preload("res://scripts/player.gd")          # P1's move numbers (climb, wall kick, flips, dive)
 const GliderS = preload("res://scripts/glider.gd")
 const GM = preload("res://scripts/gfx_mesh.gd")
+
+## Where each character wears the pack (feet at y 0, facing +Z) and how big:
+## snug against a round belly, a carrot's cone, a monkey's back...
+const PACK_FIT := {
+	"momo": [Vector3(0, 0.62, -0.47), 0.72],
+	"sprout": [Vector3(0, 0.85, -0.44), 0.72],
+	"ottie": [Vector3(0, 0.72, -0.36), 0.7],
+	"ribbit": [Vector3(0, 0.62, -0.49), 0.7],
+	"pip": [Vector3(0, 0.7, -0.36), 0.7],
+	"cappy": [Vector3(0, 0.62, -0.52), 0.72],
+	"juni": [Vector3(0, 0.67, -0.34), 0.66],
+	"bun": [Vector3(0, 0.68, -0.35), 0.68],
+}
 
 const LAYER := 1 << 12            # helpers' own physics layer (bit 13)
 const WALK := 6.5
@@ -105,6 +119,7 @@ var skid_dir := Vector3.FORWARD
 var spout_charge := 0.0
 var spout_used := ""             # last Spout nozzle fired (tests)
 var backpack: Node3D             # a little Spout on their back while P1 has him slotted
+var pack_tail: Node3D            # an upright (monkey) tail that has to make room for it
 var wing: Node3D                 # their own hang glider (state "glide")
 var glide_speed := 0.0
 var glide_heading := 0.0
@@ -162,12 +177,10 @@ func _ready() -> void:
 	tag.render_priority = 10
 	tag.outline_render_priority = 9
 	add_child(tag)
-	# mini Spout (P1's water tank, helper-sized) and a hang glider of their own
+	# mini Spout (P1's water pack, helper-sized; set_character straps it on) and
+	# a hang glider of their own
 	backpack = Node3D.new()
-	model.add_child(backpack)
-	backpack.position = Vector3(0, 0.85, -0.28)
-	Toon.box(backpack, Vector3(0.34, 0.42, 0.22), Color("3fb8b0"), Vector3.ZERO)
-	Toon.box(backpack, Vector3(0.2, 0.08, 0.24), Color("d9a84a"), Vector3(0, 0.24, 0))
+	SpoutLook.build_light(backpack)
 	backpack.visible = false
 	wing = Node3D.new()
 	wing.position = Vector3(0, 1.85, 0)
@@ -198,9 +211,16 @@ func set_player(n: int, c: Color) -> void:
 func set_character(i: int) -> void:
 	char_i = posmod(i, Roster.count())
 	if char_node and is_instance_valid(char_node):
+		char_node.remove_child(backpack)
 		char_node.queue_free()
 	char_node = Roster.build(char_i, col)
 	model.add_child(char_node)
+	# on the character itself, so the pack flips and leans along with them
+	var fit: Array = PACK_FIT.get(str(Roster.entry(char_i)["id"]), PACK_FIT["ottie"])
+	backpack.position = fit[0]
+	backpack.scale = Vector3.ONE * float(fit[1])
+	char_node.add_child(backpack)
+	pack_tail = char_node.find_child("Tail", true, false) as Node3D
 
 
 func char_name() -> String:
@@ -282,6 +302,8 @@ func _physics_process(delta: float) -> void:
 	if just("jump"):
 		jump_buf = 0.18
 	backpack.visible = Game.slot_item == "spout"
+	if pack_tail != null:
+		pack_tail.rotation.x = -1.4 if backpack.visible else 0.0      # out from under the pack
 	model.visible = invuln <= 0.0 or int(invuln * 16.0) % 2 == 0
 	sword.visible = Game.has("sword")
 	var locked: bool = not Game.can_act() or str(p.state) == "cutscene"
@@ -1103,7 +1125,8 @@ func _spout(delta: float) -> void:
 						c.on_water(self)
 	# [spout hook] draw this helper's jets with P1's pooled Spout effects (waterpack.gd helper_fx)
 	if pk != null and is_instance_valid(pk) and pk.has_method("helper_fx") and backpack != null:
-		pk.helper_fx(self, nz, backpack.global_position, f)
+		(backpack.get_node("SpoutModel/Jets") as Node3D).rotation.x = PI * 0.5 if nz == "turbo" else 0.0
+		pk.helper_fx(self, nz, backpack.global_transform, f)
 	spout_used = nz
 
 

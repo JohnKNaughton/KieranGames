@@ -138,7 +138,9 @@ var title_panel: PanelContainer
 var title_settings_list: VBoxContainer
 var credits_clip: Control
 var credits_label: Label
-var title_state := "logo"     # logo | main | settings | credits | confirm_new
+var title_state := "logo"     # logo | main | runs | johnbox | settings | credits | confirm_new
+var title_runs: Array = []    # Game.recent_runs() as listed on the Load Runs screen
+var johnbox: Control          # johnbox.gd, built the first time it is opened
 var title_idx := 0
 var title_entries: Array = []
 var _title_live := false
@@ -2321,13 +2323,13 @@ func _build_title() -> void:
 	title.add_child(title_prompt)
 	title_menu = VBoxContainer.new()
 	title_menu.add_theme_constant_override("separation", 6)
-	_anchor(title_menu, 0.5, 1, -220, -360, 440, 300)
+	_anchor(title_menu, 0.5, 1, -320, -420, 640, 340)
 	title.add_child(title_menu)
 	title_footer = W.GlyphRow.new()
 	# clicking the footer ("Back") backs out of Settings / Credits / Start over? with a mouse
 	title_footer.mouse_filter = Control.MOUSE_FILTER_STOP
 	title_footer.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT 				and title_state in ["settings", "credits", "confirm_new"]:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT 				and title_state in ["settings", "credits", "confirm_new", "runs", "johnbox"]:
 			Game.pressed("confirm")
 			Game._press_ms["cancel"] = Time.get_ticks_msec()
 			Game._press_frame["cancel"] = Engine.get_physics_frames())
@@ -2487,16 +2489,20 @@ func _title_tick(_delta: float) -> void:
 			if Game.pressed("cancel") or Game.pressed("menu"):
 				UI.play_ui("back")
 				_title_main()
-		"confirm_new":
+		"confirm_new", "runs":
 			_title_menu_input()
+		"johnbox":
+			_johnbox_input()
 
 
 func _title_footer() -> void:
 	match title_state:
 		"logo":
 			title_footer.set_items([])
-		"main", "confirm_new":
-			title_footer.set_items([["nav", "Choose"], ["confirm", "Select"]] + ([["cancel", "Back"]] if title_state == "confirm_new" else []))
+		"main", "confirm_new", "runs":
+			title_footer.set_items([["nav", "Choose"], ["confirm", "Select"]] + ([["cancel", "Back"]] if title_state != "main" else []))
+		"johnbox":
+			title_footer.set_items([["nav", "Choose"], ["confirm", "Poke it"], ["cancel", "Back"]])
 		"settings":
 			title_footer.set_items([["nav", "Choose / change"], ["confirm", "Toggle"], ["cancel", "Back"]])
 		"credits":
@@ -2509,10 +2515,16 @@ func _title_main() -> void:
 	title_panel.visible = false
 	credits_clip.visible = false
 	title_art.visible = true
-	title_entries = []
-	if Game.has_save():
-		title_entries.append("continue")
-	title_entries.append_array(["new", "settings", "credits", "quit"])
+	if johnbox != null:
+		johnbox.visible = false
+	var first := title_entries.is_empty()
+	title_runs = Game.recent_runs()
+	title_entries = ["new"]
+	if not title_runs.is_empty():
+		title_entries.append("runs")
+		if first:
+			title_idx = 1   # a returning player lands on Load Runs
+	title_entries.append_array(["johnbox", "settings", "credits", "quit"])
 	title_idx = clampi(title_idx, 0, title_entries.size() - 1)
 	_draw_title()
 	_title_footer()
@@ -2524,12 +2536,12 @@ func _draw_title() -> void:
 	title_menu.visible = true
 	for c in title_menu.get_children():
 		c.queue_free()
-	var names := {"continue": "Continue", "new": "New Game", "settings": "Settings", "credits": "Credits", "quit": "Quit",
+	var names := {"new": "Start new Goober Lagoon adventure", "runs": "Load Runs", "johnbox": "JohnBOX Games", "back": "Back", "settings": "Settings", "credits": "Credits", "quit": "Quit",
 		"yes_new": "Start a new adventure", "no_new": "Go back"}
-	if title_state == "confirm_new":
-		var q := _label("Start over? Your save will be replaced.", 22, UI.GOLD_SOFT, 6)
+	if title_state == "confirm_new" or title_state == "runs":
+		var q := _label("Pick a run" if title_state == "runs" else "Your oldest listed run will drop off Load Runs.", 22, UI.GOLD_SOFT, 6)
 		q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		q.custom_minimum_size = Vector2(440, 40)
+		q.custom_minimum_size = Vector2(640, 40)
 		title_menu.add_child(q)
 	for i in title_entries.size():
 		var row := W.ListRow.new()
@@ -2537,9 +2549,11 @@ func _draw_title() -> void:
 		row.centered = true
 		row.fs = 30
 		row.selected = i == title_idx
-		row.custom_minimum_size = Vector2(440, 50)
-		if title_entries[i] == "continue":
-			row.tag = _save_summary()
+		row.custom_minimum_size = Vector2(640, 50)
+		if str(title_entries[i]).begins_with("run:"):
+			var run: Dictionary = title_runs[int(str(title_entries[i]).substr(4))]
+			row.text = _run_when(int(run["time"]))
+			row.tag = _save_summary(run["data"])
 		var idx := i
 		row.hovered.connect(func() -> void:
 			if title_idx != idx:
@@ -2547,7 +2561,7 @@ func _draw_title() -> void:
 				UI.play_ui("move")
 				_draw_title())
 		row.clicked.connect(func() -> void:
-			if _starting or not (title_state == "main" or title_state == "confirm_new") or idx >= title_entries.size():
+			if _starting or not (title_state in ["main", "confirm_new", "runs"]) or idx >= title_entries.size():
 				return
 			_title_ok()   # swallow the click's own confirm press
 			title_idx = idx
@@ -2555,12 +2569,18 @@ func _draw_title() -> void:
 		title_menu.add_child(row)
 
 
-## Short tag for the Continue row, e.g. "1/3 Sigils".
-func _save_summary() -> String:
-	var d: Dictionary = Game._read_save()
-	if d.is_empty():
-		return ""
-	var fl: Dictionary = d.get("flags", {})
+## When a run was last saved, local time, e.g. "Dec 2, 4:05 PM".
+func _run_when(unix: int) -> String:
+	var bias: int = int(Time.get_time_zone_from_system()["bias"]) * 60
+	var d := Time.get_datetime_dict_from_unix_time(unix + bias)
+	var mons: Array = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+	var h := int(d["hour"])
+	return "%s %d, %d:%02d %s" % [mons[int(d["month"]) - 1], d["day"], (h + 11) % 12 + 1, d["minute"], "AM" if h < 12 else "PM"]
+
+
+## Short tag for a Load Runs row, e.g. "1/3 Sigils".
+func _save_summary(d: Dictionary) -> String:
+	var fl: Dictionary = Game._sv_dict(d, "flags")
 	var n := 0
 	for k in STORY.KEEPS:
 		if fl.get("sigil_" + k, false):
@@ -2581,12 +2601,44 @@ func _title_menu_input() -> void:
 		UI.play_ui("move")
 		_draw_title()
 	elif Game.pressed("cancel") or Game.pressed("menu"):
-		if title_state == "confirm_new":
+		if title_state == "confirm_new" or title_state == "runs":
 			UI.play_ui("back")
-			title_idx = 1 if Game.has_save() else 0
+			title_idx = 1 if title_state == "runs" else 0
 			_title_main()
 	elif _title_ok():
 		_title_activate()
+
+
+## JohnBOX Games: the party-game menu. It draws itself; input comes from here.
+func _open_johnbox() -> void:
+	title_state = "johnbox"
+	title_menu.visible = false
+	title_art.visible = false
+	if johnbox == null:
+		johnbox = _full(load("res://scripts/johnbox.gd").new())
+		johnbox.mouse_filter = Control.MOUSE_FILTER_STOP
+		title.add_child(johnbox)
+		title.move_child(johnbox, title_footer.get_index())
+		johnbox.back.connect(_close_johnbox)
+	johnbox.open()
+	_title_footer()
+
+
+func _close_johnbox() -> void:
+	UI.play_ui("back")
+	title_idx = title_entries.find("johnbox")
+	_title_main()
+
+
+func _johnbox_input() -> void:
+	for a: String in ["nav_left", "nav_right", "nav_up", "nav_down"]:
+		if _navp(a):
+			johnbox.nav(a)
+			return
+	if Game.pressed("cancel") or Game.pressed("menu"):
+		_close_johnbox()
+	elif _title_ok():
+		johnbox.choose()
 
 
 ## Title confirm. Space / A are both confirm AND jump (E is confirm AND
@@ -2605,11 +2657,27 @@ func _title_ok() -> bool:
 func _title_activate() -> void:
 	var sel: String = str(title_entries[title_idx])
 	UI.play_ui("confirm")
+	if sel.begins_with("run:"):
+		Game.SAVE_PATH = str(title_runs[int(sel.substr(4))]["path"])
+		_title_continue()
+		return
 	match sel:
-		"continue":
-			_title_continue()
+		"runs":
+			title_state = "runs"
+			title_entries = []
+			for i in title_runs.size():
+				title_entries.append("run:%d" % i)
+			title_entries.append("back")
+			title_idx = 0
+			_draw_title()
+			_title_footer()
+		"back":
+			title_idx = 1
+			_title_main()
+		"johnbox":
+			_open_johnbox()
 		"new":
-			if Game.has_save():
+			if title_runs.size() >= 3:
 				title_state = "confirm_new"
 				title_entries = ["yes_new", "no_new"]   # confirming twice starts the game
 				title_idx = 0
@@ -2620,7 +2688,7 @@ func _title_activate() -> void:
 		"yes_new":
 			_start_new_game()
 		"no_new":
-			title_idx = 1
+			title_idx = 0
 			_title_main()
 		"settings":
 			title_state = "settings"

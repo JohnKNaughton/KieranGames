@@ -44,12 +44,53 @@ static func _title_checks(t) -> void:
 	var keep_path: String = Game.SAVE_PATH
 	Game.SAVE_PATH = "user://ui_test_save.json"
 	var f := FileAccess.open(Game.SAVE_PATH, FileAccess.WRITE)
-	f.store_string("{}")
+	f.store_string('{"version": 1}')
 	f.close()
+	# another run, a damaged one and a stranger's file: only real runs are listed
+	var extra := {"user://ui_test_save_111.json": '{"version": 1}', "user://ui_test_save_222.json": "{broken", "user://ui_test_save_x.json": '{"version": 1}'}
+	for p: String in extra:
+		_write(p, extra[p])
 	h.title_open = true
 	h.title.visible = true
 	h._title_main()
-	t.check("title: Continue listed with a save", h.title_entries.size() == 5 and h.title_entries[0] == "continue", str(h.title_entries))
+	t.check("title: start, Load Runs, JohnBOX, then the rest", h.title_entries == ["new", "runs", "johnbox", "settings", "credits", "quit"], str(h.title_entries))
+	t.check("title: start row text", h.title_menu.get_child(h.title_menu.get_child_count() - 6).text == "Start new Goober Lagoon adventure")
+	t.check("runs: only runs that load are listed", h.title_runs.size() == 2, str(h.title_runs))
+	# a new adventure gets its own file and leaves the others alone
+	var run_path: String = Game.SAVE_PATH
+	Game.start_fresh_run()
+	t.check("runs: a new run never reuses a file", Game.SAVE_PATH != run_path and not Game.has_save() and Game._run_base() == "ui_test_save", Game.SAVE_PATH)
+	t.check("runs: still listed from another run", Game.recent_runs().size() == 2)
+	Game.SAVE_PATH = run_path
+	for n in [333, 444]:
+		extra["user://ui_test_save_%d.json" % n] = '{"version": 1}'
+		_write("user://ui_test_save_%d.json" % n, '{"version": 1}')
+	h._title_main()
+	t.check("runs: at most three are offered", h.title_runs.size() == 3, str(h.title_runs.size()))
+	h.title_idx = h.title_entries.find("runs")
+	await t.press("confirm")
+	await t.phys(3)
+	t.check("runs: Load Runs lists them", h.title_state == "runs" and h.title_entries == ["run:0", "run:1", "run:2", "back"], str(h.title_entries))
+	await t.press("cancel")
+	await t.phys(3)
+	t.check("runs: back", h.title_state == "main" and str(h.title_entries[h.title_idx]) == "runs", h.title_state)
+	# JohnBOX Games: open, poke all four, leave by the Back button
+	h.title_idx = h.title_entries.find("johnbox")
+	await t.press("confirm")
+	await t.phys(3)
+	t.check("johnbox: opens", h.title_state == "johnbox" and h.johnbox.visible and not h.title_menu.visible)
+	for i in 4:
+		h.johnbox.sel = i
+		await t.press("confirm")
+		await t.phys(2)
+	t.check("johnbox: every game reacts", h.johnbox.pokes == [1, 1, 1, 1], str(h.johnbox.pokes))
+	h.johnbox.sel = 2
+	await t.press("nav_down")
+	await t.phys(2)
+	t.check("johnbox: down reaches Back", h.johnbox.sel == 4, str(h.johnbox.sel))
+	await t.press("confirm")
+	await t.phys(3)
+	t.check("johnbox: Back returns to the title", h.title_state == "main" and not h.johnbox.visible and h.title_art.visible and str(h.title_entries[h.title_idx]) == "johnbox", h.title_state)
 	h.title_idx = h.title_entries.find("new")
 	h._draw_title()
 	await t.phys(3)
@@ -60,10 +101,11 @@ static func _title_checks(t) -> void:
 	Input.action_release("confirm")
 	Input.action_release("jump")
 	await t.phys(6)
-	t.check("title: New Game asks first (one press)", h.title_open and h.title_state == "confirm_new" and h.title_idx == 0, h.title_state + " idx " + str(h.title_idx))
+	t.check("title: a fourth run asks first (one press)", h.title_open and h.title_state == "confirm_new" and h.title_idx == 0, h.title_state + " idx " + str(h.title_idx))
 	await t.press("cancel")
 	await t.phys(3)
 	t.check("title: back from the prompt", h.title_state == "main" and str(h.title_entries[h.title_idx]) == "new", h.title_state)
+	h.title_idx = h.title_entries.find("johnbox")
 	await t.press("nav_down")
 	await t.phys(2)
 	t.check("title: nav moves one row", str(h.title_entries[h.title_idx]) == "settings", str(h.title_entries[h.title_idx]))
@@ -96,9 +138,17 @@ static func _title_checks(t) -> void:
 	h.title_menu.visible = false
 	h.title_state = "logo"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH))
+	for p: String in extra:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 	Game.SAVE_PATH = keep_path
 	Game.clear_buffer()
 	await t.phys(3)
+
+
+static func _write(path: String, txt: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(txt)
+	f.close()
 
 
 static func _click(t, at: Vector2) -> void:

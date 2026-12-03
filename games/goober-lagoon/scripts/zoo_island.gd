@@ -63,6 +63,7 @@ const WRANGLE_AGAIN := 15
 
 var world
 var deco: Node3D
+var _lawn
 var rays
 var aquarium
 var npcs: Array = []
@@ -108,22 +109,39 @@ var path_segs: Array = []     # [a, b, half width] (lawn tufts are cleared off t
 
 
 func build(w) -> void:
+	for st in build_steps(w):
+		(st as Callable).call()
+
+
+## Boot time: build() in pieces, in order (a staged boot runs one per frame).
+func build_steps(w) -> Array:
+	return [_b_grounds.bind(w), _b_pools, _b_exhibits, _b_aquarium, _b_tail]
+
+
+func _b_grounds(w) -> void:
+	set_process(false)   # until every piece exists
 	world = w
 	name = "PuddlewickZoo"
 	deco = Node3D.new()
 	deco.name = "Static"
 	add_child(deco)
 	Toon.land(self, R + 8.0, R, -5.0, 1.0, SAND)
-	var lawn := Toon.land(self, R - 4.0, R - 8.0, 1.0, G, GRASS)
+	_lawn = Toon.land(self, R - 4.0, R - 8.0, 1.0, G, GRASS)
 	_paths()
 	_gate()
 	_dock()
 	_scenery()
+
+
+func _b_pools() -> void:
 	rays = RayPool.new()
 	rays.position = POOL_C + Vector3(0, G, 0)
 	add_child(rays)
 	rays.build(self)
 	_tidepools()
+
+
+func _b_exhibits() -> void:
 	_otter_tower()
 	_crab_conga()
 	_seal()
@@ -132,20 +150,27 @@ func build(w) -> void:
 	_carousel()
 	_tiny_exhibit()
 	_gift_shop()
+
+
+func _b_aquarium() -> void:
 	aquarium = Aquarium.new()
 	aquarium.position = AQUA + Vector3(0, G, 0)
 	add_child(aquarium)
 	aquarium.build(self)
+
+
+func _b_tail() -> void:
 	_folk()
 	_hearts_init()
 	Toon.sign_label(self, "PUDDLEWICK ZOO", Vector3(0, G + 6.6, GATE.z + 0.6), 130, Color("ffe14a"))
-	_clear_scatter(lawn)
+	_clear_scatter(_lawn)
 	GM.bake(deco)
 	Music.register_theme("zoo", Songs.zoo(), "zoo", R + 12.0, false)
 	var snore := Node3D.new()   # the walrus pile snores (ambience_world EMIT_GROUPS)
 	snore.position = WALRUS + Vector3(0, G + 0.8, 0)
 	snore.add_to_group("audio_walrus")
 	add_child(snore)
+	set_process(true)
 
 
 # ------------------------------------------------------------------ helpers

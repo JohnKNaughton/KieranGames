@@ -765,6 +765,55 @@ func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH) or FileAccess.file_exists(SAVE_PATH + ".bak")
 
 
+# Runs: every new adventure saves to its own file next to the first one
+# (save.json, save_<unix time>.json). Older runs are never deleted; the title's
+# Load Runs screen lists the newest few. SAVE_PATH is the run being played.
+
+## SAVE_PATH without its run number or extension, e.g. "save".
+func _run_base() -> String:
+	var b := SAVE_PATH.get_file().get_basename()
+	var us := b.rfind("_")
+	return b.substr(0, us) if us > 0 and b.substr(us + 1).is_valid_int() else b
+
+
+## The most recent runs that still load, newest first: [{path, time, data}].
+func recent_runs(limit: int = 3) -> Array:
+	var dir := SAVE_PATH.get_base_dir()
+	var base := _run_base()
+	var times := {}
+	for f in DirAccess.get_files_at(dir):
+		var main_f := f.trim_suffix(".bak").trim_suffix(".tmp")
+		if not main_f.ends_with(".json"):
+			continue
+		var nm := main_f.get_basename()
+		if nm != base and not (nm.begins_with(base + "_") and nm.substr(base.length() + 1).is_valid_int()):
+			continue
+		var path := dir.path_join(main_f)
+		times[path] = maxi(int(times.get(path, 0)), int(FileAccess.get_modified_time(dir.path_join(f))))
+	var paths: Array = times.keys()
+	paths.sort_custom(func(a: String, b: String) -> bool:
+		return int(times[a]) > int(times[b]) or (int(times[a]) == int(times[b]) and a > b))
+	var out: Array = []
+	for path: String in paths:
+		if out.size() >= limit:
+			break
+		var d := _read_save(path)
+		if not d.is_empty():
+			out.append({"path": path, "time": int(times[path]), "data": d})
+	return out
+
+
+## Point SAVE_PATH at an unused file, so a new adventure replaces nothing.
+func start_fresh_run() -> void:
+	var dir := SAVE_PATH.get_base_dir()
+	var base := _run_base()
+	SAVE_PATH = dir.path_join(base + ".json")
+	var stamp := int(Time.get_unix_time_from_system())
+	while has_save():
+		SAVE_PATH = dir.path_join("%s_%d.json" % [base, stamp])
+		stamp += 1
+
+
 func request_save() -> void:
 	_save_dirty = true
 
@@ -873,12 +922,13 @@ func _parse_save_file(path: String) -> Dictionary:
 
 ## The newest save that parses: save.json, else the .bak backup, else a .tmp
 ## left by an interrupted save.
-func _read_save() -> Dictionary:
-	for path in [SAVE_PATH, SAVE_PATH + ".bak", SAVE_PATH + ".tmp"]:
+func _read_save(save_path: String = "") -> Dictionary:
+	var main_path := save_path if save_path != "" else SAVE_PATH
+	for path in [main_path, main_path + ".bak", main_path + ".tmp"]:
 		var d := _parse_save_file(path)
 		if not d.is_empty():
-			if path != SAVE_PATH:
-				push_warning("save: %s was missing or damaged; loaded %s instead" % [SAVE_PATH, path])
+			if path != main_path:
+				push_warning("save: %s was missing or damaged; loaded %s instead" % [main_path, path])
 			return d
 	return {}
 
@@ -1005,6 +1055,8 @@ func finish_continue() -> void:
 
 
 func new_game() -> void:
+	if save_enabled:
+		start_fresh_run()
 	started = true
 	request_save()
 

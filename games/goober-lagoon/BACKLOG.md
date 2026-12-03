@@ -1,22 +1,19 @@
-# ZAA backlog (sections marked BUILT are done and kept for reference)
+# Goober Lagoon backlog (sections marked BUILT are done and kept for reference)
 
-## NEXT UP: visual clarity and gentle overworld pass (interrupted 2026-11-28, partial edits in dev only, NOT shipped)
-- The user's direction: "like early Nintendo games: grandma could pick up the controller and run around aimlessly and have a good time." The overworld is forgiving, navigable and uncluttered; quests stay meaningful.
-- Decisions:
-  - Gentle overworld; Keeps, the Citadel and the Orrery keep Classic difficulty. No difficulty toggle.
-  - Minimal guidance: hints only when idle or stuck.
-- Scope:
-  - HUD decluttering, and one message at a time
-  - the objective arrow appears only after ~20 s idle
-  - fewer and gentler overworld enemies, capped at half a heart of damage
-  - no fall, drowning or hazard damage, and a "Whoops!" respawn
-  - thin out visual noise per island; make interactables, docks and paths read clearly
-  - a camera a newcomer never has to steer
-  - TV-sized, high-contrast text
-- Known camera blockers: the banana-race START pole by Monkeyshine's dock, and the volcano smoke puffs while gliding.
-- Also noted: boot time rose to ~14-17 s (the north front, Orrery and Windmere builds). Build those after the first frame.
+## Open items (as of 2026-12-02)
+- Work in progress in the dev copy only (see DEV_NOTES "State at the end of 2026-12-02"): the south grid, Reset island, Monkeysphere Island, Pikpik Island, Fall Dudes, and the Trivia Murder Party 0 lobby.
+- Real-controller testing of couch co-op: P1's pad being picked from the dialog answer, pad ids changing between sessions, 8 players on the iGPU. Everything so far was simulated.
+- Title flyover: the longest boot step is now ~0.2 s (was ~1 s), at the cost of 1-2 s longer building and more small hitches; measured on an RTX 4060, not yet on the Intel Arc iGPU. Script compile is the biggest boot cost.
+- JohnBOX noises were never heard by a person (all test runs are muted).
+- coop "helper's sword hits things" fails in a filtered coop run on the original code too (probably needs `--give=all`); it passes in the full suites.
+- Pause menu: `hud._open_menu` doesn't clear a leftover `confirm`; the pause menu can't open while a dialog is on screen (so Reset island can't help there).
+- Windmere: the narrow house-back to outer-wall gaps (~0.3 m) may trap the camera; check in a playtest. A slightly wider ledge-grab reach would make eave edges kinder (a suggestion, not requested).
+- Sea mines and naval hits keep normal damage (the user's choice, 2026-12-02).
 
-## Couch co-op drop-in multiplayer: BUILT 2026-11-28 (coop*.gd). Still to do: helper climbing and wall kicks, glider and horse for helpers, co-op save persistence
+## Visual clarity and gentle overworld pass (BUILT 2026-11-30)
+- The user's direction: "like early Nintendo games: grandma could pick up the controller and run around aimlessly and have a good time." Enemy difficulty stays as it is (the user likes it); goobers got variety instead.
+
+## Couch co-op drop-in multiplayer: BUILT 2026-11-28, round 3 on 2026-11-30 (helper climbing and wall kicks, glider flock, horse somersault, saved roster)
 - Extra controllers of the same type join as players 2+. Player 1's camera, screen and everything else stay EXACTLY as in single player.
 - On joining, a player picks from a cute roster of original characters (not Rook).
 - Helpers can run, jump, use the moves, hop on the boat, fight enemies, and collect items into the shared pool. Only upsides, except that damage they take comes out of the shared health pool.

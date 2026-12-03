@@ -28,6 +28,8 @@ var paths := {}              # island name -> stone count
 func _ready() -> void:
 	name = "Landmarks"
 	for i in 6:
+		if not is_inside_tree():   # the world reloaded while we waited
+			return
 		await get_tree().physics_frame
 	if world == null:
 		return
@@ -35,6 +37,8 @@ func _ready() -> void:
 	var tries := 0
 	while ws != null and (ws.placed as Array).is_empty() and tries < 30:
 		tries += 1
+		if not is_inside_tree():
+			return
 		await get_tree().physics_frame
 	if ws != null:
 		for e in ws.placed:

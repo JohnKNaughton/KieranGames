@@ -24,9 +24,12 @@ func setup(w) -> void:
 
 
 func _ready() -> void:
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	await get_tree().process_frame
+	for i in 3:
+		if not is_inside_tree():   # the world reloaded while we waited
+			return
+		await get_tree().physics_frame
+	if not is_inside_tree():
+		return
 	_plant()
 
 

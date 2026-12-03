@@ -1237,19 +1237,27 @@ static func crankshaw_face(holder: Node3D, shadow: bool = false) -> void:
 	# big cartoon eyes + a grumpy half-lid (Lids hide when he's surprised/laughing)
 	var eb := GM.begin()
 	var lb := GM.begin()
+	var lib := GM.begin()         # the lids' ink edge
+	var wb := GM.begin()          # wide-eyed lashes
 	var hb := GM.begin()
 	var eo := Vector3(0, 0.03, 0.42)
 	var iris := Color("ff4ad8") if shadow else Color("5a3418")
 	for sx in [-1.0, 1.0]:
 		var s := surf(hc, hr, hs, 0.29 * sx, 0.05)
 		var ep: Vector3 = (s[0] as Vector3) - eo
-		eye(eb, ep, s[1], 0.11, 0.135, iris, sx, true, Vector2(0, -0.12))
-		dot(lb, ep, s[1], 0.128, 0.05, fur.lightened(0.12), 0.03, 0, 0.118, 14.0 * sx)
-		dot(lb, ep, s[1], 0.124, 0.014, INK, 0.032, 0, 0.07, 14.0 * sx)
+		eye(eb, ep, s[1], 0.11, 0.135, iris, sx, false, Vector2(0, -0.12))
+		# eye()'s upper lash, on its own: it only shows when the lid is up
+		dot(wb, ep, s[1], 0.132, 0.0324, INK, 0.022, 0, 0.1161)
+		dot(wb, ep, s[1], 0.0374, 0.01755, INK, 0.022, sx * 0.1188, 0.1134, sx * 28.0)
+		_rudder_lid(lb, lib, hc, hr, hs, s, eo, fur, sx)
 		# "^ ^" for a laugh
 		stroke(hb, hc - eo, hr, hs, [Vector2(0.29 * sx - 0.1, 0.0), Vector2(0.29 * sx, 0.1), Vector2(0.29 * sx + 0.1, 0.0)], 0.022, INK, 0.02)
 	var en := eyes_node(root, eb, eo, 0.0)
-	var lids := commit(en, lb, "flat", "Lids")
+	var lids := commit(en, lb, "noline", "Lids")      # lit like the head
+	lids.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	commit(lids, lib, "flat")
+	var lashes := commit(en, wb, "flat", "Lashes")
+	lashes.visible = false
 	var happy := Node3D.new()
 	happy.name = "EyesHappy"
 	happy.position = eo
@@ -1281,11 +1289,67 @@ static func crankshaw_face(holder: Node3D, shadow: bool = false) -> void:
 	fbw.brows = brow_nodes
 	fbw.rest = brow_rest
 	fbw.lids = lids
+	fbw.lashes = lashes
 	root.add_child(fbw)
 	if not shadow:
 		var ms := surf(chin_c, chin_r, chin_s, 0.0, 0.0)
 		var mo := mouth_node(root, (ms[0] as Vector3) + (ms[1] as Vector3) * 0.01, ms[1], 0.075, 0.06)
 		talker(root, ["Old Rudder"], root, mo)
+
+
+## One of Old Rudder's half-lids: a patch of the head itself, pushed out over
+## the top of the eye. Its rim lies on the head and it keeps the head's own
+## normals, so light and shadow carry straight on across it. `s` = the eye's
+## surf() point; the grumpy lower edge dips 14 degrees towards the nose.
+static func _rudder_lid(lb: Dictionary, lib: Dictionary, hc: Vector3, hr: float, hs: Vector3, s: Array, eo: Vector3, col: Color, sx: float) -> void:
+	var f := _frame(s[1])
+	var rad := hs * hr
+	var eye_r := Vector2(0.127, 0.15)          # the eye's inked oval...
+	var lid_r := eye_r * 1.18                  # ...and the lid, a rim wider
+	var slope := tan(deg_to_rad(14.0)) * sx
+	var edge := 0.07
+	# where the tilted edge crosses the lid's oval
+	var qa := lid_r.y * lid_r.y / (lid_r.x * lid_r.x) + slope * slope
+	var qm := -edge * slope / qa
+	var qh := sqrt(qm * qm - (edge * edge - lid_r.y * lid_r.y) / qa)
+	var cols := 16
+	var rows := 7
+	var pv: Array = []           # rows of points, lower edge first
+	var nv: Array = []
+	for j in rows + 1:
+		for i in cols + 1:
+			var x := qm - cos(float(i) / cols * PI) * qh
+			var lo := edge + slope * x
+			var hi := maxf(lo, lid_r.y * sqrt(maxf(0.0, 1.0 - x * x / (lid_r.x * lid_r.x))))
+			var y := lerpf(lo, hi, float(j) / rows)
+			var flat_p: Vector3 = (s[0] as Vector3) + f.x * x + f.y * y
+			var d := ((flat_p - hc) / rad).normalized()
+			var head_p := hc + d * rad
+			var n := (d / rad).normalized()
+			# a little proud of the eye's layers, sinking into the head at the rim
+			var k := smoothstep(1.0, 1.18, Vector2(x / eye_r.x, y / eye_r.y).length())
+			pv.append(head_p + f.z * lerpf(0.036 - (head_p - flat_p).dot(f.z), -0.004, k) - eo)
+			nv.append(n)
+	var base: int = (lb["v"] as PackedVector3Array).size()
+	var v: PackedVector3Array = lb["v"]
+	var nn: PackedVector3Array = lb["n"]
+	var c: PackedColorArray = lb["c"]
+	var ii: PackedInt32Array = lb["i"]
+	for k in pv.size():
+		v.append(pv[k])
+		nn.append(nv[k])
+		c.append(col)
+	for j in rows:
+		for i in cols:
+			var p0 := base + j * (cols + 1) + i
+			var p1 := p0 + cols + 1
+			ii.append_array(PackedInt32Array([p0, p1, p0 + 1, p0 + 1, p1, p1 + 1]))
+	lb["v"] = v
+	lb["n"] = nn
+	lb["c"] = c
+	lb["i"] = ii
+	# one clean ink stroke along the lower edge
+	dot(lib, (s[0] as Vector3) - eo, s[1], qh * 1.0, 0.015, INK, 0.034, qm, edge + slope * qm, 14.0 * sx)
 
 
 ## The figurehead's live brows (crankshaw_face): a grumpy V at rest with the
@@ -1297,6 +1361,7 @@ class FigureBrows extends Node:
 	var brows: Array = []         # [left, right]
 	var rest: Array = []          # their rest positions
 	var lids: Node3D
+	var lashes: Node3D
 	var t := 0.0
 	var twitch_at := 2.5
 	var twitch_side := 1
@@ -1350,7 +1415,9 @@ class FigureBrows extends Node:
 			bn.rotation.z = 0.45 * sx * tilt * (1.0 - lift * 0.8)
 			bn.scale = Vector3.ONE * pop
 		if lids and is_instance_valid(lids):
-			lids.visible = emo != "surprise" and emo != "laugh"
+			var blink: bool = (lids.get_parent() as Node3D).scale.y < 0.5     # squashed shut: the lash is the line
+			lids.visible = emo != "surprise" and emo != "laugh" and not blink
+			lashes.visible = not lids.visible
 
 
 static func lineup_animals() -> Array:

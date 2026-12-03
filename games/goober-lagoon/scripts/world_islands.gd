@@ -17,6 +17,17 @@ const LandSea = preload("res://scripts/land_sea.gd")
 const GfxMesh = preload("res://scripts/gfx_mesh.gd")
 const IslesFun = preload("res://scripts/isles_fun.gd")   # a mini-activity per small island (isles agent)
 
+## Staged boot: compiling the far scripts is most of what a far step costs, so
+## each one loads in its own frame first, the scripts it preloads before it.
+const FAR_SCRIPTS := [
+	"keep_galecrag", "citadel",
+	"horse", "windmere_city", "windmere_parkour", "windmere_fun", "windmere", "naval_yard",
+	"keep_thornwood", "keep_embermaw", "horse_island",
+	"disco_pearls", "beegee_island", "trivia_show", "veggie_island", "lullaby_island",
+	"aquarium_hall", "zoo_island", "battle_island",
+	"northfront_field", "northfront", "naval_encounters", "leviathan_edge", "living_world",
+]
+
 const SAND := Color("f2dc9b")
 const GRASS := Color("54a83c")
 
@@ -197,6 +208,9 @@ static func _near_home(cell: Vector2i) -> bool:
 func _boot_steps() -> Array:
 	var s: Array = []
 	s.append(["ticker+cue", _st_ticker, true])
+	if staged:
+		for f in FAR_SCRIPTS:
+			s.append(["load " + f, _st_load.bind("res://scripts/%s.gd" % f), false])
 	s.append(["citadel", _st_citadel, false])
 	s.append(["windmere", _hub, false])
 	# parkour agent: Windmere builds in pieces (windmere.gd BUILD_STEPS, kept in sync)
@@ -224,6 +238,45 @@ func _boot_steps() -> Array:
 	s.append(["isle_extras", _st_extras, false])
 	s.append(["signs", _st_signs, false])
 	return s
+
+
+var _far_scripts: Array = []    # keeps them compiled until their step runs
+
+
+func _st_load(path: String) -> void:
+	if Game.main != null and Game.main.get("_finishing"):
+		return   # the game is starting: the build steps load what they need
+	if ResourceLoader.exists(path):
+		_far_scripts.append(load(path))
+
+
+## Staged: true when the step that just ran only compiled a script.
+func step_was_load() -> bool:
+	return _step_i > 0 and str(_steps[_step_i - 1][0]).begins_with("load ")
+
+
+## Runs an island's build steps: the first now, the rest as the next boot steps
+## (unstaged: all of them now).
+func _run_isle(label: String, isle: Node3D) -> void:
+	var st: Array = isle.build_steps(self)
+	if not staged:
+		for c in st:
+			(c as Callable).call()
+		return
+	# perf_cull must not touch a half-built island: the draw ranges it sets
+	# would keep those meshes out of the island's later bake
+	isle.visible = false
+	isle.set_meta("no_cull", true)
+	(st[0] as Callable).call()
+	for i in range(1, st.size()):
+		_steps.insert(_step_i + i - 1, ["%s %d" % [label, i], _isle_piece.bind(isle, st[i], i == st.size() - 1), false])
+
+
+func _isle_piece(isle: Node3D, piece: Callable, last: bool) -> void:
+	piece.call()
+	if last:
+		isle.remove_meta("no_cull")
+		isle.visible = true
 
 
 func _st_ticker() -> void:
@@ -343,7 +396,12 @@ func _small_step(d: Dictionary) -> void:
 		_custom(d)
 	else:
 		_small(d)
-	if staged and d["kind"] in ["monkey", "custom"]:
+	if staged and d["kind"] in ["monkey", "custom"] and not _near_home(d["cell"]):
+		var at := _step_i   # after the island's own pieces (_run_isle)
+		while at < _steps.size() and str(_steps[at][0]).begins_with(str(d["name"]) + " "):
+			at += 1
+		_steps.insert(at, [str(d["name"]) + " extras", _st_extras, false])
+	elif staged and d["kind"] in ["monkey", "custom"]:
 		load("res://scripts/isle_extras.gd").attach_all(self)   # staged boot: this island's extras now (attach_all skips the rest)
 
 
@@ -357,7 +415,7 @@ func _custom(d: Dictionary) -> void:
 		veggie_isle = load("res://scripts/veggie_island.gd").new()
 		veggie_isle.position = Game.cell_center(cell.x, cell.y)
 		add_child(veggie_isle)
-		veggie_isle.build(self)
+		_run_isle(d["name"], veggie_isle)
 		return
 	if d.get("script", "") == "battle":
 		Game.island_kinds[cell] = "siege"
@@ -378,14 +436,14 @@ func _custom(d: Dictionary) -> void:
 		zoo_isle = load("res://scripts/zoo_island.gd").new()
 		zoo_isle.position = Game.cell_center(cell.x, cell.y)
 		add_child(zoo_isle)
-		zoo_isle.build(self)
+		_run_isle(d["name"], zoo_isle)
 		return
 	if d.get("script", "") == "beegee":
 		Game.island_kinds[cell] = "beegee"
 		beegee_isle = load("res://scripts/beegee_island.gd").new()
 		beegee_isle.position = Game.cell_center(cell.x, cell.y)
 		add_child(beegee_isle)
-		beegee_isle.build(self)
+		_run_isle(d["name"], beegee_isle)
 		return
 	if d.get("script", "") == "volley":
 		Game.island_kinds[cell] = "volley"
@@ -1091,6 +1149,7 @@ func _duck(n: Node3D, g: float, id: String) -> void:
 	talker.position = Vector3(0, g, 4.5)
 	talker.important = not Game.flag(id)
 	n.add_child(talker)
+	load("res://scripts/bubble_bath.gd").new().setup(n, g, talker)   # Bubble Bath minigame (bubble_bath.gd)
 
 
 func _talk_duck(id: String) -> void:

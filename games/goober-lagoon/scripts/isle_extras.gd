@@ -130,8 +130,9 @@ func _process(delta: float) -> void:
 # ====================================================================== helpers
 
 func _late_snap() -> void:
-	await get_tree().physics_frame
-	await get_tree().physics_frame
+	var tree := get_tree()   # the scene may be reloaded between the two waits
+	await tree.physics_frame
+	await tree.physics_frame
 	if is_inside_tree():
 		_snap_npcs()
 

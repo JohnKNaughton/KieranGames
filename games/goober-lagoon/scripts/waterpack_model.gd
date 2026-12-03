@@ -33,6 +33,13 @@ const CREAM := Color("f4efe2")
 ## Nozzle colours (the HUD chip uses the same ones).
 const TIP_COLORS := {"spray": Color("5fd3ff"), "hover": Color("7be07b"), "rocket": Color("ff7a4a"), "turbo": Color("ffd23f")}
 
+## Where the water comes out (pack space): the spray head's tip, and the jet
+## pods' pivots (+-JET_X, JET_Y) with their tips JET_TIP further down.
+const NOZZLE_AT := Vector3(0.17, 0.33, 0.3)
+const JET_X := 0.11
+const JET_Y := -0.2
+const JET_TIP := 0.13
+
 
 static func build(root: Node3D) -> Node3D:
 	var m := Node3D.new()
@@ -151,7 +158,7 @@ static func build(root: Node3D) -> Node3D:
 	# spray head over the right shoulder (origin = tip, pointing +Z)
 	var noz := Node3D.new()
 	noz.name = "Nozzle"
-	noz.position = Vector3(0.17, 0.33, 0.3)
+	noz.position = NOZZLE_AT
 	m.add_child(noz)
 	var nb := CM.GM.begin()
 	CM.cyl(nb, 0.032, 0.045, 0.2, BRASS, Vector3(0, 0, -0.14), Vector3(90, 0, 0), 10)
@@ -169,13 +176,71 @@ static func build(root: Node3D) -> Node3D:
 	for sx in [-1.0, 1.0]:
 		var j := Node3D.new()
 		j.name = "JetL" if sx < 0.0 else "JetR"
-		j.position = Vector3(0.11 * sx, -0.2, 0)
+		j.position = Vector3(JET_X * sx, JET_Y, 0)
 		m.add_child(j)
 		var jb := CM.GM.begin()
 		CM.cyl(jb, 0.034, 0.05, 0.1, BRASS, Vector3(0, -0.06, 0), Vector3.ZERO, 10)
 		CM.torus(jb, 0.045, 0.062, TEAL_D, Vector3(0, -0.11, 0))
 		CM.commit(j, jb)
 	return m
+
+
+static var _light := {}          # the pack merged into 3 shared meshes (build_light)
+
+## The same pack for co-op helpers, merged so eight of them stay cheap: 3
+## meshes shared by every helper (body, flat details, jet pods). The water
+## window shows full (their tank is bottomless) and nothing animates except
+## `Jets`, the pod pair: rotation.x = PI/2 swings both to point backwards.
+static func build_light(root: Node3D) -> Node3D:
+	if _light.is_empty():
+		var src := Node3D.new()
+		build(src)
+		var bk := {"body": CM.GM.begin(), "flat": CM.GM.begin(), "jets": CM.GM.begin()}
+		_merge(src, Transform3D.IDENTITY, "body", bk)
+		src.free()
+		for k in bk:
+			_light[k] = CM.GM.commit(bk[k])
+	var m := Node3D.new()
+	m.name = "SpoutModel"
+	root.add_child(m)
+	CM.place(m, _light["body"], "body", "Body")
+	CM.place(m, _light["flat"], "flat", "Flat")
+	var jets := Node3D.new()
+	jets.name = "Jets"
+	jets.position = Vector3(0, JET_Y, 0)
+	m.add_child(jets)
+	CM.place(jets, _light["jets"], "body")
+	return m
+
+
+## Fold every mesh under `n` into the builders `bk` (pods relative to their pivot).
+static func _merge(n: Node3D, xf: Transform3D, kind: String, bk: Dictionary) -> void:
+	var mi := n as MeshInstance3D
+	if mi != null:
+		var k := kind
+		if mi.material_override == CM.fmat() or mi.name == &"Water" or mi.name == &"Bulb":
+			k = "flat"
+		if mi.mesh is PrimitiveMesh:
+			var col: Color = WATER if mi.name == &"Water" else (RED if mi.name == &"Bulb" else TIP_COLORS["spray"])
+			CM.GM.add(bk[k], mi.mesh, xf, col)
+		else:
+			# a baked part: keep its vertex colours
+			var arr: Array = CM.GM.arrays(mi.mesh)
+			var v0: int = (bk[k]["v"] as PackedVector3Array).size()
+			CM.GM.add(bk[k], mi.mesh, xf, Color.WHITE)
+			var cols: PackedColorArray = bk[k]["c"]
+			var own: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+			for i in own.size():
+				cols[v0 + i] = own[i]
+			bk[k]["c"] = cols
+	for ch in n.get_children():
+		var c3 := ch as Node3D
+		if c3 == null:
+			continue
+		if c3.name == &"JetL" or c3.name == &"JetR":
+			_merge(c3, Transform3D(Basis(), c3.position - Vector3(0, JET_Y, 0)), "jets", bk)
+		else:
+			_merge(c3, xf * c3.transform, kind, bk)
 
 
 ## Paint the nozzle tip for the current nozzle.

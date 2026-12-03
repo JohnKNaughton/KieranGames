@@ -677,8 +677,11 @@ static func _round3(T, co, h, h2, A: Vector3, land: Vector3) -> void:
 	await T.frames(2)
 	var cf := _cam_fwd()
 	var side := Vector3(-cf.z, 0, cf.x)
-	# nobody mid-toss from the last move (a toss would carry them off the test spot)
-	await T._wait_for(func(): return h.mode == "play" and (h2 == null or h2.mode == "play"), 3.0)
+	# nobody mid-toss from the last move (a toss would carry them off the test spot).
+	# A toss that was under way when P1 was moved lands short and starts again a frame
+	# later, so "play" only counts once they're back beside P1
+	var back := func(x) -> bool: return x.mode == "play" and x.global_position.distance_to(p.global_position) < x.FAR
+	await T._wait_for(func(): return back.call(h) and (h2 == null or back.call(h2)), 3.0)
 	if h2:
 		h2.global_position = A - side * 3.0 + Vector3(0, 0.3, 0)
 		h2.sim = {}
@@ -952,6 +955,9 @@ static func _persist(T, co) -> void:
 		back.sim_on = true
 	# the Co-op tab lists the one still waiting, and P1 can remove them
 	var hud = T.hud
+	# pad 0's A press above is also "confirm" and stays buffered for 0.15 s: let it
+	# lapse, or the menu acts on it as it opens (row 0 = the player just re-paired)
+	await T._wait_for(func(): return not Game.peek("confirm"))
 	hud._open_menu()
 	hud._set_tab(hud.TABS.find("coop"))
 	await T.frames(2)

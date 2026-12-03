@@ -56,7 +56,7 @@ func _run() -> void:
 	await press("confirm")
 	await wait(0.5)
 	await shot("u02_title_menu")
-	await press("nav_down")
+	hud.title_idx = hud.title_entries.find("settings")
 	await press("confirm")
 	await wait(0.3)
 	await shot("u03_title_settings")

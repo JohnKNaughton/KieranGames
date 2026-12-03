@@ -92,8 +92,9 @@ func setup(world, n: Node3D, d: Dictionary, ground: float, radius: float, isle_i
 
 
 func _late_snap() -> void:
-	await get_tree().physics_frame
-	await get_tree().physics_frame
+	var tree := get_tree()   # the scene may be reloaded between the two waits
+	await tree.physics_frame
+	await tree.physics_frame
 	if is_inside_tree() and not st.has("snapped"):
 		_snap_npcs()
 

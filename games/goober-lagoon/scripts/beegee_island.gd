@@ -90,6 +90,17 @@ var pearls                        # disco_pearls.gd (the playground + Disco Pear
 
 
 func build(w) -> void:
+	for st in build_steps(w):
+		(st as Callable).call()
+
+
+## Boot time: build() in pieces, in order (a staged boot runs one per frame).
+func build_steps(w) -> Array:
+	return [_b_stage.bind(w), _b_floor, _b_folk, _b_tail]
+
+
+func _b_stage(w) -> void:
+	set_process(false)   # until every piece exists
 	world = w
 	name = "BeeGeeIsland"
 	Toon.land(self, R + 8.0, R, -5.0, 1.0, SAND)
@@ -98,15 +109,24 @@ func build(w) -> void:
 	_glitter()
 	_neon_palms()
 	_stage()
+
+
+func _b_floor() -> void:
 	_dance_floor()
 	_mirror_ball()
 	_jukebox()
 	_bandstand()
 	_stones()
+
+
+func _b_folk() -> void:
 	_fans()
 	_folk()
 	_karaoke()
 	_vocals()
+
+
+func _b_tail() -> void:
 	pearls = Pearls.new()
 	add_child(pearls)
 	pearls.build(self)
@@ -115,6 +135,7 @@ func build(w) -> void:
 	Toon.solid_box(self, Vector3(5, 0.4, 16), Color("a8743f"), Vector3(0, 0.8, R + 4.0))
 	Toon.box(self, Vector3(0.3, 1.4, 0.3), Color("6b4423"), Vector3(2.4, 0.4, R + 11.0))
 	Toon.box(self, Vector3(0.3, 1.4, 0.3), Color("6b4423"), Vector3(-2.4, 0.4, R + 11.0))
+	set_process(true)
 
 
 # ------------------------------------------------------------------ materials

@@ -400,7 +400,7 @@ class Pack extends Node3D:
 	var _tip_shown := ""
 	var _sputter_t := 0.0
 	var _plunger_y := 0.0
-	var _helper_strips := {}         # coop helpers: id -> [strip, msec]
+	var _helper_strips := {}         # coop helpers: id -> [strips, msec]
 	var cost_us := 0                 # perf: usec spent in drive() (spout_test --spoutperf)
 	var _parts := {}                 # cached model nodes (name -> Node3D or null)
 
@@ -531,7 +531,7 @@ class Pack extends Node3D:
 		active = ""
 		fx.strips.clear()
 		for id in _helper_strips:
-			fx.strips.append(_helper_strips[id][0])
+			fx.strips.append_array(_helper_strips[id][0])
 		_lean = _lean.lerp(Vector2.ZERO, 1.0 - exp(-8.0 * delta))
 		grounded = p.is_on_floor() or p.swimming
 		# refill: wading / swimming in the sea, or at a refill spot
@@ -898,7 +898,7 @@ class Pack extends Node3D:
 			var sway := Vector3(sin(t * 23.0 + (0.0 if side == "L" else 2.0)), 0, cos(t * 19.0)) * 0.06
 			var f: Vector3 = p._facing()
 			var rt := Vector3(f.z, 0, -f.x)
-			var out := rt * (0.45 * signf((a - p.global_position).dot(rt) + 0.0001))    # the pods splay: two clear jets
+			var out := _splay(f, signf((a - p.global_position).dot(rt) + 0.0001))    # the pods splay: two clear jets
 			var b: Vector3 = Vector3(a.x, low, a.z) + sway + out * clampf((a.y - low) / reach, 0.3, 1.0)
 			var pts := PackedVector3Array([a, a.lerp(b, 0.35), a.lerp(b, 0.7), b])
 			fx.strips.append([pts, w0, w1, DROP_COL, SHEATH_COL])
@@ -911,6 +911,20 @@ class Pack extends Node3D:
 			if _pud_t <= 0.0:
 				_pud_t = 0.25
 				fx.puddle(Vector3(p.global_position.x, _ground_y, p.global_position.z), _ground_n, 1.0)
+
+	## Which way a hover jet leans (s = -1 left pod, +1 right pod; f = facing).
+	## Sideways seen from the front or back; the closer the camera gets to
+	## side-on, the more one leans forward and the other back, so there are two
+	## jets on screen from every side (the sign flip at side-on is hidden: there
+	## the two pods line up).
+	func _splay(f: Vector3, s: float) -> Vector3:
+		var rt := Vector3(f.z, 0, -f.x)
+		var fore := 0.0
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var across := cam.global_basis.x.dot(rt)
+			fore = (1.0 - absf(across)) * (1.0 if across * cam.global_basis.x.dot(f) >= 0.0 else -1.0)
+		return (rt + f * fore) * (0.45 * s)
 
 	## Empty tank / out of puff: a sad little dribble.
 	func _sputter(p, delta: float) -> void:
@@ -1037,29 +1051,33 @@ class Pack extends Node3D:
 	# ------------------------------------------------------------------ coop helpers
 
 	## coop_helper.gd: show a helper's (bottomless) nozzle with the same pooled
-	## effects. `at` = their back, `f` = their facing.
-	func helper_fx(h: Node3D, nz: String, at: Vector3, f: Vector3) -> void:
+	## effects. `pack` = their worn pack's transform, `f` = their facing.
+	func helper_fx(h: Node3D, nz: String, pack: Transform3D, f: Vector3) -> void:
 		var id := h.get_instance_id()
-		var strip: Array = []
+		var at := pack.origin
+		var out: Array = []          # this helper's strips
 		match nz:
 			"spray":
 				var v0 := f * SPRAY_SPEED * 0.8
-				var n0 := at + Vector3(0, 0.35, 0) + f * 0.3
+				var n0 := pack * Model.NOZZLE_AT + f * 0.08
 				var pts := PackedVector3Array()
 				for i in 6:
 					var t := 0.07 * i
 					pts.append(n0 + v0 * t + Vector3(0, -STREAM_G * 0.5 * t * t, 0))
-				strip = [pts, 0.04, 0.1, DROP_COL, SHEATH_COL]
+				out.append([pts, 0.04, 0.1, DROP_COL, SHEATH_COL])
 				fx.emit(n0, v0 + Vector3(randf_range(-0.5, 0.5), randf_range(0, 1), randf_range(-0.5, 0.5)), 0.4, 0.7, at.y - 1.2)
 			"turbo":
-				var b := at - f * 1.2 + Vector3(0, -0.4, 0)
-				strip = [PackedVector3Array([at, b]), 0.04, 0.1, DROP_COL, SHEATH_COL]
+				for s in [-1.0, 1.0]:
+					var a := pack * Vector3(Model.JET_X * s, Model.JET_Y, -Model.JET_TIP)      # pods swung back
+					out.append([PackedVector3Array([a, a - f * 1.2 + Vector3(0, -0.25, 0)]), 0.035, 0.08, DROP_COL, SHEATH_COL])
 			_:
-				var b := at + Vector3(0, -1.8, 0)
-				strip = [PackedVector3Array([at, at.lerp(b, 0.5), b]), 0.04, 0.1, DROP_COL, SHEATH_COL]
-				if Engine.get_physics_frames() % 2 == 0:
-					fx.emit(at, Vector3(randf_range(-0.6, 0.6), -9.0, randf_range(-0.6, 0.6)), 0.3, 0.6)
-		_helper_strips[id] = [strip, Time.get_ticks_msec()]
+				for s in [-1.0, 1.0]:
+					var a := pack * Vector3(Model.JET_X * s, Model.JET_Y - Model.JET_TIP, 0)
+					var b := a + Vector3(0, -1.8, 0) + _splay(f, s) * 0.6
+					out.append([PackedVector3Array([a, a.lerp(b, 0.5), b]), 0.035, 0.08, DROP_COL, SHEATH_COL])
+					if Engine.get_physics_frames() % 4 == (0 if s < 0.0 else 2):
+						fx.emit(a, (b - a).normalized() * 9.0 + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6)), 0.3, 0.6)
+		_helper_strips[id] = [out, Time.get_ticks_msec()]
 
 	# ------------------------------------------------------------------ look
 
