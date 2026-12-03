@@ -23,8 +23,8 @@ Goober Lagoon ("Goober" for short; it was called Zeldo Air Amplifier / ZAA until
 
   | Suite | Last green count | Notes |
   |---|---|---|
-  | `res://scenes/story_test.tscn` | 1591 / 0 | whole game; give it a 30-min timeout |
-  | `res://scenes/side_test.tscn` | 1229 / 0 | |
+  | `res://scenes/story_test.tscn` | 1593 / 0 | whole game; give it a 30-min timeout |
+  | `res://scenes/side_test.tscn` | 1231 / 0 | |
   | `res://scenes/engine_test.tscn` | 0 failed | |
   | `res://scenes/audio_test.tscn` | 0 failed | |
 
@@ -92,7 +92,7 @@ Each brief is self-contained. Include:
 - Open items are in `BACKLOG.md`.
 
 ## State at the end of 2026-12-03
-- In the playtest folder (all green on the exact build: story 1591/0, side 1229/0, engine, audio, coop 64/0, ux 56/0, spout 26/0, photo 26/0, pikpik 58/0, reset_dialog 289/0, title flow 3/3, driven Reset island runs). NOT yet on GitHub: KieranGames `main` has the 2026-12-02 build.
+- Shipped to the playtest folder and KieranGames `main` (all green on the exact build: story 1593/0, side 1231/0, engine, audio, coop 64/0, ux 56/0, spout 26/0, photo 26/0, pikpik 58/0, reset_dialog 289/0, title flow 2/2, driven Reset island runs).
 - New since 2026-12-02:
   - the south 5x5 grid (rows 5-9; chart North/South sheets). Filled so far: (0,5) Pikpik Island, (1,5) Monkeysphere Island, (0,6) Fall Dudes
   - Pikpik Island: squad command (3 types, Pods, gates, 12 treasures, Old Lintwick, the Great Jar). Contract between pikpik_mode/squad (core) and pikpik_island/tasks/foes (level) is in the files' headers
@@ -101,6 +101,8 @@ Each brief is self-contained. Include:
   - all three island modes share the takeover hooks `player.pik`, `camera_rig.pik`, `pik.hides_hud`, `pik.helper_ball()`
   - pause menu > System > "Reset island" (`island_reset.gd`, `Game.reset_island()`): saves, reloads the world, Wren at the helm just off the nearest island. The pause menu now opens over a dialog (System tab only) so Reset can rescue a stuck dialog. `cine.gd abort()` clears a cutscene on any reload
   - saves record only calm moments (no lock, cutscene, dialog or Cine for 1 s); a save mid-beat writes the last calm snapshot, so a beat replays instead of half-saving. Activities that hold the lock for long save at their own checkpoints (`Game.checkpoint()`, used by house decorating)
+  - Old Rudder's third hop is bigger (~4.6 m) and is a full front flip, end over end (boat_jump.gd `flip`), not a barrel roll; riders flip with the hull
+  - JohnBOX: the four placeholder games each open a silly toy page (`jb_page.gd` base, `jb_soup/horse/potato/chat.gd`; jokes are placeholders in WRITING_NEEDED.md)
   - JohnBOX: Trivia Murder Party 0 lobby (`tmp0_*.gd`): 1-12 players, 3-letter names, 16-character cast, host Sir Gravesby; Start greets everyone then a "not built yet" gag. The real game reads `tmp0_lobby.players` ([{nick, cast_id}]) from `_begin_greet()`
   - fixes: Oona's opening nudge no longer shows late (`hud.toast(..., keep)` drops stale nudges), leftover button presses no longer act in a freshly opened menu, glider landings on knee-high lips, banner tweens, several flaky tests made condition-based
 - Open items are in `BACKLOG.md`.

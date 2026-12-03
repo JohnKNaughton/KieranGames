@@ -11,6 +11,12 @@ Trivia Murder Party 0 (JohnBOX's first real game, added 2026-12-02; all placehol
 - scripts/tmp0_host.gd:33-36 | The Start beat, in order: `greet_intro` opening line; `greet_player` one per player (by nickname + character); `greet_gag` the "game isn't built yet" gag, shown in order (line 1 proud, line 2 shocked, the rest sheepish; a sad slide whistle plays on the first sheepish line); `greet_outro` before returning to the lobby | see the file
 - scripts/tmp0_host.gd:140 | The pun engraved on the host's tombstone | `R.S.V.P.`
 
+JohnBOX placeholder games' toy pages (added 2026-12-03; every joke is a placeholder, rewrite freely; on-screen labels like "Taste it" or "Judge it!" are UI, not jokes). Each game's jokes sit in one block between "WRITING NEEDED" and a dashed line at the top of its file:
+- Is It Soup?: scripts/jb_soup.gd:9-26 | FOODS: each pantry food's label, verdict (SOUP / NOT SOUP / ???) and Judge Ladle's ruling; LINES: hello (page opens), appeal (verdict flipped), appeal_empty / appeal_jelly (nothing to flip), taste / taste_empty | see the file
+- Draw a Horse: scripts/jb_horse.gd:11-26 | RATINGS: [what Judge Hoofington says, his score card]; LINES: hello, empty + empty_card (judging a blank canvas), start (pen picked up), times_up (the nine-second timer), clear, ink ({ink} = colour name) | see the file
+- The Potato Knows: scripts/jb_potato.gd:11-25 | QUESTIONS: the question, then [LIAR! or TRUTH, reaction] for Yes and for No; LINES: plead ("I plead the fries"), poke / poke_full (another eye opens), butter, next | see the file
+- Grandma's Group Chat: scripts/jb_chat.gd:10-20 | REPLIES: the reply button, what autocorrect turns it into, Grandma's answer; LINES: start (her first two messages), thumbs_after (after the 47 thumbs), call (what she says when you call) | see the file
+
 Resolved 2026-11-27:
 - Title tagline: left blank.
 - Credits: "Made by Kieran and family!" (title-screen credits and the end-game signpost); the [CREDITS BODY] and [CREDITS SIGN-OFF] placeholders were removed.

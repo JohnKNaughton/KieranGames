@@ -39,7 +39,10 @@ static func _ride(T, hop, again: bool, watch: Dictionary) -> void:
 		await T.get_tree().physics_frame
 		watch["peak"] = maxf(float(watch.get("peak", 0.0)), float(hop.air_y))
 		watch["roll"] = maxf(float(watch.get("roll", 0.0)), absf(float(hop.roll)))
-		watch["flip"] = maxf(float(watch.get("flip", 0.0)), absf(float(hop.sail_flip)))
+		watch["flip"] = maxf(float(watch.get("flip", 0.0)), absf(float(hop.flip)))
+		watch["sail_flip"] = maxf(float(watch.get("sail_flip", 0.0)), absf(float(hop.sail_flip)))
+		if absf(float(hop.flip)) > 0.5:
+			watch["wren_flip"] = maxf(float(watch.get("wren_flip", 0.0)), absf(angle_difference(float(T.player.model.rotation.x), float(hop.flip))))
 		watch["seat"] = maxf(float(watch.get("seat", 0.0)), T.player.global_position.distance_to(b.seat.global_position))
 		if b._land_at(b.global_position):
 			watch["over_land"] = int(watch.get("over_land", 0)) + 1
@@ -161,8 +164,10 @@ static func run(T) -> void:
 	var txt := "chains %s peaks %.2f / %.2f / %.2f" % [str(ch), pk[0], pk[1], pk[2]]
 	print("      boat triple hop ", txt)
 	T.check("boat hop: triple hop chains 1-2-3 on good timing", ch == [1, 2, 3], txt)
-	T.check("boat hop: hops climb (big third hop)", pk[1] > pk[0] + 0.4 and pk[2] > pk[1] + 1.0 and pk[2] > 2.8, txt)
-	T.check("boat hop: third hop barrel-rolls and flips the sail", float(ww.get("roll", 0.0)) > 3.0 and float(ww.get("flip", 0.0)) > 3.0, "roll %.2f flip %.2f" % [float(ww.get("roll", 0.0)), float(ww.get("flip", 0.0))])
+	T.check("boat hop: hops climb (big third hop, over 4 m)", pk[1] > pk[0] + 0.4 and pk[2] > pk[1] + 1.5 and pk[2] > 4.0, txt)
+	T.check("boat hop: third hop is a full front flip, end over end (no barrel roll)", float(ww.get("flip", 0.0)) > TAU - 0.15 and float(ww.get("roll", 0.0)) < 0.01 and float(ww.get("sail_flip", 0.0)) < 0.01, "flip %.2f roll %.2f sail %.2f" % [float(ww.get("flip", 0.0)), float(ww.get("roll", 0.0)), float(ww.get("sail_flip", 0.0))])
+	T.check("boat hop: Wren flips with the hull", float(ww.get("wren_flip", 9.0)) < 0.05, "off by %.3f" % float(ww.get("wren_flip", 9.0)))
+	T.check("boat hop: everyone is upright again after the flip", absf(T.player.model.rotation.x) < 0.01 and absf(angle_difference(T.boat.rotation.x, 0.0)) < 0.3, "wren %.3f boat %.3f" % [T.player.model.rotation.x, T.boat.rotation.x])
 	T.check("boat hop: Wren holds on through the roll", float(ww.get("seat", 9.0)) < 1.0 and p.in_boat and b.occupied, str(ww.get("seat")))
 	T.check("boat hop: never over land on open sea", int(ww.get("over_land", 0)) == 0)
 	await _phys(T, 90)

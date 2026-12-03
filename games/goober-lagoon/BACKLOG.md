@@ -6,6 +6,7 @@
 - Pikpik/Monkeysphere/Fall Dudes: never played with real gamepads or on the Intel Arc iGPU; Monkeysphere's pillar fade is a dither (looks grainy 3-5 m out); Fall Dudes' clumsy residents can be slow on Bonk Alley.
 - Pikpik: the throw uses the previous step's cursor (`_orders` runs before `_cursor` in pikpik_mode.gd), invisible in play.
 - on_pad_lost still doesn't pause during a dialog.
+- Rare test flake (about 1 run in 10 under load, on old and new builds alike): "boat hop: a teleport mid-hop cancels it" (was_air true, air still true after the teleport). Not diagnosed.
 - Real-controller testing of couch co-op: P1's pad being picked from the dialog answer, pad ids changing between sessions, 8 players on the iGPU. Everything so far was simulated.
 - Title flyover: the longest boot step is now ~0.2 s (was ~1 s), at the cost of 1-2 s longer building and more small hitches; measured on an RTX 4060, not yet on the Intel Arc iGPU. Script compile is the biggest boot cost.
 - JohnBOX noises, the TMP0 host voice and every new island's sounds were never heard by a person (all test runs are muted).

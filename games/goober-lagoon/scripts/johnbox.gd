@@ -4,7 +4,9 @@ extends Control
 ## Murder Party 0 (tmp0_*.gd): choosing it opens its lobby, and while the
 ## lobby is open nav / choose / cancel go to it. The four games below are
 ## placeholders: poking one makes it react with a wobble, a line and a silly
-## noise. To make one real, start it from choose().
+## noise, and when the wobble ends its toy page opens (jb_soup / jb_horse /
+## jb_potato / jb_chat.gd, a silly fake game screen with a Back button).
+## Moving away (pad / keys) during the wobble cancels the page.
 
 signal back
 signal hints_changed   # the footer's button hints changed; read hints()
@@ -17,7 +19,8 @@ const FEAT := Rect2(146, 150, 1308, 196)
 const TMP0_LOBBY := preload("res://scripts/tmp0_lobby.gd")
 const TMP0_CAST := preload("res://scripts/tmp0_cast.gd")
 const TMP0_HOST := preload("res://scripts/tmp0_host.gd")
-const REACT := 0.9       # seconds a card wobbles for
+const REACT := 0.9       # seconds a card wobbles for (then its toy page opens)
+const PAGES := ["res://scripts/jb_soup.gd", "res://scripts/jb_horse.gd", "res://scripts/jb_potato.gd", "res://scripts/jb_chat.gd"]
 const LINE_T := 3.0      # seconds a card shows its line
 
 const GAMES := [
@@ -36,6 +39,10 @@ var pokes: Array = [0, 0, 0, 0]
 var _poked_at: Array = [-100.0, -100.0, -100.0, -100.0]
 var _noises := {}
 var lobby: Control       # tmp0_lobby.gd, built the first time it's chosen
+var page: Control        # the open toy page, if any
+var pending := -1        # a poked card whose page opens when its wobble ends
+var _pending_left := 0.0
+var _pages := {}         # card index -> its page, built the first time
 
 
 func _init() -> void:
@@ -45,8 +52,11 @@ func _init() -> void:
 func open() -> void:
 	sel = FEATURED
 	visible = true
+	pending = -1
 	if lobby != null:
 		lobby.visible = false
+	if page != null:
+		page.visible = false
 	hints_changed.emit()
 
 
@@ -54,16 +64,30 @@ func in_lobby() -> bool:
 	return lobby != null and lobby.visible
 
 
-func hints() -> Array:
+func in_page() -> bool:
+	return page != null and page.visible
+
+
+## The screen that gets the input instead of the menu (the lobby or a page).
+func _sub() -> Control:
 	if in_lobby():
-		return lobby.hints()
+		return lobby
+	if in_page():
+		return page
+	return null
+
+
+func hints() -> Array:
+	if _sub() != null:
+		return _sub().hints()
 	return [["nav", "Choose"], ["confirm", "Play" if sel == FEATURED else "Poke it"], ["cancel", "Back"]]
 
 
 func nav(a: String) -> void:
-	if in_lobby():
-		lobby.nav(a)
+	if _sub() != null:
+		_sub().nav(a)
 		return
+	pending = -1   # moved away mid-wobble: no page
 	var s := sel
 	match a:
 		"nav_left":
@@ -96,15 +120,17 @@ func _select(s: int) -> void:
 
 ## Back / cancel: steps back inside the lobby, otherwise leaves JohnBOX.
 func cancel() -> void:
-	if in_lobby():
-		lobby.cancel()
+	if _sub() != null:
+		_sub().cancel()
+	elif pending >= 0:
+		pending = -1
 	else:
 		back.emit()
 
 
 func choose() -> void:
-	if in_lobby():
-		lobby.choose()
+	if _sub() != null:
+		_sub().choose()
 		return
 	if sel == BACK:
 		back.emit()
@@ -115,9 +141,28 @@ func choose() -> void:
 	pokes[sel] = int(pokes[sel]) + 1
 	_poked_at[sel] = Game.now()
 	Sfx.play_ex(_noise(sel), "SFX", 0.07, -2.0)
+	pending = sel
+	_pending_left = REACT
+
+
+func _open_page(i: int) -> void:
+	pending = -1
+	if not _pages.has(i):
+		var pg: Control = load(PAGES[i]).new()
+		add_child(pg)
+		pg.closed.connect(func() -> void:
+			sel = i
+			hints_changed.emit())
+		pg.hints_changed.connect(func() -> void: hints_changed.emit())
+		_pages[i] = pg
+	page = _pages[i]
+	UI.play_ui("open")
+	page.open()
+	hints_changed.emit()
 
 
 func _open_lobby() -> void:
+	pending = -1
 	UI.play_ui("confirm")
 	if lobby == null:
 		lobby = TMP0_LOBBY.new()
@@ -156,7 +201,7 @@ func _at(p: Vector2) -> int:
 
 
 func _gui_input(e: InputEvent) -> void:
-	if in_lobby():
+	if _sub() != null:
 		return
 	if e is InputEventMouseMotion:
 		var i := _at(e.position)
@@ -170,15 +215,22 @@ func _gui_input(e: InputEvent) -> void:
 			choose()
 
 
-func _process(_d: float) -> void:
-	if visible and not in_lobby():
+func _process(d: float) -> void:
+	if not visible:
+		return
+	if pending >= 0 and _sub() == null:
+		# capped per frame, so a long hitch can't skip the wobble
+		_pending_left -= minf(d, 1.0 / 30.0)
+		if _pending_left <= 0.0:
+			_open_page(pending)
+	if _sub() == null:
 		queue_redraw()
 
 
 # ------------------------------------------------------------------ drawing
 
 func _draw() -> void:
-	if in_lobby():
+	if _sub() != null:
 		return
 	var t: float = Game.now()
 	draw_rect(Rect2(Vector2.ZERO, size), Color("3a1d6e"))

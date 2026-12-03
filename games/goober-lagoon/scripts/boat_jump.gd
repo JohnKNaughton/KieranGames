@@ -4,7 +4,7 @@ extends Node
 ## Tap {jump} and he hops clean out of the water. Land and tap again in time
 ## (player.gd's triple-jump timing: CHAIN_WINDOW after touching down, plus the
 ## usual 0.15 s press buffer just before it) for a bigger second hop, then a
-## HUGE third hop: a full barrel roll, the sail flipping right over its yard,
+## HUGE third hop: a full front flip, end over end (like a triple jump's somersault),
 ## Wren flailing (but holding on) and a belly-flop splash.
 ##
 ## boat.gd owns this node ("BoatJump") and calls, every physics frame:
@@ -24,7 +24,7 @@ extends Node
 const Toon = preload("res://scripts/toon.gd")
 const CM = preload("res://scripts/char_models.gd")
 
-const HOP_V := [7.0, 9.5, 13.5]      # take-off speed per hop: ~0.9 m, ~1.7 m, ~3.5 m
+const HOP_V := [7.0, 9.5, 15.5]      # take-off speed per hop: ~0.9 m, ~1.7 m, ~4.6 m
 const GRAV := 26.0
 const CHAIN_WINDOW := 0.28           # = player.gd: seconds after landing to chain
 const CHAIN_MIN_SPEED := 2.0         # must be under way to chain (a standing hop doesn't)
@@ -35,7 +35,7 @@ const QUIPS := [
 	"Old Rudder: WHEEEEE- I mean. Ahem. Never do that again.",
 	"Old Rudder: I am a BOAT. Not a FROG.",
 	"Old Rudder: My barnacles just fell off. ALL of them.",
-	"Old Rudder: Did I just... do a barrel roll?!",
+	"Old Rudder: Did I just... do a FRONT FLIP?!",
 	"Old Rudder: Again! No. Wait. Don't. ...Okay, once more.",
 ]
 
@@ -47,7 +47,8 @@ var air_y := 0.0                # height above the swell
 var air_vy := 0.0
 var flight_t := 0.0
 var flight_dur := 0.5
-var roll := 0.0                 # extra roll (the third hop's barrel roll)
+var roll := 0.0                 # extra roll (unused by the hops now; kept for riders' tilt)
+var flip := 0.0                 # the third hop's end-over-end front flip (radians, nose down first)
 var roll_dir := 1.0
 var pitch_add := 0.0
 var sail_flip := 0.0            # canvas spin over the yard (boat.gd adds it)
@@ -221,6 +222,7 @@ func physics(delta: float) -> void:
 			chain = 0
 	# the flourish for each hop
 	roll = 0.0
+	flip = 0.0
 	pitch_add = 0.0
 	sail_flip = 0.0
 	if airborne:
@@ -231,9 +233,8 @@ func physics(delta: float) -> void:
 			2:
 				pitch_add = lerpf(-0.4, 0.32, smoothstep(0.15, 0.95, k))   # a big wheelie into a nose-dive
 			3:
-				roll = smoothstep(0.06, 0.82, k) * TAU * roll_dir           # full barrel roll
-				sail_flip = smoothstep(0.1, 0.78, k) * TAU                  # the sail goes right over the yard
-				pitch_add = -0.18 * sin(k * PI)
+				flip = smoothstep(0.06, 0.84, k) * TAU                      # a full front flip, end over end
+				pitch_add = flip
 	# springs: squash & stretch and the wobbly landing
 	var dt := minf(delta, 0.05)
 	sq_v += (-sq * 230.0 - sq_v * 10.0) * dt
@@ -391,10 +392,14 @@ func _followers() -> Array:
 func _seat_riders() -> void:
 	var tilt := roll + wob
 	var yaw: float = boat.rotation.y
+	var flipping := absf(flip) > 0.001
 	var p = Game.player
 	if p != null and is_instance_valid(p) and p.in_boat and p.boat_ref == boat:
 		p.global_position = boat.seat.global_position
 		var m: Node3D = p.model
+		if flipping:
+			m.rotation.y = yaw   # face the bow so she flips with the hull
+		m.rotation.x = flip
 		m.rotation.z = tilt
 		_mark(m)
 		if airborne and not p.aiming:
@@ -414,8 +419,9 @@ func _seat_riders() -> void:
 		h.global_position = h.deck_pos()
 		var hm = h.get("model")
 		if hm is Node3D:
-			if absf(roll) > 0.001:
-				(hm as Node3D).rotation.y = yaw   # face the bow so they roll with the hull
+			if absf(roll) > 0.001 or flipping:
+				(hm as Node3D).rotation.y = yaw   # face the bow so they roll / flip with the hull
+			(hm as Node3D).rotation.x = flip
 			(hm as Node3D).rotation.z = tilt
 			_mark(hm)
 	for m in _followers():
@@ -423,8 +429,9 @@ func _seat_riders() -> void:
 		var tg: Dictionary = SFs.target_for(m)
 		if tg.has("pos") and m is Node3D:
 			(m as Node3D).global_position = tg["pos"]
-			if absf(roll) > 0.001:
+			if absf(roll) > 0.001 or flipping:
 				(m as Node3D).rotation.y = yaw
+			(m as Node3D).rotation.x = flip
 			(m as Node3D).rotation.z = tilt
 			_mark(m)
 
@@ -437,6 +444,7 @@ func _mark(n: Node) -> void:
 func _reset_riders() -> void:
 	for n in _rolled:
 		if is_instance_valid(n) and n is Node3D:
+			(n as Node3D).rotation.x = 0.0
 			(n as Node3D).rotation.z = 0.0
 	_rolled.clear()
 
