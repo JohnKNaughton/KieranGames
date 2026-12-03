@@ -15,6 +15,15 @@ static func _ray(T, at: Vector3, top: float) -> float:
 	return hit.position.y if hit else -999.0
 
 
+## Distance from `q` to the segment a-b, on the ground plane.
+static func _flat_dist_to_seg(q: Vector3, a: Vector3, b: Vector3) -> float:
+	var p2 := Vector2(q.x, q.z)
+	var a2 := Vector2(a.x, a.z)
+	var ab := Vector2(b.x, b.z) - a2
+	var k := clampf((p2 - a2).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+	return p2.distance_to(a2 + ab * k)
+
+
 ## Put Wren in the air at `at` and launch the glider toward `dir`.
 static func _fly_from(T, g, at: Vector3, dir: Vector3, spd: float = 14.0) -> void:
 	if g.worn:
@@ -80,7 +89,15 @@ static func run(T) -> void:
 	# --- take a glider at the rack
 	T.tp(pyr.rack.global_position + Vector3(0, 0.3, 0.8))
 	await T.wait(0.5)
-	T.check("glider: rack offers 'Take a glider'", p.interact_target == pyr.rack and pyr.rack.get_prompt() == "Take a glider", str(p.interact_target))
+	# a villager strolling past can be the nearer thing to talk to for a moment
+	# (seen under load): wait for the rack to be the one offered, not the clock
+	var other: Array = [null]
+	var offers_rack := func() -> bool:
+		if p.interact_target != pyr.rack and p.interact_target != null:
+			other[0] = p.interact_target
+		return p.interact_target == pyr.rack
+	await T._wait_for(offers_rack, 8.0)
+	T.check("glider: rack offers 'Take a glider'", p.interact_target == pyr.rack and pyr.rack.get_prompt() == "Take a glider", "%s (also offered: %s)" % [p.interact_target, other[0]])
 	pyr.rack.interact()
 	await T.frames(2)
 	var g = p.glider
@@ -149,11 +166,70 @@ static func run(T) -> void:
 	# --- landing on the ground stows it
 	var pad: Vector2 = vi.ROOT_V
 	var ground: Vector3 = vi.to_global(Vector3(pad.x, vi.height(pad.x, pad.y), pad.y))
-	await _fly_from(T, g, ground + Vector3(-6, 2.2, -4), Vector3(1, 0, 0), 10.0)
+	# dive from the moment of launch, from low enough to touch down on clear
+	# ground: from 2.2 m (and the dive set a varying number of physics steps
+	# after launch, with gusty wind) some runs glided on ~8 m into a waist-high
+	# step by the village, a fair BONK, so the landing check flaked
 	g.test_input = Vector2(0, -1)
+	# the village's veggie folk have a knee-to-chest-high body: one strolling
+	# across the strip (Chief Tuberius's home is beside it) is a fair BONK,
+	# ~1 in 15 runs. Hold the nearby ones still and step any on the strip off
+	# it for the flight, so this checks the landing and not where they walked.
+	var from := ground + Vector3(-6, 1.5, -4)
+	var strip_to := ground + Vector3(5, 0, 1)
+	var folk: Array = vi.get_children().filter(func(n): return n is Node3D and n.get_script() != null and str(n.get_script().resource_path).ends_with("veggie_folk.gd") and (n as Node3D).global_position.distance_to(ground) < 25.0)
+	var side := Vector3(strip_to.z - from.z, 0, from.x - strip_to.x).normalized()   # across the strip
+	var moved := {}
+	for n in folk:
+		n.set_process(false)
+		var at: Vector3 = (n as Node3D).global_position
+		if _flat_dist_to_seg(at, from, strip_to) < 2.5:
+			moved[n] = at
+			var s: float = signf(side.dot(at - from)) if absf(side.dot(at - from)) > 0.01 else 1.0
+			(n as Node3D).global_position = at + side * s * 4.0
+	await _fly_from(T, g, from, Vector3(1, 0, 0), 10.0)
 	await T._wait_for(func(): return not g.worn, 4.0)
-	await T.frames(2)
+	# it can stow a moment before her feet settle on bumpy ground: wait for that
+	await T._wait_for(func(): return p.state == "normal" and p.is_on_floor(), 2.0)
+	for n in folk:
+		if is_instance_valid(n):
+			if moved.has(n):
+				(n as Node3D).global_position = moved[n]
+			n.set_process(true)
 	T.check("glider: touching ground stows it", not g.worn and g.last_reason == "land" and p.state == "normal" and p.is_on_floor(), "%s %s" % [g.last_reason, p.state])
+	# a knee-high lip is touching down; a real wall is still a BONK (mid-air test blocks)
+	for wall in [false, true]:
+		var at: Vector3 = vi.global_position + Vector3(170, 40, 70)
+		var blk := StaticBody3D.new()
+		var bcs := CollisionShape3D.new()
+		var bb := BoxShape3D.new()
+		bb.size = Vector3(1.0, 8.0, 10.0)
+		bcs.shape = bb
+		blk.add_child(bcs)
+		T.main.add_child(blk)
+		# 6 m ahead. Its top follows her height until she's close, so the lip
+		# meets her ~0.3 m above her feet however much she has sunk (the wall
+		# reaches 4 m above them)
+		var top_off: float = 4.0 if wall else 0.25
+		blk.global_position = at + Vector3(6.5, top_off - 4.0, 0)
+		await T.frames(2)
+		await _fly_from(T, g, at, Vector3(1, 0, 0), 11.0)
+		g.test_input = Vector2.ZERO
+		var lip_h := [0.0]
+		var follow := func() -> bool:
+			if g.worn and blk.global_position.x - 0.5 - p.global_position.x > 1.0:
+				blk.global_position.y = p.global_position.y + top_off - 4.0
+			lip_h[0] = blk.global_position.y + 4.0 - p.global_position.y
+			return not g.worn
+		await T._wait_for(follow, 4.0)
+		var why: String = "%s (lip %.2f m above her feet)" % [g.last_reason, lip_h[0]]
+		blk.queue_free()
+		if wall:
+			T.check("glider: flying into a wall still BONKs", g.last_reason == "bonk", why)
+		else:
+			T.check("glider: brushing a knee-high lip touches down (no BONK)", g.last_reason == "land", why)
+		T.tp(ground + Vector3(0, 0.5, 0))
+		await T.frames(2)
 	# --- landing on water drops her into a swim
 	await _fly_from(T, g, vi.global_position + Vector3(175, 3.5, 40), Vector3(0, 0, 1), 10.0)
 	g.test_input = Vector2(0, -1)

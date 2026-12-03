@@ -287,6 +287,8 @@ func save_layout() -> void:
 		arr.append([str(pl[0]), int(pl[1]), int(pl[2]), int(pl[3])])
 	Game.flags["decor_layout"] = arr
 	Game.request_save()
+	if decorating:
+		Game.checkpoint()   # decorating holds the lock: keep each placement even if the window closes mid-session
 
 
 ## Read Game.flags["decor_layout"] (missing = starter room). Anything odd in

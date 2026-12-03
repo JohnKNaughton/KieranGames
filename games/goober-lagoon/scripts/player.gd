@@ -150,6 +150,7 @@ var spin_hits: Array = []
 var _charge_fx := 0.0
 var pack: Node = null           # the water pack (waterpack.gd) when worn
 var glider: Node = null         # hang glider (glider.gd): state "glide"
+var pik: Node = null            # Pikpik Island's mode (pikpik_mode.gd) while she's on it
 
 
 func _ready() -> void:
@@ -258,6 +259,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if riding != null:
 		_ride_tick(delta)
+		return
+	if pik != null:
+		pik.drive(self, delta)       # Pikpik Island: its own controls
 		return
 
 	var can := Game.can_act() and state != "cutscene"

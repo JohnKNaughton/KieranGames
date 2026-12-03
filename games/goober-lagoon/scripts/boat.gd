@@ -272,14 +272,15 @@ func _physics_process(delta: float) -> void:
 	# northfront agent: the secret northern row (x -480..480, z -1120..-800) once open
 	var north := Game.flag("north_front_open") and absf(position.x) < Game.CELL * 1.5 + 160.0
 	var zlo := -(Game.CELL * 3.5 + 160.0) if north else -lim
-	if absf(position.x) > lim or position.z > lim or position.z < zlo:
+	var zhi := lim + Game.SOUTH   # the southern sea grid (chart rows 6-10)
+	if absf(position.x) > lim or position.z > zhi or position.z < zlo:
 		position.x = clampf(position.x, -lim, lim)
-		position.z = clampf(position.z, zlo, lim)
+		position.z = clampf(position.z, zlo, zhi)
 		speed *= 0.5
 	var warn := Game.CELL * 2.5 - 12.0
-	var edgy := absf(position.x) > warn or absf(position.z) > warn
+	var edgy := absf(position.x) > warn or position.z < -warn or position.z > warn + Game.SOUTH
 	if north and position.z < 0.0 and absf(position.x) < Game.CELL * 1.5:
-		edgy = absf(position.x) > warn or position.z > warn or absf(position.x) > Game.CELL * 1.5 - 12.0 and position.z < -Game.CELL * 2.5 or position.z < -(Game.CELL * 3.5 - 12.0)
+		edgy = absf(position.x) > warn or absf(position.x) > Game.CELL * 1.5 - 12.0 and position.z < -Game.CELL * 2.5 or position.z < -(Game.CELL * 3.5 - 12.0)
 	if occupied and grumble_cd <= 0.0 and edgy:
 		Game.hud.toast(EDGE_LINES.pick_random())
 		grumble_cd = 9.0

@@ -477,7 +477,12 @@ static func completion() -> Dictionary:
 		if Game.flag(c):
 			sc += 1
 	parts.append({"label": "Secret chests", "have": sc, "total": SECRET_CHESTS.size()})
-	parts.append({"label": "Islands visited", "have": mini(Game.visited.size(), 25), "total": 25})
+	# the southern grid (rows 5-9) is mostly open sea: its squares don't count as islands
+	var isl := 0
+	for c in Game.visited:
+		if (c as Vector2i).y < 5:
+			isl += 1
+	parts.append({"label": "Islands visited", "have": mini(isl, 25), "total": 25})
 	parts.append({"label": "Rook rescued", "have": 1 if Game.flag("rook_rescued") else 0, "total": 1})
 	var have := 0.0
 	var tot := 0.0

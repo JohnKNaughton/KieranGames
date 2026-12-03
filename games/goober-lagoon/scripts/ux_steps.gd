@@ -15,6 +15,7 @@ static func run(T) -> void:
 	await _activities(T)
 	await _hud_layout(T)
 	await _hud_clarity(T)
+	await preload("res://scripts/pause_steps.gd").run(T)   # pause menu over dialogs, leftover presses, cine.abort (agent Q)
 	await _prompts(T)
 	await _arrival(T)
 	await _grounded(T)
@@ -171,7 +172,16 @@ static func _hud_layout(T) -> void:
 	h.set_prompt("Talk: Coach Honk")
 	h.boss_bar("Test Boss", 0.6)
 	MG.score("Hits 3 / 10")
-	await T.wait(1.2)
+	# wait on the HUD, not the clock (under load 1.2 s caught the toast line
+	# mid-slide): the card fully in, and the toast line come to rest
+	var last := [-1.0]
+	var settled := func() -> bool:
+		var o: float = h.toast_glyph.offset_top
+		var still: bool = absf(o - float(last[0])) < 0.25
+		last[0] = o
+		return h.banner_card.modulate.a > 0.99 and still
+	await T.wait(0.3)
+	await T._wait_for(settled, 4.0)
 	var tg: Control = h.toast_glyph
 	var toast_r := Rect2(tg.global_position, Vector2(tg.size.x, 64.0))
 	var ban_r := Rect2(h.banner_card.global_position + Vector2(0, 0), Vector2(h.banner_card.size.x, 140.0))
@@ -232,6 +242,20 @@ static func _hud_clarity(T) -> void:
 	h.toast("New side quest: Test")
 	h.toast("Hello there")
 	T.check("hud: important messages jump the queue, repeats ignored", h._msg_queue.size() == 2 and str(h._msg_queue[0]["text"]).begins_with("New side quest"), str(h._msg_queue))
+	# a nudge with a `keep` condition never shows once it's stale (queued or up)
+	reset.call()
+	var live := [false]
+	h.toast("Stale nudge", 6.0, -1, func() -> bool: return live[0])
+	h._msg_tick(0.0)
+	var dropped_queued: bool = h.toast_label.text == "" and h._msg_queue.is_empty()
+	reset.call()
+	live[0] = true
+	h.toast("Live nudge", 6.0, -1, func() -> bool: return live[0])
+	h._msg_tick(0.0)
+	var shown_live: bool = h.toast_label.text == "Live nudge"
+	live[0] = false
+	h._msg_tick(0.0)
+	T.check("hud: stale nudges are dropped (queued or showing)", dropped_queued and shown_live and h.toast_label.text == "", "queued %s live %s now '%s'" % [dropped_queued, shown_live, h.toast_label.text])
 	h.toast("", 0.0)
 	h._msg_queue.clear()
 	await T.frames(3)

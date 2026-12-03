@@ -23,12 +23,12 @@ Goober Lagoon ("Goober" for short; it was called Zeldo Air Amplifier / ZAA until
 
   | Suite | Last green count | Notes |
   |---|---|---|
-  | `res://scenes/story_test.tscn` | 1183 / 0 | whole game; give it a 30-min timeout |
-  | `res://scenes/side_test.tscn` | 822 / 0 | |
+  | `res://scenes/story_test.tscn` | 1591 / 0 | whole game; give it a 30-min timeout |
+  | `res://scenes/side_test.tscn` | 1229 / 0 | |
   | `res://scenes/engine_test.tscn` | 0 failed | |
   | `res://scenes/audio_test.tscn` | 0 failed | |
 
-  Smaller focused suites (last green): `coop_test` 64/0, `ux_test` 48/0, `spout_test` 26/0, `photo_test` 26/0. Fast filter: `side_test.tscn -- --steps=isles,trivia` (add `--give=all` to give every item).
+  Smaller focused suites (last green): `coop_test` 64/0, `ux_test` 56/0, `spout_test` 26/0, `photo_test` 26/0, `pikpik_test` 58/0 (the whole Pikpik island played at 4x), `reset_dialog_test` 289/0 (run it ALONE: parallel copies share one save; it exits 139 at shutdown, see BACKLOG). Fast filter: `side_test.tscn -- --steps=isles,trivia` (add `--give=all` to give every item).
 - Test waits count physics steps and game time, never process frames or wall-clock time (headless runs uncapped, and a loaded machine runs fewer physics steps per second). Wait on a condition, not a frame count; that one rule fixed most of the flaky tests on 2026-11-30.
 - Camera: `scenes/cam_shots.tscn -- --camshot=<dir>` is a hands-off camera tour. Big props that may block the view can opt into fading with `add_to_group("cam_fade")`.
 - Screenshots: `-- --shot=<dir> --only=<prefix>`. Read the PNGs: looking is how you catch real problems.
@@ -89,6 +89,20 @@ Each brief is self-contained. Include:
   - Windmere rebuilt as a parkour city (rooftops, sky bridges, aqueduct, zip lines, rooftop folk, the Sky Road Dash)
   - the new Spout water pack (4 nozzles, a tank, a gauge) and boat hops (triple hop with a barrel roll)
   - co-op round 3 (helper climbing, glider flock, horse somersault, saved roster), a faster staged boot, the quit-crash fix, and a flaky-test cleanup
+- Open items are in `BACKLOG.md`.
+
+## State at the end of 2026-12-03
+- In the playtest folder (all green on the exact build: story 1591/0, side 1229/0, engine, audio, coop 64/0, ux 56/0, spout 26/0, photo 26/0, pikpik 58/0, reset_dialog 289/0, title flow 3/3, driven Reset island runs). NOT yet on GitHub: KieranGames `main` has the 2026-12-02 build.
+- New since 2026-12-02:
+  - the south 5x5 grid (rows 5-9; chart North/South sheets). Filled so far: (0,5) Pikpik Island, (1,5) Monkeysphere Island, (0,6) Fall Dudes
+  - Pikpik Island: squad command (3 types, Pods, gates, 12 treasures, Old Lintwick, the Great Jar). Contract between pikpik_mode/squad (core) and pikpik_island/tasks/foes (level) is in the files' headers
+  - Monkeysphere Island: everyone rolls in balls, free roam, bananas. `split_views.gd` is the shared 1-8 player split screen (only one open at a time)
+  - Fall Dudes: a 10-stage climbing course in puffy suits, nets catch falls, silly weapons. Uses split_views
+  - all three island modes share the takeover hooks `player.pik`, `camera_rig.pik`, `pik.hides_hud`, `pik.helper_ball()`
+  - pause menu > System > "Reset island" (`island_reset.gd`, `Game.reset_island()`): saves, reloads the world, Wren at the helm just off the nearest island. The pause menu now opens over a dialog (System tab only) so Reset can rescue a stuck dialog. `cine.gd abort()` clears a cutscene on any reload
+  - saves record only calm moments (no lock, cutscene, dialog or Cine for 1 s); a save mid-beat writes the last calm snapshot, so a beat replays instead of half-saving. Activities that hold the lock for long save at their own checkpoints (`Game.checkpoint()`, used by house decorating)
+  - JohnBOX: Trivia Murder Party 0 lobby (`tmp0_*.gd`): 1-12 players, 3-letter names, 16-character cast, host Sir Gravesby; Start greets everyone then a "not built yet" gag. The real game reads `tmp0_lobby.players` ([{nick, cast_id}]) from `_begin_greet()`
+  - fixes: Oona's opening nudge no longer shows late (`hud.toast(..., keep)` drops stale nudges), leftover button presses no longer act in a freshly opened menu, glider landings on knee-high lips, banner tweens, several flaky tests made condition-based
 - Open items are in `BACKLOG.md`.
 
 ## State at the end of 2026-12-02

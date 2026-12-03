@@ -1,11 +1,12 @@
 extends Node3D
 ## GRUMBLETIDE, grumpy keeper of the chart's edge (leviathan agent).
 ## The map has no invisible wall any more. Sail or swim past the outer edge of
-## the 5x5 grid (TRIGGER m from the centre on x or z) and a colossal sea
+## the chart (TRIGGER m from the centre on x or z; SOUTH_Z on the south side,
+## where the second 5x5 grid lies) and a colossal sea
 ## serpent rises out of a darkening whirl, scoops up Old Rudder with Wren aboard
 ## (or just Wren when she swims, monkey followers and a deck horse included),
 ## rears up and TOSSES them in a big arc back to a random open-water spot in
-## the central 9 cells (pick_landing / spot_ok). About 6.4 s; once seen it can
+## the central 9 cells of that grid (pick_landing / spot_ok). About 6.4 s; once seen it can
 ## be skipped with {cancel} / {jump} / {interact}.
 ## Unoccupied Old Rudder drifting out on his own is quietly put back in the
 ## middle (Wren can whistle for him). Spawned by main.gd; checks in
@@ -18,7 +19,8 @@ const Naval = preload("res://scripts/naval_encounters.gd")
 const SF = preload("res://scripts/side_followers.gd")
 
 const SPEAKER := "Grumbletide"
-const TRIGGER := 835.0          # |x| or |z| past this (the grid ends at 800)
+const TRIGGER := 835.0          # |x| or -z past this (the grid ends at 800)
+const SOUTH_Z := TRIGGER + 320.0 * 5.0   # z past this (the southern grid, Game.SOUTH, ends at 2400)
 const CENTRE_HALF := 480.0      # the central 9 cells (1..3, 1..3) span -480..480
 const INSET := 70.0             # keep this far inside that block's outer edges
 const LAND_CLEAR := 40.0        # open water all round, at least this far
@@ -29,6 +31,7 @@ const FORT := Vector2(0, -640)  # Fort Turtlebury, cell (2,0): its flares, fleet
 const FORT_R := 300.0
 const LANE := Rect2(60, -800, 80, 420)
 const FALLBACK := Vector3(300, 0, -100)   # verified open water (leviathan_steps.gd)
+const FALLBACK_S := Vector3(160, 0, 1440) # the same in the southern grid (a cell corner, far from any island)
 # northfront agent: once "north_front_open" is set (first landing at Fort
 # Turtlebury), the secret row north of row 0 over columns 1..3 (x -480..480,
 # z -1120..-800) is open sea; Grumbletide guards that strip's own outer edges.
@@ -168,7 +171,7 @@ func _exit_tree() -> void:
 # ====================================================================== trigger
 
 static func outside(p: Vector3) -> bool:
-	if absf(p.x) <= TRIGGER and absf(p.z) <= TRIGGER:
+	if absf(p.x) <= TRIGGER and p.z >= -TRIGGER and p.z <= SOUTH_Z:
 		return false
 	return not in_north(p)
 
@@ -209,7 +212,7 @@ func _process(delta: float) -> void:
 ## Old Rudder drifted out with nobody aboard: put him back in the middle.
 func return_boat() -> void:
 	var b = Game.boat
-	var spot := pick_landing(rng, get_world_3d().direct_space_state)
+	var spot := pick_landing(rng, get_world_3d().direct_space_state, mid_z(b.global_position))
 	b.global_position = Vector3(spot.x, 0.0, spot.z)
 	b.rotation = Vector3(0, rng.randf() * TAU, 0)
 	_reset_boat(b)
@@ -220,22 +223,28 @@ func return_boat() -> void:
 
 # ====================================================================== landing spot
 
-## A random open-water point in the central 9 cells (see spot_ok).
-static func pick_landing(r: RandomNumberGenerator, space: PhysicsDirectSpaceState3D) -> Vector3:
+## Middle (z) of the 5x5 grid a point belongs to: 0, or the southern grid's.
+static func mid_z(p: Vector3) -> float:
+	return Game.SOUTH if p.z > Game.CELL * 2.5 else 0.0
+
+
+## A random open-water point in the central 9 cells (see spot_ok) of the grid
+## whose middle is at z = mz.
+static func pick_landing(r: RandomNumberGenerator, space: PhysicsDirectSpaceState3D, mz: float = 0.0) -> Vector3:
 	var lo := -CENTRE_HALF + INSET
 	var hi := CENTRE_HALF - INSET
 	for i in 900:
-		var p := Vector3(r.randf_range(lo, hi), 0.0, r.randf_range(lo, hi))
-		if spot_ok(p, space):
+		var p := Vector3(r.randf_range(lo, hi), 0.0, mz + r.randf_range(lo, hi))
+		if spot_ok(p, space, mz):
 			return p
-	return FALLBACK
+	return FALLBACK if mz == 0.0 else FALLBACK_S
 
 
 ## Inside the central block (inset), far from land, naval zone centres, the
 ## Citadel and Fort Turtlebury; water under the spot and on two rings round it.
-static func spot_ok(p: Vector3, space: PhysicsDirectSpaceState3D) -> bool:
+static func spot_ok(p: Vector3, space: PhysicsDirectSpaceState3D, mz: float = 0.0) -> bool:
 	var lim := CENTRE_HALF - INSET
-	if absf(p.x) > lim or absf(p.z) > lim:
+	if absf(p.x) > lim or absf(p.z - mz) > lim:
 		return false
 	var xz := Vector2(p.x, p.z)
 	for z in Naval.ZONES:
@@ -298,8 +307,10 @@ func start(k: String) -> void:
 	var o := Vector3(0, 0, 0)
 	if absf(tp.x) > TRIGGER - 1.0:
 		o.x = signf(tp.x)
-	if absf(tp.z) > TRIGGER - 1.0:
-		o.z = signf(tp.z)
+	if tp.z < -(TRIGGER - 1.0):
+		o.z = -1.0
+	elif tp.z > SOUTH_Z - 1.0:
+		o.z = 1.0
 	if Game.flag(NORTH_FLAG) and tp.z < -TRIGGER:
 		# the northern strip: whichever of its own edges we crossed
 		o = Vector3(signf(tp.x) if absf(tp.x) > NORTH_X - 1.0 else 0.0, 0.0, -1.0 if -tp.z > NORTH_Z - 1.0 else 0.0)
@@ -307,7 +318,7 @@ func start(k: String) -> void:
 		o = Vector3(tp.x, 0, tp.z)
 	out_dir = o.normalized() if o.length() > 0.01 else Vector3.RIGHT
 	side_dir = Vector3(-out_dir.z, 0.0, out_dir.x)
-	landing = pick_landing(rng, get_world_3d().direct_space_state)
+	landing = pick_landing(rng, get_world_3d().direct_space_state, mid_z(tp))
 	var fl := Vector3(landing.x - origin.x, 0, landing.z - origin.z)
 	land_yaw = atan2(fl.x, fl.z)
 	start_pos = tp

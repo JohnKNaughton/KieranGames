@@ -751,6 +751,8 @@ static func draw_chart(ci: CanvasItem, o: Vector2, cell: float) -> void:
 	var ink := Color("1d2540")
 	for g in mgr.giants:
 		var w: Vector3 = (g as Node3D).global_position
+		if ci.has_method("on_sheet") and not ci.call("on_sheet", w):
+			continue   # the other sheet of the chart (MapView)
 		var mp := o + Vector2((w.x + Game.CELL * 2.5) / Game.CELL, (w.z + Game.CELL * 2.5) / Game.CELL) * cell
 		var c: Color = cols.get(g.id, Color.WHITE)
 		var fwd := Vector2(sin(g.rotation.y), cos(g.rotation.y))

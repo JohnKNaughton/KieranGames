@@ -22,9 +22,11 @@ const ANGLES := [0.0, 0.45, -0.6, 1.1]
 const PINCH := 2.0        # Gerstner horizontal pull (x amplitude): rounder troughs, peakier crests
 const SPEED := 0.85       # slows the deep-water dispersion speed a touch: lazier, more toon
 const G := 9.8
-# shore map: SHORE_RES^2 texels over [-SHORE_HALF, SHORE_HALF]^2
-const SHORE_RES := 222         # northfront agent: 160 + 2*31 rows (same 10.25 m texel lattice as before)
+# shore map: SHORE_W x SHORE_RES texels of SHORE_CELL m; x -SHORE_HALF..SHORE_HALF, z from -SHORE_HALF south
+const SHORE_W := 222           # columns (northfront agent: 160 + 2*31, same 10.25 m texel lattice as before)
+const SHORE_RES := 350         # rows: z to 2449.75, past the southern grid's edge (2400)
 const SHORE_HALF := 1137.75     # northfront agent: 820 + 31 texels, covers the secret northern row (z to -1120)
+const SHORE_CELL := SHORE_HALF * 2.0 / SHORE_W
 const SHORE_ROWS_PER_FRAME := 16
 const SHORE_NEAR := 8.0   # m from land: flat
 const SHORE_FAR := 60.0   # m from land: full swell
@@ -182,17 +184,17 @@ static func normal_at(x: float, z: float) -> Vector3:
 static func shore_at(x: float, z: float) -> float:
 	if _shore_row < SHORE_RES:
 		return 1.0
-	var u := (x + SHORE_HALF) / (SHORE_HALF * 2.0) * SHORE_RES - 0.5
-	var v := (z + SHORE_HALF) / (SHORE_HALF * 2.0) * SHORE_RES - 0.5
-	u = clampf(u, 0.0, SHORE_RES - 1.001)
+	var u := (x + SHORE_HALF) / SHORE_CELL - 0.5
+	var v := (z + SHORE_HALF) / SHORE_CELL - 0.5
+	u = clampf(u, 0.0, SHORE_W - 1.001)
 	v = clampf(v, 0.0, SHORE_RES - 1.001)
 	var iu := int(u)
 	var iv := int(v)
 	var fu := u - iu
 	var fv := v - iv
-	var i0 := iv * SHORE_RES + iu
+	var i0 := iv * SHORE_W + iu
 	var a := lerpf(_shore[i0], _shore[i0 + 1], fu)
-	var b := lerpf(_shore[i0 + SHORE_RES], _shore[i0 + SHORE_RES + 1], fu)
+	var b := lerpf(_shore[i0 + SHORE_W], _shore[i0 + SHORE_W + 1], fu)
 	return lerpf(a, b, fv)
 
 
@@ -210,39 +212,42 @@ static func _bake_step() -> void:
 		_wait -= 1
 		return
 	if _shore_row < 0:
-		_land.resize(SHORE_RES * SHORE_RES)
+		_land.resize(SHORE_W * SHORE_RES)
 		_land.fill(0)
 		_shore_row = 0
 	var space: PhysicsDirectSpaceState3D = (m as Node3D).get_world_3d().direct_space_state
-	var cell := SHORE_HALF * 2.0 / SHORE_RES
+	var cell := SHORE_CELL
 	var q := PhysicsRayQueryParameters3D.new()
 	q.collision_mask = 1
 	var end_row := mini(SHORE_RES, _shore_row + SHORE_ROWS_PER_FRAME)
 	for j in range(_shore_row, end_row):
 		var z := -SHORE_HALF + (j + 0.5) * cell
-		for i in SHORE_RES:
+		for i in SHORE_W:
 			var x := -SHORE_HALF + (i + 0.5) * cell
 			q.from = Vector3(x, 90.0, z)
 			q.to = Vector3(x, -6.0, z)
 			var hit := space.intersect_ray(q)
 			if hit and float(hit.position.y) > Game.WATER_Y - 2.5:
-				_land[j * SHORE_RES + i] = 1
+				_land[j * SHORE_W + i] = 1
 	_shore_row = end_row
 	if _shore_row >= SHORE_RES:
 		_finish_shore(cell)
 
 
 static func _finish_shore(cell: float) -> void:
-	var n := SHORE_RES
+	var n := SHORE_W
+	# rows further than SHORE_FAR past the last land row are plain open sea: skip their distances
+	@warning_ignore("integer_division")
+	var rows := mini(SHORE_RES, _land.rfind(1) / n + 2 + ceili(SHORE_FAR / cell) + 1) if _land.rfind(1) >= 0 else 0
 	var big := 1e6
 	var d := PackedFloat32Array()
-	d.resize(n * n)
-	for i in n * n:
+	d.resize(n * rows)
+	for i in n * rows:
 		d[i] = 0.0 if _land[i] == 1 else big
 	# two-pass chamfer distance (in texels)
 	var o := 1.0
 	var dg := 1.4142
-	for y in n:
+	for y in rows:
 		for x in n:
 			var i := y * n + x
 			var v := d[i]
@@ -255,30 +260,32 @@ static func _finish_shore(cell: float) -> void:
 				if x < n - 1:
 					v = minf(v, d[i - n + 1] + dg)
 			d[i] = v
-	for y in range(n - 1, -1, -1):
+	for y in range(rows - 1, -1, -1):
 		for x in range(n - 1, -1, -1):
 			var i := y * n + x
 			var v := d[i]
 			if x < n - 1:
 				v = minf(v, d[i + 1] + o)
-			if y < n - 1:
+			if y < rows - 1:
 				v = minf(v, d[i + n] + o)
 				if x < n - 1:
 					v = minf(v, d[i + n + 1] + dg)
 				if x > 0:
 					v = minf(v, d[i + n - 1] + dg)
 			d[i] = v
-	_shore.resize(n * n)
+	_shore.resize(n * SHORE_RES)
+	_shore.fill(1.0)
 	var bytes := PackedByteArray()
-	bytes.resize(n * n)
-	for i in n * n:
+	bytes.resize(n * SHORE_RES)
+	bytes.fill(255)
+	for i in n * rows:
 		# land texels sit at distance 0 but the coast runs through them: offset half a texel
 		var m := maxf(d[i] - 0.5, 0.0) * cell
 		var f := smoothstep(SHORE_NEAR, SHORE_FAR, m)
 		var b := int(round(f * 255.0))
 		bytes[i] = b
 		_shore[i] = b / 255.0   # exactly what the GPU texel holds
-	var img := Image.create_from_data(n, n, false, Image.FORMAT_L8, bytes)
+	var img := Image.create_from_data(n, SHORE_RES, false, Image.FORMAT_L8, bytes)
 	_shore_tex = ImageTexture.create_from_image(img)
 	for mm in _mats:
 		if is_instance_valid(mm):

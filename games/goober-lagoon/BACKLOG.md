@@ -1,13 +1,15 @@
 # Goober Lagoon backlog (sections marked BUILT are done and kept for reference)
 
 ## Open items (as of 2026-12-02)
-- Work in progress in the dev copy only (see DEV_NOTES "State at the end of 2026-12-02"): the south grid, Reset island, Monkeysphere Island, Pikpik Island, Fall Dudes, and the Trivia Murder Party 0 lobby.
+- Trivia Murder Party 0: the actual game is still to design (the lobby is built). Host lines are placeholders in WRITING_NEEDED.md.
+- Crash at shutdown (exit 139, after Godot's last cleanup line, no backtrace): New game, warp into Embermaw Keep, Reset island WHILE its intro is still running, then quit. Saves are written before it, so nothing is lost. Likely a Godot 4.6.2 teardown bug with a suspended coroutine on a freed world node. reset_dialog_test hits it on its "embermaw: into the Keep" beat.
+- Pikpik/Monkeysphere/Fall Dudes: never played with real gamepads or on the Intel Arc iGPU; Monkeysphere's pillar fade is a dither (looks grainy 3-5 m out); Fall Dudes' clumsy residents can be slow on Bonk Alley.
+- Pikpik: the throw uses the previous step's cursor (`_orders` runs before `_cursor` in pikpik_mode.gd), invisible in play.
+- on_pad_lost still doesn't pause during a dialog.
 - Real-controller testing of couch co-op: P1's pad being picked from the dialog answer, pad ids changing between sessions, 8 players on the iGPU. Everything so far was simulated.
 - Title flyover: the longest boot step is now ~0.2 s (was ~1 s), at the cost of 1-2 s longer building and more small hitches; measured on an RTX 4060, not yet on the Intel Arc iGPU. Script compile is the biggest boot cost.
-- JohnBOX noises were never heard by a person (all test runs are muted).
-- coop "helper's sword hits things" fails in a filtered coop run on the original code too (probably needs `--give=all`); it passes in the full suites.
-- Pause menu: `hud._open_menu` doesn't clear a leftover `confirm`; the pause menu can't open while a dialog is on screen (so Reset island can't help there).
-- Windmere: the narrow house-back to outer-wall gaps (~0.3 m) may trap the camera; check in a playtest. A slightly wider ledge-grab reach would make eave edges kinder (a suggestion, not requested).
+- JohnBOX noises, the TMP0 host voice and every new island's sounds were never heard by a person (all test runs are muted).
+- Windmere: the narrow house-back to outer-wall gaps were probed on 2026-12-03 (smallest 0.40 m): neither Wren nor the camera fits, nothing traps. A slightly wider ledge-grab reach would make eave edges kinder (a suggestion, not requested).
 - Sea mines and naval hits keep normal damage (the user's choice, 2026-12-02).
 
 ## Visual clarity and gentle overworld pass (BUILT 2026-11-30)

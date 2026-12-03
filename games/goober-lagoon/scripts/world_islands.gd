@@ -25,6 +25,9 @@ const FAR_SCRIPTS := [
 	"keep_thornwood", "keep_embermaw", "horse_island",
 	"disco_pearls", "beegee_island", "trivia_show", "veggie_island", "lullaby_island",
 	"aquarium_hall", "zoo_island", "battle_island",
+	"pikpik_models", "pikpik_squad", "pikpik_mode", "pikpik_tasks", "pikpik_foes", "pikpik_island",
+	"monkeysphere_map", "monkeysphere_ball", "monkeysphere_mode", "monkeysphere_island",
+	"falldudes_map", "falldudes_dude", "falldudes_bot", "falldudes_suit", "falldudes_sfx", "falldudes_weapons", "falldudes_hud", "falldudes_mode", "falldudes_island",
 	"northfront_field", "northfront", "naval_encounters", "leviathan_edge", "living_world",
 ]
 
@@ -60,6 +63,7 @@ const SMALL := [
 	{"cell": Vector2i(2, 0), "name": "Fort Turtlebury", "kind": "custom", "script": "battle"},   # battle_island.gd (Frostbite Islet moved to 3,0)
 	{"cell": Vector2i(3, 0), "name": "Stormwatch Spire", "kind": "heart"},
 	{"cell": Vector2i(3, 0), "name": "Frostbite Islet", "kind": "chest_high", "glass": 50, "grass": Color("eef6ff"), "sand": Color("dfe9f2"), "secret": "gerald", "id": "isle_2_0", "secret_id": "sec_2_0", "offset": Vector3(95, 0, -62)},   # moved: shares Stormwatch's cell
+	{"cell": Vector2i(0, 5), "name": "Pikpik Island", "kind": "custom", "script": "pikpik", "late": true},   # pikpik_island.gd: first of the southern grid (late: the title flyover starts facing away)
 ]
 
 ## Mama Kettle's bottled fairy (revives Wren once; flag "fairy_jar", combat_fx.gd).
@@ -82,7 +86,10 @@ var veggie_isle    # veggie_island.gd (Veggie Survival Island, cell 0,2)
 var beegee_isle    # beegee_island.gd (Dolphin Disco Isle, cell 2,3)
 var battle_isle    # battle_island.gd (Fort Turtlebury, cell 2,0)
 var zoo_isle       # zoo_island.gd (Puddlewick Zoo, cell 1,1)
+var monkeysphere_isle   # monkeysphere_island.gd (Monkeysphere Island, southern cell 1,5)
 var lullaby_isle   # lullaby_island.gd (Lullaby Island, cell 4,2)
+var pikpik_isle    # pikpik_island.gd (Pikpik Island, cell 0,5)
+var falldudes_isle   # falldudes_island.gd (Fall Dudes, southern cell 0,6)
 var north_front    # northfront.gd (the secret northern row, cells 1..3,-1)
 var last_boat_cell := Vector2i(-9, -9)
 var isle_nodes: Array = []   # [name, node, radius] of the generic small islands (debug views)
@@ -221,7 +228,9 @@ func _boot_steps() -> Array:
 	s.append(["embermaw", _st_embermaw, false])
 	s.append(["orrery", _st_orrery, staged])   # its whirlpool and sky tower are in view of Gullhaven
 	for d in SMALL:
-		s.append([d["name"], _small_step.bind(d), staged and _near_home(d["cell"])])
+		s.append([d["name"], _small_step.bind(d), staged and _near_home(d["cell"]) and not d.get("late", false)])
+	s.append(["Monkeysphere Island", _st_monkeysphere, false])
+	s.append(["Fall Dudes", _st_falldudes, false])
 	if staged:
 		# seen from Gullhaven's dock: the sea landmarks (side_content.gd) and
 		# the sea rocks; the buoys wait for every island
@@ -320,6 +329,28 @@ func _st_orrery() -> void:
 	load("res://scripts/dungeon_orrery.gd").make(self)   # the Moonwell Orrery: optional 4th dungeon under a whirlpool (dungeon2 agent)
 
 
+func _st_monkeysphere() -> void:
+	var cell := Vector2i(1, 5)
+	Game.island_names[cell] = "Monkeysphere Island"
+	Game.island_kinds[cell] = "monkeysphere"
+	Game.add_island_spot("Monkeysphere Island", Game.cell_center(1, 5), 170.0)
+	monkeysphere_isle = load("res://scripts/monkeysphere_island.gd").new()
+	monkeysphere_isle.position = Game.cell_center(1, 5)
+	add_child(monkeysphere_isle)
+	_run_isle("Monkeysphere Island", monkeysphere_isle)
+
+
+## Fall Dudes (agent H): the obstacle-course tower south of Pikpik Island.
+func _st_falldudes() -> void:
+	var cell := Vector2i(0, 6)
+	Game.island_names[cell] = "Fall Dudes"
+	Game.island_kinds[cell] = "falldudes"
+	falldudes_isle = load("res://scripts/falldudes_island.gd").new()
+	falldudes_isle.position = Game.cell_center(0, 6)
+	add_child(falldudes_isle)
+	_run_isle("Fall Dudes", falldudes_isle)
+
+
 func _st_land_sea() -> void:
 	LandSea.build(self, isle_nodes)   # sea rocks + buoys between the islands
 	randomize()   # _small() seeded the global RNG per island for a fixed layout
@@ -396,7 +427,7 @@ func _small_step(d: Dictionary) -> void:
 		_custom(d)
 	else:
 		_small(d)
-	if staged and d["kind"] in ["monkey", "custom"] and not _near_home(d["cell"]):
+	if staged and d["kind"] in ["monkey", "custom"] and (d.get("late", false) or not _near_home(d["cell"])):
 		var at := _step_i   # after the island's own pieces (_run_isle)
 		while at < _steps.size() and str(_steps[at][0]).begins_with(str(d["name"]) + " "):
 			at += 1
@@ -437,6 +468,13 @@ func _custom(d: Dictionary) -> void:
 		zoo_isle.position = Game.cell_center(cell.x, cell.y)
 		add_child(zoo_isle)
 		_run_isle(d["name"], zoo_isle)
+		return
+	if d.get("script", "") == "pikpik":
+		Game.island_kinds[cell] = "pikpik"
+		pikpik_isle = load("res://scripts/pikpik_island.gd").new()
+		pikpik_isle.position = Game.cell_center(cell.x, cell.y)
+		add_child(pikpik_isle)
+		_run_isle(d["name"], pikpik_isle)
 		return
 	if d.get("script", "") == "beegee":
 		Game.island_kinds[cell] = "beegee"
@@ -1263,7 +1301,7 @@ func debug_views() -> Array:
 		{"name": "23_gk_hookgap", "pos": galecrag.to_global(Vector3(3, 0.5, -80)), "yaw": 0.0, "pitch": -0.1},
 		{"name": "24_gk_yank", "pos": galecrag.to_global(Vector3(4, 0.5, -126)), "yaw": 0.3, "pitch": -0.25},
 		{"name": "25_gk_nest", "pos": galecrag.to_global(Vector3(0, 0.5, -157)), "yaw": 0.0, "pitch": -0.05},
-	] + thornwood.debug_views() + embermaw.debug_views() + _secret_views() + windmere.debug_views() + hoofbeat.debug_views() + monkey_isle.debug_views() + (volley.debug_views() if volley else []) + (veggie_isle.debug_views() if veggie_isle else []) + (beegee_isle.debug_views() if beegee_isle else []) + (zoo_isle.debug_views() if zoo_isle else []) + (battle_isle.debug_views() if battle_isle else []) + (lullaby_isle.debug_views() if lullaby_isle else []) + (get_node("Citadel").debug_views() if has_node("Citadel") else []) + _isle_views() + IslesFun.views(self) + (get_node("Orrery").debug_views() if has_node("Orrery") else []) + (north_front.debug_views() if north_front else [])   # dungeon2 agent; northfront agent
+	] + thornwood.debug_views() + embermaw.debug_views() + _secret_views() + windmere.debug_views() + hoofbeat.debug_views() + monkey_isle.debug_views() + (volley.debug_views() if volley else []) + (veggie_isle.debug_views() if veggie_isle else []) + (beegee_isle.debug_views() if beegee_isle else []) + (zoo_isle.debug_views() if zoo_isle else []) + (battle_isle.debug_views() if battle_isle else []) + (lullaby_isle.debug_views() if lullaby_isle else []) + (pikpik_isle.debug_views() if pikpik_isle else []) + (get_node("Citadel").debug_views() if has_node("Citadel") else []) + _isle_views() + IslesFun.views(self) + (get_node("Orrery").debug_views() if has_node("Orrery") else []) + (north_front.debug_views() if north_front else [])   # dungeon2 agent; northfront agent
 
 
 ## --only=5 : a boat-eye view of each generic small island (landmark geography).

@@ -5,6 +5,12 @@ Placeholders the user will replace. Format: file:line | context | placeholder
 - scripts/beegee_song.gd:20 | Dolphin Disco Isle karaoke subtitles: lyrics for The Disco Dolphins' original song "Shimmy on the Seafoam" (stage marquee), shown on screen while the band plays the disco theme. Rows are [start bar, "line"] (32-bar loop at 106 bpm, 4 beats/bar; a line shows until the next row's bar). Write your own words; do not paste real song lyrics | `~ ~ ~` (all 8 rows; the user chose to keep these for now)
 - scripts/zoo_island.gd:30 (ISLAND_NAME) + scripts/world_islands.gd SMALL entry "Puddlewick Zoo" (cell 1,1) | Marine zoo & aquarium island name, also on the gate sign, aquarium/Tilly lines, Old Rudder's (1,1) line and the "zoo" side quest row in story.gd. Search the project for "Puddlewick" to rename everywhere | `Puddlewick Zoo` (placeholder)
 
+Trivia Murder Party 0 (JohnBOX's first real game, added 2026-12-02; all placeholders, rewrite freely):
+- scripts/tmp0_host.gd:14 (NAME) | The host's name: an over-the-top talking tombstone in a top hat, monocle and curly moustache (shown on his speech bubble) | `Sir Gravesby`
+- scripts/tmp0_host.gd:21-37 (LINES) | Everything the host says, by moment. Tags: {nick} = 3-letter nickname, {who} = character name, {n} = player count. A list = one picked at random | `hello` lobby opens empty; `back` lobby reopened / after Start; `empty` last player removed; `join` a player is added; `rename` / `recast` name or character changed; `remove` a player removed; `full` the 12th player joins (the max-12 joke); `need_one` Start with nobody; `leave_ask` Back asks first
+- scripts/tmp0_host.gd:33-36 | The Start beat, in order: `greet_intro` opening line; `greet_player` one per player (by nickname + character); `greet_gag` the "game isn't built yet" gag, shown in order (line 1 proud, line 2 shocked, the rest sheepish; a sad slide whistle plays on the first sheepish line); `greet_outro` before returning to the lobby | see the file
+- scripts/tmp0_host.gd:140 | The pun engraved on the host's tombstone | `R.S.V.P.`
+
 Resolved 2026-11-27:
 - Title tagline: left blank.
 - Credits: "Made by Kieran and family!" (title-screen credits and the end-game signpost); the [CREDITS BODY] and [CREDITS SIGN-OFF] placeholders were removed.

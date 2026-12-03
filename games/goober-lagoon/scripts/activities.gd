@@ -64,6 +64,18 @@ const ISLANDS := {
 	"Lullaby Island": [Vector2i(4, 2), [
 		["Lazy river float", "", ""],
 	]],
+	"Monkeysphere Island": [Vector2i(1, 5), [
+		["Roll for bananas", "ms_rolled", ""],
+	]],
+	"Fall Dudes": [Vector2i(0, 6), [
+		["Climb to the top", "fd_top", ""],
+	]],
+	"Pikpik Island": [Vector2i(0, 5), [
+		["Wake the Soggies", "pik_pod_soggy", ""],
+		["Wake the Zippies", "pik_pod_zippy", ""],
+		["The Golden Teapot", "pik_done", "Professor Crumbwell"],
+		["All twelve treasures", "pik_all", "Dot"],
+	]],
 	"Pebble Pile": [Vector2i(1, 4), [["Stone skipping", "if_skip_won", ""]]],
 	"Snapjack Shoal": [Vector2i(1, 4), [["Hermit housing", "q:hermits", ""]]],
 	"Twin Teeth": [Vector2i(2, 4), [["Tide cave", "if_tide_chest", "Old Tom Tidesworth"]]],
@@ -210,6 +222,8 @@ static func draw_chart(cv: Control, o: Vector2, cell: float) -> void:
 			continue
 		if c == Vector2i(-9, -9) or not Game.visited.has(c):
 			continue
+		if cv.has_method("on_sheet") and not cv.call("on_sheet", Game.cell_center(c.x, c.y)):
+			continue   # the other sheet of the chart (MapView)
 		var tl := tally(isl)
 		var acc: Array = per.get(c, [0, 0])
 		per[c] = [int(acc[0]) + int(tl[0]), int(acc[1]) + int(tl[1])]

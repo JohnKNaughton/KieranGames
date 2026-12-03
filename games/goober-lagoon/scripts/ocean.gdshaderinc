@@ -8,10 +8,11 @@ uniform float crest_amt = 0.0;         // 0..1 whitecaps on the crests
 uniform sampler2D shore_tex : hint_default_white, filter_linear, repeat_disable;
 
 const float OCEAN_SHORE_HALF = 1137.75;   // = Ocean.SHORE_HALF (ocean.gd)
+const vec2 OCEAN_SHORE_SIZE = vec2(2275.5, 3587.5);   // = Ocean.SHORE_W x SHORE_RES texels of SHORE_CELL m
 
 // 0 at the shore .. 1 in open water
 float ocean_shore(vec2 p) {
-	return textureLod(shore_tex, (p + OCEAN_SHORE_HALF) / (OCEAN_SHORE_HALF * 2.0), 0.0).r;
+	return textureLod(shore_tex, (p + OCEAN_SHORE_HALF) / OCEAN_SHORE_SIZE, 0.0).r;
 }
 
 // displacement of the surface point resting at p; n = surface normal

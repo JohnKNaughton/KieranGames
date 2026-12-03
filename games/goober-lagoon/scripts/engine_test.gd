@@ -183,6 +183,9 @@ func _stage1() -> void:
 	Game.bombs = 4
 	Game.slot_item = "sword"
 	Game.visited[Vector2i(3, 1)] = true
+	Game.visited[Vector2i(1, -1)] = true
+	Game.visited[Vector2i(0, 7)] = true   # a southern sea-grid square
+	Game.set_meta("etest_visited", Game.visited.duplicate())
 	Game.save_game()
 	check("save: file written", FileAccess.file_exists(Game.SAVE_PATH))
 	Game.set_meta("etest_stage", 2)
@@ -203,6 +206,8 @@ func _stage2() -> void:
 	check("continue: has sword", Game.has("sword"))
 	check("continue: Health Gems + health restored", Game.max_gems == 7 and Game.health == 9, "%d / %d" % [Game.max_gems, Game.health])
 	check("continue: ammo, items, slot, map restored", Game.arrows == 13 and Game.bombs == 4 and Game.has("bow") and Game.slot_item == "sword" and Game.visited.has(Vector2i(3, 1)), "arrows %d bombs %d slot %s" % [Game.arrows, Game.bombs, Game.slot_item])
+	var vis: Dictionary = Game.get_meta("etest_visited")
+	check("continue: visited squares unchanged (old grid, secret row, southern grid)", Game.visited == vis, "%s vs %s" % [str(Game.visited.keys()), str(vis.keys())])
 	var want: Vector3 = Game.get_meta("etest_pos")
 	check("continue: position restored", p.global_position.distance_to(want) < 2.0, str(p.global_position) + " vs " + str(want))
 	# --- horse: WORLD would spawn the stable horses; the saved one comes back ridden

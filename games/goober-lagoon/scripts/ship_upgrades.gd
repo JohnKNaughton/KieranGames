@@ -173,6 +173,8 @@ static func draw_chart(ci: CanvasItem, o: Vector2, cell: float) -> void:
 		if not (n is Node3D) or n.get("reward") == null or n.get("lid") == null or bool(n.get("opened")):
 			continue
 		var w: Vector3 = (n as Node3D).global_position
+		if ci.has_method("on_sheet") and not ci.call("on_sheet", w):
+			continue   # the other sheet of the chart (MapView)
 		if w.y > 60.0:
 			continue   # chests inside Keep interiors (built high above the sea)
 		var mp := o + Vector2((w.x + Game.CELL * 2.5) / Game.CELL, (w.z + Game.CELL * 2.5) / Game.CELL) * cell

@@ -189,6 +189,8 @@ static func drive(m, delta: float) -> void:
 	var p = Game.player
 	if p == null or not is_instance_valid(p) or inst == null:
 		return
+	if m.has_meta("ms_ball"):
+		return   # Monkeysphere Island: rolling in its own ball
 	var tgt := target_for(m)
 	if tgt.get("hold", false):
 		return

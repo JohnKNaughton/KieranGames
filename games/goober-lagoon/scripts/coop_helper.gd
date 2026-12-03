@@ -241,10 +241,13 @@ func poll_input() -> void:
 		var mv := Vector2(Input.get_joy_axis(device, JOY_AXIS_LEFT_X), Input.get_joy_axis(device, JOY_AXIS_LEFT_Y))
 		if mv.length() < 0.22:
 			mv = Vector2.ZERO
-		if Input.is_joy_button_pressed(device, JOY_BUTTON_DPAD_LEFT):
-			mv.x = -1.0
-		if Input.is_joy_button_pressed(device, JOY_BUTTON_DPAD_RIGHT):
-			mv.x = 1.0
+		d["troop_prev"] = Input.is_joy_button_pressed(device, JOY_BUTTON_DPAD_LEFT)
+		d["troop_next"] = Input.is_joy_button_pressed(device, JOY_BUTTON_DPAD_RIGHT)
+		if Game.player == null or Game.player.get("pik") == null:     # Pikpik Island: the d-pad picks the troop
+			if d["troop_prev"]:
+				mv.x = -1.0
+			if d["troop_next"]:
+				mv.x = 1.0
 		d["move"] = mv.limit_length(1.0)
 		d["jump"] = Input.is_joy_button_pressed(device, JOY_BUTTON_A)
 		d["roll"] = Input.is_joy_button_pressed(device, JOY_BUTTON_B)
@@ -307,6 +310,8 @@ func _physics_process(delta: float) -> void:
 	model.visible = invuln <= 0.0 or int(invuln * 16.0) % 2 == 0
 	sword.visible = Game.has("sword")
 	var locked: bool = not Game.can_act() or str(p.state) == "cutscene"
+	if p.get("pik") != null and p.pik.has_method("helper_ball") and p.pik.helper_ball(self, delta):
+		return                               # Monkeysphere Island: rolling in a ball
 	if mode == "toss":
 		_toss(delta)
 		_ring_tick()
@@ -337,6 +342,8 @@ func _physics_process(delta: float) -> void:
 		was_locked = false
 		if global_position.distance_to(p.global_position) > 14.0 or not _on_screen():
 			place_near_p1()
+	if p.get("pik") != null:
+		p.pik.helper_drive(self, delta)      # Pikpik Island: a mini-captain
 	_play(delta, p)
 	_ring_tick()
 
@@ -796,6 +803,8 @@ func _slide(delta: float) -> void:
 
 ## Push into a steep climbable wall (briefly on the ground, at once in the air).
 func _try_grab(dir: Vector3, delta: float) -> void:
+	if Game.player != null and Game.player.get("pik") != null:
+		return
 	if climb_cd > 0.0 or stamina < 4.0 or dir.length() < 0.3 or not is_on_wall() or held_bomb != null:
 		climb_push = 0.0
 		return

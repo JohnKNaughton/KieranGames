@@ -287,6 +287,8 @@ static func draw_chart(ci: CanvasItem, o: Vector2, cell: float) -> void:
 		if not is_instance_valid(f) or bool(f.get("sinking")):
 			continue
 		var w: Vector3 = (f as Node3D).global_position
+		if ci.has_method("on_sheet") and not ci.call("on_sheet", w):
+			continue   # the other sheet of the chart (MapView)
 		var mp := o + Vector2((w.x + Game.CELL * 2.5) / Game.CELL, (w.z + Game.CELL * 2.5) / Game.CELL) * cell
 		var big := str(f.get("kind")) == "galleon"
 		var rr := 7.0 if big else 4.5

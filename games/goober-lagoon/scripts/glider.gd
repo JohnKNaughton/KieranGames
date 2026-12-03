@@ -26,6 +26,7 @@ const SINK := 1.15          # m/s at trim (glide ratio ~11:1)
 const TURN := 1.45          # rad/s at full stick
 const WIND_PUSH := 7.0      # m/s of drift at wind_strength 1
 const FLAG := "glider_flown"
+const BUMP_LAND := 0.55     # player.gd STEP_H: a lip she would just step up on foot
 const SAIL_A := Color("ff6b3d")
 const SAIL_B := Color("ffd23f")
 
@@ -313,6 +314,9 @@ func fly(delta: float, input: Vector2, can: bool) -> bool:
 		if p.is_on_floor():
 			stow("land")
 			return false
+		if p.is_on_wall() and _low_lip(p.get_wall_normal()):
+			stow("land")   # a lump at her feet (a root, a kerb) is touching down, not a BONK
+			return false
 		if p.is_on_wall():
 			var wn: Vector3 = p.get_wall_normal()
 			var fwd := Vector3(sin(heading), 0, cos(heading))
@@ -389,13 +393,14 @@ func _leviathan() -> Node:
 
 func _edge_check() -> void:
 	var gp: Vector3 = p.global_position
-	if absf(gp.x) < 760.0 and absf(gp.z) < 760.0:
+	var sz := maxf(gp.z - Game.SOUTH, -gp.z)   # how far out on z: past the north edge or the southern grid's south edge
+	if absf(gp.x) < 760.0 and sz < 760.0:
 		return
 	# the edge leviathan (leviathan_edge.gd) scoops her up and tosses her back
 	var lv := _leviathan()
 	if lv != null and "TRIGGER" in lv and lv.has_method("start"):
 		var trig: float = float(lv.TRIGGER)
-		if absf(gp.x) <= trig and absf(gp.z) <= trig:
+		if absf(gp.x) <= trig and sz <= trig:
 			return
 		if lv.has_method("in_north") and lv.in_north(gp):   # northfront agent: the opened northern row
 			return
@@ -404,22 +409,37 @@ func _edge_check() -> void:
 		if float(lv.get("cool")) <= 0.0 and Game.lock_count == 0:
 			lv.start("swim")
 			return
-		if absf(gp.x) <= trig + 30.0 and absf(gp.z) <= trig + 30.0:
+		if absf(gp.x) <= trig + 30.0 and sz <= trig + 30.0:
 			return
 	var lim := Game.CELL * 2.5 - 18.0 if lv == null else 860.0
-	if absf(gp.x) < lim and absf(gp.z) < lim:
+	if absf(gp.x) < lim and sz < lim:
 		return
 	# fallback: a big gust turns her back toward the middle of the map
 	var to := Vector3(-gp.x, 0, -gp.z).normalized()
 	heading = atan2(to.x, to.z)
 	speed = maxf(speed * 0.7, TRIM)
 	p.global_position.x = clampf(gp.x, -lim + 1.0, lim - 1.0)
-	p.global_position.z = clampf(gp.z, -lim + 1.0, lim - 1.0)
+	p.global_position.z = clampf(gp.z, -lim + 1.0, lim + Game.SOUTH - 1.0)
 	if Game.hud:
 		Game.hud.toast("Whoa! Something HUGE breathes out below and blows you back!", 2.5)
 
 
+## The "wall" she touched is only a low lip (a root, a kerb, a lump of ground):
+## lifted by a step's height she would clear it, so it's touching down.
+func _low_lip(wn: Vector3) -> bool:
+	var into := -Vector3(wn.x, 0.0, wn.z)
+	if into.length() < 0.1:
+		return false
+	var t: Transform3D = p.global_transform
+	var up := Vector3(0, BUMP_LAND, 0)
+	if p.test_move(t, up):
+		return false
+	t.origin += up
+	return not p.test_move(t, into.normalized() * 0.4)
+
+
 ## Put the glider away. reason: land | water | release | bonk | edge | ""
+
 func stow(reason: String = "") -> void:
 	if not worn:
 		return

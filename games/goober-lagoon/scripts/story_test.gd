@@ -187,6 +187,16 @@ func _home_steps() -> void:
 	check("Oona: Marlo flagged important", home.marlo.important and not home.oona.important)
 	await talk(home.oona)
 	check("Oona: repeat line ok", not hud.dialog_active)
+	# the opening "Grandma Oona is waving at you!" nudge waited behind
+	# Gullhaven's title card; once she's been talked to it must never show
+	var waving := func(e: Dictionary) -> bool: return str(e.get("text", "")).contains("waving at you")
+	var shown_late := false
+	var t_w := game_t()
+	while game_t() - t_w < 12.0 and hud._msg_queue.any(waving):
+		shown_late = shown_late or waving.call(hud._msg_cur)
+		await frames(1)
+	shown_late = shown_late or waving.call(hud._msg_cur)
+	check("Oona: opening nudge never shows after her talk", not shown_late and not hud._msg_queue.any(waving), "cur '%s'" % str(hud._msg_cur.get("text", "")))
 
 	# --- dummies before sword do nothing
 	var dummies := collect(home, func(x): return x is HomeScript.Dummy)

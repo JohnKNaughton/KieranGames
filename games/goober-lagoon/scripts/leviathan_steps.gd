@@ -11,11 +11,12 @@ const Naval = preload("res://scripts/naval_encounters.gd")
 ## Independent re-check of a landing spot (not Lev.spot_ok): central 9 cells
 ## away from their outer edges, open water under it and 40 m all round,
 ## clear of naval zone centres, the Citadel and Fort Turtlebury's lane.
-static func _valid(T, p: Vector3) -> String:
-	var c: Vector2i = Game.cell_of(p)
+## mz: middle of the grid it should be in (0, or Game.SOUTH for the southern one).
+static func _valid(T, p: Vector3, mz: float = 0.0) -> String:
+	var c: Vector2i = Game.cell_of(p - Vector3(0, 0, mz))
 	if c.x < 1 or c.x > 3 or c.y < 1 or c.y > 3:
 		return "cell %s" % str(c)
-	if absf(p.x) > 480.0 - 40.0 or absf(p.z) > 480.0 - 40.0:
+	if absf(p.x) > 480.0 - 40.0 or absf(p.z - mz) > 480.0 - 40.0:
 		return "near the central block's edge"
 	var space: PhysicsDirectSpaceState3D = T.player.get_world_3d().direct_space_state
 	for r in [0.0, 10.0, 20.0, 30.0, 40.0]:
@@ -106,7 +107,7 @@ static func run(T) -> void:
 	T.check("leviathan: boat physics running again", b.is_physics_processing())
 	# --- swimming out: Wren lands in the water in the middle
 	var hp0: int = Game.health
-	T.tp(Vector3(-150, -0.6, 845))
+	T.tp(Vector3(-150, -0.6, 845 + Game.SOUTH))   # the south edge: the southern grid's
 	T.player.swimming = true
 	await T.frames(2)
 	n0 = lev.tosses
@@ -115,7 +116,7 @@ static func run(T) -> void:
 	await T._wait_for(func(): return lev.tosses > n0 and not lev.busy, 12.0)
 	await T.frames(10)
 	var pp: Vector3 = T.player.global_position
-	T.check("leviathan: Wren lands swimming in open water in the central 9", lev.tosses > n0 and not T.player.in_boat and T.player.swimming and _valid(T, pp) == "" and pp.y < 1.0, "%s swim=%s %s" % [str(pp), T.player.swimming, _valid(T, pp)])
+	T.check("leviathan: Wren lands swimming in open water in the central 9", lev.tosses > n0 and not T.player.in_boat and T.player.swimming and _valid(T, pp, Game.SOUTH) == "" and pp.y < 1.0, "%s swim=%s %s" % [str(pp), T.player.swimming, _valid(T, pp, Game.SOUTH)])
 	T.check("leviathan: no input lock / cutscene left after the swim toss", _after(T, lev) == "", _after(T, lev))
 	T.check("leviathan: no damage from the toss", Game.health == hp0, "%d -> %d" % [hp0, Game.health])
 	var sf = preload("res://scripts/side_followers.gd").inst

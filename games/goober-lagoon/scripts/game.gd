@@ -5,6 +5,8 @@ signal stats_changed
 signal objective_changed(text: String)
 
 const CELL := 320.0          # size of one map square
+const GRID_ROWS := 10        # chart rows: 1-5 the first 5x5 sea grid, 6-10 the one straight south of it
+const SOUTH := CELL * 5.0    # how much further south (+z) the sea runs than the first grid
 const WATER_Y := 0.0
 
 var player
@@ -99,6 +101,8 @@ var _save_data := {}
 var _save_dirty := false
 var _save_cd := 0.0
 var _autosave_t := 0.0
+var _calm := {}         # the last calm moment's save (see _mid_beat)
+var _calm_t := 0.0
 var _music_applied := false
 
 const ITEMS := {
@@ -205,6 +209,7 @@ func clear_buffer() -> void:
 func _process(delta: float) -> void:
 	_poll_buffer()
 	_tick_save(delta)
+	_tick_calm(delta)
 	if not _music_applied and AudioServer.get_bus_index("Music") != -1:
 		_music_applied = true
 		apply_settings()
@@ -825,19 +830,79 @@ func _tick_save(delta: float) -> void:
 	_autosave_t += delta
 	if _autosave_t > 45.0:
 		_save_dirty = true
-	if not _save_dirty or _save_cd > 0.0 or lock_count > 0:
+	# wait for a settled calm (see CALM_HOLD): saving sooner would write the
+	# older calm moment and drop the dirty mark, losing what just happened
+	if not _save_dirty or _save_cd > 0.0 or _mid_beat() or _calm_held < CALM_HOLD:
 		return
-	if player == null or not is_instance_valid(player) or player.state == "cutscene":
+	if player == null or not is_instance_valid(player):
 		return
 	save_game()
 
 
-func save_game() -> void:
+## A save never records half a story beat. Mid-beat (a cutscene, a dialog, a
+## locked moment: Reset island, Quit or the window closing over one) it writes
+## the last calm moment instead, so the beat replays from its start and flags,
+## objective and world always agree. Otherwise it writes the live state.
+## _calm only takes a moment once calm has lasted CALM_HOLD, and the autosave
+## waits for the same, so neither keeps a short unlocked gap a beat might have
+## between two of its parts. checkpoint = the caller vouches that this moment
+## is complete (a beat's own end, e.g. the ending's save).
+const CALM_HOLD := 1.0
+var _calm_held := 0.0
+
+
+func save_game(checkpoint: bool = false) -> void:
 	if not save_enabled or not started or player == null or not is_instance_valid(player):
 		return
 	_save_dirty = false
 	_save_cd = 2.0
 	_autosave_t = 0.0
+	var d: Dictionary
+	var mid := _mid_beat()
+	if checkpoint or _calm.is_empty() or not mid:
+		d = _save_dict()
+		if checkpoint or (not mid and _calm_held >= CALM_HOLD):
+			_calm = d.duplicate(true)
+	else:
+		d = _calm.duplicate(true)
+	_write_save_atomic(JSON.stringify(d, "\t"))
+
+
+## An activity that holds the lock while the player plays (house decorating)
+## vouches that this moment is complete: a later save, quit or window close
+## keeps it even though the activity is still going.
+func checkpoint() -> void:
+	if save_enabled and started and not pending_continue and player != null and is_instance_valid(player):
+		_calm = _save_dict().duplicate(true)
+
+
+## True while a story beat is half done (its bookkeeping may not be finished).
+func _mid_beat() -> bool:
+	if lock_count > 0:
+		return true
+	if player != null and is_instance_valid(player) and str(player.state) == "cutscene":
+		return true
+	if hud != null and is_instance_valid(hud) and bool(hud.get("dialog_active")):
+		return true
+	return load("res://scripts/cine.gd").active()
+
+
+## Keep _calm = the latest moment that has been calm for CALM_HOLD. Time in
+## the pause menu counts too: a race won and then Menu > Quit straight away
+## keeps the prize.
+func _tick_calm(delta: float) -> void:
+	if not save_enabled or not started or pending_continue or player == null or not is_instance_valid(player) or _mid_beat():
+		_calm_held = 0.0
+		return
+	_calm_held += delta
+	_calm_t -= delta
+	if _calm_held < CALM_HOLD or _calm_t > 0.0:
+		return
+	_calm_t = 0.1
+	_calm = _save_dict().duplicate(true)
+
+
+func _save_dict() -> Dictionary:
 	var vis: Array = []
 	for k in visited.keys():
 		vis.append("%d,%d" % [k.x, k.y])
@@ -874,7 +939,7 @@ func save_game() -> void:
 	if boat != null and is_instance_valid(boat):
 		d["boat_pos"] = [boat.global_position.x, 0.0, boat.global_position.z]
 		d["boat_yaw"] = boat.rotation.y
-	_write_save_atomic(JSON.stringify(d, "\t"))
+	return d
 
 
 ## Crash-safe save: write save.json.tmp, check it parses, keep the previous good
@@ -999,12 +1064,44 @@ func continue_game() -> bool:
 	horse_with = str(d.get("horse_with", ""))
 	stamina = max_stamina
 	exhausted = false
+	load("res://scripts/cine.gd").abort()   # a cutscene mid-way (e.g. Reset island from its dialog) ends with this world
 	lock_count = 0
+	_calm = {}
 	_save_data = d
 	pending_continue = true
 	get_tree().paused = false
 	get_tree().call_deferred("reload_current_scene")
 	return true
+
+
+## Pause menu "Reset island" (island_reset.gd): save, then reload this run with
+## Wren at Old Rudder's helm just off the nearest island. Before the boat is
+## hers she wakes at the home spawn instead. False if there is nothing to save.
+var resetting := false
+
+
+func reset_island() -> bool:
+	if not save_enabled or not started or player == null or not is_instance_valid(player):
+		return false
+	var p3 := player as Node3D
+	var sp: Array = load("res://scripts/island_reset.gd").spot(p3.global_position, p3.get_world_3d().direct_space_state)
+	save_game()
+	var d := _read_save()
+	if d.is_empty():
+		return false
+	var sail: bool = bool(d.get("boat_unlocked", false))
+	d["in_boat"] = sail
+	d["pos"] = [0.0, 0.0, 0.0]   # = the home spawn (finish_continue)
+	if sail:
+		var at: Vector3 = sp[0]
+		d["boat_pos"] = [at.x, 0.0, at.z]
+		d["boat_yaw"] = float(sp[1])
+	if not _write_save_atomic(JSON.stringify(d, "\t")):
+		return false
+	Engine.time_scale = 1.0
+	clear_buffer()
+	resetting = continue_game()
+	return resetting
 
 
 ## Called by the HUD (deferred) after the reloaded scene is built.
@@ -1034,6 +1131,8 @@ func finish_continue() -> void:
 		boat.global_position = Vector3(bp.x, 0.0, bp.z)
 		boat.rotation.y = wrapf(yaw, -PI, PI)
 		boat.board()
+		if resetting:
+			player.last_safe = main.home.spawn_point()
 	elif player:
 		# no usable position (old save, or (0,0,0) from a save made while sailing) -> home spawn
 		if not p.is_finite() or p == Vector3.ZERO:
@@ -1048,13 +1147,19 @@ func finish_continue() -> void:
 		rig.snap()
 	stats_changed.emit()
 	unlock_time = now() + 0.3
-	hud.toast("Welcome back, Wren!")
+	hud.toast("Island reset!" if resetting else "Welcome back, Wren!")
+	_calm = _save_dict().duplicate(true)   # the loaded moment is calm (before any "keep co-op players?" ask)
 	load("res://scripts/coop.gd").seed_from_save(d)   # couch co-op: the saved roster (coop agent)
 	if has_meta("coop_carry"):   # couch co-op: "Keep your co-op players?"
-		load("res://scripts/coop.gd").offer_carry()
+		if resetting:
+			load("res://scripts/coop.gd").restore_carry()   # same sitting: everyone stays
+		else:
+			load("res://scripts/coop.gd").offer_carry()
+	resetting = false
 
 
 func new_game() -> void:
+	_calm = {}
 	if save_enabled:
 		start_fresh_run()
 	started = true
@@ -1070,6 +1175,7 @@ const _KEEP_ON_RESET := ["settings", "SAVE_PATH", "save_enabled", "using_pad", "
 
 func reset_for_title() -> void:
 	save_game()
+	load("res://scripts/cine.gd").abort()   # no cutscene outlives the world
 	var fresh: Node = get_script().new()
 	for pr in get_script().get_script_property_list():
 		var nm: String = pr["name"]

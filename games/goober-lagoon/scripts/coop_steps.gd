@@ -157,7 +157,11 @@ static func run(T) -> void:
 	T.check("coop: helper jumps", h.global_position.y > y0 + 1.0, "%.2f -> %.2f" % [y0, h.global_position.y])
 	await T.wait(0.8)
 
-	# --- sword: a breakable/hittable target
+	# --- sword: a breakable/hittable target (helpers swing only once P1 owns
+	# the sword, so a filtered run without it gives it here, then takes it back)
+	var had_sword := Game.has("sword")
+	if not had_sword:
+		Game.items.append("sword")
 	var dummy := _Dummy.new()
 	T.main.add_child(dummy)
 	dummy.global_position = h.global_position + Vector3(0, 0, 1.2)
@@ -169,6 +173,8 @@ static func run(T) -> void:
 	await T.wait(0.4)
 	T.check("coop: helper's sword hits things", dummy.hits > 0, "hits=%d state=%s mode=%s floor=%s d=%.2f" % [dummy.hits, h.state, h.mode, h.is_on_floor(), h.global_position.distance_to(dummy.global_position)])
 	dummy.queue_free()
+	if not had_sword:
+		Game.items.erase("sword")
 
 	# --- shared health
 	Game.health = Game.max_gems * 2

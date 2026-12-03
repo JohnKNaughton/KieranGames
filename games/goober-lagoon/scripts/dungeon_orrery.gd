@@ -185,7 +185,7 @@ func setup_outside(o: Node3D) -> void:
 ## Sea Chart (ui_widgets.gd MapView): a little swirl where the whirlpool is.
 ## Always shown, so it's findable early; named once its square is visited.
 static func draw_chart(ci: Control, o: Vector2, cell: float) -> void:
-	if not ci.has_method("_w2m"):
+	if not ci.has_method("_w2m") or (ci.has_method("on_sheet") and not ci.call("on_sheet", WHIRL)):
 		return
 	var c: Vector2 = ci.call("_w2m", WHIRL, o, cell)
 	var r := cell * 0.11

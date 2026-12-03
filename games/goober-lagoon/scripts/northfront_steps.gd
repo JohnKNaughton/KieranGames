@@ -100,7 +100,7 @@ static func run(T) -> void:
 	T.check("northfront: sea chart row + silhouettes return once open", Game.flag(NF.FLAG) and nf._sil_store.is_empty())
 	# --- edges: open strip inside, Grumbletide everywhere else
 	var inside := [Vector3(0, 0, -900), Vector3(-470, 0, -1110), Vector3(470, 0, -840), Vector3(0, 0, -1150)]
-	var outside := [Vector3(0, 0, -1160), Vector3(-520, 0, -960), Vector3(520, 0, -960), Vector3(700, 0, -900), Vector3(-700, 0, -1000), Vector3(0, 0, 840), Vector3(840, 0, 0), Vector3(-840, 0, 0)]
+	var outside := [Vector3(0, 0, -1160), Vector3(-520, 0, -960), Vector3(520, 0, -960), Vector3(700, 0, -900), Vector3(-700, 0, -1000), Vector3(0, 0, 840 + Game.SOUTH), Vector3(840, 0, 0), Vector3(-840, 0, 0)]
 	var bad: Array = []
 	for q in inside:
 		if Lev.outside(q):

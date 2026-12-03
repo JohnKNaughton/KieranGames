@@ -1,14 +1,22 @@
 extends Control
 ## JohnBOX Games: the party-game menu behind the title screen (hud.gd opens it
-## and passes input on). The four games are placeholders: poking one makes it
-## react with a wobble, a line and a silly noise. To make one real, start it
-## from choose().
+## and passes input on). The featured card on top is a real game, Trivia
+## Murder Party 0 (tmp0_*.gd): choosing it opens its lobby, and while the
+## lobby is open nav / choose / cancel go to it. The four games below are
+## placeholders: poking one makes it react with a wobble, a line and a silly
+## noise. To make one real, start it from choose().
 
 signal back
+signal hints_changed   # the footer's button hints changed; read hints()
 
 const UI := preload("res://scripts/ui_kit.gd")
 const BACK := 4          # sel value of the Back button
-const CARD := Vector2(640, 256)
+const FEATURED := 5      # sel value of the Trivia Murder Party 0 card
+const CARD := Vector2(640, 180)
+const FEAT := Rect2(146, 150, 1308, 196)
+const TMP0_LOBBY := preload("res://scripts/tmp0_lobby.gd")
+const TMP0_CAST := preload("res://scripts/tmp0_cast.gd")
+const TMP0_HOST := preload("res://scripts/tmp0_host.gd")
 const REACT := 0.9       # seconds a card wobbles for
 const LINE_T := 3.0      # seconds a card shows its line
 
@@ -27,6 +35,7 @@ var sel := 0
 var pokes: Array = [0, 0, 0, 0]
 var _poked_at: Array = [-100.0, -100.0, -100.0, -100.0]
 var _noises := {}
+var lobby: Control       # tmp0_lobby.gd, built the first time it's chosen
 
 
 func _init() -> void:
@@ -34,23 +43,47 @@ func _init() -> void:
 
 
 func open() -> void:
-	sel = 0
+	sel = FEATURED
 	visible = true
+	if lobby != null:
+		lobby.visible = false
+	hints_changed.emit()
+
+
+func in_lobby() -> bool:
+	return lobby != null and lobby.visible
+
+
+func hints() -> Array:
+	if in_lobby():
+		return lobby.hints()
+	return [["nav", "Choose"], ["confirm", "Play" if sel == FEATURED else "Poke it"], ["cancel", "Back"]]
 
 
 func nav(a: String) -> void:
+	if in_lobby():
+		lobby.nav(a)
+		return
 	var s := sel
 	match a:
 		"nav_left":
-			if s != BACK and s % 2 == 1:
+			if s < BACK and s % 2 == 1:
 				s -= 1
 		"nav_right":
-			if s != BACK and s % 2 == 0:
+			if s < BACK and s % 2 == 0:
 				s += 1
 		"nav_up":
-			s = 2 if s == BACK else (s - 2 if s >= 2 else s)
+			if s == FEATURED:
+				pass
+			elif s < 2:
+				s = FEATURED
+			else:
+				s = 2 if s == BACK else s - 2
 		"nav_down":
-			s = s + 2 if s < 2 else BACK
+			if s == FEATURED:
+				s = 0
+			elif s != BACK:
+				s = s + 2 if s < 2 else BACK
 	_select(s)
 
 
@@ -58,15 +91,44 @@ func _select(s: int) -> void:
 	if s != sel:
 		sel = s
 		UI.play_ui("move")
+		hints_changed.emit()
+
+
+## Back / cancel: steps back inside the lobby, otherwise leaves JohnBOX.
+func cancel() -> void:
+	if in_lobby():
+		lobby.cancel()
+	else:
+		back.emit()
 
 
 func choose() -> void:
+	if in_lobby():
+		lobby.choose()
+		return
 	if sel == BACK:
 		back.emit()
+		return
+	if sel == FEATURED:
+		_open_lobby()
 		return
 	pokes[sel] = int(pokes[sel]) + 1
 	_poked_at[sel] = Game.now()
 	Sfx.play_ex(_noise(sel), "SFX", 0.07, -2.0)
+
+
+func _open_lobby() -> void:
+	UI.play_ui("confirm")
+	if lobby == null:
+		lobby = TMP0_LOBBY.new()
+		lobby.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(lobby)
+		lobby.closed.connect(func() -> void:
+			sel = FEATURED
+			hints_changed.emit())
+		lobby.hints_changed.connect(func() -> void: hints_changed.emit())
+	lobby.open()
+	hints_changed.emit()
 
 
 # ------------------------------------------------------------------ layout + mouse
@@ -79,19 +141,23 @@ func _fit() -> Transform2D:
 
 func _rect(i: int) -> Rect2:
 	if i == BACK:
-		return Rect2(600, 752, 400, 60)
-	return Rect2(Vector2(146.0 + (i % 2) * 668.0, 190.0 + floorf(i / 2.0) * 280.0), CARD)
+		return Rect2(600, 756, 400, 60)
+	if i == FEATURED:
+		return FEAT
+	return Rect2(Vector2(146.0 + (i % 2) * 668.0, 362.0 + floorf(i / 2.0) * 194.0), CARD)
 
 
 func _at(p: Vector2) -> int:
 	var q: Vector2 = _fit().affine_inverse() * p
-	for i in 5:
+	for i in 6:
 		if _rect(i).has_point(q):
 			return i
 	return -1
 
 
 func _gui_input(e: InputEvent) -> void:
+	if in_lobby():
+		return
 	if e is InputEventMouseMotion:
 		var i := _at(e.position)
 		if i >= 0:
@@ -105,13 +171,15 @@ func _gui_input(e: InputEvent) -> void:
 
 
 func _process(_d: float) -> void:
-	if visible:
+	if visible and not in_lobby():
 		queue_redraw()
 
 
 # ------------------------------------------------------------------ drawing
 
 func _draw() -> void:
+	if in_lobby():
+		return
 	var t: float = Game.now()
 	draw_rect(Rect2(Vector2.ZERO, size), Color("3a1d6e"))
 	# slow sunburst
@@ -123,6 +191,7 @@ func _draw() -> void:
 	var fit := _fit()
 	draw_set_transform_matrix(fit)
 	_logo(t)
+	_featured(t, fit)
 	for i in 4:
 		if i != sel:
 			_card(i, t, fit)
@@ -138,16 +207,16 @@ func _draw() -> void:
 func _logo(t: float) -> void:
 	var f: Font = UI.font_title()
 	var word := "JohnBOX"
-	var fs := 104
+	var fs := 84
 	var w := f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var x := 800.0 - w * 0.5
 	for i in word.length():
 		var ch := word[i]
-		var y := 118.0 + sin(t * 3.0 + i * 0.8) * 7.0
+		var y := 92.0 + sin(t * 3.0 + i * 0.8) * 6.0
 		draw_string_outline(f, Vector2(x, y + 7), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 22, Color(UI.INK, 0.6))
 		UI.draw_text(self, f, Vector2(x, y), ch, fs, UI.GOLD if i < 4 else Color("ff6fae"), 18)
 		x += f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	_center(UI.font(), "GAMES", Vector2(800, 168), 32, Color.WHITE, 8)
+	_center(UI.font(), "GAMES", Vector2(800, 134), 26, Color.WHITE, 8)
 
 
 func _card(i: int, t: float, fit: Transform2D) -> void:
@@ -176,21 +245,63 @@ func _card(i: int, t: float, fit: Transform2D) -> void:
 	draw_set_transform_matrix(fit * Transform2D(rot, sc, 0.0, c))
 	var b := Rect2(-CARD * 0.5, CARD)
 	draw_style_box(UI.panel(Color(str(g["col"])), UI.GOLD if i == sel else UI.INK, 28, 8 if i == sel else 5, 0), b)
-	draw_circle(Vector2(-210, 0), 92, Color(1, 1, 1, 0.25))
-	_pic(str(g["pic"]), Vector2(-210, 0), since < REACT)
+	var card := fit * Transform2D(rot, sc, 0.0, c)
+	draw_set_transform_matrix(card * Transform2D(0.0, Vector2(0.76, 0.76), 0.0, Vector2(-216, 0)))
+	draw_circle(Vector2.ZERO, 92, Color(1, 1, 1, 0.25))
+	_pic(str(g["pic"]), Vector2.ZERO, since < REACT)
+	draw_set_transform_matrix(card)
 	var f: Font = UI.font_title()
-	var fs := 44
-	while f.get_string_size(str(g["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 400.0:
+	var fs := 42
+	while f.get_string_size(str(g["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 410.0:
 		fs -= 2
-	UI.draw_text(self, f, Vector2(-100, -30), str(g["name"]), fs, Color.WHITE, 12)
+	UI.draw_text(self, f, Vector2(-112, -26), str(g["name"]), fs, Color.WHITE, 12)
 	if since < LINE_T:
 		var lines: Array = g["lines"]
 		var line: String = lines[(int(pokes[i]) - 1) % lines.size()]
-		draw_style_box(UI.panel(Color.WHITE, UI.INK, 20, 4, 0), Rect2(-104, 8, 408, 76))
-		_center(UI.font(), line, Vector2(100, 54), 23, UI.INK, 0)
+		draw_style_box(UI.panel(Color.WHITE, UI.INK, 20, 4, 0), Rect2(-116, -6, 420, 72))
+		_center(UI.font(), line, Vector2(94, 38), 23, UI.INK, 0)
 	else:
-		UI.draw_text(self, UI.font(), Vector2(-100, 22), str(g["blurb"]), 21, Color.WHITE, 6)
-		UI.draw_text(self, UI.font(), Vector2(-100, 80), "Coming soon-ish", 20, UI.GOLD_SOFT, 6)
+		UI.draw_text(self, UI.font(), Vector2(-112, 18), str(g["blurb"]), 21, Color.WHITE, 6)
+		UI.draw_text(self, UI.font(), Vector2(-112, 58), "Coming soon-ish", 20, UI.GOLD_SOFT, 6)
+
+
+## The featured card: Trivia Murder Party 0, a real game (its lobby).
+func _featured(t: float, fit: Transform2D) -> void:
+	var on := sel == FEATURED
+	var r := FEAT
+	var x := fit * Transform2D(sin(t * 3.0) * 0.006 if on else 0.0, Vector2.ONE * (1.025 if on else 1.0), 0.0, r.get_center())
+	draw_set_transform_matrix(x)
+	var b := Rect2(-r.size * 0.5, r.size)
+	draw_style_box(UI.panel(Color("1c0f33"), UI.GOLD if on else Color("8df57a"), 30, 8 if on else 5, 0), b)
+	# a faint green glow strip and a few stars
+	draw_style_box(UI.panel(Color(0.55, 1.0, 0.6, 0.07), Color(0, 0, 0, 0), 24, 0, 0), Rect2(b.position + Vector2(12, 12), Vector2(b.size.x - 24, b.size.y - 24)))
+	for k in 9:
+		draw_circle(Vector2(-600.0 + fposmod(k * 157.0, 1200.0), -80.0 + fposmod(k * 61.0, 160.0)), 2.0, Color(1, 1, 1, 0.25 + 0.2 * sin(t * 1.4 + k)))
+	TMP0_HOST.draw_host(self, x * Transform2D(0.0, Vector2(0.36, 0.36), 0.0, Vector2(-548, 12)), t, on, TMP0_HOST.PROUD)
+	draw_set_transform_matrix(x)
+	var f: Font = UI.font_title()
+	UI.draw_text(self, f, Vector2(-450, -10), "Trivia Murder Party", 60, Color("f6f0ff"), 12)
+	var w := f.get_string_size("Trivia Murder Party ", HORIZONTAL_ALIGNMENT_LEFT, -1, 60).x
+	UI.draw_text(self, f, Vector2(-450 + w, -4 + sin(t * 4.0) * 4.0), "0", 80, UI.GOLD, 12)
+	UI.draw_text(self, UI.font(), Vector2(-448, 44), "1 to 12 players. Pass the controller!", 26, UI.GOLD_SOFT if on else Color.WHITE, 6)
+	if on:
+		UI.draw_text(self, UI.font(), Vector2(-448, 80), "Play!", 24, UI.GOLD, 6)
+	# NEW! badge
+	draw_set_transform_matrix(x * Transform2D(-0.2, Vector2.ONE * (1.0 + 0.06 * sin(t * 5.0)), 0.0, Vector2(-612, -76)))
+	var star := PackedVector2Array()
+	for k in 16:
+		var a := TAU * k / 16.0
+		star.append(Vector2.from_angle(a) * (40.0 if k % 2 == 0 else 30.0))
+	draw_colored_polygon(star, UI.RED)
+	star.append(star[0])
+	draw_polyline(star, UI.INK, 4.0, true)
+	_center(f, "NEW!", Vector2(0, 8), 22, Color.WHITE, 5)
+	# a few of the cast, peeking along the right
+	var ids: Array = [0, 2, 3, 14]
+	for k in ids.size():
+		var id: int = ids[k]
+		TMP0_CAST.draw(self, id, x * Transform2D(0.0, Vector2(0.62, 0.62), 0.0, Vector2(300.0 + k * 96.0, 14)), t, TMP0_CAST.HAPPY if on else TMP0_CAST.IDLE, fposmod(t + k * 0.3, 1.6))
+	draw_set_transform_matrix(fit)
 
 
 func _center(f: Font, s: String, p: Vector2, fs: int, col: Color, outline: int) -> void:

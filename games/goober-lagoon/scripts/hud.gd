@@ -64,6 +64,7 @@ var banner_label: Label
 var banner_sub: Label
 var banner_card: Control
 var banner_block := false        # leviathan_edge.gd: no island title cards mid-toss
+var _banner_tw: Tween            # the running title card fade (a new banner() replaces it)
 var banner_deco: Control
 var timer_label: Label
 var hint_label: Label
@@ -81,6 +82,7 @@ var menu: Control
 var menu_list: VBoxContainer
 var menu_desc: Control
 var map_view: Control
+var menu_chart: Control          # the pause menu's chart tab (MapView)
 var title: Control
 var boss_ui: Control
 var save_badge: Control
@@ -591,7 +593,10 @@ func set_prompt(text: String) -> void:
 ## show one at a time: important ones (story / side quests / controllers) jump the
 ## line, repeats are ignored, and "+N rubies" pickups merge into one running total.
 ## `prio`: -1 auto, 0 trivial, 1 normal, 2 important. toast("") clears.
-func toast(text: String, dur: float = 3.5, prio: int = -1) -> void:
+## `keep` (optional): a nudge that can go stale; it shows only while keep.call()
+## is true, so a line that waited in the queue (behind a title card or a
+## dialog) never shows after the player has already done what it asks.
+func toast(text: String, dur: float = 3.5, prio: int = -1, keep: Callable = Callable()) -> void:
 	text = Game.fmt(text)   # currency tokens ({cur}) and button names
 	if text == "":
 		_msg_clear()
@@ -618,6 +623,8 @@ func toast(text: String, dur: float = 3.5, prio: int = -1) -> void:
 				q["text"] = "+" + Game.cur(qn + n)
 				return
 	var e := {"text": text, "dur": maxf(dur, 1.5), "prio": prio, "t": Game.now()}
+	if not keep.is_null():
+		e["keep"] = keep
 	var at := _msg_queue.size()
 	for i in _msg_queue.size():
 		if int(_msg_queue[i]["prio"]) < prio:
@@ -707,7 +714,9 @@ func _msg_hold() -> bool:
 func _msg_tick(delta: float) -> void:
 	var hold := _msg_hold()
 	if not _msg_cur.is_empty():
-		if not hold:
+		if not _msg_keep(_msg_cur):
+			toast_t = 0.0   # gone stale while up (e.g. done during a dialog): drop it
+		elif not hold:
 			toast_t -= delta
 			_msg_age += delta
 			# someone is waiting: wrap this one up once it's been readable a bit
@@ -730,7 +739,17 @@ func _msg_tick(delta: float) -> void:
 	# stale small talk (waited ages behind a cutscene) isn't worth showing late
 	if int(e["prio"]) < 2 and Game.now() - float(e["t"]) > 15.0:
 		return
+	if not _msg_keep(e):
+		return   # a nudge for something already done
 	_msg_show(e)
+
+
+## A message's optional `keep` condition (toast()): false once it's stale.
+func _msg_keep(e: Dictionary) -> bool:
+	if not e.has("keep"):
+		return true
+	var k: Callable = e["keep"]
+	return k.is_valid() and bool(k.call())
 
 
 ## Island / area title card; `sub` is an optional small line under the name.
@@ -742,7 +761,11 @@ func banner(text: String, sub: String = "") -> void:
 	banner_sub.text = sub
 	banner_deco.text_w = UI.font_title().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 66).x
 	banner_deco.queue_redraw()
+	# a new card replaces the last one: its tween would still fade this one out early
+	if _banner_tw != null and _banner_tw.is_valid():
+		_banner_tw.kill()
 	var tw := create_tween()
+	_banner_tw = tw
 	banner_card.scale = Vector2(0.92, 0.92)
 	tw.set_parallel(true)
 	tw.tween_property(banner_card, "modulate:a", 1.0, 0.7)
@@ -1051,19 +1074,22 @@ func _refresh() -> void:
 
 
 func _process(delta: float) -> void:
-	hud_layer.visible = not (title_open or menu_open or map_open)
+	var pik_m = Game.player.get("pik") if Game.player != null and is_instance_valid(Game.player) else null
+	var taken: bool = pik_m != null and pik_m.get("hides_hud") == true     # Monkeysphere Island draws its own
+	hud_layer.visible = not (title_open or menu_open or map_open or taken)
 	fps_label.text = ("%d FPS" % Engine.get_frames_per_second()) if bool(Game.settings.get("show_fps", false)) else ""
 	_letterbox(delta)
 	menu_dim.visible = menu_open
 	_msg_tick(delta)
-	if not _msg_cur.is_empty():
-		# an island title card sits just below the toast: while one shows, keep
-		# the (held) toast under it so the two never overprint
-		var ph: float = (toast_glyph.get_parent() as Control).size.y
-		var under: float = maxf(0.0, ph * 0.3 + 90.0 - 156.0) if banner_card.modulate.a > 0.05 else 0.0
-		var ot: float = lerpf(toast_glyph.offset_top, 156.0 + under, 1.0 - exp(-10.0 * delta))
-		toast_glyph.offset_top = ot
-		toast_glyph.offset_bottom = ot + 100.0
+	# an island title card sits just below the toast: while one shows, keep
+	# the (held) toast under it so the two never overprint. Tracked even with
+	# no message up, so a toast cleared mid-slide never leaves the line parked
+	# half-way (over the card) for the next one.
+	var ph: float = (toast_glyph.get_parent() as Control).size.y
+	var under: float = maxf(0.0, ph * 0.3 + 90.0 - 156.0) if banner_card.modulate.a > 0.05 else 0.0
+	var ot: float = lerpf(toast_glyph.offset_top, 156.0 + under, 1.0 - exp(-10.0 * delta))
+	toast_glyph.offset_top = ot
+	toast_glyph.offset_bottom = ot + 100.0
 	var p = Game.player
 	var pv: bool = p != null and is_instance_valid(p)
 	crosshair.visible = pv and p.aiming
@@ -1089,7 +1115,15 @@ func _process(delta: float) -> void:
 		return
 	_tips_tick(delta, p, pv)
 
-	if dialog_active:
+	if _quitting_title:
+		return   # fading out to the title / an island reset: no menus, no dialog input
+	# the pause menu can open over a dialog (System only: Resume / Save / Reset
+	# island / Quit), so Reset island can always get you out of a stuck one.
+	# The dialog waits underneath, untouched, and carries on after Resume.
+	if dialog_active and not _menu_over_dialog:
+		if not menu_open and Game.pressed("menu"):
+			_open_menu(true)
+			return
 		_dialog_tick(delta)
 		return
 
@@ -1100,6 +1134,10 @@ func _process(delta: float) -> void:
 		if Game.pressed("map") or Game.pressed("menu") or Game.pressed("cancel") or Game.pressed("confirm"):
 			UI.play_ui("close")
 			_close_overlays()
+		elif _navp("nav_up"):
+			map_view.flip(0)
+		elif _navp("nav_down"):
+			map_view.flip(1)
 		return
 	_cycle_input()
 	if Game.pressed("menu"):
@@ -1141,6 +1179,8 @@ func _hints(p, pv: bool) -> void:
 			if Game.flag("ship_harpoon"):
 				items.append(["nozzle", "Harpoon"])
 			items.append(["map", "Chart"])
+		elif p.get("pik") != null:
+			items = p.pik.hint_items()
 		elif p.get("riding") != null:
 			items = [["sprint", "Gallop"], ["jump", "Jump"], ["attack", "Sword"], ["interact", str(p.riding.ride_prompt())]]
 		elif p.get("is_climbing") != null and bool(p.get("is_climbing")):
@@ -1257,7 +1297,7 @@ func _tips_tick(delta: float, p, pv: bool) -> void:
 	_tip_scan -= delta
 	if pv and Game.started and Game.lock_count == 0:
 		_tip_play_t += delta   # time actually in control (tips pace off this)
-	if _tip_scan <= 0.0 and pv and Game.started:
+	if _tip_scan <= 0.0 and pv and Game.started and p.get("pik") == null:
 		_tip_scan = 0.5
 		_tip_triggers(p)
 	if not _tip_cur.is_empty():
@@ -1428,7 +1468,7 @@ func _declutter_tick(delta: float, p, pv: bool) -> void:
 			_slot_t = maxf(_slot_t, 3.0)
 	if playing and not dialog_active:
 		_slot_t -= delta
-	_fade(item_slot, _slot_t > 0.0 or _guide_on, delta)
+	_fade(item_slot, (_slot_t > 0.0 or _guide_on) and not (pv and p.get("pik") != null), delta)
 	# --- control hints (bottom right): a few seconds after the mode changes
 	var key := ""
 	for it in hint_row.items:
@@ -1511,6 +1551,8 @@ func _whistle_ready() -> bool:
 
 ## D-pad left/right (1 / 3, mouse wheel) cycles the item slot in play.
 func _cycle_input() -> void:
+	if Game.player != null and is_instance_valid(Game.player) and Game.player.get("pik") != null:
+		return   # Pikpik Island: the d-pad picks the troop (pikpik_mode.gd)
 	var step := 0
 	if Game.pressed("item_prev"):
 		step = -1
@@ -1561,7 +1603,8 @@ func _close_overlays() -> void:
 	map_open = false
 	menu.visible = false
 	map_view.visible = false
-	get_tree().paused = false
+	get_tree().paused = _paused_under_menu if _menu_over_dialog else false
+	_menu_over_dialog = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Game.unlock_time = Game.now() + 0.2
 
@@ -1629,7 +1672,15 @@ func _quests_text() -> String:
 
 # ------------------------------------------------------------------ pause menu
 
-func _open_menu() -> void:
+## over_dialog: opened on top of a dialog (see _process): System tab only, and
+## Resume hands straight back to the dialog.
+var _menu_over_dialog := false
+var _paused_under_menu := false
+
+
+func _open_menu(over_dialog: bool = false) -> void:
+	_paused_under_menu = get_tree().paused
+	_menu_over_dialog = over_dialog
 	menu_open = true
 	UI.play_ui("open")
 	menu.visible = true
@@ -1637,6 +1688,10 @@ func _open_menu() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Game.pressed("tab_prev")
 	Game.pressed("tab_next")
+	# a press left over from play (✕ / Space is jump AND confirm, ○ is roll AND
+	# cancel) must not pick a menu row or shut the menu the moment it opens
+	Game.pressed("confirm")
+	Game.pressed("cancel")
 	menu_entries.clear()
 	for id in Game.items:
 		menu_entries.append(id)
@@ -1645,8 +1700,10 @@ func _open_menu() -> void:
 	settings_open = false
 	sys_confirm = false
 	sys_idx = 0
-	tab = 0
+	tab = TABS.find("system") if over_dialog else 0
 	_build_tab()
+	for i in tab_cells.size():
+		tab_cells[i].modulate.a = 0.3 if over_dialog and i != tab else 1.0
 	menu.pivot_offset = menu.size * 0.5
 	menu.scale = Vector2(0.94, 0.94)
 	menu.modulate.a = 0.0
@@ -1657,7 +1714,7 @@ func _open_menu() -> void:
 
 func _set_tab(i: int) -> void:
 	var n := (i + TABS.size()) % TABS.size()
-	if n == tab:
+	if n == tab or _menu_over_dialog:
 		return
 	tab = n
 	settings_open = TABS[tab] == "settings"
@@ -1695,6 +1752,7 @@ func _build_tab() -> void:
 			mv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			mv.set_anchors_preset(Control.PRESET_FULL_RECT)
 			menu_content.add_child(mv)
+			menu_chart = mv
 			foot = [["tab_prev", ""], ["tab_next", "Tabs"], ["cancel", "Close"]]
 		"journal":
 			_build_journal()
@@ -1922,7 +1980,7 @@ func _build_controls() -> void:
 	menu_content.add_child(pad)
 
 
-const SYS_ROWS := ["Resume", "Save game", "Quit to title", "Quit to desktop"]
+const SYS_ROWS := ["Resume", "Save game", "Reset island", "Quit to title", "Quit to desktop"]
 
 
 func _build_system() -> void:
@@ -1932,9 +1990,11 @@ func _build_system() -> void:
 	vb.custom_minimum_size = Vector2(500, 0)
 	menu_content.add_child(vb)
 	menu_list = null
-	var entries: Array = SYS_ROWS if not sys_confirm else ["Yes, quit", "No, keep playing"]
+	var reset: bool = sys_quit_kind == "reset"
+	var entries: Array = SYS_ROWS if not sys_confirm else ["Yes, reset" if reset else "Yes, quit", "No, keep playing"]
 	if sys_confirm:
-		var q := _label(("Return to title?" if sys_quit_kind == "title" else "Quit to desktop?") + " Progress is saved.", 24, UI.GOLD_SOFT, 6)
+		var ask := "Reset island? You'll be back in your boat, just offshore." if reset else ("Return to title?" if sys_quit_kind == "title" else "Quit to desktop?")
+		var q := _label(ask + " Progress is saved.", 24, UI.GOLD_SOFT, 6)
 		q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vb.add_child(q)
 	for i in entries.size():
@@ -1999,6 +2059,11 @@ func _menu_input() -> void:
 	match t:
 		"photos":   # photo mode + gallery (photo_mode.gd)
 			preload("res://scripts/photo_mode.gd").tab_input(self)
+		"chart":
+			if _navp("nav_up"):
+				menu_chart.flip(0)
+			elif _navp("nav_down"):
+				menu_chart.flip(1)
 		"items":
 			if menu_entries.is_empty():
 				return
@@ -2033,6 +2098,9 @@ func _menu_input() -> void:
 				UI.play_ui("confirm")
 				if sys_confirm:
 					if sys_idx == 0:
+						if sys_quit_kind == "reset":
+							_reset_island()
+							return
 						Game.save_game()
 						if sys_quit_kind == "title":
 							quit_to_title()
@@ -2053,9 +2121,10 @@ func _menu_input() -> void:
 							toast("Game saved.")
 						else:
 							toast("Nothing to save yet.")
-					2, 3:
-						Game.save_game()
-						sys_quit_kind = "title" if sys_idx == 2 else "desktop"
+					2, 3, 4:
+						if sys_idx != 2:
+							Game.save_game()
+						sys_quit_kind = ["reset", "title", "desktop"][sys_idx - 2]
 						sys_confirm = true
 						sys_idx = 1
 						_build_tab()
@@ -2502,7 +2571,7 @@ func _title_footer() -> void:
 		"main", "confirm_new", "runs":
 			title_footer.set_items([["nav", "Choose"], ["confirm", "Select"]] + ([["cancel", "Back"]] if title_state != "main" else []))
 		"johnbox":
-			title_footer.set_items([["nav", "Choose"], ["confirm", "Poke it"], ["cancel", "Back"]])
+			title_footer.set_items(johnbox.hints() if johnbox != null else [])
 		"settings":
 			title_footer.set_items([["nav", "Choose / change"], ["confirm", "Toggle"], ["cancel", "Back"]])
 		"credits":
@@ -2620,6 +2689,7 @@ func _open_johnbox() -> void:
 		title.add_child(johnbox)
 		title.move_child(johnbox, title_footer.get_index())
 		johnbox.back.connect(_close_johnbox)
+		johnbox.hints_changed.connect(_title_footer)
 	johnbox.open()
 	_title_footer()
 
@@ -2636,7 +2706,7 @@ func _johnbox_input() -> void:
 			johnbox.nav(a)
 			return
 	if Game.pressed("cancel") or Game.pressed("menu"):
-		_close_johnbox()
+		johnbox.cancel()   # steps back inside a game's lobby; on the menu, emits back
 	elif _title_ok():
 		johnbox.choose()
 
@@ -2739,6 +2809,23 @@ func quit_to_title() -> void:
 	await fade(1.0, 0.5)
 	Music.force_track = ""
 	Game.reset_for_title()
+
+
+## Pause menu "Reset island": out to the boat by way of a world reload.
+func _reset_island() -> void:
+	if _quitting_title:
+		return
+	_quitting_title = true
+	_close_overlays()
+	get_tree().paused = false
+	Game.lock()
+	await fade(1.0, 0.4)
+	Music.force_track = ""
+	if not Game.reset_island():
+		Game.unlock()
+		_quitting_title = false
+		await fade(0.0, 0.3)
+		toast("Nothing to reset yet.")
 
 
 func _title_continue() -> void:

@@ -88,6 +88,19 @@ static func end(keep_cam: bool = false) -> void:
 		d.finish(keep_cam)
 
 
+## The world is about to reload (Continue, Load Runs, Reset island, Quit to
+## title): drop any cutscene in progress. The director lives on the tree root,
+## so it would outlast the reload with its depth, lock and camera moves still
+## running, and the script that would end() it never resumes. The caller
+## resets Game's lock count itself.
+static func abort() -> void:
+	if _dir != null and is_instance_valid(_dir):
+		if _dir.ts_owned:
+			Engine.time_scale = 1.0
+		_dir.queue_free()
+	_dir = null
+
+
 static func active() -> bool:
 	return _dir != null and is_instance_valid(_dir) and _dir.depth > 0
 

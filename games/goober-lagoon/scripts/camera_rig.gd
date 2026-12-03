@@ -40,6 +40,7 @@ var _last_yaw := PI
 var _last_pitch := -0.3
 var _faded: Dictionary = {}     # instance id -> GeometryInstance3D being faded
 var _fade_ok: Dictionary = {}   # instance id -> bool (cached _fadeable verdict)
+var pik: Node = null            # Pikpik Island's overhead camera (pikpik_mode.gd), else null
 
 
 func _ready() -> void:
@@ -78,7 +79,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var invx := -1.0 if Game.settings.get("invert_x", false) else 1.0
 		if mode != "lock":
 			yaw -= event.relative.x * sens * k * invx
-		pitch -= event.relative.y * sens * k * inv
+		if pik != null and pik.active:
+			pik.mouse_reach(event.relative.y)
+		else:
+			pitch -= event.relative.y * sens * k * inv
 		idle_input = 0.0
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		if not get_tree().paused:
@@ -140,11 +144,14 @@ func _process(delta: float) -> void:
 	var invx := -1.0 if Game.settings.get("invert_x", false) else 1.0
 	if mode != "lock":
 		yaw -= stick.x * 2.8 * delta * k * invx
-	pitch -= stick.y * 2.0 * delta * k * inv
+	if pik == null or not pik.active:
+		pitch -= stick.y * 2.0 * delta * k * inv
 	if stick.length() > 0.1:
 		idle_input = 0.0
 	idle_input += delta
 	auto_k = smoothstep(MANUAL_HOLD, MANUAL_HOLD + AUTO_RAMP, idle_input)
+	if pik != null and pik.active:
+		auto_k = 0.0
 
 	# --- where is she heading, and how fast (drives follow, lead and openness)
 	var head_dir := Vector3.ZERO   # flat unit direction of travel
@@ -323,10 +330,12 @@ func _process(delta: float) -> void:
 	# clearer side instead of sitting squashed against it
 	if hl < cur_len * 0.6 and auto_k > 0.3 and move_k > 0.1 and lock_t == null and mode in ["normal", "horse", "boat"]:
 		_whisker(delta)
+	if pik != null:
+		pik.cam_overlay(self, delta)
 	_fade_blockers(delta)
 	# hide Wren when the camera is inside her head (not while a cutscene camera
 	# films her: the gameplay spring arm may be squashed against a wall)
-	if p and not cine_cam.current:
+	if p and not cine_cam.current and pik == null:
 		p.model.visible = p.model.visible and hit_len > 0.8
 	_last_yaw = yaw
 	_last_pitch = pitch

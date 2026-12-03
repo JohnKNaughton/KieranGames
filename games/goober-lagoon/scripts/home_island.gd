@@ -145,6 +145,9 @@ func _restore() -> void:
 		if rook:
 			rook.queue_free()
 			rook = null
+	elif Game.objective.begins_with("Shoot the 3 targets"):
+		# the targets aren't saved (they stand back up): the count starts again
+		Game.objective = "Shoot the 3 targets in the sea, north of the lighthouse (0/3)"
 
 
 func spawn_point() -> Vector3:
@@ -343,13 +346,18 @@ func _npcs() -> void:
 
 # ====================================================================== story
 
+const OONA_GOAL := "Talk to Grandma Oona"
+
+
 func start_story() -> void:
 	# Old Rudder is rideable from the start. Sailing away early triggers the
 	# abduction (see _sail_away_check); the birthday tutorial stays optional.
 	if Game.boat:
 		Game.boat.unlocked = true
-	Game.set_objective("Talk to Grandma Oona")
-	Game.hud.toast(Game.fmt("Grandma Oona is waving at you!  {interact} Talk"), 6.0)   # move / look: onboarding tip
+	Game.set_objective(OONA_GOAL)
+	# move / look: onboarding tip. The nudge waits behind Gullhaven's title card,
+	# so it only shows while Oona is still the goal (not after her talk is done).
+	Game.hud.toast(Game.fmt("Grandma Oona is waving at you!  {interact} Talk"), 6.0, -1, func() -> bool: return Game.objective == OONA_GOAL)
 
 
 ## Where the HUD's objective arrow points during the Gullhaven chapter

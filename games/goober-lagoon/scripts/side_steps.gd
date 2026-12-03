@@ -354,6 +354,7 @@ static func run(T) -> void:
 	await preload("res://scripts/economy_steps.gd").run(T)   # shard sources, ruby totals vs. shop prices (balance agent)
 	await preload("res://scripts/zoo_steps.gd").run(T)   # Puddlewick Zoo & Aquarium + Cactus Key move (zoo agent)
 	await preload("res://scripts/leviathan_steps.gd").run(T)   # Grumbletide at the chart's edge (leviathan agent)
+	await preload("res://scripts/south_grid_steps.gd").run(T)   # the southern sea grid (0..4,5..9) and the chart's South sheet
 	await preload("res://scripts/boat_jump_steps.gd").run(T)   # Old Rudder's single / double / triple hop (boat jump agent)
 	await preload("res://scripts/northfront_steps.gd").run(T)   # the secret northern row (1..3,-1) (northfront agent)
 	await preload("res://scripts/seacreature_steps.gd").run(T)   # friendly sea giants + Friends of the Deep (sea creature agent)
@@ -369,6 +370,10 @@ static func run(T) -> void:
 	await preload("res://scripts/ux_steps.gd").run(T)   # shared minigame UI, activities, prompts, go-ashore at every custom island (UX agent)
 	await preload("res://scripts/gentle_steps.gd").run(T)   # no fall/drown/hazard damage overworld ("Whoops!"), goober variety (gentle agent)
 	await preload("res://scripts/bubble_bath_steps.gd").run(T)   # Bubble Bath at Giant's Bathtub (bubble bath agent)
+	await preload("res://scripts/pikpik_core_steps.gd").run(T)   # Pikpik Island core: camera, squad, captains (pikpik core agent)
+	await preload("res://scripts/pikpik_level_steps.gd").run(T)   # Pikpik Island level: gates, graph, treasures (pikpik level agent)
+	await preload("res://scripts/monkeysphere_steps.gd").run(T)   # Monkeysphere Island: balls, views, bananas (monkeysphere agent)
+	await preload("res://scripts/falldudes_steps.gd").run(T)   # Fall Dudes: the climb, suits, weapons, views (falldudes agent)
 	# --- completion
 	var comp: Dictionary = Story.completion()
 	T.check("completion: percent + parts", int(comp["percent"]) > 0 and int(comp["percent"]) <= 100 and (comp["parts"] as Array).size() >= 8, str(comp["percent"]))

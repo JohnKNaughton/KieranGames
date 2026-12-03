@@ -184,7 +184,7 @@ static func run() -> void:
 	await Game.hud.fade(0.0, 1.0)
 	Game.unlock()
 	Game.request_save()
-	Game.save_game()
+	Game.save_game(true)   # a checkpoint: the ending is done (calm, though it was locked a moment ago)
 	var pick: int = await Game.ask("★", "Thanks for playing!", ["Continue exploring", "Return to title"])
 	if pick == 1 and Game.hud.has_method("quit_to_title"):
 		Game.hud.quit_to_title()

@@ -482,7 +482,7 @@ func _clouds() -> void:
 	cloud_mat = Toon.mat(Color(1, 1, 1), false).duplicate()
 	mmi.material_override = cloud_mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.custom_aabb = AABB(Vector3(-1100, 50, -1100), Vector3(2200, 150, 2200))
+	mmi.custom_aabb = AABB(Vector3(-1100, 50, -1100), Vector3(2200, 150, 2200 + Game.SOUTH))   # the clouds follow the camera into the southern grid
 	add_child(mmi)
 	_update_clouds()
 
@@ -546,7 +546,7 @@ func _process(delta: float) -> void:
 	var cell := Game.cell_of(p.global_position)
 	if cell != last_cell:
 		last_cell = cell
-		if cell.x >= 0 and cell.x < 5 and (cell.y >= 0 or (cell.y == -1 and cell.x >= 1 and cell.x <= 3)) and cell.y < 5:   # row -1: northfront.gd
+		if cell.x >= 0 and cell.x < 5 and (cell.y >= 0 or (cell.y == -1 and cell.x >= 1 and cell.x <= 3)) and cell.y < Game.GRID_ROWS:   # row -1: northfront.gd; rows 5-9: the southern grid
 			Game.visited[cell] = true
 	# island name card: only when you pull up close to that island (lead, 2026-11-30), not on entering the map square
 	banner_tick -= delta

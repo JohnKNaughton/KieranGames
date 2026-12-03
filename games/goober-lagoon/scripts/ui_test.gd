@@ -84,6 +84,7 @@ static func _title_checks(t) -> void:
 		await t.press("confirm")
 		await t.phys(2)
 	t.check("johnbox: every game reacts", h.johnbox.pokes == [1, 1, 1, 1], str(h.johnbox.pokes))
+	await preload("res://scripts/tmp0_test.gd").run(t, h)   # Trivia Murder Party 0: featured card + lobby
 	h.johnbox.sel = 2
 	await t.press("nav_down")
 	await t.phys(2)

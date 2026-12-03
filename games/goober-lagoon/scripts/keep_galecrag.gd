@@ -477,12 +477,14 @@ func on_chick_beaten() -> void:
 		["Squall", "Translation: 'I'm telling my MOM.' ...Yeah. That's the part that worries me."],
 		["★", "Thundertum flaps off into the clouds, wobbling like a pillow in a hurricane. Something shiny falls out of its fluff."],
 	])
+	Game.lock()   # held while the cage opens: the beat isn't over until Squall has joined (no save, no wandering off)
 	Cine.end()
 	_after_boss_props()
 	door_nest.open(false, false)
 	var tw := create_tween()
 	tw.tween_property(cage_door, "position:y", 3.4, 0.6).set_trans(Tween.TRANS_BACK)
 	await tw.finished
+	Game.unlock()
 	await Game.say([
 		["Squall", "FINALLY. Three days in there. The room service was terrible and the room was a BIRD."],
 		["Wren", "Have you seen my brother? Rook? Messy hair, carries a bow, terrible jokes?"],
