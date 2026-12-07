@@ -578,246 +578,431 @@ class ObjArrow extends Control:
 		draw_polyline(loop, Color(0.08, 0.05, 0.12, 0.95 * a), 4.5, true)
 
 
-## Sea chart. `embedded` = drawn inside the pause menu (no dimmer / close hint).
-## Two sheets: North (A1-E5 and the secret row) and South (A6-E10). It opens on
-## the sheet the player is in; hud.gd flips it with nav up / down.
+## Sea chart: ONE chart that grows with the world. Its extent is worked out
+## from the built islands (Game.island_names; the secret row once it's open):
+## the bounding box of those squares, with every square of a row >= 0 inside it
+## drawn as sea, so empty rows below the last built island never show.
+## It opens zoomed on where you are. A compass-needle pointer snaps square to
+## square (left stick / D-pad, via drive()); a label beside it names the main
+## islands in the hovered square plus its chart code ("B7"). The right stick
+## pans, L2 / R2 zoom, and the view follows the pointer near the edges.
+## △ (keyboard C) "Find me" snaps the view and pointer back to your square.
+## When the goal star or "you" is panned out of the window, a small arrow at
+## the window's edge points toward it.
+## `embedded` = drawn inside the pause menu (no dimmer / close hint).
+## MARKER HOOK (for other systems, e.g. a quest's icons): put any node in the
+## group "chart_marker" and give it `func chart_markers() -> Array` returning
+## Dictionaries: {"pos": Vector3 world position (required),
+##   "label": String (optional: added to the hover label when the pointer is on
+##            that square, e.g. "Stranded veggies!"),
+##   "color": Color (optional dot colour, default orange),
+##   "draw": Callable(ci: CanvasItem, at: Vector2, cell: float) (optional:
+##           draws your own icon instead of the dot; `at` = its spot on the chart)}.
+## Return only what the player may see (spoilers are the provider's call). The
+## chart asks when it opens / moves and once a second, so it's cheap.
+## Older hooks still work: draw_chart(ci, o, cell) helpers use ci.on_sheet(w)
+## and ci._w2m(w, o, cell).
+## Perf: the squares are drawn by MapPane, which only redraws when the view
+## moves (or once a second); MapTop (pointer, label, pulsing marks, edge
+## arrows, the beegee sparkle and the Orrery swirl) is cheap and redraws every
+## frame.
 class MapView extends Control:
 	var font: Font
 	var embedded := false
-	var sheet := 0            # 0 = North, 1 = South
+	var cursor := Vector2i(0, 4)       # the hovered square
+	var zoom := 120.0                  # px per square
+	var view := Vector2(2.5, 2.5)      # chart point (in squares) at the window's middle
+	var view_goal := Vector2(2.5, 2.5) # where `view` eases to (pointer follow)
+	var win := Rect2()                 # the chart window (MapPane) inside this control
+	var pane: Control
+	var top: Control
+	var _ext := Rect2i(0, 0, 5, 5)     # bounding box of the built squares
+	var _cells := {}                   # Vector2i -> true: every square drawn on the chart
+	var _cur := Vector2(0.5, 4.5)      # pointer centre (squares), eased toward the cursor
+	var _need_open := true
+	var _drawn := Vector3.INF          # view + zoom the pane last drew
+	var _tick := 0.0
+	var _live_cells: Array = []        # squares with a small animated mark (the beegee sparkle)
+	var _c_held := false               # keyboard C ("Find me") was down last frame
+	var edge_arrows: Array = []        # (tests) what got an edge arrow last frame: "goal" / "you"
+
+	const PAN_SPEED := 6.0             # squares per second at full stick
+	const MAX_ZOOM := 230.0
+	const NORTH_ICS := [Color("2fa3a0"), Color("ff8ad8"), Color("7a3fa0")]   # the secret row B0..D0
+
+	func _init() -> void:
+		pane = MapPane.new()
+		pane.mv = self
+		pane.clip_contents = true
+		pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(pane)
+		top = MapTop.new()
+		top.mv = self
+		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pane.add_child(top)
 
 	func _notification(what: int) -> void:
-		if (what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED) and is_visible_in_tree():
-			var p = Game.player
-			sheet = sheet_of(p.global_position) if p != null and is_instance_valid(p) else 0
+		if what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree():
+			_need_open = true
+		elif what == NOTIFICATION_RESIZED:
+			_layout()
+			if not _need_open:
+				view = _clamp_view(view, zoom)
+				view_goal = _clamp_view(view_goal, zoom)
 
-	func sheet_of(w: Vector3) -> int:
-		return 1 if w.z >= Game.CELL * 2.5 else 0
+	# ------------------------------------------------------------ extent
 
-	## Is this world point on the sheet being shown? (the draw_chart helpers ask too)
+	## Squares that hold a built island (the secret row only once it's open).
+	static func built_cells() -> Array:
+		var out: Array = []
+		var north: bool = Game.flag("north_front_open")
+		for k in Game.island_names.keys():
+			var c: Vector2i = k
+			if c.y < 0 and not north:
+				continue
+			out.append(c)
+		return out
+
+	func refresh_extent() -> void:
+		_cells.clear()
+		var built: Array = built_cells()
+		if built.is_empty():
+			built = [Vector2i(0, 0)]
+		var lo: Vector2i = built[0]
+		var hi: Vector2i = built[0]
+		for k in built:
+			var c: Vector2i = k
+			lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+			hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+			_cells[c] = true
+		_ext = Rect2i(lo, hi - lo + Vector2i.ONE)
+		_live_cells.clear()
+		for k in built:
+			if str(Game.island_kinds.get(k, "")) == "beegee":
+				_live_cells.append(k)
+		for y in range(maxi(lo.y, 0), hi.y + 1):
+			for x in range(lo.x, hi.x + 1):
+				_cells[Vector2i(x, y)] = true
+
+	func extent() -> Rect2i:
+		if _cells.is_empty():
+			refresh_extent()
+		return _ext
+
+	func chart_cells() -> Array:
+		if _cells.is_empty():
+			refresh_extent()
+		return _cells.keys()
+
+	func on_chart(c: Vector2i) -> bool:
+		if _cells.is_empty():
+			refresh_extent()
+		return _cells.has(c)
+
+	## Is this world point on the chart? (the draw_chart helpers ask too)
 	func on_sheet(w: Vector3) -> bool:
-		return sheet_of(w) == sheet
+		return on_chart(Game.cell_of(w))
 
-	func flip(to: int) -> void:
-		if to != sheet:
-			sheet = to
+	func nearest_cell(c: Vector2i) -> Vector2i:
+		if on_chart(c):
+			return c
+		var best := c
+		var bd := INF
+		for k in _cells:
+			var d := Vector2(k - c).length_squared()
+			if d < bd:
+				bd = d
+				best = k
+		return best
+
+	static func chart_code(c: Vector2i) -> String:
+		return "%s%d" % [String.chr(65 + c.x) if c.x >= 0 else "?", c.y + 1]
+
+	## What the hover label says about a square: its chart code and the names
+	## of its main islands, under the chart's own reveal rules (unvisited
+	## squares stay "???" unless the chart always names them).
+	func cell_info(c: Vector2i) -> Dictionary:
+		var names := PackedStringArray()
+		var kind: String = Game.island_kinds.get(c, "small")
+		var seen: bool = Game.visited.has(c)
+		if not Game.island_names.has(c):
+			names.append("Open sea" if seen else "???")
+		elif seen or kind in CUSTOM_KINDS:
+			for s in str(Game.island_names[c]).split(" & "):
+				names.append(s)
+		else:
+			names.append("???")
+		for ex in EXTRA_MARKS:   # hand-placed islets the chart always names
+			var n: Node3D = _extra_node(str(ex[1]))
+			if n != null and Game.cell_of(n.global_position) == c:
+				names.append(str(ex[0]))
+		var extra := PackedStringArray()
+		for m in chart_markers():
+			if Game.cell_of(m["pos"]) == c and str(m.get("label", "")) != "":
+				extra.append(str(m["label"]))
+		return {"code": chart_code(c), "names": names, "marks": extra}
+
+	## Every marker from the "chart_marker" group (see MARKER HOOK above).
+	func chart_markers() -> Array:
+		var out: Array = []
+		if not is_inside_tree():
+			return out
+		for n in get_tree().get_nodes_in_group("chart_marker"):
+			if not is_instance_valid(n) or not n.has_method("chart_markers"):
+				continue
+			for m in n.call("chart_markers"):
+				if m is Dictionary and (m as Dictionary).get("pos") is Vector3:
+					out.append(m)
+		return out
+
+	# ------------------------------------------------------------ view
+
+	func _layout() -> void:
+		if embedded:
+			win = Rect2(6.0, 4.0, maxf(size.x - 124.0, 100.0), maxf(size.y - 78.0, 100.0))
+		else:
+			win = Rect2(150.0, 96.0, maxf(size.x - 300.0, 100.0), maxf(size.y - 232.0, 100.0))
+		pane.position = win.position
+		pane.size = win.size
+		top.position = Vector2.ZERO
+		top.size = win.size
+		queue_redraw()
+
+	func min_zoom() -> float:
+		var e := extent()
+		return minf(MAX_ZOOM, minf(win.size.x / (e.size.x + 0.7), win.size.y / (e.size.y + 0.7)))
+
+	func default_zoom() -> float:
+		return clampf(clampf(win.size.y / 5.0, 80.0, 150.0), min_zoom(), MAX_ZOOM)
+
+	func _clamp_view(v: Vector2, z: float) -> Vector2:
+		var half := win.size / (2.0 * z)
+		var e := Rect2(Vector2(extent().position), Vector2(_ext.size)).grow(0.3)
+		var out := v
+		for ax in 2:
+			if e.size[ax] <= half[ax] * 2.0:
+				out[ax] = e.get_center()[ax]
+			else:
+				out[ax] = clampf(v[ax], e.position[ax] + half[ax], e.end[ax] - half[ax])
+		return out
+
+	## The part of the chart in the window, in squares (where the view is heading).
+	func view_rect() -> Rect2:
+		var half := win.size / (2.0 * zoom)
+		return Rect2(view_goal - half, half * 2.0)
+
+	## Is the whole square inside the window (at the view's goal)?
+	func cell_in_view(c: Vector2i) -> bool:
+		return view_rect().grow(0.001).encloses(Rect2(Vector2(c), Vector2.ONE))
+
+	## Open on the player's square, at the default zoom.
+	func open_here() -> void:
+		_need_open = false
+		_layout()
+		refresh_extent()
+		var c := Vector2i(0, 4)
+		var p = Game.player
+		if p != null and is_instance_valid(p):
+			c = Game.cell_of(p.global_position)
+		cursor = nearest_cell(c)
+		zoom = default_zoom()
+		view = _clamp_view(Vector2(cursor) + Vector2(0.5, 0.5), zoom)
+		view_goal = view
+		_cur = Vector2(cursor) + Vector2(0.5, 0.5)
+		_drawn = Vector3.INF
+		queue_redraw()
+
+	## "Find me": the pointer and the view snap back to the player's square
+	## (the zoom stays as it is).
+	func recentre() -> void:
+		var c := cursor
+		var p = Game.player
+		if p != null and is_instance_valid(p):
+			c = Game.cell_of(p.global_position)
+		cursor = nearest_cell(c)
+		view_goal = _clamp_view(Vector2(cursor) + Vector2(0.5, 0.5), zoom)
+		view = view_goal
+		_cur = Vector2(cursor) + Vector2(0.5, 0.5)
+
+	## Keep the cursor's square (plus a little room) in the window.
+	func _follow() -> void:
+		var half := win.size / (2.0 * zoom)
+		var m := 0.55
+		var c := Vector2(cursor)
+		for ax in 2:
+			var lo: float = c[ax] + 1.0 + m - half[ax]
+			var hi: float = c[ax] - m + half[ax]
+			if lo > hi:
+				view_goal[ax] = c[ax] + 0.5
+			else:
+				view_goal[ax] = clampf(view_goal[ax], lo, hi)
+		view_goal = _clamp_view(view_goal, zoom)
+
+	## Step the pointer one square (skipping gaps in the chart's outline).
+	func move_cursor(d: Vector2i) -> bool:
+		var e := extent()
+		var n := cursor
+		for i in maxi(e.size.x, e.size.y):
+			n += d
+			if not e.has_point(n):
+				return false
+			if _cells.has(n):
+				cursor = n
+				_follow()
+				return true
+		return false
+
+	func pan_by(dv: Vector2) -> void:
+		view_goal = _clamp_view(view_goal + dv, zoom)
+		view = _clamp_view(view + dv, zoom)
+		# the pointer stays on screen: hop it to the nearest square in view
+		if not cell_in_view(cursor):
+			var vr := view_rect()
+			var best := cursor
+			var bd := INF
+			for k in _cells:
+				var kc: Vector2i = k
+				if not cell_in_view(kc):
+					continue
+				var d := (Vector2(kc) + Vector2(0.5, 0.5)).distance_squared_to(vr.get_center())
+				d = minf(d, (Vector2(kc) - Vector2(cursor)).length_squared())
+				if d < bd:
+					bd = d
+					best = kc
+			cursor = best
+
+	## Zoom by factor `f`, keeping the pointer where it is on screen.
+	func zoom_by(f: float) -> void:
+		var nz := clampf(zoom * f, min_zoom(), MAX_ZOOM)
+		if is_equal_approx(nz, zoom):
+			return
+		var anchor := Vector2(cursor) + Vector2(0.5, 0.5)
+		var s := (anchor - view) * zoom
+		zoom = nz
+		view = _clamp_view(anchor - s / nz, nz)
+		view_goal = view
+		_follow()
+
+	## hud.gd calls this every frame the chart has the controls.
+	func drive(h) -> void:
+		if _need_open:
+			open_here()
+		var dt := get_process_delta_time()
+		var dx := 0
+		var dy := 0
+		if h._navp("nav_left"):
+			dx = -1
+		elif h._navp("nav_right"):
+			dx = 1
+		if h._navp("nav_up"):
+			dy = -1
+		elif h._navp("nav_down"):
+			dy = 1
+		var moved := false
+		if dx != 0:
+			moved = move_cursor(Vector2i(dx, 0))
+		if dy != 0:
+			moved = move_cursor(Vector2i(0, dy)) or moved
+		if moved:
 			UI.play_ui("move")
-			queue_redraw()
+		var c_down := Input.is_key_pressed(KEY_C)
+		if Game.pressed("interact") or (c_down and not _c_held):
+			recentre()
+			UI.play_ui("move")
+		_c_held = c_down
+		var stick := Input.get_vector("cam_left", "cam_right", "cam_up", "cam_down")
+		# the arrow keys are nav keys too: on a keyboard they only move the pointer
+		if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_RIGHT):
+			stick.x = 0.0
+		if Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_DOWN):
+			stick.y = 0.0
+		if stick.length() > 0.15:
+			pan_by(stick * PAN_SPEED * dt)
+		var zi := Input.get_action_strength("fire") - Input.get_action_strength("aim")
+		if Input.is_key_pressed(KEY_EQUAL) or Input.is_key_pressed(KEY_KP_ADD):
+			zi += 1.0
+		if Input.is_key_pressed(KEY_MINUS) or Input.is_key_pressed(KEY_KP_SUBTRACT):
+			zi -= 1.0
+		if absf(zi) > 0.1:
+			zoom_by(exp(zi * 1.8 * dt))
 
-	func _process(_d: float) -> void:
-		if visible:
-			queue_redraw()
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
+		if _need_open and size.x > 1.0:
+			open_here()
+		view = view.lerp(view_goal, 1.0 - exp(-10.0 * delta))
+		if view.distance_to(view_goal) < 0.002:
+			view = view_goal
+		var goal := Vector2(cursor) + Vector2(0.5, 0.5)
+		_cur = _cur.lerp(goal, 1.0 - exp(-18.0 * delta))
+		if _cur.distance_to(goal) < 0.002:
+			_cur = goal
+		_tick += delta
+		var key := Vector3(view.x, view.y, zoom)
+		if key != _drawn or _tick > 1.0:
+			if _tick > 1.0:
+				_tick = 0.0
+				refresh_extent()
+				queue_redraw()
+			_drawn = key
+			pane.queue_redraw()
+		top.queue_redraw()
+
+	## Pane-local position of A1's top-left corner (cell (0,0)), for world positions.
+	func origin() -> Vector2:
+		return win.size * 0.5 - view * zoom
+
+	# ------------------------------------------------------------ drawing: frame (this control)
 
 	func _draw() -> void:
 		if font == null:
 			font = UI.font()
-		var north: bool = Game.flag("north_front_open")   # northfront agent: the secret row above B1..D1
-		var rows := 6.0 if north else 5.0   # (same square size on both sheets)
-		north = north and sheet == 0
-		var cell := minf((size.y - (90.0 if embedded else 200.0)) / rows, 140.0)
-		if embedded:
-			cell = minf(cell, (size.x - 40.0) / 5.0)
-		var total := cell * 5.0
-		var o := size * 0.5 - Vector2(total, total) * 0.5 + Vector2(0, -10 if embedded else 10)
-		if north:
-			o.y += cell * 0.5
+		if win.size.x < 2.0:
+			_layout()
+		var ink := Color("fff7e0") if not embedded else UI.CREAM
 		if not embedded:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6))
-			UI.draw_text(self, UI.font_title(), o + Vector2(0, -36 - (cell if north else 0.0)), "SEA CHART" if sheet == 0 else "SEA CHART: SOUTH", 42, Color("fff7e0"), 8, HORIZONTAL_ALIGNMENT_CENTER, total)
-		if north:
-			draw_rect(Rect2(o + Vector2(cell - 18, -cell - 18), Vector2(cell * 3.0 + 36, cell + 18)), Color("7a4a24"))
-		draw_rect(Rect2(o - Vector2(18, 18), Vector2(total + 36, total + 36)), Color("7a4a24"))
-		draw_rect(Rect2(o - Vector2(12, 12), Vector2(total + 24, total + 24)), Color("e9d9ae"))
-		if north:
-			_north_row(o, cell)
-		var cols := "ABCDE"
-		for r in 5:
-			for c in 5:
-				var rect := Rect2(o + Vector2(c, r) * cell, Vector2(cell, cell))
-				var key := Vector2i(c, r + sheet * 5)
-				var seen: bool = Game.visited.has(key)
-				var kind: String = Game.island_kinds.get(key, "small")
-				var empty: bool = sheet == 1 and not Game.island_names.has(key)   # southern open sea
-				var sea := Color("5aa9e6") if seen else Color("8fb8d6")
-				draw_rect(rect.grow(-2), sea)
-				if not seen:
-					# unexplored: cross-hatched fog
-					for i in 4:
-						var y := rect.position.y + (i + 0.5) * cell / 4.0
-						draw_line(Vector2(rect.position.x + 6, y), Vector2(rect.end.x - 6, y), Color(1, 1, 1, 0.18), 2.0)
-				var ic := Color("6cc24a")
-				var rad := cell * 0.14
-				match kind:
-					"hub":
-						ic = Color("ffd23f")
-						rad = cell * 0.24
-					"keep":
-						ic = Color("5b3a7a")
-						rad = cell * 0.26
-					"home":
-						ic = Color("6cc24a")
-						rad = cell * 0.22
-					"beegee":
-						ic = Color("d8d0ff")
-						rad = cell * 0.18
-					"monkey":
-						ic = Color("c8843a")
-					"veggie":
-						ic = Color("ff9a3c")
-					"volley":
-						ic = Color("f2dc9b")
-					"monkeysphere":
-						ic = Color("ffe14d")
-						rad = cell * 0.2
-					"horse":
-						ic = Color("a8743f")
-					"siege":
-						ic = Color("8fd14f")
-						rad = cell * 0.18
-					"pikpik":
-						ic = Color("ff6f4e")
-						rad = cell * 0.18
-					"falldudes":
-						ic = Color("ff9f1c")
-						rad = cell * 0.2
-				# the hand-made islands are always on the chart, named
-				var star: bool = kind in CUSTOM_KINDS
-				if empty and seen:
-					_waves(rect.get_center(), cell)
-				elif not empty and (seen or star or kind == "keep" or kind == "hub" or kind == "home"):
-					draw_circle(rect.get_center(), rad + 3.0, Color("1d2540"))
-					draw_circle(rect.get_center(), rad, ic)
-					if kind == "beegee" and seen:
-						# disco ball sparkle
-						var bc := rect.get_center()
-						draw_line(bc - Vector2(rad, 0), bc + Vector2(rad, 0), Color("8a7fc8"), 1.5)
-						draw_line(bc - Vector2(0, rad), bc + Vector2(0, rad), Color("8a7fc8"), 1.5)
-						var t := Game.now() * 3.0
-						draw_circle(bc + Vector2(cos(t), sin(t)) * rad * 0.55, 2.5, Color.WHITE)
-				var nm: String = Game.island_names.get(key, "???") if seen or star else "???"
-				if empty and seen:
-					nm = "Open sea"
-				_cell_name(rect, nm, cell)
-				draw_string(font, rect.position + Vector2(5, 15), "%s%d" % [cols[c], key.y + 1], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.11, 0.15, 0.25, 0.55))
-		draw_rect(Rect2(o, Vector2(total, total)), Color("1d2540"), false, 3.0)
-		_sheet_tabs(o + Vector2(total + 76.0, total * 0.5))
-		if sheet == 0:
-			_keeps(o, cell)
-		var frame_o := o
-		o -= Vector2(0.0, total * sheet)   # from here on: where A1's corner falls, for world positions
-		_landmarks(o, cell)
-		_wind_arrow(frame_o + Vector2(total + 50.0, 40.0))
-		if Game.flag("citadel_risen") and on_sheet(Game.hud.CITADEL_POS):
-			var cp := _w2m(Game.hud.CITADEL_POS, o, cell)
-			var s := cell * 0.2
-			draw_colored_polygon(PackedVector2Array([cp + Vector2(-s, s * 0.6), cp + Vector2(-s * 0.5, -s * 0.4), cp + Vector2(0, -s * 1.3), cp + Vector2(s * 0.5, -s * 0.4), cp + Vector2(s, s * 0.6)]), Color("2a1640"))
-			draw_arc(cp, s * 1.3, 0, TAU, 32, Color("c070ff"), 3.0)
-			draw_string(font, cp + Vector2(-cell * 0.5, s * 1.3 + 14), "Gloam Citadel", HORIZONTAL_ALIGNMENT_CENTER, cell, 13, Color("2a1640"))
-		var tgt: Vector3 = Game.hud.objective_target()
-		if tgt != Vector3.INF:
-			var tc := Game.cell_of(tgt)
-			var pulse := 1.0 + 0.12 * sin(Game.now() * 5.0)
-			if on_sheet(tgt):
-				_star(o + Vector2(tc.x, tc.y) * cell + Vector2(cell * 0.16, cell * 0.16), cell * 0.11 * pulse)
-			else:
-				# the goal is on the other sheet: star + arrow on that edge of the frame
-				var dn := 1.0 if sheet == 0 else -1.0
-				var ec := frame_o + Vector2((tc.x + 0.5) * cell, total + 9.0 if sheet == 0 else -9.0)
-				var tri := PackedVector2Array([ec + Vector2(11.0, 10.0 * dn), ec + Vector2(1.0, -7.0 * dn), ec + Vector2(21.0, -7.0 * dn)])
-				_star(ec + Vector2(-13.0, 0.0), 12.0 * pulse)
-				draw_colored_polygon(tri, Color("ffd23f"))
-				tri.append(tri[0])
-				draw_polyline(tri, Color("1d2540"), 2.0, true)
-		if Game.horse_with != "":
-			for h in get_tree().get_nodes_in_group("horse"):
-				if str(h.get("id")) == Game.horse_with and h is Node3D:
-					if not on_sheet((h as Node3D).global_position):
-						break
-					var hp := _w2m((h as Node3D).global_position, o, cell)
-					draw_circle(hp, 9.0, Color("1d2540"))
-					draw_circle(hp, 7.0, Color("c8843a"))
-					draw_string(font, hp + Vector2(-30, -12), "Horse", HORIZONTAL_ALIGNMENT_CENTER, 60, 13, Color("1d2540"))
-					break
-		load("res://scripts/ship_upgrades.gd").draw_chart(self, o, cell)   # Crow's Nest: chests
-		load("res://scripts/dungeon_orrery.gd").draw_chart(self, o, cell)   # the Moonwell Orrery whirlpool (dungeon2 agent)
-		load("res://scripts/activities.gd").draw_chart(self, o, cell)   # UX agent: activity badges on visited islands
-		var p = Game.player
-		if p and is_instance_valid(p) and on_sheet(p.global_position):
-			var wp: Vector3 = p.global_position
-			var mp := _w2m(wp, o, cell)
-			var yaw: float = Game.boat.rotation.y if p.in_boat else p.model.rotation.y
-			var f := Vector2(sin(yaw), cos(yaw))
-			var side := Vector2(f.y, -f.x)
-			var pulse2 := 1.0 + 0.1 * sin(Game.now() * 6.0)
-			draw_circle(mp, 20.0 * pulse2, Color(1, 1, 1, 0.25))
-			draw_colored_polygon(PackedVector2Array([mp + f * 14, mp - f * 9 + side * 9, mp - f * 9 - side * 9]), Color("e0453a"))
-			draw_polyline(PackedVector2Array([mp + f * 14, mp - f * 9 + side * 9, mp - f * 9 - side * 9, mp + f * 14]), Color.WHITE, 2.0)
+			UI.draw_text(self, UI.font_title(), Vector2(0.0, 62.0), "SEA CHART", 42, Color("fff7e0"), 8, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_wind_arrow(Vector2(win.end.x + (70.0 if not embedded else 58.0), win.position.y + 40.0))
 		var legend := "▲ you    ★ objective    ◯ open Keep    ✓ cleared    ◆ Wind Sigil    ● horse    · landmark"
-		draw_string(font, frame_o + Vector2(-200, total + 42), legend, HORIZONTAL_ALIGNMENT_CENTER, total + 400, 16, Color("fff7e0") if not embedded else UI.CREAM)
+		draw_string(font, Vector2(0.0, win.end.y + (34.0 if not embedded else 26.0)), legend, HORIZONTAL_ALIGNMENT_CENTER, size.x, 16, ink)
+		_hint_row(win.end.y + (80.0 if not embedded else 56.0), 30.0 if not embedded else 24.0)
+
+	## The tiny control hint (and "close" on the full-screen chart).
+	func _hint_row(y: float, gh: float) -> void:
+		var fs := int(gh * 0.66)
+		var items: Array = hint_items(Game.using_pad)
+		for pass_i in 2:
+			var x := 0.0
+			if pass_i == 1:
+				x = (size.x - _hint_w) * 0.5
+			for it in items:
+				var a: String = it[0]
+				var t: String = it[1]
+				if a != "":
+					if pass_i == 1:
+						UI.draw_glyph(self, a, Vector2(x, y), gh)
+					x += UI.glyph_width(a, gh) + 6.0
+				if t != "":
+					if pass_i == 1:
+						UI.draw_text(self, font, Vector2(x, y + fs * 0.36), t, fs, Color.WHITE, 5)
+					x += font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 26.0
+			if pass_i == 0:
+				_hint_w = x - 26.0
+
+	var _hint_w := 0.0
+
+	## The hint row's [action glyph, text] items.
+	func hint_items(pad: bool) -> Array:
+		var items: Array = []
+		if pad:
+			items = [["move", "Point"], ["camera", "Pan"], ["aim", ""], ["fire", "Zoom"], ["interact", "Find me"]]
+		else:
+			items = [["nav", "Point"], ["", "- / =  Zoom"], ["", "C  Find me"]]
 		if not embedded:
-			var hint := "close"
-			var gw := UI.glyph_width("map", 30.0)
-			var tw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-			var x := frame_o.x + total * 0.5 - (gw + 10.0 + tw) * 0.5
-			UI.draw_glyph(self, "map", Vector2(x, frame_o.y + total + 76), 30.0)
-			UI.draw_text(self, font, Vector2(x + gw + 10.0, frame_o.y + total + 83), hint, 20, Color.WHITE, 5)
-
-	## The three Keeps' state (North sheet only).
-	func _keeps(o: Vector2, cell: float) -> void:
-		var story = Game.hud.STORY
-		for k in story.KEEPS:
-			var kc: Vector2i = story.CELLS[k]
-			var kr := Rect2(o + Vector2(kc.x, kc.y) * cell, Vector2(cell, cell))
-			var ctr := kr.get_center()
-			if Game.flag("sigil_" + k):
-				_sigil(ctr + Vector2(cell * 0.28, -cell * 0.28), cell * 0.1)
-				draw_string(font, ctr + Vector2(-cell * 0.5, cell * 0.12), "✓", HORIZONTAL_ALIGNMENT_CENTER, cell, int(cell * 0.4), Color("7dff7a"))
-			elif Game.flag("keeps_open"):
-				draw_arc(ctr, cell * 0.3, 0, TAU, 32, Color("ff5a4a"), 3.0)
-				draw_string(font, ctr + Vector2(-cell * 0.5, -cell * 0.32), "OPEN", HORIZONTAL_ALIGNMENT_CENTER, cell, 14, Color("c02a20"))
-			else:
-				draw_string(font, ctr + Vector2(-cell * 0.5, 6), "sealed", HORIZONTAL_ALIGNMENT_CENTER, cell, 14, Color("e8dcff"))
-
-	## A visited empty square of the southern grid: just a few little waves.
-	func _waves(c: Vector2, cell: float) -> void:
-		for w in [Vector2(-0.17, -0.12), Vector2(0.15, -0.02), Vector2(-0.08, 0.13)]:
-			for k in 2:
-				var at: Vector2 = c + (w + Vector2(0.07 * (k * 2 - 1), 0.0)) * cell
-				draw_arc(at, cell * 0.07, 0.15 * PI, 0.85 * PI, 10, Color(1, 1, 1, 0.55), 2.5)
-
-	## Beside the chart: which of the two sheets this is, and the button to flip.
-	func _sheet_tabs(c: Vector2) -> void:
-		var nm := ["NORTH", "SOUTH"]
-		for i in 2:
-			var r := Rect2(c + Vector2(-40.0, -58.0 + i * 62.0), Vector2(80.0, 52.0))
-			draw_rect(r.grow(3.0), Color("1d2540"))
-			draw_rect(r, Color("ffd23f") if i == sheet else Color("a79c7c"))
-			draw_string(font, r.position + Vector2(0, 32), nm[i], HORIZONTAL_ALIGNMENT_CENTER, 80, 17, Color("1d2540"))
-		var gw := UI.glyph_width("nav", 30.0)
-		UI.draw_glyph(self, "nav", c + Vector2(-gw * 0.5, 96.0), 30.0)
-		for d in [-1.0, 1.0]:
-			var tip := c + Vector2(gw * 0.5 + 14.0, 96.0 + float(d) * 15.0)
-			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(8.0, -11.0 * float(d)), tip + Vector2(-8.0, -11.0 * float(d))]), Color("fff7e0"))
-
-	## northfront agent: the three secret squares north of B1..D1 (once open).
-	func _north_row(o: Vector2, cell: float) -> void:
-		draw_rect(Rect2(o + Vector2(cell - 12, -cell - 12), Vector2(cell * 3.0 + 24, cell + 12)), Color("e9d9ae"))
-		var ics := [Color("2fa3a0"), Color("ff8ad8"), Color("7a3fa0")]
-		for c in [1, 2, 3]:
-			var key := Vector2i(c, -1)
-			var rect := Rect2(o + Vector2(c, -1) * cell, Vector2(cell, cell))
-			var seen: bool = Game.visited.has(key)
-			draw_rect(rect.grow(-2), Color("5aa9e6") if seen else Color("8fb8d6"))
-			if not seen:
-				for i in 4:
-					var y := rect.position.y + (i + 0.5) * cell / 4.0
-					draw_line(Vector2(rect.position.x + 6, y), Vector2(rect.end.x - 6, y), Color(1, 1, 1, 0.18), 2.0)
-			var rad := cell * 0.18
-			draw_circle(rect.get_center(), rad + 3.0, Color("1d2540"))
-			draw_circle(rect.get_center(), rad, ics[c - 1])
-			_cell_name(rect, str(Game.island_names.get(key, "???")), cell)
-			draw_string(font, rect.position + Vector2(5, 15), "%s0" % "ABCDE"[c], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.11, 0.15, 0.25, 0.55))
-		draw_rect(Rect2(o + Vector2(cell, -cell), Vector2(cell * 3.0, cell)), Color("1d2540"), false, 3.0)
+			items.append(["map", "Close"])
+		return items
 
 	func _wind_arrow(c: Vector2) -> void:
 		if not ("wind_dir" in Game):
@@ -834,11 +1019,165 @@ class MapView extends Control:
 		draw_colored_polygon(PackedVector2Array([c + v * 22.0, c + v * 4.0 + sd * 10.0, c + v * 4.0 - sd * 10.0]), Color("5fb8ff"))
 		draw_string(font, c + Vector2(-40, 48), "WIND", HORIZONTAL_ALIGNMENT_CENTER, 80, 15, Color("fff7e0"))
 
+	# ------------------------------------------------------------ drawing: the squares (MapPane)
+
+	func _draw_pane(ci: Control) -> void:
+		if font == null:
+			font = UI.font()
+		if _cells.is_empty():
+			refresh_extent()
+		var cell := zoom
+		var o := origin()
+		var screen := Rect2(Vector2.ZERO, win.size).grow(cell + 24.0)
+		var vis: Array = []
+		for k in _cells:
+			var kc: Vector2i = k
+			if screen.has_point(o + (Vector2(kc) + Vector2(0.5, 0.5)) * cell):
+				vis.append(kc)
+		# the parchment frame: the union of the chart's squares
+		for kc in vis:
+			ci.draw_rect(Rect2(o + Vector2(kc) * cell - Vector2(18, 18), Vector2(cell + 36.0, cell + 36.0)), Color("7a4a24"))
+		for kc in vis:
+			ci.draw_rect(Rect2(o + Vector2(kc) * cell - Vector2(12, 12), Vector2(cell + 24.0, cell + 24.0)), Color("e9d9ae"))
+		for kc in vis:
+			_draw_cell(ci, kc, Rect2(o + Vector2(kc) * cell, Vector2(cell, cell)), cell)
+		# ink outline along the chart's outer edge
+		var navy := Color("1d2540")
+		for kc in vis:
+			var r := Rect2(o + Vector2(kc) * cell, Vector2(cell, cell))
+			if not _cells.has(kc + Vector2i(0, -1)):
+				ci.draw_line(r.position, Vector2(r.end.x, r.position.y), navy, 3.0)
+			if not _cells.has(kc + Vector2i(0, 1)):
+				ci.draw_line(Vector2(r.position.x, r.end.y), r.end, navy, 3.0)
+			if not _cells.has(kc + Vector2i(-1, 0)):
+				ci.draw_line(r.position, Vector2(r.position.x, r.end.y), navy, 3.0)
+			if not _cells.has(kc + Vector2i(1, 0)):
+				ci.draw_line(Vector2(r.end.x, r.position.y), r.end, navy, 3.0)
+		_keeps(ci, o, cell)
+		_landmarks(ci, o, cell)
+		if Game.flag("citadel_risen") and on_sheet(Game.hud.CITADEL_POS):
+			var cp := _w2m(Game.hud.CITADEL_POS, o, cell)
+			var s := cell * 0.2
+			ci.draw_colored_polygon(PackedVector2Array([cp + Vector2(-s, s * 0.6), cp + Vector2(-s * 0.5, -s * 0.4), cp + Vector2(0, -s * 1.3), cp + Vector2(s * 0.5, -s * 0.4), cp + Vector2(s, s * 0.6)]), Color("2a1640"))
+			ci.draw_arc(cp, s * 1.3, 0, TAU, 32, Color("c070ff"), 3.0)
+			ci.draw_string(font, cp + Vector2(-cell * 0.5, s * 1.3 + 14), "Gloam Citadel", HORIZONTAL_ALIGNMENT_CENTER, cell, 13, Color("2a1640"))
+		if Game.horse_with != "":
+			for h in get_tree().get_nodes_in_group("horse"):
+				if str(h.get("id")) == Game.horse_with and h is Node3D:
+					if not on_sheet((h as Node3D).global_position):
+						break
+					var hp := _w2m((h as Node3D).global_position, o, cell)
+					ci.draw_circle(hp, 9.0, navy)
+					ci.draw_circle(hp, 7.0, Color("c8843a"))
+					ci.draw_string(font, hp + Vector2(-30, -12), "Horse", HORIZONTAL_ALIGNMENT_CENTER, 60, 13, navy)
+					break
+		load("res://scripts/ship_upgrades.gd").draw_chart(ci, o, cell)   # Crow's Nest: chests
+		load("res://scripts/dungeon_orrery.gd").draw_chart(ci, o, cell)   # the Moonwell Orrery whirlpool (dungeon2 agent)
+		load("res://scripts/activities.gd").draw_chart(ci, o, cell)   # UX agent: activity badges on visited islands
+		for m in chart_markers():   # the MARKER HOOK
+			var wpos: Vector3 = m["pos"]
+			if not on_sheet(wpos):
+				continue
+			var at := _w2m(wpos, o, cell)
+			var dc = m.get("draw")
+			if dc is Callable and (dc as Callable).is_valid():
+				(dc as Callable).call(ci, at, cell)
+			else:
+				ci.draw_circle(at, 9.0, navy)
+				ci.draw_circle(at, 6.5, m.get("color", Color("ff9a3c")))
+
+	func _draw_cell(ci: Control, key: Vector2i, rect: Rect2, cell: float) -> void:
+		var seen: bool = Game.visited.has(key)
+		var kind: String = Game.island_kinds.get(key, "small")
+		var empty: bool = not Game.island_names.has(key)   # open sea
+		ci.draw_rect(rect.grow(-2), Color("5aa9e6") if seen else Color("8fb8d6"))
+		if not seen:
+			# unexplored: cross-hatched fog
+			for i in 4:
+				var y := rect.position.y + (i + 0.5) * cell / 4.0
+				ci.draw_line(Vector2(rect.position.x + 6, y), Vector2(rect.end.x - 6, y), Color(1, 1, 1, 0.18), 2.0)
+		var ic := Color("6cc24a")
+		var rad := cell * 0.14
+		match kind:
+			"hub":
+				ic = Color("ffd23f")
+				rad = cell * 0.24
+			"keep":
+				ic = Color("5b3a7a")
+				rad = cell * 0.26
+			"home":
+				ic = Color("6cc24a")
+				rad = cell * 0.22
+			"beegee":
+				ic = Color("d8d0ff")
+				rad = cell * 0.18
+			"monkey":
+				ic = Color("c8843a")
+			"veggie":
+				ic = Color("ff9a3c")
+			"volley":
+				ic = Color("f2dc9b")
+			"monkeysphere":
+				ic = Color("ffe14d")
+				rad = cell * 0.2
+			"horse":
+				ic = Color("a8743f")
+			"siege":
+				ic = Color("8fd14f")
+				rad = cell * 0.18
+			"pikpik":
+				ic = Color("ff6f4e")
+				rad = cell * 0.18
+			"falldudes":
+				ic = Color("ff9f1c")
+				rad = cell * 0.2
+		if key.y < 0 and key.x >= 1 and key.x <= 3:   # the secret row keeps its own colours
+			ic = NORTH_ICS[key.x - 1]
+			rad = cell * 0.18
+		# the hand-made islands are always on the chart, named
+		var star: bool = kind in CUSTOM_KINDS
+		if empty and seen:
+			_waves(ci, rect.get_center(), cell)
+		elif not empty and (seen or star or kind == "keep" or kind == "hub" or kind == "home"):
+			ci.draw_circle(rect.get_center(), rad + 3.0, Color("1d2540"))
+			ci.draw_circle(rect.get_center(), rad, ic)   # (the beegee sparkle: _live_marks, every frame)
+		var nm := "Open sea" if seen else "???"
+		if not empty:
+			nm = str(Game.island_names.get(key, "???")) if seen or star else "???"
+		_cell_name(ci, rect, nm, cell)
+		var cfs := int(clampf(cell * 0.09, 11.0, 16.0))
+		ci.draw_string(font, rect.position + Vector2(5, cfs + 4), chart_code(key), HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color(0.11, 0.15, 0.25, 0.55))
+
+	## The three Keeps' state.
+	func _keeps(ci: Control, o: Vector2, cell: float) -> void:
+		var story = Game.hud.STORY
+		for k in story.KEEPS:
+			var kc: Vector2i = story.CELLS[k]
+			if not on_chart(kc):
+				continue
+			var kr := Rect2(o + Vector2(kc.x, kc.y) * cell, Vector2(cell, cell))
+			var ctr := kr.get_center()
+			if Game.flag("sigil_" + k):
+				_sigil(ci, ctr + Vector2(cell * 0.28, -cell * 0.28), cell * 0.1)
+				ci.draw_string(font, ctr + Vector2(-cell * 0.5, cell * 0.12), "✓", HORIZONTAL_ALIGNMENT_CENTER, cell, int(cell * 0.4), Color("7dff7a"))
+			elif Game.flag("keeps_open"):
+				ci.draw_arc(ctr, cell * 0.3, 0, TAU, 32, Color("ff5a4a"), 3.0)
+				ci.draw_string(font, ctr + Vector2(-cell * 0.5, -cell * 0.32), "OPEN", HORIZONTAL_ALIGNMENT_CENTER, cell, 14, Color("c02a20"))
+			else:
+				ci.draw_string(font, ctr + Vector2(-cell * 0.5, 6), "sealed", HORIZONTAL_ALIGNMENT_CENTER, cell, 14, Color("e8dcff"))
+
+	## A visited empty square: just a few little waves.
+	func _waves(ci: Control, c: Vector2, cell: float) -> void:
+		for w in [Vector2(-0.17, -0.12), Vector2(0.15, -0.02), Vector2(-0.08, 0.13)]:
+			for k in 2:
+				var at: Vector2 = c + (w + Vector2(0.07 * (k * 2 - 1), 0.0)) * cell
+				ci.draw_arc(at, cell * 0.07, 0.15 * PI, 0.85 * PI, 10, Color(1, 1, 1, 0.55), 2.5)
+
 	var _titles: Array = []
 	var _titles_loaded := false
 
 	## Landmark islets (side_content.gd TITLES): named once their square is visited.
-	func _landmarks(o: Vector2, cell: float) -> void:
+	func _landmarks(ci: Control, o: Vector2, cell: float) -> void:
 		if not _titles_loaded:
 			_titles_loaded = true
 			if ResourceLoader.exists("res://scripts/side_content.gd"):
@@ -853,11 +1192,10 @@ class MapView extends Control:
 				continue
 			var mp := _w2m(wp, o, cell)
 			var seen: bool = Game.visited.has(Game.cell_of(wp))
-			draw_circle(mp, 6.0, Color("1d2540"))
-			draw_circle(mp, 4.0, Color("e9d9ae") if seen else Color(1, 1, 1, 0.5))
+			ci.draw_circle(mp, 6.0, Color("1d2540"))
+			ci.draw_circle(mp, 4.0, Color("e9d9ae") if seen else Color(1, 1, 1, 0.5))
 			if seen:
-				draw_string(font, mp + Vector2(-60, -9), str(row[0]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color("1d2540"))
-
+				ci.draw_string(font, mp + Vector2(-60, -9), str(row[0]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color("1d2540"))
 		# hand-placed islets that live inside another island's square
 		for ex in EXTRA_MARKS:
 			var n: Node3D = _extra_node(str(ex[1]))
@@ -865,9 +1203,9 @@ class MapView extends Control:
 				continue
 			var ep := _w2m(n.global_position, o, cell)
 			var eseen: bool = Game.visited.has(Game.cell_of(n.global_position))
-			draw_circle(ep, 6.0, Color("1d2540"))
-			draw_circle(ep, 4.0, Color("e9d9ae") if eseen else Color(1, 1, 1, 0.5))
-			draw_string(font, ep + Vector2(-60, 19), str(ex[0]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color("1d2540"))   # below the dot: the square's own name sits just above
+			ci.draw_circle(ep, 6.0, Color("1d2540"))
+			ci.draw_circle(ep, 4.0, Color("e9d9ae") if eseen else Color(1, 1, 1, 0.5))
+			ci.draw_string(font, ep + Vector2(-60, 19), str(ex[0]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color("1d2540"))   # below the dot: the square's own name sits just above
 
 	const CUSTOM_KINDS := ["veggie", "beegee", "volley", "horse", "monkey", "siege", "monkeysphere", "pikpik", "falldudes"]
 
@@ -889,37 +1227,224 @@ class MapView extends Control:
 
 	## Island name along the bottom of its square: shrinks to fit, and two
 	## islands sharing a square ("A & B") go on two lines.
-	func _cell_name(rect: Rect2, nm: String, cell: float) -> void:
+	func _cell_name(ci: Control, rect: Rect2, nm: String, cell: float) -> void:
 		var lines: PackedStringArray = nm.split(" & ")
 		var w := cell - 8.0
-		var base := 13 if cell >= 110.0 else 11
+		var base := int(clampf(cell * 0.105, 11.0, 20.0))
 		var y := rect.position.y + cell - 10.0 - (lines.size() - 1) * (base + 1)
 		for ln in lines:
 			var fsz := base
 			while fsz > 8 and font.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x > w:
 				fsz -= 1
-			draw_string(font, Vector2(rect.position.x + 4, y), ln, HORIZONTAL_ALIGNMENT_CENTER, w, fsz, Color("1d2540"))
+			ci.draw_string(font, Vector2(rect.position.x + 4, y), ln, HORIZONTAL_ALIGNMENT_CENTER, w, fsz, Color("1d2540"))
 			y += base + 1
 
 	func _w2m(w: Vector3, o: Vector2, cell: float) -> Vector2:
 		return o + Vector2((w.x + Game.CELL * 2.5) / Game.CELL, (w.z + Game.CELL * 2.5) / Game.CELL) * cell
 
-	func _star(c: Vector2, r: float) -> void:
+	func _star(ci: Control, c: Vector2, r: float) -> void:
 		var pts := PackedVector2Array()
 		for j in 10:
 			var a := j * TAU / 10.0 - PI * 0.5
 			pts.append(c + Vector2(cos(a), sin(a)) * (r if j % 2 == 0 else r * 0.45))
-		draw_colored_polygon(pts, Color("ffd23f"))
+		ci.draw_colored_polygon(pts, Color("ffd23f"))
 		var loop := pts.duplicate()
 		loop.append(pts[0])
-		draw_polyline(loop, Color("1d2540"), 2.0, true)
+		ci.draw_polyline(loop, Color("1d2540"), 2.0, true)
 
-	func _sigil(c: Vector2, r: float) -> void:
+	func _sigil(ci: Control, c: Vector2, r: float) -> void:
 		var pts := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)])
-		draw_colored_polygon(pts, Color("7fe0ff"))
+		ci.draw_colored_polygon(pts, Color("7fe0ff"))
 		var loop := pts.duplicate()
 		loop.append(pts[0])
-		draw_polyline(loop, Color("1d2540"), 2.0, true)
+		ci.draw_polyline(loop, Color("1d2540"), 2.0, true)
+
+	# ------------------------------------------------------------ drawing: pointer + live marks (MapTop)
+
+	## The small animated marks, drawn every frame on MapTop (the squares
+	## themselves are cached on MapPane): the beegee disco-ball sparkle and the
+	## Orrery whirlpool's swirl.
+	func _live_marks(ci: Control, o: Vector2, cell: float) -> void:
+		var t := Game.now()
+		var screen := Rect2(Vector2.ZERO, win.size).grow(cell * 0.3)
+		for k in _live_cells:
+			var kc: Vector2i = k
+			if not Game.visited.has(kc):
+				continue
+			var bc := o + (Vector2(kc) + Vector2(0.5, 0.5)) * cell
+			if not screen.has_point(bc):
+				continue
+			var rad := cell * 0.18
+			var a := t * 0.8   # the mirror ball turns
+			var u := Vector2(cos(a), sin(a)) * rad
+			var v := Vector2(-u.y, u.x)
+			ci.draw_line(bc - u, bc + u, Color("8a7fc8"), 1.5)
+			ci.draw_line(bc - v, bc + v, Color("8a7fc8"), 1.5)
+			var tw := 0.5 + 0.5 * sin(t * 4.0)
+			ci.draw_circle(bc + Vector2(0.6, -0.6) * rad * 0.55, 1.5 + 2.0 * tw, Color(1, 1, 1, 0.6 + 0.4 * tw))
+		load("res://scripts/dungeon_orrery.gd").draw_chart_live(ci, o, cell)
+
+	## A small arrow at the window's edge pointing at `at` (pane-local) when it
+	## is out of view. Returns true if it drew one.
+	func _edge_arrow(ci: Control, at: Vector2, col: Color, rim: Color, star: bool) -> bool:
+		var r := Rect2(Vector2.ZERO, win.size)
+		if not at.is_finite() or r.grow(-6.0).has_point(at):
+			return false
+		var c := r.get_center()
+		var d := at - c
+		if d.length() < 1.0:
+			return false
+		var half := r.size * 0.5 - Vector2(30.0, 30.0)
+		var k := INF
+		if absf(d.x) > 0.001:
+			k = half.x / absf(d.x)
+		if absf(d.y) > 0.001:
+			k = minf(k, half.y / absf(d.y))
+		var n := d.normalized()
+		var sd := Vector2(-n.y, n.x)
+		var e := c + d * k + n * 3.0 * sin(Game.now() * 5.0)
+		var tip := e + n * 16.0
+		var pts := PackedVector2Array([tip, e - n * 4.0 + sd * 12.0, e - n * 4.0 - sd * 12.0])
+		var loop := pts.duplicate()
+		loop.append(pts[0])
+		ci.draw_polyline(loop, rim, 6.0, true)
+		ci.draw_colored_polygon(pts, col)
+		var badge := e - n * 17.0
+		if star:
+			_star(ci, badge, 10.0)
+		else:
+			ci.draw_circle(badge, 9.0, rim)
+			ci.draw_circle(badge, 6.5, col)
+		return true
+
+	func _draw_top(ci: Control) -> void:
+		if font == null:
+			font = UI.font()
+		var cell := zoom
+		var o := origin()
+		var navy := Color("1d2540")
+		var ex := Rect2(o + Vector2(_ext.position) * cell, Vector2(_ext.size) * cell)
+		_live_marks(ci, o, cell)
+		edge_arrows.clear()
+		var goal_at := Vector2.INF
+		var you_at := Vector2.INF
+		var tgt: Vector3 = Game.hud.objective_target() if Game.hud != null else Vector3.INF
+		if tgt != Vector3.INF:
+			var tc := Game.cell_of(tgt)
+			if on_chart(tc):
+				var pulse := 1.0 + 0.12 * sin(Game.now() * 5.0)
+				goal_at = o + Vector2(tc.x, tc.y) * cell + Vector2(cell * 0.16, cell * 0.16)
+				_star(ci, goal_at, cell * 0.11 * pulse)
+		var p = Game.player
+		if p and is_instance_valid(p):
+			var wp: Vector3 = p.global_position
+			var mp := _w2m(wp, o, cell)
+			if not on_sheet(wp):   # off the built chart (open sea further out): pinned to its edge
+				mp = Vector2(clampf(mp.x, ex.position.x + 10.0, ex.end.x - 10.0), clampf(mp.y, ex.position.y + 10.0, ex.end.y - 10.0))
+			var yaw: float = Game.boat.rotation.y if p.in_boat else p.model.rotation.y
+			var f := Vector2(sin(yaw), cos(yaw))
+			var side := Vector2(f.y, -f.x)
+			var pulse2 := 1.0 + 0.1 * sin(Game.now() * 6.0)
+			ci.draw_circle(mp, 20.0 * pulse2, Color(1, 1, 1, 0.25))
+			ci.draw_colored_polygon(PackedVector2Array([mp + f * 14, mp - f * 9 + side * 9, mp - f * 9 - side * 9]), Color("e0453a"))
+			ci.draw_polyline(PackedVector2Array([mp + f * 14, mp - f * 9 + side * 9, mp - f * 9 - side * 9, mp + f * 14]), Color.WHITE, 2.0)
+			you_at = mp
+		# panned away from the goal / from "you": an arrow at the edge points back
+		if _edge_arrow(ci, goal_at, Color("ffd23f"), navy, true):
+			edge_arrows.append("goal")
+		if _edge_arrow(ci, you_at, Color("e0453a"), Color.WHITE, false):
+			edge_arrows.append("you")
+		# the hovered square
+		var cc := o + _cur * cell
+		var r := Rect2(cc - Vector2(cell, cell) * 0.5, Vector2(cell, cell))
+		var t := Game.now()
+		ci.draw_rect(r.grow(-3.0), Color(1.0, 1.0, 0.85, 0.14 + 0.08 * sin(t * 5.0)))
+		ci.draw_rect(r.grow(1.0), navy, false, 9.0)
+		ci.draw_rect(r.grow(1.0), Color("ffd23f"), false, 5.0)
+		# the label: chart code + the square's main islands
+		var info: Dictionary = cell_info(cursor)
+		var names: PackedStringArray = info["names"]
+		var marks: PackedStringArray = info["marks"]
+		var fs_code := 30 if not embedded else 26
+		var fs_name := 28 if not embedded else 23
+		var tf := UI.font_title()
+		var lw := tf.get_string_size(str(info["code"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs_code).x
+		for nm in names:
+			lw = maxf(lw, font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_name).x)
+		for nm in marks:
+			lw = maxf(lw, font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_name).x)
+		lw += 36.0
+		var lh := 18.0 + fs_code + 6.0 + (names.size() + marks.size()) * (fs_name + 8.0) + 6.0
+		var sx := 1.0
+		var lx := r.end.x + 44.0
+		if lx + lw > win.size.x - 8.0:
+			sx = -1.0
+			lx = r.position.x - 44.0 - lw
+		if lx < 8.0:   # zoomed right in: no room either side, sit inside the window
+			sx = 1.0
+			lx = clampf(cc.x + cell * 0.2, 8.0, maxf(8.0, win.size.x - lw - 8.0))
+		var ly := clampf(cc.y - lh * 0.5, 8.0, maxf(8.0, win.size.y - lh - 8.0))
+		# the compass-needle pointer, nose on the square's island
+		var dir := Vector2(sx, 0.5).normalized()
+		var tip := cc + dir * (cell * 0.2 + 3.0 * sin(t * 6.0))
+		var tail := tip + dir * 50.0
+		var nrm := Vector2(-dir.y, dir.x)
+		var mid := tip + dir * 22.0
+		ci.draw_colored_polygon(PackedVector2Array([tip, mid + nrm * 9.0, mid - nrm * 9.0]), Color("e0453a"))
+		ci.draw_colored_polygon(PackedVector2Array([mid + nrm * 9.0, tail, mid - nrm * 9.0]), Color("fff7e0"))
+		ci.draw_polyline(PackedVector2Array([tip, mid + nrm * 9.0, tail, mid - nrm * 9.0, tip]), navy, 3.0, true)
+		ci.draw_circle(mid, 5.0, navy)
+		ci.draw_circle(mid, 3.2, Color("ffd23f"))
+		var lr := Rect2(lx, ly, lw, lh)
+		UI.draw_rr(ci, lr.grow(4.0), Color("fff7e0"), 16.0)
+		UI.draw_rr(ci, lr, UI.NAVY_SOLID, 13.0)
+		var y := ly + 12.0 + fs_code * 0.8
+		UI.draw_text(ci, tf, Vector2(lx + 18.0, y), str(info["code"]), fs_code, UI.GOLD, 0)
+		y += 8.0
+		for nm in names:
+			y += fs_name + 8.0
+			ci.draw_string(font, Vector2(lx + 18.0, y - 6.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_name, UI.CREAM if nm != "???" else Color(UI.CREAM, 0.7))
+		for nm in marks:   # MARKER HOOK labels
+			y += fs_name + 8.0
+			ci.draw_string(font, Vector2(lx + 18.0, y - 6.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_name, Color("ffb35c"))
+
+
+## MapView's chart window: the squares and the static marks, clipped to it.
+## Redrawn only when the view moves. The draw_chart helpers draw on it too, so
+## it answers on_sheet / _w2m / font for them.
+class MapPane extends Control:
+	var mv
+
+	var font: Font:
+		get:
+			return mv.font if mv != null else null
+
+	func on_sheet(w: Vector3) -> bool:
+		return mv.on_sheet(w)
+
+	func _w2m(w: Vector3, o: Vector2, cell: float) -> Vector2:
+		return mv._w2m(w, o, cell)
+
+	func _draw() -> void:
+		if mv != null:
+			mv._draw_pane(self)
+
+
+## MapView's live layer: the pointer, its label, the pulsing goal star and
+## "you", their edge arrows, and the small animated marks. Answers on_sheet /
+## _w2m like MapPane for the draw_chart_live helpers.
+class MapTop extends Control:
+	var mv
+
+	func on_sheet(w: Vector3) -> bool:
+		return mv.on_sheet(w)
+
+	func _w2m(w: Vector3, o: Vector2, cell: float) -> Vector2:
+		return mv._w2m(w, o, cell)
+
+	func _draw() -> void:
+		if mv != null:
+			mv._draw_top(self)
 
 
 ## Row of [glyph] label hints (e.g. menu footers): items = [[action, text], ...]

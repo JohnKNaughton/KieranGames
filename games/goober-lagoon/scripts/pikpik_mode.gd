@@ -376,9 +376,11 @@ func drive(p, delta: float) -> void:
 	p._void_guard(delta)
 	if p1 == null:
 		return
-	# --- the whistle and the throwing arm
+	# --- the whistle and the throwing arm (the cursor moves first, so a throw
+	# or whistle goes where the cursor is this step, not where it was)
+	var b := {}
 	if can:
-		var b := {
+		b = {
 			"throw": Input.is_action_pressed("attack"), "throw_j": Game.pressed("attack"),
 			"whistle": Input.is_action_pressed("jump"), "whistle_j": Game.pressed("jump"),
 			"dismiss_j": Game.pressed("roll"),
@@ -402,11 +404,12 @@ func drive(p, delta: float) -> void:
 			_reach_in -= stick * delta * 9.0
 		p1.reach = clampf(p1.reach + _reach_in, REACH_MIN, REACH_MAX)
 		_reach_in = 0.0
-		_orders(p1, b, dir, delta)
 	else:
 		p1.whistle = 0.0
 		_reach_in = 0.0
 	_cursor(p1, dir if can else Vector3.ZERO, delta)
+	if can:
+		_orders(p1, b, dir, delta)
 	p._animate(delta)
 	_pose(p, p1, delta)
 	_interact(p, can)
@@ -467,8 +470,8 @@ func helper_drive(h, delta: float) -> void:
 	}
 	if _edge(raw, prev, "item"):
 		_pluck_round(c)
-	_orders(c, b, dir, delta)
 	_cursor(c, dir, delta)
+	_orders(c, b, dir, delta)
 	c.pose = maxf(0.0, c.pose - delta)
 
 

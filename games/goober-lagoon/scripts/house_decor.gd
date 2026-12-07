@@ -92,6 +92,7 @@ const DECOR := {
 	"xt_trophy_cannon": {"name": "Golden Glitter Ball", "w": 1, "d": 1, "flag": "xt_trophy_cannon", "h": 0.9, "desc": "Five decoys, five hits."},
 	"xt_trophy_race": {"name": "Banana Boat Cup", "w": 1, "d": 1, "flag": "xt_trophy_race", "h": 0.9, "desc": "Round Monkeyshine under par."},
 	"xt_trophy_cook": {"name": "Golden Ladle", "w": 1, "d": 1, "flag": "xt_trophy_cook", "h": 0.9, "desc": "The vegetables agreed, for once."},
+	"vr_totem": {"name": "Homecoming Totem", "w": 1, "d": 1, "flag": "vr_keepsake", "h": 1.0, "desc": "Carved by thirty grateful veggies. The carrots did the eyes."},   # veggie rescue agent (model: veggie_rescue_keepsake.gd)
 }
 const CATALOGUE := ["fern", "barrel", "sunflowers", "gull_plush", "round_rug", "floor_lamp", "toy_boat", "bookcase", "fishbowl", "armchair", "globe", "wardrobe", "piano"]
 const DEFAULT_LAYOUT := [["bed", 0, 0, 0], ["nightstand", 2, 0, 0], ["shelves", 4, 0, 0], ["chest", 9, 0, 0],
@@ -1219,6 +1220,8 @@ func _model(n: Node3D, id: String) -> void:
 		_:
 			if id.begins_with("xt_trophy_"):
 				preload("res://scripts/isle_extras_trophies.gd").model(n, id)   # islandcontent agent
+			elif id.begins_with("vr_"):
+				preload("res://scripts/veggie_rescue_keepsake.gd").model(n, id)   # veggie rescue agent
 
 
 func _books(n: Node3D, start: Vector3, count: int) -> void:

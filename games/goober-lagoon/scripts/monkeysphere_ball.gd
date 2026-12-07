@@ -664,7 +664,13 @@ func _look(was: Vector3, dt: float) -> void:
 	elif stick.length() > 0.3:
 		want = stick
 	if want.length() > 0.2:
-		face = face.slerp(want.normalized(), 1.0 - exp(-10.0 * dt)) if face.dot(want.normalized()) > -0.98 else want.normalized()
+		var wn := want.normalized()
+		if face.dot(wn) <= -0.98:
+			face = wn
+		elif face.normalized().cross(wn).length_squared() < 1e-6:
+			face = face.lerp(wn, 1.0 - exp(-10.0 * dt))   # (nearly) parallel: slerp's axis would be ~0 ("axis must be normalized")
+		else:
+			face = face.slerp(wn, 1.0 - exp(-10.0 * dt))
 	face = face - up * face.dot(up)
 	if face.length() < 0.05:
 		face = up.cross(Vector3.RIGHT) if absf(up.x) < 0.9 else up.cross(Vector3.FORWARD)

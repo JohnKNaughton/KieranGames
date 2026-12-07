@@ -1,12 +1,12 @@
 # Goober Lagoon backlog (sections marked BUILT are done and kept for reference)
 
-## Open items (as of 2026-12-02)
+## Open items (as of 2026-12-06)
 - Trivia Murder Party 0: the actual game is still to design (the lobby is built). Host lines are placeholders in WRITING_NEEDED.md.
-- Crash at shutdown (exit 139, after Godot's last cleanup line, no backtrace): New game, warp into Embermaw Keep, Reset island WHILE its intro is still running, then quit. Saves are written before it, so nothing is lost. Likely a Godot 4.6.2 teardown bug with a suspended coroutine on a freed world node. reset_dialog_test hits it on its "embermaw: into the Keep" beat.
+- Crash at shutdown (exit 139, after Godot's "ObjectDB instances leaked" line, no backtrace). Investigated 2026-12-06; it is broader than Embermaw or Reset island: quitting the app while ANY Keep's entry cutscene dialog is up crashes (Thornwood, Galecrag and Embermaw alike), and so does quitting later after Reset island orphaned one. Saves are written before it, so nothing is lost. It comes at the very end of shutdown, so players probably see nothing (not checked on a windowed run). Bisected on a snapshot (a 1-minute repro, `zz_crash_repro`, was kept out of dev):
+  - Needs all three together: a coroutine in a world script suspended on `Game.say` (it leaks 1-2 `GDScriptFunctionState`s with refcount 1 at exit), a live `Cine.establish` / `Cine.dolly` cutscene, and Wren inside the Keep. Any two of them exit cleanly. Plain NPC dialogs, Cine without a pending dialog, and the same dialog outside a Keep exit 0. A minimal standalone project with nested awaits on a never-emitted signal doesn't crash.
+  - `Cine.abort()` just before quitting does NOT prevent it.
+  - It looks like a Godot 4.6.2 teardown-order bug with leaked function states. The only script-side "fix" would be to resume the dialog before quitting, which would run the rest of a cutscene (or, after a reset, the OLD world's cutscene in the new world). That's worse than the crash, so it was left alone. reset_dialog_test still exits 139 after printing its DONE line (read the DONE line, not the exit code).
 - Pikpik/Monkeysphere/Fall Dudes: never played with real gamepads or on the Intel Arc iGPU; Monkeysphere's pillar fade is a dither (looks grainy 3-5 m out); Fall Dudes' clumsy residents can be slow on Bonk Alley.
-- Pikpik: the throw uses the previous step's cursor (`_orders` runs before `_cursor` in pikpik_mode.gd), invisible in play.
-- on_pad_lost still doesn't pause during a dialog.
-- Rare test flake (about 1 run in 10 under load, on old and new builds alike): "boat hop: a teleport mid-hop cancels it" (was_air true, air still true after the teleport). Not diagnosed.
 - Real-controller testing of couch co-op: P1's pad being picked from the dialog answer, pad ids changing between sessions, 8 players on the iGPU. Everything so far was simulated.
 - Title flyover: the longest boot step is now ~0.2 s (was ~1 s), at the cost of 1-2 s longer building and more small hitches; measured on an RTX 4060, not yet on the Intel Arc iGPU. Script compile is the biggest boot cost.
 - JohnBOX noises, the TMP0 host voice and every new island's sounds were never heard by a person (all test runs are muted).

@@ -146,6 +146,7 @@ func _ready() -> void:
 	boat.global_position = home.boat_point()
 	boat.rotation.y = PI * 0.5
 	boat.on_talk = home.talk_crankshaw
+	add_child(load("res://scripts/veggie_rescue.gd").new())   # veggie rescue agent: stranded veggies, sidecar, homecoming party (waits for the world itself)
 	if bt:
 		print("BOOT  player+rig+boat          %7.1f ms" % ((Time.get_ticks_usec() - t1) / 1000.0))
 	var args := OS.get_cmdline_user_args()
@@ -1364,6 +1365,13 @@ func _perf() -> void:
 	# today's content: [name, pos, yaw, pitch, boat, pre (after placing), hold (every measured frame)]
 	views.append(["lullaby", _perf_ground(Game.cell_center(4, 2) + Vector3(0, 0, 40)), 0.0, -0.2, false])
 	views.append(["lullaby_sea", Game.cell_center(4, 2) + Vector3(0, 0, 150), 0.0, -0.1, true])
+	var cats_c: Vector3 = Game.cell_center(1, 6)   # Cats of various sizes: each dock looking inland, 100 cats
+	var cats_isle = load("res://scripts/cats_island.gd")
+	for ck in [["cats", cats_isle.DOCK_J], ["cats_desert", cats_isle.DOCK_D]]:
+		var ca: float = ck[1]
+		var cp: Vector3 = cats_c + Vector3(cos(ca), 0, sin(ca)) * (float(cats_isle.coast(ca)) - 12.0)
+		views.append([ck[0], _perf_ground(cp), atan2(cos(ca), sin(ca)), -0.15, false])
+	views.append(["cats_pyramid", _perf_ground(cats_c + Vector3(40, 0, 12)), -PI * 0.5, 0.05, false])   # the pyramid from the sphinx avenue
 	var sg = get_node_or_null("SeaGiants")
 	if sg:
 		var sv: Dictionary = sg.shot_view("humpback", 30.0)

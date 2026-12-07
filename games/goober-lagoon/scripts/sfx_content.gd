@@ -20,7 +20,7 @@ const NAMES := ["ray_squeak", "ray_squeak_b", "ray_flutter", "seal_honk", "walru
 	"shop_bell", "aquarium_loop", "jelly_loop", "cannon_far", "flare_whistle", "turtle_cry", "goose_chant",
 	"quiz_jingle", "quiz_buzz", "quiz_right", "quiz_wrong", "gong", "cannon_boom", "broadside", "harpoon_whizz",
 	"reel_click", "foghorn", "hammer_loop", "hull_slap", "hull_slap_b", "wave_spray", "bulb_pick", "keg_lift",
-	"fuse_light", "whistle", "giant_song", "spout_whoosh", "fin_slap"]
+	"fuse_light", "whistle", "giant_song", "spout_whoosh", "fin_slap", "rook_scream"]
 
 const SR := 22050
 
@@ -32,6 +32,23 @@ static func build(s) -> void:
 	_naval(s)
 	_waves_bombs(s)
 	_giants(s)
+	_rook_scream(s)
+
+
+## rook_scream: Rook's long, wobbly "AAAAAAHHHHHH!" as the Gloamwing carries him
+## off (home_island.gd fades it out as he shrinks into the sky).
+static func _rook_scream(s) -> void:
+	s._start(5.6)
+	# the main yell: a quick scoop up into a high, shaky wail that slowly sags
+	_voice(s, 0.0, 0.35, 380.0, 610.0, 0.9, 0.02, 0.05, 0.02, 0.0, 2.6)
+	_voice(s, 0.3, 5.2, 610.0, 470.0, 1.0, 0.05, 0.9, 0.045, 0.0, 2.6)
+	# a squeaky voice-crack partway through
+	_voice(s, 2.1, 0.35, 900.0, 1050.0, 0.45, 0.03, 0.12, 0.03, 0.0, 2.0)
+	# screechy upper edge and breath
+	_voice(s, 0.3, 5.2, 1220.0, 940.0, 0.22, 0.08, 0.9, 0.045, 0.0, 1.5)
+	s._noise(0.0, 5.5, 0.22, 2400.0, 1700.0, 0.05, 0.9, 700.0)
+	s._lowpass(3400.0)
+	s._store("rook_scream", 0.8)
 
 
 ## Nasal buzzy voice (honks, barks, chants): a clipped pulse with a few

@@ -189,16 +189,25 @@ static func draw_chart(ci: Control, o: Vector2, cell: float) -> void:
 		return
 	var c: Vector2 = ci.call("_w2m", WHIRL, o, cell)
 	var r := cell * 0.11
-	var t := Game.now() * 1.5
 	ci.draw_circle(c, r + 3.0, Color("1d2540"))
-	ci.draw_circle(c, r, Color("2f6fb0"))
-	for i in 3:
-		var a0 := t + i * TAU / 3.0
-		ci.draw_arc(c, r * (0.35 + i * 0.22), a0, a0 + PI * 1.2, 12, MOON, 2.0)
+	ci.draw_circle(c, r, Color("2f6fb0"))   # (its swirl turns on the chart's live layer: draw_chart_live)
 	if Game.flag("or_boss"):
 		ci.draw_string(ThemeDB.fallback_font, c + Vector2(-cell * 0.5, -r - 4.0), "✓", HORIZONTAL_ALIGNMENT_CENTER, cell, 16, Color("7dff7a"))
 	var seen: bool = Game.visited.has(Game.cell_of(WHIRL)) or Game.flag("sq_orrery")
 	ci.draw_string(ThemeDB.fallback_font, c + Vector2(-cell * 0.6, r + 14.0), "Moonwell Orrery" if seen else "whirlpool?", HORIZONTAL_ALIGNMENT_CENTER, cell * 1.2, 12, Color("1d2540"))
+
+
+## The whirlpool's turning swirl, drawn every frame on the chart's live layer
+## (MapTop), over the disc draw_chart put on the cached squares.
+static func draw_chart_live(ci: Control, o: Vector2, cell: float) -> void:
+	if not ci.has_method("_w2m") or (ci.has_method("on_sheet") and not ci.call("on_sheet", WHIRL)):
+		return
+	var c: Vector2 = ci.call("_w2m", WHIRL, o, cell)
+	var r := cell * 0.11
+	var t := Game.now() * 1.5
+	for i in 3:
+		var a0 := t + i * TAU / 3.0
+		ci.draw_arc(c, r * (0.35 + i * 0.22), a0, a0 + PI * 1.2, 12, MOON, 2.0)
 
 
 # ====================================================================== inside

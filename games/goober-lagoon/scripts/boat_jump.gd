@@ -70,6 +70,8 @@ var last_peak := 0.0            # highest air_y of the last hop
 var peak := 0.0
 var bounced := 0
 var slid_back := 0
+var seated_flip := 0.0          # the flip the riders were last re-seated with (late _process)
+var seat_pf := -1               # Engine.get_physics_frames() when they were last re-seated
 
 # pooled splash particles
 var _mm: MultiMesh
@@ -393,6 +395,8 @@ func _seat_riders() -> void:
 	var tilt := roll + wob
 	var yaw: float = boat.rotation.y
 	var flipping := absf(flip) > 0.001
+	seated_flip = flip
+	seat_pf = Engine.get_physics_frames()
 	var p = Game.player
 	if p != null and is_instance_valid(p) and p.in_boat and p.boat_ref == boat:
 		p.global_position = boat.seat.global_position
@@ -442,6 +446,7 @@ func _mark(n: Node) -> void:
 
 
 func _reset_riders() -> void:
+	seated_flip = 0.0
 	for n in _rolled:
 		if is_instance_valid(n) and n is Node3D:
 			(n as Node3D).rotation.x = 0.0

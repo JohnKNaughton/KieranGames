@@ -280,6 +280,8 @@ const SIDE_QUESTS := [
 	# islandcontent agent (isle_extras_*.gd): multi-step extras on the custom islands
 	["xt_dig", "Clicky's Treasure Dig", "Beachcomber Bea", "Spike Sands", "Walk Clicky the metal-detecting crab round Spike Sands. The faster he beeps, the closer the treasure. When he spins and goes BEEPBEEPBEEP, dig ({interact}). Six treasures are buried.", "All six treasures dug up. Clicky is a legend."],
 	["xt_zoo", "The Escape Artists", "Keeper Pim", "Puddlewick Zoo", "Five animals have gone on 'holiday' around Puddlewick Zoo: a penguin, a flamingo, a goat, a tortoise and a capybara. Find each one and ask it nicely to go home, then tell Keeper Pim by the gate. She has hints.", "Everybody's home. Keeper Pim gave you the signed WANTED poster."],
+	# veggie rescue (veggie_rescue.gd): {vrhome} = groups home so far
+	["vrescue", "Stranded Veggies", "Granny Allium", "Veggie Survival Island and the open sea", "A storm blew ten groups of sprouts off Veggie Survival Island. Find them camping on far-off beaches or clinging to sea buoys, ask them home and bring them to Granny Allium. She marks some on your Sea Chart. Stranded veggies: {vrhome}/10 home.", "Stranded veggies: 10/10 home! The whole archipelago threw them a party."],
 ]
 
 ## Dolphin Disco Isle's Disco Pearls (disco_pearls.gd), flags dp_<id>.
@@ -289,7 +291,7 @@ const DISCO_PEARLS := ["tower", "rings", "beat", "secret", "spout", "race", "pou
 ## of 4 (20 shards = 5 Gems). economy_steps.gd checks each id has a source.
 const SHARDS := ["lighthouse", "sentinel", "ledge", "dig", "sunken", "bandit", "volley", "cave", "aqueduct", "treetop", "lamplighter", "windmill", "disco", "gk_chimney", "tw_sprouts", "em_vault", "trivia", "seeds", "zoo", "pickle"]
 ## Every Gem Container flag in the game (for completion).
-const CONTAINERS := ["c_home_windmill", "c_embermaw", "c_galecrag", "c_thornwood", "c_isle_0_2", "c_isle_3_0", "isle_1_3", "c_sec_0_1", "mk_container", "c_shop", "c_hoofbeat", "c_orrery"]
+const CONTAINERS := ["c_home_windmill", "c_embermaw", "c_galecrag", "c_thornwood", "c_isle_0_2", "c_isle_3_0", "isle_1_3", "c_sec_0_1", "mk_container", "c_shop", "c_hoofbeat", "c_orrery", "c_cats"]
 ## Out-of-the-way treasure chests (chest ids) counted by completion():
 ## Rook's stash, the Keep ledge secrets, the veggie tube and the battle wreck.
 const SECRET_CHESTS := ["rook_stash", "gk_secret", "tw_secret", "vg_tube", "battle_wreck"]
@@ -331,7 +333,7 @@ static func side_quests() -> Array:
 		var st := quest_state(q[0])
 		if st == "hidden":
 			continue
-		out.append({"id": q[0], "title": q[1], "giver": q[2], "where": q[3], "state": st, "text": Game.fmt(str(q[4] if st == "active" else q[5]).replace("{pearls}", str(pearl_count())))})
+		out.append({"id": q[0], "title": q[1], "giver": q[2], "where": q[3], "state": st, "text": Game.fmt(str(q[4] if st == "active" else q[5]).replace("{pearls}", str(pearl_count())).replace("{vrhome}", str(veggies_home())))})
 	return out
 
 
@@ -353,6 +355,17 @@ static func finish_quest(id: String) -> void:
 	var q := quest_row(id)
 	if Game.hud and not q.is_empty():
 		Game.hud.toast("Side quest complete: " + str(q[1]), 4.0)
+
+
+## Stranded veggie groups brought home (veggie_rescue.gd, flag vr_groups).
+static func veggies_home() -> int:
+	var n := 0
+	var raw = Game.flags.get("vr_groups", [])
+	if raw is Array:
+		for g in raw:
+			if g is Dictionary and int((g as Dictionary).get("st", 0)) == 2:
+				n += 1
+	return n
 
 
 static func pearl_count() -> int:

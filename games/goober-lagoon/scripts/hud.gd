@@ -834,7 +834,12 @@ func saved() -> void:
 
 ## Controller unplugged mid-game: pause so nothing happens unattended.
 func on_pad_lost() -> void:
-	if title_open or menu_open or dialog_active or not Game.started or not Game.using_pad:
+	if title_open or menu_open or _quitting_title or not Game.started or not Game.using_pad:
+		return
+	if dialog_active:
+		# the same pause the menu button gives over a dialog (System tab only);
+		# the dialog waits untouched underneath and carries on after Resume
+		_open_menu(true)
 		return
 	_open_menu()
 	_set_tab(TABS.find("system"))
@@ -1134,10 +1139,8 @@ func _process(delta: float) -> void:
 		if Game.pressed("map") or Game.pressed("menu") or Game.pressed("cancel") or Game.pressed("confirm"):
 			UI.play_ui("close")
 			_close_overlays()
-		elif _navp("nav_up"):
-			map_view.flip(0)
-		elif _navp("nav_down"):
-			map_view.flip(1)
+		else:
+			map_view.drive(self)   # the chart's pointer, pan and zoom (ui_widgets MapView)
 		return
 	_cycle_input()
 	if Game.pressed("menu"):
@@ -2049,7 +2052,9 @@ func _menu_input() -> void:
 		_close_overlays()
 		return
 	var lr := 0
-	if Game.pressed("nav_left"):
+	if t == "chart":
+		pass   # left / right move the chart's pointer there; L1 / R1 change tabs
+	elif Game.pressed("nav_left"):
 		lr = -1
 	elif Game.pressed("nav_right"):
 		lr = 1
@@ -2060,10 +2065,7 @@ func _menu_input() -> void:
 		"photos":   # photo mode + gallery (photo_mode.gd)
 			preload("res://scripts/photo_mode.gd").tab_input(self)
 		"chart":
-			if _navp("nav_up"):
-				menu_chart.flip(0)
-			elif _navp("nav_down"):
-				menu_chart.flip(1)
+			menu_chart.drive(self)
 		"items":
 			if menu_entries.is_empty():
 				return

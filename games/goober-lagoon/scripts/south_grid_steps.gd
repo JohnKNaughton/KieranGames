@@ -1,7 +1,7 @@
 extends RefCounted
 ## Checks for the southern sea grid: cells (0..4, 5..9), chart A6-E10, open sea
 ## straight south of the first 5x5. Sailing it, its outer edges, the swell map,
-## the chart's two sheets and the visited squares.
+## the chart opening down here and the visited squares.
 ## Driven by side_steps.gd; alone: side_test.tscn -- --steps=south_grid
 
 const Lev = preload("res://scripts/leviathan_edge.gd")
@@ -132,44 +132,20 @@ static func run(T) -> void:
 	var toss_g: bool = await NFS._toss(T, lev)
 	T.check("south: gliding past the new south edge, Grumbletide turns her back", toss_g and not g.worn and LevSteps._valid(T, p.global_position, Game.SOUTH) == "", "%s worn %s" % [str(p.global_position), g.worn])
 	await T.idle()
-	# --- the chart: opens on the player's sheet, nav up / down flips it
+	# --- the chart opens on the player's square down here (the rest: chart_steps.gd)
 	var hud = T.hud
 	await T._wait_for(func(): return Game.can_act(), 4.0)
 	await _press(T, "map")
 	var mv = hud.map_view
-	T.check("chart: opens on the South sheet in the south", hud.map_open and mv.sheet == 1, "open %s sheet %d" % [hud.map_open, mv.sheet])
-	T.check("chart: the player's marker belongs to the South sheet only", mv.on_sheet(p.global_position) and not mv.on_sheet(gull))
-	await _press(T, "nav_up")
-	T.check("chart: nav up flips to the North sheet", mv.sheet == 0 and hud.map_open and mv.on_sheet(gull) and mv.on_sheet(Game.cell_center(1, -1)))
-	await _press(T, "nav_up")
-	T.check("chart: nav up again stays on the North sheet", mv.sheet == 0 and hud.map_open)
-	await _press(T, "nav_down")
-	T.check("chart: nav down flips back to the South sheet", mv.sheet == 1 and hud.map_open)
+	await T._wait_for(func(): return not mv._need_open, 4.0)
+	var pc: Vector2i = Game.cell_of(p.global_position)
+	T.check("chart: opens on the player's southern square", hud.map_open and mv.cursor.y >= 5 and mv.cursor == mv.nearest_cell(pc) and mv.cell_in_view(mv.cursor), "cursor %s player %s" % [str(mv.cursor), str(pc)])
+	# (open sea past the last built row isn't on the chart: "you" is pinned to its edge there)
+	var in_rows: bool = pc.y < mv.extent().end.y
+	T.check("chart: one chart holds the south and Gullhaven", mv.on_sheet(gull) and mv.on_chart(Vector2i(0, 5)) and mv.on_sheet(p.global_position) == in_rows, "player %s extent %s" % [str(pc), str(mv.extent())])
 	await _press(T, "map")
 	await T._wait_for(func(): return not hud.map_open, 4.0)
 	T.check("chart: closes again", not hud.map_open)
-	# the pause menu's chart tab
-	await _press(T, "menu")
-	var i := 0
-	while hud.menu_open and str(hud.TABS[hud.tab]) != "chart" and i < 12:
-		await _press(T, "tab_next")
-		i += 1
-	var em = hud.menu_chart
-	var em_ok: bool = em != null and is_instance_valid(em)
-	T.check("chart: the menu's chart tab opens on the South sheet too", hud.menu_open and em_ok and em.embedded and em.sheet == 1)
-	if em_ok:
-		await _press(T, "nav_up")
-		T.check("chart: nav up flips the menu's chart (and stays on that tab)", em.sheet == 0 and str(hud.TABS[hud.tab]) == "chart")
-	await _press(T, "menu")
-	await T._wait_for(func(): return not hud.menu_open, 4.0)
-	T.check("chart: menu closes, game runs on", not hud.menu_open and not T.main.get_tree().paused)
-	await T._wait_for(func(): return Game.can_act(), 4.0)
-	T.tp(T.home.spawn_point())
-	await T.frames(6)
-	await _press(T, "map")
-	T.check("chart: opens on the North sheet at Gullhaven", hud.map_open and mv.sheet == 0)
-	await _press(T, "map")
-	await T.frames(6)
 	# --- empty squares never count as islands
 	Game.visited = seen0.duplicate()
 	var have0 := _islands_part()

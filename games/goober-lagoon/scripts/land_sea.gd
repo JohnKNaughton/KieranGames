@@ -70,7 +70,7 @@ static func _clear_of_islands(p: Vector3) -> bool:
 	var cell := Game.cell_of(p)
 	var c := Game.cell_center(cell.x, cell.y)
 	var kind: String = Game.island_kinds.get(cell, "small")
-	var min_d := 110.0 if kind == "small" else (175.0 if kind == "hub" else 140.0)
+	var min_d := 110.0 if kind == "small" else (175.0 if kind == "hub" or kind == "cats" else 140.0)   # cats: the big two-sided island (cats_island.gd)
 	return Vector2(p.x - c.x, p.z - c.z).length() > min_d
 
 

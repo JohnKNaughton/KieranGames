@@ -17,6 +17,13 @@ JohnBOX placeholder games' toy pages (added 2026-12-03; every joke is a placehol
 - The Potato Knows: scripts/jb_potato.gd:11-25 | QUESTIONS: the question, then [LIAR! or TRUTH, reaction] for Yes and for No; LINES: plead ("I plead the fries"), poke / poke_full (another eye opens), butter, next | see the file
 - Grandma's Group Chat: scripts/jb_chat.gd:10-20 | REPLIES: the reply button, what autocorrect turns it into, Grandma's answer; LINES: start (her first two messages), thumbs_after (after the 47 thumbs), call (what she says when you call) | see the file
 
+Veggie rescue quest (added 2026-12-06; all placeholders, rewrite freely):
+- scripts/house_decor.gd:95 (vr_totem) + scripts/veggie_rescue.gd:493 | The keepsake you get after the homecoming party: its name (Decorate catalogue + the "You got..." line) and catalogue description | `Homecoming Totem` / `Carved by thirty grateful veggies. The carrots did the eyes.`
+- scripts/veggie_rescue_party.gd:648 | Title of the original party tune played during the homecoming party | `Sprouts Come Home`
+- scripts/veggie_rescue_party.gd:251-278 | The homecoming party cutscene: Granny Allium's big thank-you, Chief Tuberius, Splash, Old Rudder's grumble, Wren's last line | see the file
+- scripts/veggie_rescue_data.gd:45-99 | Stranded veggies' lines (beach camps / sea buoys), "Lead them home" replies, the funny per-island chart clues (ISLE_JOKES / SEA_JOKES) and Granny Allium's intro | see the file
+- scripts/veggie_rescue_party.gd (WELCOME HOME! sign) | The banner on the Homecoming Post where veggies are dropped off | `WELCOME HOME!`
+
 Resolved 2026-11-27:
 - Title tagline: left blank.
 - Credits: "Made by Kieran and family!" (title-screen credits and the end-game signpost); the [CREDITS BODY] and [CREDITS SIGN-OFF] placeholders were removed.

@@ -590,6 +590,7 @@ func _rook_cutscene() -> void:
 	back = back.normalized()
 	Cine.dolly(wp + back * 3.5 + Vector3(0, 2.2, 0) + side * 0.8, wp + back * 5.5 + Vector3(0, 2.8, 0) + side * 1.2, bird.global_position, bird.global_position, 5.0, 55.0, 48.0)
 	Cine.track(bird)
+	_scream_away(5.6)
 	var tw2 := create_tween()
 	tw2.tween_property(bird, "global_position", dest, 5.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tw2.finished
@@ -624,6 +625,29 @@ func _rook_cutscene() -> void:
 	Game.player.state = "normal"
 	abducting = false
 	Game.unlock()
+
+
+## Rook screams as the Gloamwing hauls him off: loud at first, then fainter and
+## fainter (and a touch lower, like he's dropping out of earshot) over `fade` s.
+var scream: AudioStreamPlayer = null
+
+func _scream_away(fade: float) -> void:
+	var st: AudioStreamWAV = Sfx._streams.get("rook_scream") if Sfx else null
+	if st == null:
+		return
+	if scream and is_instance_valid(scream):
+		scream.queue_free()
+	scream = AudioStreamPlayer.new()
+	scream.bus = "SFX"
+	scream.stream = st
+	scream.volume_db = 3.0
+	add_child(scream)
+	scream.play()
+	var p := scream
+	var tw := create_tween()
+	tw.tween_property(p, "volume_db", -42.0, fade).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(p, "pitch_scale", 0.9, fade)
+	tw.tween_callback(p.queue_free)
 
 
 ## Sailed away from Gullhaven before the abduction: the Gloamwing takes Rook
@@ -688,6 +712,7 @@ func _sail_away_cutscene() -> void:
 		Cine.emote(rook.model, "surprise", 2.0)
 	var dest := rp + Vector3(240, 90, -240)
 	bird.look_at(dest, Vector3.UP)
+	_scream_away(3.2)
 	var tw2 := create_tween()
 	tw2.tween_property(bird, "global_position", dest, 2.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tw2.finished

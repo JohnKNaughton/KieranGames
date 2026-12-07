@@ -23,12 +23,12 @@ Goober Lagoon ("Goober" for short; it was called Zeldo Air Amplifier / ZAA until
 
   | Suite | Last green count | Notes |
   |---|---|---|
-  | `res://scenes/story_test.tscn` | 1593 / 0 | whole game; give it a 30-min timeout |
-  | `res://scenes/side_test.tscn` | 1231 / 0 | |
+  | `res://scenes/story_test.tscn` | 1735 / 0 | whole game; give it a 30-min timeout |
+  | `res://scenes/side_test.tscn` | 1373 / 0 | |
   | `res://scenes/engine_test.tscn` | 0 failed | |
   | `res://scenes/audio_test.tscn` | 0 failed | |
 
-  Smaller focused suites (last green): `coop_test` 64/0, `ux_test` 56/0, `spout_test` 26/0, `photo_test` 26/0, `pikpik_test` 58/0 (the whole Pikpik island played at 4x), `reset_dialog_test` 289/0 (run it ALONE: parallel copies share one save; it exits 139 at shutdown, see BACKLOG). Fast filter: `side_test.tscn -- --steps=isles,trivia` (add `--give=all` to give every item).
+  Smaller focused suites (last green): `coop_test` 64/0, `ux_test` 56/0, `spout_test` 26/0, `photo_test` 26/0, `pikpik_test` 58/0 (the whole Pikpik island played at 4x), `reset_dialog_test` 292/0 (run it ALONE: parallel copies share one save; it exits 139 at shutdown, see BACKLOG). Fast filter: `side_test.tscn -- --steps=isles,trivia` (add `--give=all` to give every item).
 - Test waits count physics steps and game time, never process frames or wall-clock time (headless runs uncapped, and a loaded machine runs fewer physics steps per second). Wait on a condition, not a frame count; that one rule fixed most of the flaky tests on 2026-11-30.
 - Camera: `scenes/cam_shots.tscn -- --camshot=<dir>` is a hands-off camera tour. Big props that may block the view can opt into fading with `add_to_group("cam_fade")`.
 - Screenshots: `-- --shot=<dir> --only=<prefix>`. Read the PNGs: looking is how you catch real problems.
@@ -81,6 +81,18 @@ Each brief is self-contained. Include:
 - Interactables get the shared bobbing icon from `interact_cue.gd` automatically (anything with `npc_name`); use `set_meta("cue", ...)` or `set_meta("no_cue", true)` to adjust.
 - Toasts go through one queue in hud.gd (`toast(text, time, prio)`); don't build a second message system.
 - Staged boot: see above. Windmere builds in 14 steps (`windmere.build_steps`).
+- The sea chart is ONE chart that grows to fit every cell in `Game.island_names` (no North/South sheets any more; `MapView`/`MapPane`/`MapTop` in ui_widgets.gd). Stick pointer with hover names, △ "Find me", edge arrows. Other systems add chart icons via the group `"chart_marker"` + `chart_markers()` (see the comment at the top of MapView); the old `draw_chart(ci, o, cell)` hooks still work.
+- Old Rudder can carry two extras at once: the veggie sidecar (veggie_rescue_sidecar.gd, one side) and an adopted cat on deck (cats_adopt.gd, visual only, no colliders).
+
+## State at the end of 2026-12-06
+- Shipped and green on the exact build (story 1735/0, side 1373/0, engine, audio, coop 64/0, ux 56/0, spout 26/0, photo 26/0, pikpik 58/0, reset_dialog 292/0).
+- New:
+  - "Cats of various sizes" (south cell (1,6), `cats_*.gd`): jungle half + desert half (pyramid with a tomb, river, sphinxes), 100 unique named cats from house-cat to 44 m, a size-pitched meow on first sighting, "Cats seen N/100", a Gem Container for all 100, then the Cat Adoption Office (one cat rides Old Rudder at true size; "Send home" from the boat)
+  - stranded veggies rescue (`veggie_rescue*.gd`): 10 random groups per adventure, followers, the sidecar, drop-off with Granny Allium (who also marks up to 3 missing groups and gives clues), the homecoming party finale, the Homecoming Totem keepsake, a journal row
+  - the growing sea chart (above)
+  - Rook screams as the Gloamwing carries him off, fading out (`rook_scream` in sfx_content.gd, `_scream_away` in home_island.gd)
+  - fixes: pad lost during a dialog pauses, boat-hop test flakes, Pikpik throw cursor order, Monkeysphere slerp log flood
+- Open items are in `BACKLOG.md`.
 
 ## State at the end of 2026-11-30
 - Shipped and green (all four suites plus the focused ones) to the playtest folder and KieranGames `main`. That day's round added:

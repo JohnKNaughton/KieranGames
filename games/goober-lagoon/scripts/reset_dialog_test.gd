@@ -298,6 +298,17 @@ func _run() -> void:
 	check("menu opens over the cutscene dialog (System tab)", Game.hud.menu_open and str(Game.hud.TABS[Game.hud.tab]) == "system")
 	await _tap("confirm")   # Resume
 	check("Resume: the same dialog line waits", not Game.hud.menu_open and Game.hud.dialog_active and Game.hud.text_label.text == line0 and Cine.active())
+	# --- a controller unplugged mid-dialog pauses (System tab), Resume carries on
+	var pad0: bool = Game.using_pad
+	var paused0: bool = get_tree().paused
+	Game.using_pad = true
+	Game.hud.on_pad_lost()
+	Game.using_pad = pad0
+	await frames(3)
+	check("pad lost mid-dialog: paused on the System tab over the dialog", Game.hud.menu_open and Game.hud._menu_over_dialog and get_tree().paused and str(Game.hud.TABS[Game.hud.tab]) == "system")
+	await _tap("confirm")   # Resume
+	check("pad lost: Resume hands back the same dialog line", not Game.hud.menu_open and Game.hud.dialog_active and Game.hud.text_label.text == line0 and Cine.active())
+	check("pad lost: unpaused again after Resume (the dialog runs on)", get_tree().paused == paused0 and not Game.hud._menu_over_dialog)
 	# --- Options again -> Reset island -> Yes, reset
 	await _tap("menu")
 	for a in ["nav_down", "nav_down", "confirm"]:

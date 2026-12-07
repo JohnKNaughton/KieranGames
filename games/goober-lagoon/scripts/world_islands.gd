@@ -28,6 +28,7 @@ const FAR_SCRIPTS := [
 	"pikpik_models", "pikpik_squad", "pikpik_mode", "pikpik_tasks", "pikpik_foes", "pikpik_island",
 	"monkeysphere_map", "monkeysphere_ball", "monkeysphere_mode", "monkeysphere_island",
 	"falldudes_map", "falldudes_dude", "falldudes_bot", "falldudes_suit", "falldudes_sfx", "falldudes_weapons", "falldudes_hud", "falldudes_mode", "falldudes_island",
+	"cats_data", "cats_model", "cats_sfx", "cats_desert", "cats_adopt", "cats_island",
 	"northfront_field", "northfront", "naval_encounters", "leviathan_edge", "living_world",
 ]
 
@@ -90,6 +91,7 @@ var monkeysphere_isle   # monkeysphere_island.gd (Monkeysphere Island, southern 
 var lullaby_isle   # lullaby_island.gd (Lullaby Island, cell 4,2)
 var pikpik_isle    # pikpik_island.gd (Pikpik Island, cell 0,5)
 var falldudes_isle   # falldudes_island.gd (Fall Dudes, southern cell 0,6)
+var cats_isle   # cats_island.gd (Cats of various sizes, southern cell 1,6)
 var north_front    # northfront.gd (the secret northern row, cells 1..3,-1)
 var last_boat_cell := Vector2i(-9, -9)
 var isle_nodes: Array = []   # [name, node, radius] of the generic small islands (debug views)
@@ -231,6 +233,7 @@ func _boot_steps() -> Array:
 		s.append([d["name"], _small_step.bind(d), staged and _near_home(d["cell"]) and not d.get("late", false)])
 	s.append(["Monkeysphere Island", _st_monkeysphere, false])
 	s.append(["Fall Dudes", _st_falldudes, false])
+	s.append(["Cats of various sizes", _st_cats, false])
 	if staged:
 		# seen from Gullhaven's dock: the sea landmarks (side_content.gd) and
 		# the sea rocks; the buoys wait for every island
@@ -350,6 +353,18 @@ func _st_falldudes() -> void:
 	add_child(falldudes_isle)
 	_run_isle("Fall Dudes", falldudes_isle)
 
+
+
+## Cats of various sizes: 100 cats to spot in a dense jungle.
+func _st_cats() -> void:
+	var cell := Vector2i(1, 6)
+	Game.island_names[cell] = "Cats of various sizes"
+	Game.island_kinds[cell] = "cats"
+	Game.add_island_spot("Cats of various sizes", Game.cell_center(1, 6), 190.0)   # = cats_island.gd SPOT_R
+	cats_isle = load("res://scripts/cats_island.gd").new()
+	cats_isle.position = Game.cell_center(1, 6)
+	add_child(cats_isle)
+	_run_isle("Cats of various sizes", cats_isle)
 
 func _st_land_sea() -> void:
 	LandSea.build(self, isle_nodes)   # sea rocks + buoys between the islands

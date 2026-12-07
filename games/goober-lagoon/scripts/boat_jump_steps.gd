@@ -35,15 +35,27 @@ static func _tap(T) -> void:
 static func _ride(T, hop, again: bool, watch: Dictionary) -> void:
 	var b = T.boat
 	var pressed := false
+	var last_pf := -10
 	for i in 150:
 		await T.get_tree().physics_frame
+		# riders are re-seated in boat_jump's late _process. On a loaded machine
+		# several physics steps can run back to back with no process frame in
+		# between, so the hull has moved on and the riders haven't been re-seated
+		# yet. Only judge the riders right after they were re-seated (or when
+		# they're not being re-seated at all).
+		var fresh: bool = int(hop.seat_pf) >= last_pf or not (hop.airborne or absf(float(hop.wob)) > 0.003 or absf(float(hop.sq)) > 0.003)
+		last_pf = Engine.get_physics_frames()
 		watch["peak"] = maxf(float(watch.get("peak", 0.0)), float(hop.air_y))
 		watch["roll"] = maxf(float(watch.get("roll", 0.0)), absf(float(hop.roll)))
 		watch["flip"] = maxf(float(watch.get("flip", 0.0)), absf(float(hop.flip)))
 		watch["sail_flip"] = maxf(float(watch.get("sail_flip", 0.0)), absf(float(hop.sail_flip)))
-		if absf(float(hop.flip)) > 0.5:
-			watch["wren_flip"] = maxf(float(watch.get("wren_flip", 0.0)), absf(angle_difference(float(T.player.model.rotation.x), float(hop.flip))))
-		watch["seat"] = maxf(float(watch.get("seat", 0.0)), T.player.global_position.distance_to(b.seat.global_position))
+		# riders are re-seated in boat_jump's late _process, so compare Wren with
+		# the flip she was last seated at (on a loaded machine several physics
+		# steps can run between two process frames, and hop.flip runs ahead)
+		if fresh and absf(float(hop.seated_flip)) > 0.5:
+			watch["wren_flip"] = maxf(float(watch.get("wren_flip", 0.0)), absf(angle_difference(float(T.player.model.rotation.x), float(hop.seated_flip))))
+		if fresh:
+			watch["seat"] = maxf(float(watch.get("seat", 0.0)), T.player.global_position.distance_to(b.seat.global_position))
 		if b._land_at(b.global_position):
 			watch["over_land"] = int(watch.get("over_land", 0)) + 1
 		if hop.airborne and b.shore_point != null:
@@ -51,7 +63,7 @@ static func _ride(T, hop, again: bool, watch: Dictionary) -> void:
 		for h in watch.get("helpers", []):
 			if not is_instance_valid(h) or str(h.mode) != "boat":
 				watch["helper_off"] = true
-			elif h.global_position.distance_to(h.deck_pos()) > 1.0:
+			elif fresh and h.global_position.distance_to(h.deck_pos()) > 1.0:
 				watch["helper_far"] = maxf(float(watch.get("helper_far", 0.0)), h.global_position.distance_to(h.deck_pos()))
 		if not hop.airborne:
 			if again and not pressed:
@@ -210,6 +222,7 @@ static func run(T) -> void:
 	b.hop_blocked = true
 	await _tap(T)
 	T.check("boat hop: no hop while locked or hop_blocked", hop.hops == hd and not hop.airborne)
+	Game.clear_buffer()   # that refused press would still hop once unblocked (0.15 s buffer)
 	await _press(T, ["roll"])
 	T.check("boat hop: hop_blocked leaves Circle's sail toggle working", not b.sail_up)
 	b.hop_blocked = false
@@ -217,9 +230,18 @@ static func run(T) -> void:
 	await _phys(T, 5)
 
 	# --- teleport mid-hop cancels cleanly
+	# (the 0.15 s press buffer is wall-clock: on a loaded machine several
+	# physics steps run back to back, and a press still in it would hop again
+	# the step after the cancel. Start clean, and clear it before the teleport.)
+	await _phys(T, 2)
+	Game.clear_buffer()
 	await _tap(T)
-	await _phys(T, 6)
+	for i in 30:
+		if hop.airborne and hop.flight_t > 0.05:
+			break
+		await _phys(T, 1)
 	var was_air: bool = hop.airborne
+	Game.clear_buffer()
 	b.global_position = spot + Vector3(30, 0, 0)
 	await _phys(T, 3)
 	T.check("boat hop: a teleport mid-hop cancels it", was_air and not hop.airborne and hop.air_y == 0.0 and b.scale.distance_to(Vector3.ONE) < 0.001, "was_air %s air %s" % [was_air, hop.airborne])
@@ -279,10 +301,23 @@ static func run(T) -> void:
 	var wc := {"helpers": hs}
 	var rc: Array = await _triple(T, hop, wc)
 	await _phys(T, 30)
-	var still := true
+	# on their deck spots (judged on a step right after re-seating, see _ride)
+	var still := false
+	var lpf := -10
+	for i in 20:
+		await T.get_tree().physics_frame
+		var fr: bool = int(hop.seat_pf) >= lpf or not (hop.airborne or absf(float(hop.wob)) > 0.003 or absf(float(hop.sq)) > 0.003)
+		lpf = Engine.get_physics_frames()
+		if not fr:
+			continue
+		var ok := true
+		for h in hs:
+			ok = ok and is_instance_valid(h) and str(h.mode) == "boat" and h.global_position.distance_to(h.deck_pos()) < 0.8
+		if ok:
+			still = true
+			break
 	var straight := true
 	for h in hs:
-		still = still and is_instance_valid(h) and str(h.mode) == "boat" and h.global_position.distance_to(h.deck_pos()) < 0.8
 		straight = straight and is_instance_valid(h) and absf(h.model.rotation.z) < 0.05
 	T.check("boat hop: helpers stay aboard (on their deck spots) through a triple hop", rc[0] == [1, 2, 3] and not wc.has("helper_off") and float(wc.get("helper_far", 0.0)) < 1.0 and still, "chains %s far %.2f off %s" % [str(rc[0]), float(wc.get("helper_far", 0.0)), wc.has("helper_off")])
 	await _phys(T, 90)    # let the wobbly landing settle
