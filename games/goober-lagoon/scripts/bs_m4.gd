@@ -406,6 +406,7 @@ func _part_events() -> void:
 		{"kind": "slop_blob", "x": 410.0, "y": 3.2, "delay": 2.0}, {"kind": "slop_blob", "x": 413.0, "y": 3.2, "delay": 2.4},
 		{"kind": "laser_drone", "x": 410.0, "y": 8.0, "delay": 3.0},
 	]})
+	E.append({"x": 420.0, "type": "call", "fn": _second_helping.bind(420.0, {})})
 	E.append({"x": 432.0, "type": "checkpoint"})
 	# EVA
 	E.append({"x": 440.0, "type": "call", "fn": _spawn_pods})
@@ -438,12 +439,28 @@ func _part_events() -> void:
 		{"kind": "airlock_blob", "x": 738.0, "y": 3.2, "delay": 2.0, "opts": NE},
 		{"kind": "goo_eye", "x": 726.0, "y": 9.0, "delay": 2.8, "opts": NE}, {"kind": "goo_eye", "x": 736.0, "y": 9.0, "delay": 3.2, "opts": NE},
 	]})
+	E.append({"x": 744.0, "type": "call", "fn": _second_helping.bind(744.0, NE)})
 	E.append({"x": 754.0, "type": "checkpoint"})
 	E.append({"x": 790.0, "type": "say", "who": "THE SLOP", "text": "we see you... we see EVERYTHING... hee hee hee"})
 	E.append({"x": 808.0, "type": "boss", "id": "station_eye", "arena": ARENA})
 	E.append({"x": 826.0, "type": "say", "who": "LAUNCH CONTROL", "text": "The eye is closed! Escape pod's warm. Next stop: the Moon!"})
 	E.append({"x": 830.0, "type": "end"})
 	events = E
+
+
+## QA4: with 3-4 heroes the two mini-arenas (x420 salad, x744 view) were over in
+## 3-4 s. A second batch drops in 5-8 s after the lock, sized to the live squad:
+## 1 hero = 1 extra foe, 2 = 2, 3+ = all 3 (solo locks already run long).
+func _second_helping(lx: float, opts: Dictionary) -> void:
+	var n := 4
+	if main != null and main.has_method("living_players"):
+		n = (main.living_players() as Array).size()
+	var foes: Array = [
+		{"kind": "goo_eye", "x": lx - 12.0, "y": 9.5, "delay": 5.0, "opts": opts},
+		{"kind": "airlock_blob", "x": lx - 6.0, "y": 3.2, "delay": 6.5, "opts": opts},
+		{"kind": "slop_blob", "x": lx - 20.0, "y": 3.2, "delay": 8.0, "opts": opts},
+	]
+	run_event({"x": lx, "type": "wave", "foes": foes.slice(0, clampi(n, 1, 3))})
 
 
 func on_event(e: Dictionary) -> bool:

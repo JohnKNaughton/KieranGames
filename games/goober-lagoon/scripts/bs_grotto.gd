@@ -321,18 +321,27 @@ static func _load() -> Dictionary:
 
 static func _save() -> bool:
 	var d := _load()
+	var txt := JSON.stringify({"ver": 1, "found": d["found"]}, "\t")
 	var tmp := save_path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f == null:
+	if f != null:
+		f.store_string(txt)
+		f.close()
+		var dir := DirAccess.open(save_path.get_base_dir())
+		if dir != null:
+			if FileAccess.file_exists(save_path):
+				dir.remove(save_path.get_file())
+			if dir.rename(tmp.get_file(), save_path.get_file()) == OK:
+				return true
+	# the swap failed (Windows: the old file or the temp is held open somewhere). Write the
+	# file in place instead and never leave a stray temp behind.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	var w := FileAccess.open(save_path, FileAccess.WRITE)
+	if w == null:
 		return false
-	f.store_string(JSON.stringify({"ver": 1, "found": d["found"]}, "\t"))
-	f.close()
-	var dir := DirAccess.open(save_path.get_base_dir())
-	if dir == null:
-		return false
-	if FileAccess.file_exists(save_path):
-		dir.remove(save_path.get_file())
-	return dir.rename(tmp.get_file(), save_path.get_file()) == OK
+	w.store_string(txt)
+	w.close()
+	return true
 
 
 ## Forget the cache (the next read comes from disk).
@@ -456,7 +465,10 @@ static func place(m: Node3D, id: String, x: float, y: float, entrance: String = 
 	_box(vis, x0 - T - porch, fy - 0.06, x1 - HATCH, fy + 0.08, -2.4, 2.25, wood, false)
 	for i in int((W - HATCH) / 1.2):
 		_box(vis, x0 + 0.6 + i * 1.2, fy + 0.081, x0 + 0.64 + i * 1.2, fy + 0.09, -2.4, 2.2, wood.darkened(0.3), false)
-	_solid(g, vis, x0 - T - 0.3, fy + ROOM_H, x1 + T + 0.3, fy + ROOM_H + 0.7, shell)
+	# the roof is LOOKS ONLY (QA4 X3): nobody can stand up there (a hero on a 12 m roof became
+	# their own respawn spot, then walked off it out of the view: an arcade death loop). From
+	# inside it's out of jump reach; from above you just drop into the cosy room.
+	_box(vis, x0 - T - 0.3, fy + ROOM_H, x1 + T + 0.3, fy + ROOM_H + 0.7, -2.9, 2.2, shell)
 	_box(vis, x0 - T - 0.4, fy + ROOM_H + 0.6, x1 + T + 0.4, fy + ROOM_H + 0.85, -3.0, 2.35, trim)
 	_solid(g, vis, x1, fy, x1 + T, fy + ROOM_H, shell, -2.9, 2.2, front)
 	# the cosy inside: warm back wall, wainscot, skirting
@@ -846,6 +858,18 @@ class GrottoNode extends Node3D:
 	var hatch_opens := 0        # (tests)
 	var _push := {}             # player instance id -> seconds pushing the right wall
 	var focus_id := -1          # bs_camera focus while a hero is inside
+	var focus_w := 0.0
+	## VISIT GRACE (QA4 X3): a hero visiting a friend holds the shared camera for the rest of the
+	## squad only for GRACE s (longer while they're mid-chat, up to TALK_CAP). Then the camera
+	## lets go, the room scrolls off and the straggler slingshot flings the visitor to the squad.
+	## Everybody inside (or solo) = no clock: stay as long as you like.
+	const GRACE := 10.0
+	const TALK_CAP := 30.0
+	var visit_t := 0.0          # seconds a hero has been visiting while someone else waits
+	var _empty_t := 99.0        # seconds since anyone was inside
+	var _told := false
+	var guests: Array = []      # heroes inside the room this frame
+	var waiting: Array = []     # living heroes elsewhere (not in or near the room)
 	var _music_in := false      # AUDIO: the cosy "friends" theme is on (music.room)
 	var _music_out := 0.0
 	var _out_t := 0.0
@@ -955,16 +979,19 @@ class GrottoNode extends Node3D:
 		var best: Node3D = null
 		var bd := INF
 		var np: Vector3 = npc.global_position if npc != null else global_position
+		guests.clear()
 		for p in ps:
 			var pp: Vector3 = (p as Node3D).global_position
 			var c2 := Vector2(pp.x, pp.y + 0.8)
 			if room.grow(0.7).has_point(c2) or (cover_rect2.size.x > 0.0 and cover_rect2.has_point(c2)):
 				inside = true
+				guests.append(p)
 			var d := Vector2(pp.x - np.x, pp.y - np.y).length()
 			if d < bd:
 				bd = d
 				best = p
 		_exits(ps, delta)
+		_off_the_walls(ps)
 		_camera(inside, delta)
 		_room_music(inside, delta)
 		# reveal the inside
@@ -1069,15 +1096,67 @@ class GrottoNode extends Node3D:
 		var cam = mn.get("cam") if mn != null else null
 		if cam == null or not cam.has_method("add_focus"):
 			return
+		# who's waiting for the visitor (alive, on the field, not in or near the room)
+		waiting.clear()
+		var near := room.grow(4.0)
+		var living: Array = mn.living_players() if mn.has_method("living_players") else _players()
+		for p in living:
+			if guests.has(p):
+				continue
+			var pp: Vector3 = (p as Node3D).global_position
+			if not near.has_point(Vector2(pp.x, pp.y + 0.8)) and not (cover_rect2.size.x > 0.0 and cover_rect2.grow(1.0).has_point(Vector2(pp.x, pp.y + 0.8))):
+				waiting.append(p)
 		if inside:
+			_empty_t = 0.0
+			if not waiting.is_empty():
+				visit_t += delta
+		else:
+			_empty_t += delta
+			if _empty_t > 3.0:          # a real goodbye (not a hop down the shaft and back)
+				visit_t = 0.0
+				_told = false
+		var hold := inside and (waiting.is_empty() or visit_t < GRACE or (state == "talk" and visit_t < TALK_CAP))
+		if hold:
 			_out_t = 0.0
-			if focus_id < 0:
-				focus_id = int(cam.add_focus(room.grow(1.2), 0.85))
+			# someone waiting: frame room + squad fully (zooms out to show both) and keep the
+			# visitor from being flung while the grace lasts
+			var w := 0.85 if waiting.is_empty() else 1.0
+			if focus_id < 0 or not is_equal_approx(w, focus_w):
+				if focus_id >= 0:
+					cam.remove_focus(focus_id)
+				focus_id = int(cam.add_focus(room.grow(1.2), w))
+				focus_w = w
+			if not waiting.is_empty():
+				for g in guests:
+					if is_instance_valid(g) and g.get("_pin_t") != null:
+						g.set("_pin_t", 0.0)
+				if not _told and visit_t > 1.5:
+					_told = true
+					_tell_waiting(mn)
 		elif focus_id >= 0:
 			_out_t += delta
-			if _out_t > 0.6:
+			if _out_t > (0.0 if inside else 0.6):   # grace over: let go at once
 				cam.remove_focus(focus_id)
 				focus_id = -1
+
+	## Nobody perches on the room's wall tops (under the see-through roof): slide them into the room.
+	func _off_the_walls(ps: Array) -> void:
+		var top := room.end.y
+		for p in ps:
+			var pp: Vector3 = (p as Node3D).global_position
+			if pp.y > top - 0.35 and pp.y < top + 1.2 and pp.x > room.position.x - T - 0.6 and pp.x < room.end.x + T + 0.6 and bool(p.get("on_ground")):
+				(p as Node3D).global_position.x += 0.14 * signf(room.get_center().x - pp.x)
+
+	## A friendly nudge over the waiting heroes: who's visiting (they'll be flung back soon).
+	func _tell_waiting(mn: Node) -> void:
+		var fxn = mn.get("fx")
+		if fxn == null or not fxn.has_method("text") or guests.is_empty():
+			return
+		var g: Node3D = guests[0]
+		var slot := int(g.get("slot")) if g.get("slot") != null else 0
+		var col: Color = g.get("color") if g.get("color") is Color else Color("ffd23f")
+		for p in waiting:
+			fxn.text((p as Node3D).global_position + Vector3(0, 2.9, 0), "P%d IS VISITING A FRIEND!" % (slot + 1), col.lightened(0.3), 1.0)
 
 	## AUDIO: swap in the cosy "friends" theme while a hero is inside (level theme resumes after).
 	func _room_music(inside: bool, delta: float) -> void:

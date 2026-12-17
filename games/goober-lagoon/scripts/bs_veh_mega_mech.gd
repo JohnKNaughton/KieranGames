@@ -32,7 +32,7 @@ func _setup() -> void:
 	max_hp = 48.0
 	armor = 0.7
 	box_size = Vector2(4.6, 6.2)
-	speed = 4.6
+	speed = 5.5   # QA4: +20% (the Core march was ~155 s of the mission)
 	accel = 18.0
 	jump_v = 13.0
 	boom_r = 7.5

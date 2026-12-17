@@ -441,6 +441,7 @@ func _gallery() -> void:
 	D.leak(self, 890.0, SY + 7.0, SY, -2.4)
 	D.leak(self, 914.0, SY + 7.0, SY, -2.4, 2.0)
 	_crate(915.0, SY, "goo")
+	_crate(930.0, SY, "heart")   # QA4: one last top-up before the Bathysphere (a 1UP on arcade)
 	D.t_riser(self, 893.0, SY + 0.4, 3.0, stc, 5.6, 5.0)   # a brass elevator up to the pipe walk
 	D.t_plat(self, 897.5, SY + 6.0, 8.0, stc)
 	_crate(903.0, SY + 6.0, "gem")
@@ -722,8 +723,8 @@ func _events() -> void:
 	_say(362.0, "BARON", "Courtyard defence plan! (The plan is: everybody shoot.)")
 	_wave(362.0, [
 		_f("goon_grunt", 352.0, 0.0), _f("goon_bazooka", 355.0, 2.4, 0.3), _f("slop_crab", 333.0, 0.0, 1.0),
-		_f("slop_gull", 345.0, 11.0, 2.0), _f("goon_grunt", 336.0, 2.4, 3.0), _f("turret_nest", 357.0, 0.0, 4.0),
-		_f("slop_gull", 340.0, 11.0, 5.5), _f("slop_tank", 356.0, 0.0, 7.0), _f("goon_grunt", 344.0, 4.8, 8.0), _f("balloon_goon", 348.0, 10.0, 9.5)])
+		_f("slop_gull", 345.0, 8.5, 2.0), _f("goon_grunt", 336.0, 2.4, 3.0), _f("turret_nest", 357.0, 0.0, 4.0),
+		_f("slop_gull", 340.0, 8.0, 5.5), _f("slop_tank", 356.0, 0.0, 7.0), _f("goon_grunt", 344.0, 4.8, 8.0), _f("balloon_goon", 348.0, 7.5, 9.5)])   # QA4: flyers low so the lock never waits on someone off screen
 	_wave(378.0, [{"kind": "gull_rider", "squad": "v", "n": 6, "x": 396.0, "y": 9.0, "delay": 0.0, "opts": {}}])
 	_wave(380.0, [_f("goon_grunt", 388.0, 0.0), _f("goon_grunt", 392.0, 1.6, 0.7), _f("slop_crab", 396.0, 0.0, 0.3)])
 	_say(412.0, "HQ", "That tube goes down to SOGSWORTH, the Baron's secret city under the sea!")

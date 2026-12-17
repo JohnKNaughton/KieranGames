@@ -373,6 +373,36 @@ func _enter(i: int) -> void:
 		main.fx.goo(c, 16)
 
 
+## QA4: THE SLOP ITSELF spits the squad out of the Mega Mech as the boss lock closes (the
+## M7 jet-pod eject: eject_all + confetti), then coughs up the Core's crates for the fight.
+func _spit_out() -> void:
+	if main == null:
+		return
+	for v in get_tree().get_nodes_in_group("bs_vehicle"):
+		if is_instance_valid(v) and str(v.get("kind")) == "mega_mech":
+			var riders: Array = []
+			for o in v.get("occupants"):
+				if o != null and is_instance_valid(o):
+					riders.append(o)
+			if v.has_method("eject_all"):
+				v.eject_all()
+			# spat back over the crates, clear of its goo arms
+			for i in riders.size():
+				var p: Node3D = riders[i]
+				if p.has_method("launch"):
+					p.launch(Vector3(clampf((905.0 + 2.0 * i - p.global_position.x) / 0.9, -16.0, 0.0), 13.0, 0))
+			if main.get("fx") != null:
+				main.fx.confetti((v as Node3D).global_position + Vector3(0, 3.5, 0), 20)
+			v.queue_free()
+	var h = main.get("hud")
+	if h != null and h.has_method("flash"):
+		h.flash("PTOOEY!", Core.GOO)
+	main.shake(0.5)
+	main.say("PTOOEY! (no robots in the soup. FEET ONLY.)", "THE SLOP ITSELF")
+	for c in [[904.0, "heart"], [909.0, "laser"], [914.0, "spread"]]:
+		Kit.crate(self, float(c[0]), ground_y(float(c[0])), String(c[1]))
+
+
 func _w(x: float, foes: Array) -> Dictionary:
 	return {"x": x, "type": "wave", "foes": foes}
 
@@ -411,6 +441,7 @@ func _events_flash() -> void:
 		{"x": 262.0, "type": "crate", "item": "laser", "y": 0.0},
 		_w(262.0, [_f("jelly_mine", 270.0, 6.0), _f("angler_slop", 276.0, 9.0, 0.4), _f("jelly_mine", 282.0, 3.0, 0.8)]),
 		_w(290.0, [_f("torpedo_eel", 304.0, 5.0), _f("sub_goon", 310.0, 8.0, 0.6), _f("torpedo_eel", 316.0, 2.5, 1.4), _f("angler_slop", 320.0, 10.0, 2.0)]),
+		_w(318.0, [_f("jelly_mine", 330.0, 6.0), _f("angler_slop", 336.0, 9.0, 0.5), _f("jelly_mine", 340.0, 3.0, 1.0)]),   # QA4: the trench went quiet x290-352
 		# --- launch
 		{"x": 338.0, "type": "checkpoint"},
 		{"x": 346.0, "type": "say", "who": "COUNTDOWN VOICE", "text": "T-minus... um... soon! Very soon! Probably!"},
@@ -419,7 +450,9 @@ func _events_flash() -> void:
 		_w(386.0, [_f("jet_goon", 398.0, 10.0), _f("barrel_roller", 404.0, null, 0.5), _f("jet_goon", 410.0, 8.0, 1.2), _f("fuel_blob", 414.0, null, 1.6)]),
 		{"x": 420.0, "type": "lock", "w": 34.0, "until": "clear"},
 		_w(420.0, [_f("turret_nest", 400.0, 3.0), _f("jet_goon", 408.0, 10.0, 0.5), _f("barrel_roller", 418.0, null, 1.2),
-			_f("jet_goon", 392.0, 9.0, 2.0), _f("fuel_blob", 414.0, null, 2.8), _f("goon_bazooka", 416.0, null, 3.6)]),
+			_f("jet_goon", 392.0, 9.0, 2.0), _f("fuel_blob", 414.0, null, 2.8), _f("goon_bazooka", 416.0, null, 3.6),
+			# QA4: a late tranche for 3-4 heroes (the lock ended in 3.6 s)
+			_p(_f("jet_goon", 404.0, 11.0, 6.0), 3), _p(_f("barrel_roller", 418.0, null, 6.5), 3), _p(_f("turret_nest", 396.0, 3.0, 7.5), 3), _p(_f("jet_goon", 412.0, 9.0, 8.5), 4)]),
 		{"x": 360.0, "type": "say", "who": "SLOP BARON", "text": "Every place you've been, rebuilt out of SLOP! Impressive, right? I had... help."},
 		# --- station
 		{"x": 426.0, "type": "checkpoint"},
@@ -447,14 +480,13 @@ func _events_core() -> void:
 		{"x": 600.0, "type": "say", "who": "MISSION CONTROL", "text": "The real Slop Core! And a MEGA MECH! Four seats, one giant robot. Everybody IN!"},
 		_w(612.0, [_f("slop_blob", 622.0), _f("slop_blob", 625.0, null, 0.3), _f("slop_blob", 628.0, null, 0.6), _f("goo_eye", 630.0, 8.0, 0.9)]),
 		_w(640.0, [_f("mega_blob", 654.0, 1.5), _f("goo_eye", 660.0, 9.0, 0.6), _f("goon_bazooka", 666.0, 1.5, 1.0)]),
-		{"x": 650.0, "type": "crate", "item": "spread", "y": 1.5},
-		_w(672.0, [_f("deco_bot", 684.0), _f("jet_goon", 688.0, 9.0, 0.5), _f("slop_blob", 700.0, null, 0.8), _f("slop_blob", 704.0, null, 1.1)]),
+		# QA4: no Core crates on the march (riders can't pick them up): they drop after the spit-out
+		_w(672.0, [_f("deco_bot", 684.0), _f("jet_goon", 688.0, 9.0, 0.5), _f("goo_eye", 700.0, 8.0, 0.8), _f("laser_drone", 704.0, 10.0, 1.1)]),
 		{"x": 720.0, "type": "lock", "w": 36.0, "until": "clear"},
-		_w(720.0, [_f("mega_blob", 714.0), _f("goo_eye", 700.0, 9.0, 0.6), _f("goo_eye", 712.0, 11.0, 1.2), _f("goo_eye", 700.0, 8.0, 2.0),
-			_f("slop_blob", 716.0, null, 2.6), _f("slop_blob", 708.0, null, 3.2), _f("laser_drone", 706.0, 10.0, 4.0), _f("mega_blob", 712.0, null, 5.0)]),
+		# QA4: flyers and high foes the chest cannon and turrets hit (blobs at its shins stalled this 16-30 s)
+		_w(720.0, [_f("jet_goon", 714.0, 9.0), _f("goo_eye", 700.0, 9.0, 0.6), _f("goo_eye", 712.0, 11.0, 1.2), _f("goo_eye", 700.0, 8.0, 2.0),
+			_f("laser_drone", 716.0, 7.0, 2.6), _f("prop_goon", 708.0, 10.0, 3.2), _f("laser_drone", 706.0, 10.0, 4.0), _f("jet_goon", 712.0, 11.0, 5.0)]),
 		{"x": 722.0, "type": "checkpoint"},
-		{"x": 730.0, "type": "crate", "item": "heart", "y": 0.0},
-		{"x": 736.0, "type": "crate", "item": "laser", "y": 0.0},
 		# --- the Baron beat
 		{"x": 744.0, "type": "say", "who": "SLOP BARON", "text": "Behold my glorious, obedient Slop Core! It does whatever I... wait. Why is it humming?"},
 		{"x": 760.0, "type": "say", "who": "THE SLOP ITSELF", "text": "blorp."},
@@ -463,13 +495,13 @@ func _events_core() -> void:
 		_w(790.0, [_f("mega_blob", 804.0), _f("goo_eye", 808.0, 10.0, 0.5), _f("turret_nest", 812.0, null, 0.9), _f("slop_blob", 798.0, null, 1.4)]),
 		{"x": 800.0, "type": "say", "who": "SLOP BARON", "text": "...Heroes? Could you maybe, um, pop it? I'll hold your coats."},
 		{"x": 812.0, "type": "checkpoint"},
-		{"x": 820.0, "type": "crate", "item": "rocket", "y": 0.0},
-		_w(824.0, [_f("goo_eye", 836.0, 9.0), _f("slop_blob", 842.0, 1.8, 0.3), _f("jet_goon", 846.0, 10.0, 0.7)]),
+		_w(824.0, [_f("goo_eye", 836.0, 9.0), _f("laser_drone", 842.0, 7.0, 0.3), _f("jet_goon", 846.0, 10.0, 0.7)]),
 		{"x": 870.0, "type": "lock", "w": 36.0, "until": "clear"},
-		_w(870.0, [_f("mega_blob", 866.0), _f("mega_blob", 852.0, 4.0, 1.5), _f("goo_eye", 846.0, 10.0, 0.5), _f("goo_eye", 860.0, 12.0, 2.5),
-			_f("airlock_blob", 864.0, null, 3.5), _f("goo_eye", 840.0, 8.0, 4.5), _f("slop_blob", 868.0, null, 5.0)]),
+		_w(870.0, [_f("jet_goon", 866.0, 9.0), _f("prop_goon", 852.0, 10.0, 1.5), _f("goo_eye", 846.0, 10.0, 0.5), _f("goo_eye", 860.0, 12.0, 2.5),
+			_f("laser_drone", 864.0, 7.0, 3.5), _f("goo_eye", 840.0, 8.0, 4.5), _f("balloon_goon", 868.0, 10.0, 5.0)]),
 		{"x": 874.0, "type": "checkpoint"},
-		{"x": 880.0, "type": "crate", "item": "heavy", "y": 0.0},
+		_w(884.0, [_f("goo_eye", 896.0, 9.0), _f("jet_goon", 900.0, 10.0, 0.5), _f("laser_drone", 892.0, 7.0, 1.0)]),   # QA4: an honour guard on the last walk
+		{"x": 935.9, "type": "call", "fn": _spit_out},   # QA4: the finale is fought on foot
 		{"x": 888.0, "type": "say", "who": "MISSION CONTROL", "text": "That's the heart of the Slop. Big, wobbly, and very, very rude. Light it up, Squad!"},
 		{"x": 936.0, "type": "boss", "id": "slop_itself", "arena": Rect2(900.0, 0.0, 36.0, 18.0)},
 		{"x": 940.0, "type": "say", "who": "SLOP BARON", "text": "You did it! The Slop is... confetti?! I'm going to need a new hobby."},
@@ -481,6 +513,32 @@ func _events_core() -> void:
 
 func _sq(kind: String, squad: String, n: int, y: float, delay: float = 0.0) -> Dictionary:
 	return {"kind": kind, "squad": squad, "n": n, "y": y, "delay": delay}
+
+
+## QA4: a foe that only comes when at least n heroes are in the game (a lock's late tranche).
+func _p(fd: Dictionary, n: int) -> Dictionary:
+	fd["min_p"] = n
+	return fd
+
+
+func on_event(e: Dictionary) -> bool:
+	if String(e.get("type", "")) != "wave" or e.get("_party", false):
+		return false
+	var np: int = (main.players as Array).size() if main != null else 1
+	var keep: Array = []
+	var cut := false
+	for f in e.get("foes", []):
+		if int((f as Dictionary).get("min_p", 0)) > np:
+			cut = true
+		else:
+			keep.append(f)
+	if not cut:
+		return false
+	var e2 := e.duplicate()
+	e2["foes"] = keep
+	e2["_party"] = true
+	run_event(e2)
+	return true
 
 
 func _events_air() -> void:

@@ -49,6 +49,21 @@ var lift := 0.0           # visual hull drop/raise (crouch)
 var rotor_spin := 0.0
 var goons_out := 0
 var volley := 0
+const RISE_V := 13.0      # stomp hop speed (airborne time ~0.87 s)
+
+
+## Wind-up time before an attack fires. Phase 0 (the first third) is the gentle
+## one: longer tells so a fresh squad can read the moves (QA4: 65% of M1 deaths).
+func _wind(base: float) -> float:
+	return base + (0.4 if phase == 0 else (0.15 if phase == 1 else 0.0))
+
+
+## Legs/hull only hurt once the stomp is actually in the air (not during the
+## crouch tell), so a hero standing by the feet has time to step away.
+func is_harmful(p: Node3D) -> bool:
+	if not super.is_harmful(p):
+		return false
+	return state != "stomp" or st >= _wind(0.8)
 
 
 func _init() -> void:
@@ -298,6 +313,10 @@ func _think(dt: float) -> void:
 			_goons(dt)
 		"hover":
 			_hover(dt)
+		"rest":
+			lift = lerpf(lift, 0.0, 4.0 * dt)
+			if st > 1.0:
+				go("fight")
 		"stagger":
 			lift = lerpf(lift, -0.9, 6.0 * dt)
 			if st > 1.6:
@@ -309,7 +328,8 @@ func _next() -> void:
 	if plan.is_empty():
 		match phase:
 			0:
-				plan = ["walk", "cannon", "walk", "stomp", "cannon"]
+				# one attack at a time with a breather after each (QA4)
+				plan = ["walk", "cannon", "rest", "walk", "stomp", "rest", "cannon", "rest"]
 			1:
 				plan = ["walk", "cannon", "mortar", "walk", "stomp", "goons", "cannon"]
 			_:
@@ -358,35 +378,39 @@ func _muzzle() -> Vector3:
 func _cannon(_dt: float) -> void:
 	var n := 3 if phase == 0 else (4 if phase == 1 else 5)
 	var reps := 2 if phase < 2 else 3
-	if st < 0.7:
+	var w := _wind(0.7)
+	if st < w:
 		if st < 0.02:
-			warn(_muzzle() + Vector3(-0.6, 0.6, 1.0), 0.65, 0.8)
+			warn(_muzzle() + Vector3(-0.6, 0.6, 1.0), w - 0.05, 0.8)
 		lift = lerpf(lift, -0.25, 0.1)
 		return
 	var gap := 0.75 if not easy() else 0.95
-	var k := int((st - 0.7) / gap)
+	if phase == 0:
+		gap += 0.2
+	var k := int((st - w) / gap)
 	if k >= volley and volley < reps:
 		volley += 1
-		fan(_muzzle(), 8.5 if phase < 2 else 10.0, n, 40.0 + n * 6.0, "enemy", true)
+		fan(_muzzle(), (7.5 if phase == 0 else 8.5) if phase < 2 else 10.0, n, 40.0 + n * 6.0, "enemy", true)
 		_shake(0.15)
-	if volley >= reps and st > 0.7 + gap * reps:
+	if volley >= reps and st > w + gap * reps:
 		go("fight")
 
 
 func _stomp(dt: float) -> void:
 	# crouch (tell) -> hop -> THUD + two ground shockwaves the heroes jump over
-	if st < 0.8:
+	var w := _wind(0.8)
+	if st < w:
 		if st < 0.02:
-			warn(global_position + Vector3(0, 8.6 * S, 1.0), 0.75, 1.2)
+			warn(global_position + Vector3(0, 8.6 * S, 1.0), w - 0.05, 1.2)
 		lift = lerpf(lift, -0.8, 8.0 * dt)
 		return
-	if vel.y == 0.0 and global_position.y <= ground + 0.01 and st < 0.9:
-		vel.y = 13.0
+	if vel.y == 0.0 and global_position.y <= ground + 0.01 and st < w + 0.1:
+		vel.y = RISE_V
 		lift = 0.2
 		_sfx("jump")
 	vel.y -= 30.0 * dt
 	global_position.y += vel.y * dt
-	if global_position.y <= ground and st > 0.9:
+	if global_position.y <= ground and st > w + 0.1:
 		global_position.y = ground
 		vel.y = 0.0
 		_land(0.8)
@@ -407,19 +431,21 @@ func _land(k: float) -> void:
 
 
 func _mortar(_dt: float) -> void:
-	if st < 0.6:
+	var w := _wind(0.6)
+	if st < w:
 		if st < 0.02:
-			warn(global_position + Vector3(0.3, 8.2 * S, 1.0), 0.55, 0.9)
+			warn(global_position + Vector3(0.3, 8.2 * S, 1.0), w - 0.05, 0.9)
 		return
 	var n := 3 if phase < 2 else 4
 	var gap := 0.35
-	var k := int((st - 0.6) / gap)
+	var k := int((st - w) / gap)
 	if k >= volley and volley < n:
 		var tx := tpos().x + (float(volley) - float(n - 1) * 0.5) * 2.6
+		warn(Vector3(tx, ground + 0.4, 1.0), 0.9, 0.7)   # QA4: mark where each lob lands
 		lob_at(global_position + Vector3(0.3, 7.6 + lift, 0) * S, Vector3(tx, ground + 0.3, 0))
 		volley += 1
 		_sfx("enemy_shot")
-	if volley >= n and st > 0.6 + gap * n + 0.4:
+	if volley >= n and st > w + gap * n + 0.4:
 		go("fight")
 
 

@@ -8,7 +8,8 @@ extends RefCounted
 ##   - META hooks: Grotto.total(), Grotto.listen(cb)
 ## Shots (--bsshot): grotto_outside, grotto_talk, grotto_gift.
 
-const TEST_SAVE := "user://bioslop_friends_TEST.json"
+# one test save per process: parallel bs_test runs (snapshots share user://) never write the same file
+static var TEST_SAVE := "user://bioslop_friends_TEST_%d.json" % OS.get_process_id()
 
 
 static func run(t) -> void:
@@ -107,6 +108,8 @@ static func run(t) -> void:
 	t.ok(G.is_found("purl") and G.found_count() == 1, "grotto: the save survives a reload from disk")
 	var f := FileAccess.open(TEST_SAVE, FileAccess.READ)
 	var j = JSON.parse_string(f.get_as_text()) if f != null else null
+	if f != null:
+		f.close()   # an open read handle blocks the next save's rename on Windows
 	t.ok(j is Dictionary and (j["found"] as Dictionary).has("purl") and not FileAccess.file_exists(TEST_SAVE + ".tmp"), "grotto: the file is valid JSON, no temp left over")
 	t.ok(G.summary(1).begins_with("FRIENDS FOUND 1/19"), "grotto: summary '%s'" % G.summary(1))
 
@@ -258,8 +261,14 @@ static func run(t) -> void:
 		for gg in gl:
 			await _in_and_out(t, main, gg, idx)
 
+	# ---------------------------------------------------------- QA4 X3: the visit grace
+	await _visit_grace(t)
+	# ---------------------------------------------------------- QA4 X3: M7 arcade, P2 out, cloche hatch
+	await _cloche_solo_exit(t)
+
 	# clean up: the test save goes, the real path comes back
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE + ".tmp"))
 	G.save_path = old_path
 	G.reload_save()
 
@@ -312,3 +321,144 @@ static func _in_and_out(t, main: Node, g: Node3D, idx: int) -> void:
 		t.ok(out2, "grotto: %s walking left out the door gets you down" % tag)
 	await t.wait_phys(20)
 	t.ok(g.focus_id < 0 or not main.cam.has_method("add_focus"), "grotto: %s camera focus released after leaving" % tag)
+
+
+static func _grotto_by_id(main: Node, gid: String) -> Node3D:
+	for gg in main.get_tree().get_nodes_in_group("bs_grotto"):
+		if str(gg.id) == gid:
+			return gg
+	return null
+
+
+## QA4 X3: a visitor holds the shared camera for the waiting squad only for the grace (longer
+## mid-chat), then the slingshot brings them back; the friend's gift is still reachable.
+static func _visit_grace(t) -> void:
+	await t.start(2, "easy", 7)
+	var main: Node = t.main
+	var m: Node3D = main.mission
+	main.god = true
+	m.started = false
+	var g: Node3D = _grotto_by_id(main, "cloche")
+	var r: Rect2 = g.room
+	# 1. P1 visits, P2 runs on: P1 stays put for the grace, then gets flung to P2
+	main.cam.reset(Vector3(r.get_center().x, r.position.y, 0))
+	t.put(0, Vector3(r.position.x + 3.0, r.position.y + 0.05, 0))
+	t.put(1, Vector3(r.end.x + 3.0, m.ground_y(r.end.x + 3.0) + 0.1, 0))
+	await t.wait_phys(10)
+	t.hold(1, "right", true)
+	await t.wait_phys(int(60 * (g.GRACE - 2.0)))
+	var p0: Node3D = t.player(0)
+	var held: bool = int(p0.get("slings")) == 0 and r.grow(0.8).has_point(Vector2(p0.global_position.x, p0.global_position.y + 0.8))
+	var cam_moved: bool = float(main.cam.cx) > r.end.x + 4.0 or t.player(1).global_position.x > r.end.x + 14.0
+	t.ok(held, "grotto grace: the visitor gets %.0f s with the friend while P2 runs on" % (g.GRACE - 2.0))
+	t.ok(cam_moved, "grotto grace: the squad isn't frozen meanwhile (cam x %.1f, P2 x %.1f)" % [float(main.cam.cx), t.player(1).global_position.x])
+	var flung: bool = await t.wait_until(func(): return int(t.player(0).get("slings")) > 0, 60 * 6)
+	t.ok(flung and g.focus_id < 0, "grotto grace: then the camera lets go and the slingshot brings the visitor back")
+	t.hold(1, "right", false)
+	# 2. mid-chat at the end of the grace: the hold lasts until the chat (and the gift) are done
+	await t.start(2, "easy", 7)
+	main = t.main
+	m = main.mission
+	main.god = true
+	m.started = false
+	g = _grotto_by_id(main, "cloche")
+	r = g.room
+	main.cam.reset(Vector3(r.get_center().x, r.position.y, 0))
+	t.put(0, Vector3(g.npc.global_position.x - 1.2, r.position.y + 0.05, 0))
+	t.put(1, Vector3(r.end.x + 3.0, m.ground_y(r.end.x + 3.0) + 0.1, 0))
+	await t.wait_phys(10)
+	t.hold(1, "right", true)
+	await t.wait_phys(int(60 * (g.GRACE - 1.0)))
+	g.start_talk(t.player(0))
+	await t.wait_phys(int(60 * 3.0))
+	t.ok(int(t.player(0).get("slings")) == 0 and str(g.state) == "talk", "grotto grace: a chat past the grace isn't cut off (visit %.1f s)" % float(g.visit_t))
+	var done: bool = await t.wait_until(func(): return str(g.state) != "talk", 60 * 25)
+	t.ok(done and g.gifts >= 1, "grotto grace: the chat finishes and the gift comes")
+	var flung2: bool = await t.wait_until(func(): return int(t.player(0).get("slings")) > 0, 60 * 6)
+	t.ok(flung2, "grotto grace: after the chat the visitor is flung back to the squad")
+	t.hold(1, "right", false)
+	# 3. solo: no clock at all
+	await t.start(1, "easy", 7)
+	main = t.main
+	m = main.mission
+	main.god = true
+	m.started = false
+	g = _grotto_by_id(main, "cloche")
+	r = g.room
+	main.cam.reset(Vector3(r.get_center().x, r.position.y, 0))
+	t.put(0, Vector3(r.position.x + 3.0, r.position.y + 0.05, 0))
+	await t.wait_phys(int(60 * (g.GRACE + 3.0)))
+	t.ok(g.focus_id >= 0 and r.grow(0.8).has_point(Vector2(t.player(0).global_position.x, t.player(0).global_position.y + 0.8)), "grotto grace: solo, the visit has no clock")
+
+
+## QA4 X3: M7 ARCADE, P2 is OUT, the camera sits at x240: P1 can still leave the cloche room
+## through its trapdoor (no loop, no rescue pop).
+static func _cloche_solo_exit(t) -> void:
+	await t.start(2, "arcade", 7)
+	var main: Node = t.main
+	var m: Node3D = main.mission
+	m.started = false
+	var g: Node3D = _grotto_by_id(main, "cloche")
+	var r: Rect2 = g.room
+	var p1: Node3D = t.player(1)
+	p1.set("lives", 1)
+	p1.call("_down")
+	await t.wait_phys(30)
+	t.ok(bool(p1.get("out")), "grotto cloche: P2 is OUT on arcade")
+	main.god = true
+	var p0: Node3D = t.player(0)
+	# 1. the real way in: P1 alone climbs the shaft with plain jumps
+	var sx: float = r.position.x + 1.0
+	var gy: float = m.ground_y(sx)
+	main.cam.reset(Vector3(sx + 4.0, gy, 0))
+	t.put(0, Vector3(sx, gy + 0.05, 0))
+	await t.wait_phys(10)
+	for i in 5:
+		if p0.global_position.y > r.position.y - 0.2:
+			break
+		t.hold(0, "jump", true)
+		await t.wait_phys(22)
+		t.hold(0, "jump", false)
+		await t.wait_until(func(): return bool(t.player(0).on_ground), 120)
+		await t.wait_phys(4)
+	var y_in: float = p0.global_position.y
+	t.ok(y_in > r.position.y - 0.2, "grotto cloche: P1 (P2 out) climbs the shaft into the room (y %.1f, floor %.1f)" % [y_in, r.position.y])
+	# 2. ... and out through the trapdoor, landing on the floor in view (no rescue pop)
+	t.hold(0, "right", true)
+	var out1: bool = await t.wait_until(func(): return t.player(0).global_position.y < r.position.y - 1.0, 300)
+	t.hold(0, "right", false)
+	await t.wait_until(func(): return bool(t.player(0).get("on_ground")), 180)
+	await t.wait_phys(10)
+	var pe: Vector3 = p0.global_position
+	t.ok(out1 and pe.y < r.position.y - 3.0 and pe.x > r.end.x - 2.5 and pe.x < r.end.x + 4.0 and bool(p0.get("alive")), "grotto cloche: walking right drops P1 out through the trapdoor onto the floor (%.1f, %.1f)" % [pe.x, pe.y])
+	t.ok(g.hatch_opens >= 1, "grotto cloche: the trapdoor opened")
+	# 3. the QA case: the view already sits at x240 (the room is behind it): a hero left in the
+	#    room is popped forward onto the floor, alive, once (no loop)
+	main.cam.reset(Vector3(240.0, 0.0, 0))
+	await t.wait_phys(5)
+	t.put(0, Vector3(r.position.x + 3.0, r.position.y + 0.05, 0))
+	await t.wait_phys(90)
+	var pr: Vector3 = p0.global_position
+	var left: float = float(main.cam.left_edge())
+	t.ok(bool(p0.get("alive")) and pr.x > left and pr.y < r.position.y - 3.0 and bool(p0.get("on_ground")), "grotto cloche: with the view at x240 P1 is popped onto the floor in view (%.1f, %.1f; left %.1f)" % [pr.x, pr.y, left])
+	var x0: float = pr.x
+	t.hold(0, "right", true)
+	await t.wait_phys(90)
+	t.hold(0, "right", false)
+	t.ok(p0.global_position.x > x0 + 4.0, "grotto cloche: and walks on (x %.1f -> %.1f)" % [x0, p0.global_position.x])
+	# 4. the real QA loop: a hero up on the room's roof / wall top (no god). The roof is looks-only
+	#    and the wall tops slide you in, so they end up in the room or out on the floor, never
+	#    standing 12 m up (that spot became their respawn: walk off, fall out of view, lose a life).
+	main.god = false
+	var lv: int = int(p0.get("lives"))
+	for spot in [Vector3(r.get_center().x, r.end.y + 1.0, 0), Vector3(r.end.x + 0.2, r.end.y + 0.3, 0), Vector3(r.position.x - 0.2, r.end.y + 0.3, 0)]:
+		t.put(0, spot)   # put first, then move the view (a view jump past a hero on the floor counts as a fall)
+		main.cam.reset(Vector3(r.get_center().x, r.position.y, 0))
+		await t.wait_phys(150)
+		var ps: Vector3 = p0.global_position
+		t.ok(bool(p0.get("alive")) and ps.y < r.end.y - 1.0, "grotto cloche: from the roof spot (%.1f, %.1f) P1 ends up off the roof (%.1f, %.1f)" % [spot.x, spot.y, ps.x, ps.y])
+		t.hold(0, "right", true)
+		await t.wait_until(func(): return t.player(0).global_position.y < r.position.y - 1.0, 300)
+		t.hold(0, "right", false)
+		await t.wait_phys(60)
+	t.ok(int(p0.get("lives")) == lv and bool(p0.get("alive")), "grotto cloche: no lives lost on arcade after the roof spots (%d -> %d)" % [lv, int(p0.get("lives"))])

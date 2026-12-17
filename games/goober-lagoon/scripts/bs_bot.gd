@@ -230,6 +230,8 @@ func think() -> Dictionary:
 	if side_x != null:
 		want_x = float(side_x)
 		note = "fetch"
+		if _fetch_y != INF and medium == "space":
+			stall = 0   # sinking to the rack isn't a stall (the fetch timeout still bans it after 6 s)
 	if _want_act:
 		o["act"] = true
 		_want_act = false
@@ -259,6 +261,20 @@ func think() -> Dictionary:
 	if stall > 240 and stall % 240 < 30 and not locked and medium == "air" and on_g:
 		want_x = pos.x - 4.0
 		note = "run-up"
+	# stalled up a grotto shaft (walls both sides, slats every 2 m): down + ✕ through the slats
+	# and walk out the open bottom, rather than "climbing" at a room floor it can't reach (QA4 M7 x223)
+	if stall > 90 and not locked and on_g and cmode != "y_up" and cmode != "auto_y":
+		var sh := _shaft_at(pos)
+		if sh != Vector2.INF:
+			note = "shaft drop"
+			_climb = Vector2.INF
+			_shaft_n += 1
+			o["move"] = Vector2(0, -1)
+			o["stick"] = Vector2(0, -1)
+			o["jump"] = _shaft_n % 12 >= 6
+			_prev_jump = bool(o["jump"])
+			_act(o)
+			return o
 	# stalled: try a playground toy nearby (spring, chain, swing bar, zip line)
 	if stall > 90 and not locked and medium != "water":
 		if _toy == null or not is_instance_valid(_toy) or _toy_t <= 0:
@@ -369,6 +385,8 @@ func think() -> Dictionary:
 			want_y = pos.y + 3.0
 		if tgt != null and locked:
 			want_y = clampf((tgt[1] as Rect2).get_center().y - 0.5, gy + 1.0, r.end.y - 3.0)
+		if medium == "space" and note == "fetch" and _fetch_y != INF:
+			want_y = _fetch_y   # down to the pod rack
 		if (medium == "water" or (not on_g and str(main.medium_at(pos + Vector3(0, -0.4, 0))) == "water")) and (_wall_ahead(pos, dir, 6.0) > 0.0 or stall > 40):
 			# climbing out at a wall: hold ✕ (re-press every half second), like the probe
 			_swim_n += 1
@@ -735,6 +753,7 @@ func _plan_climb(pos: Vector3, medium: String, up_bias: bool) -> void:
 func _side_quest(pos: Vector3, r: Rect2, locked: bool):
 	var best = null
 	var bd := 9.0
+	_fetch_y = INF
 	# rides first
 	if use_rides:
 		for v in get_tree().get_nodes_in_group("bs_vehicle"):
@@ -746,7 +765,13 @@ func _side_quest(pos: Vector3, r: Rect2, locked: bool):
 				continue   # PILLOW BRAWL: never queue up behind a rival's ride (1v1 fetch stall)
 			var vp: Vector3 = (v as Node3D).global_position
 			var d := absf(vp.x - pos.x)
-			if d < 14.0 and absf(vp.y - pos.y) < 3.0 and r.has_point(Vector2(vp.x, vp.y + 0.5)):
+			var near_ok := d < 14.0 and absf(vp.y - pos.y) < 3.0 and r.has_point(Vector2(vp.x, vp.y + 0.5))
+			# zero-g (M7 LUNCH RUSH, M4 EVA): heroes float high over the rack, so a free flier
+			# anywhere up/down the screen and not left behind is worth the swim: homing guns + boost
+			if not near_ok and str(p.get("medium")) == "space" and bool(v.get("can_fly")) and not locked:
+				near_ok = d < 16.0 and vp.x > pos.x - 7.0 and absf(vp.y - pos.y) < 16.0 and r.grow(4.0).has_point(Vector2(vp.x, vp.y + 0.5))
+			if near_ok:
+				_fetch_y = vp.y + 0.2
 				var V = load("res://scripts/bs_vehicles.gd")
 				if V.nearest_boardable(p) == v and _act_cd <= 0:
 					_act_cd = 20
@@ -775,6 +800,25 @@ func _side_quest(pos: Vector3, r: Rect2, locked: bool):
 			bd = d3
 			best = kp.x
 	return best
+
+
+var _shaft_n := 0
+var _fetch_y := INF      # the height of the ride we're fetching (space: swim to it)
+
+
+## Inside a grotto's entry shaft, above the open bottom (walls start 3.4 m up)? Vector2(x0, base_y) or INF.
+func _shaft_at(pos: Vector3) -> Vector2:
+	for g in get_tree().get_nodes_in_group("bs_grotto"):
+		if not is_instance_valid(g) or str(_g(g, "entrance", "")) != "shaft":
+			continue
+		var rm = g.get("room")
+		if not (rm is Rect2):
+			continue
+		var x0 := (rm as Rect2).position.x
+		var by := float(_g(g, "base_y", 0.0))
+		if pos.x > x0 - 0.3 and pos.x < x0 + 2.3 and pos.y > by + 1.0 and pos.y < (rm as Rect2).position.y - 0.3:
+			return Vector2(x0, by)
+	return Vector2.INF
 
 
 var _want_act := false

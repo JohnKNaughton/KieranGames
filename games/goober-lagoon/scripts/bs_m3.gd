@@ -257,7 +257,9 @@ func _part_tarmac() -> void:
 	Kit.crate(self, 502.0, 5.0, "rocket")
 	BL.fuel_tank(self, 440.0, 0.5)
 	BL.fuel_tank(self, 480.0, 0.5)
-	Kit.label(self, "MECH BAY", 370.0, 8.0, -4.0, Color("ffcf3a"))
+	# (QA4: by the rides' new parking spot, left of them so it never sits under the HOP IN prompt)
+	Kit.label(self, "MECH BAY ->", 252.0, 6.3, -4.0, Color("ffcf3a"))
+	BL.Toon.box(self, Vector3(4.8, 1.2, 0.2), BL.INKY, Vector3(252.0, 6.3, -4.25), Vector3.ZERO, false)
 	Kit.label(self, "STOMP\nRESPONSIBLY", 374.0, 4.8, -3.0, Color("eef0f4"))
 	for x in [384.0, 436.0, 462.0, 510.0]:
 		Kit.prop(self, "lamp", x, 0.5, -2.4)
@@ -496,16 +498,17 @@ func _part_events() -> void:
 	E.append({"x": 240.5, "type": "say", "who": "SLOP BARON", "text": "Turret nests! My goons LOVE turret nests. They're like bathtubs with guns!"})
 	E.append({"x": 254.0, "type": "checkpoint"})
 	# fuel farm
+	E.append({"x": 257.5, "type": "vehicle", "kind": "slop_camel", "y": 2.0})   # (left of the mech: x267 sat behind the shed's goo curtain)
+	E.append({"x": 262.0, "type": "vehicle", "kind": "hop_mech", "y": 2.0})
+	E.append({"x": 264.0, "type": "say", "who": "LAUNCH CONTROL", "text": "That's a Hop Mech. Press TRIANGLE to climb in. Mostly knees. Very stompy."})
 	E.append({"x": 270.0, "type": "say", "who": "LAUNCH CONTROL", "text": "Fuel farm ahead. Shoot the tanks near the goons. Kaboom is encouraged."})
 	E.append({"x": 274.0, "type": "wave", "foes": _crowd("goon_grunt", [278.0, 286.0], 1.5) + _crowd("fuel_blob", [282.0], 5.0, 0.5)})
 	E.append({"x": 296.0, "type": "wave", "foes": _crowd("goon_grunt", [300.0, 308.0, 311.0], 1.5, 0.0, 0.5) + _crowd("jet_goon", [304.0], 8.0, 1.0)})
 	E.append({"x": 318.0, "type": "wave", "foes": _crowd("barrel_roller", [334.0, 338.0, 342.0, 346.0], 0.5, 0.0, 0.9)})
 	E.append({"x": 330.0, "type": "checkpoint"})
 	E.append({"x": 338.0, "type": "wave", "foes": _crowd("goon_bazooka", [348.0], 0.5) + _crowd("jet_goon", [342.0, 352.0], 7.0, 0.5, 0.8)})
-	# mech bay
-	E.append({"x": 368.0, "type": "vehicle", "kind": "hop_mech", "y": 0.5})
-	E.append({"x": 373.0, "type": "vehicle", "kind": "slop_camel", "y": 0.5})
-	E.append({"x": 372.0, "type": "say", "who": "LAUNCH CONTROL", "text": "That's a Hop Mech. Press TRIANGLE to climb in. Mostly knees. Very stompy."})
+	# mech bay (QA4: the rides now park at the start of the fuel farm, x262, so they get
+	# the kaboom stretch too, not just the tarmac)
 	E.append({"x": 392.0, "type": "wave", "foes": _crowd("goon_grunt", [398.0, 404.0], 0.5) + [{"kind": "turret_nest", "x": 420.5, "y": 2.5}]})
 	E.append({"x": 396.0, "type": "say", "who": "SLOP BARON", "text": "Behold my GOON CARRIER! Shoot the engines? NO!"})
 	E.append({"x": 398.0, "type": "wave", "foes": [{"kind": "goon_carrier", "x": 430.0, "y": 9.0, "delay": 1.5}]})
@@ -539,6 +542,7 @@ func _part_events() -> void:
 func _part_climb_events() -> void:
 	var Y: Array = []
 	Y.append({"y": 16.0, "ev": {"type": "wave", "foes": _crowd("jet_goon", [531.0, 545.0], 14.0, 0.0, 1.2)}})
+	Y.append({"y": 16.0, "ev": {"type": "call", "fn": _climb_flyers_on.bind(true)}})   # QA4: flyers keep coming (see _climb_flyers)
 	Y.append({"y": 17.0, "ev": {"type": "call", "fn": func(): _board("T-MINUS 90")}})
 	Y.append({"y": 22.0, "ev": {"type": "wave", "foes": [{"kind": "turret_nest", "x": 546.7, "y": 17.0}] + _crowd("fuel_blob", [537.0], 11.0, 0.5)}})
 	Y.append({"y": 27.0, "ev": {"type": "say", "who": "THE SLOP", "text": "climb climb climb... we're coming too... hee hee"}})
@@ -550,6 +554,7 @@ func _part_climb_events() -> void:
 	Y.append({"y": 44.0, "ev": {"type": "say", "who": "SLOP BARON", "text": "Stop climbing my tower! It's MY tower! I climbed it FIRST!"}})
 	Y.append({"y": 46.0, "ev": {"type": "wave", "foes": _crowd("jet_goon", [536.0, 544.0], 44.0, 0.0, 1.0)}})
 	Y.append({"y": 47.0, "ev": {"type": "call", "fn": func(): _board("T-MINUS 30")}})
+	Y.append({"y": 47.0, "ev": {"type": "call", "fn": _climb_flyers_on.bind(false)}})
 	yevents = Y
 
 
@@ -611,6 +616,7 @@ func _physics_process(delta: float) -> void:
 			_yi += 1
 			run_event(ev)
 		_climb_net()
+		_climb_flyers(delta)
 		# the climb ends when somebody stands on the top deck (camera-size independent)
 		for p in main.living_players():
 			var pp: Vector3 = (p as Node3D).global_position
@@ -627,6 +633,33 @@ func _physics_process(delta: float) -> void:
 
 
 var _sweep_t := 0.0
+var _climb_fly_t := -1.0   # < 0: off. QA4: the climb sat empty for up to 34 s when the squad slowed down
+
+
+func _climb_flyers_on(on: bool) -> void:
+	_climb_fly_t = 0.0 if on else -1.0
+
+
+## While the squad climbs (camera top y16..47) a jet goon swoops in from above every
+## 6 s, unless 3+ foes are already on screen, so a slow climb never goes quiet.
+func _climb_flyers(delta: float) -> void:
+	if _climb_fly_t < 0.0:
+		return
+	_climb_fly_t += delta
+	if _climb_fly_t < 6.0:
+		return
+	_climb_fly_t = 0.0
+	var r: Rect2 = main.screen_rect().grow(2.0)
+	var near := 0
+	for e in get_tree().get_nodes_in_group("bs_enemy"):
+		var n := e as Node3D
+		if n != null and n.get("alive") != false and r.has_point(Vector2(n.global_position.x, n.global_position.y)):
+			near += 1
+	if near >= 3:
+		return   # (on-screen count: foes stuck far below the climb don't block it)
+	var top: float = main.cam.top_edge()
+	var fx := randf_range(G0 + 3.0, G1 - 3.0)
+	spawn_foe("jet_goon", Vector3(fx, top + 2.0, 0), {"awake": true, "home_y": top - 3.5})
 
 
 ## Anti-softlock: while a "clear" lock holds the camera, foes that wandered far off
@@ -703,20 +736,21 @@ func _start_ride() -> void:
 	ride = true
 	ride_t = 0.0
 	_beat_i = 0
-	# (QA2: trimmed from ~41 s to ~16 s: a 5-second countdown, then a short busy climb)
+	# (QA2: trimmed from ~41 s to ~16 s; QA4: ~13 s with deck targets from the countdown on)
 	_ride_beats = [
 		[0.2, func(): main.say("ALL ABOARD! Hop onto the rocket's escape deck, quick!", "LAUNCH CONTROL")],
 		[2.5, func(): _yoink()],
 		[2.55, func(): _seal_deck()],
 		[2.6, func(): _count("5")],
 		[2.8, func(): main.say("Nooo! That's MY rocket! I paid for the paint!", "SLOP BARON")],
+		# QA4: jet goons buzz the deck from the countdown on, so there's always something to shoot
+		[3.0, func(): _ride_wave(["jet_goon", "jet_goon"])],
 		[3.4, func(): _count("4")], [4.2, func(): _count("3")], [5.0, func(): _count("2")], [5.8, func(): _count("1")],
 		[LIFTOFF_T, func(): _liftoff()],
-		[7.6, func(): main.say("WHEEEEEE!", "THE SLOP")],
-		[7.8, func(): _ride_wave(["jet_goon", "jet_goon"])],
-		[10.2, func(): _ride_wave(["jet_goon", "jet_goon", "jet_goon"])],
-		[12.0, func(): main.say("Next stop: the Orbital Slop Station. Docking... ish.", "LAUNCH CONTROL")],
-		[16.0, func(): _ride_end()],
+		[7.4, func(): main.say("WHEEEEEE!", "THE SLOP")],
+		[7.6, func(): _ride_wave(["jet_goon", "jet_goon", "jet_goon"])],
+		[10.2, func(): main.say("Next stop: the Orbital Slop Station. Docking... ish.", "LAUNCH CONTROL")],
+		[13.0, func(): _ride_end()],
 	]
 	if main.cam != null:
 		main.cam.set_mode("x", 0.0)
@@ -804,12 +838,12 @@ func _ride_step(delta: float) -> void:
 			if n.position.y < TOP - 16.0 and k < 18.0:
 				n.call("shift", Vector3(0, 60.0, 0))
 		elif n.has_meta("star"):
-			n.visible = k > 5.0
+			n.visible = k > 3.6
 	_env_t += delta
 	if _env_t > 0.4:
 		_env_t = 0.0
-		var f := clampf(k / 4.0, 0.0, 1.0)
-		var f2 := clampf((k - 4.0) / 5.0, 0.0, 1.0)
+		var f := clampf(k / 3.0, 0.0, 1.0)
+		var f2 := clampf((k - 3.0) / 3.2, 0.0, 1.0)
 		var s2 := st.duplicate()
 		var space := Kit.style("station")
 		var high := {"sky_top": Color("1a4ab0"), "sky_bot": Color("5aa0ff"), "fog": Color("6a9ae0")}

@@ -92,6 +92,19 @@ Each brief is self-contained. Include:
 - Old Rudder can carry two extras at once: the veggie sidecar (veggie_rescue_sidecar.gd, one side) and an adopted cat on deck (cats_adopt.gd, visual only, no colliders).
 
 ## State on 2026-12-17 (overnight)
+- Shipped build 6 (commit 9599590): all suites green on the exact build (bs 2181/0, core alone 165/0, Goober suites same counts as build 5).
+  - What build 6 adds (QA round 3, `scratchpad/qa3/QA_REPORT3.md`):
+    - Score pops and every world word avoid tags and the HUD band.
+    - Bosses fade for riders.
+    - Signs moved under the panels.
+    - Clouds stay behind heroes in the rocket outro.
+    - The dare chip shrinks beside the boss bar.
+    - Menus use bigger text.
+    - The Hot Potato holder is marked.
+    - The brawl timer fades.
+    - The brawl bonk target is 6/8/10 by player count.
+    - BOTS fixes: the M7 loop, the 2-hero ride standoff, and hill runaways.
+  - Ship copy now uses robocopy `/XF *.uid` (dev has no uids) and writes project.godot without a BOM.
 - Shipped build 5 (commit b12b231): all suites green on the exact build.
   - story 1735/0, side 1373/0, coop 64/0, ux 56/0, spout 26/0, photo 26/0, pikpik 58/0, reset_dialog 292/0; engine and audio 0 failed.
   - bs 2172/0; core alone 165/0.

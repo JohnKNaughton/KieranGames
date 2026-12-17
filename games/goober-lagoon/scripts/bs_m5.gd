@@ -366,6 +366,33 @@ func _sq(kind: String, squad: String, n: int, y: float, delay: float = 0.0) -> D
 	return {"kind": kind, "squad": squad, "n": n, "y": y, "delay": delay}
 
 
+## QA4: a foe that only comes when at least n heroes are in the game (a lock's late tranche,
+## so 3-4 player arenas don't melt in 4 s while 1-2 player runs stay as they were).
+func _p(fd: Dictionary, n: int) -> Dictionary:
+	fd["min_p"] = n
+	return fd
+
+
+func on_event(e: Dictionary) -> bool:
+	if String(e.get("type", "")) != "wave" or e.get("_party", false):
+		return false
+	var np: int = (main.players as Array).size() if main != null else 1
+	var keep: Array = []
+	var cut := false
+	for f in e.get("foes", []):
+		if int((f as Dictionary).get("min_p", 0)) > np:
+			cut = true
+		else:
+			keep.append(f)
+	if not cut:
+		return false
+	var e2 := e.duplicate()
+	e2["foes"] = keep
+	e2["_party"] = true
+	run_event(e2)
+	return true
+
+
 func _events_ab() -> void:
 	events.append_array([
 		{"x": 12.0, "type": "say", "who": "MOON MAYOR", "text": "Welcome to Lunaville, heroes! Gravity's one-sixth here. Jump like you MEAN it!"},
@@ -380,10 +407,10 @@ func _events_ab() -> void:
 		{"x": 128.0, "type": "checkpoint"},
 		{"x": 140.0, "type": "say", "who": "MOON MAYOR", "text": "The Monorail of Tomorrow! It's not running today. Or tomorrow. Walk on it!"},
 		_w(150.0, [_sq("saucer_swooper", "dive", 5, 9.0)]),
-		_w(146.0, [_f("moon_hopper", 156.0), _f("moon_hopper", 162.0, 3.4, 0.6), _f("mini_ufo", 164.0, 9.0, 1.0)]),
+		_w(146.0, [_f("para_trooper", 158.0, 12.0), _f("prop_goon", 164.0, 9.0, 0.6), _f("moon_hopper", 162.0, 3.4, 1.0)]),   # QA4: was a copy of hopper x2 + ufo
 		{"x": 176.0, "type": "crate", "item": "flame", "y": 3.4},
 		_w(176.0, [_f("crater_worm", 187.0), _f("crater_worm", 191.0, null, 0.8), _f("moon_hopper", 198.0, null, 0.3), _f("mini_ufo", 200.0, 10.0, 1.4)]),
-		_w(206.0, [_f("moon_hopper", 214.0, 3.4), _f("moon_hopper", 220.0, 3.4, 0.5), _f("mini_ufo", 224.0, 9.0, 1.0)]),
+		_w(206.0, [_sq("drone_swarmer", "sine", 5, 9.0), _f("moon_hopper", 220.0, 3.4, 0.8)]),   # QA4: was a copy of hopper x2 + ufo
 		{"x": 250.0, "type": "lock", "w": 32.0, "until": "clear"},
 		_w(250.0, [_f("crater_worm", 220.0), _f("crater_worm", 236.0, null, 0.6), _f("crater_worm", 244.0, null, 1.4),
 			_f("mini_ufo", 240.0, 10.0, 1.0), _f("mini_ufo", 228.0, 9.0, 2.5), _f("moon_hopper", 246.0, null, 3.0), _f("moon_hopper", 234.0, null, 4.0)]),
@@ -402,8 +429,9 @@ func _events_cd() -> void:
 		_w(334.0, [_f("slop_blob", 336.0, -2.0), _f("slop_blob", 340.0, -2.0, 0.5)]),
 		{"x": 346.0, "type": "say", "who": "JUKEBOX", "text": "Shoo-bee-doo-wop... the SLOP is on the menu!"},
 		{"x": 352.0, "type": "crate", "item": "rocket", "y": 0.0},
+		_w(344.0, [_f("waiter_bot", 360.0), _f("waiter_bot", 366.0, null, 0.8)]),   # QA4: diner waiters before the lock (the room went quiet)
 		{"x": 384.0, "type": "lock", "w": 32.0, "until": "clear"},
-		_w(384.0, [_f("waiter_bot", 374.0), _f("waiter_bot", 380.0, null, 1.0), _f("slop_blob", 364.0, 1.0, 0.5),
+		_w(384.0, [_f("slop_blob", 364.0, 1.0, 0.5), _f("waiter_bot", 376.0, null, 1.0),
 			_f("slop_blob", 370.0, 2.3, 2.0), _f("slop_blob", 360.0, null, 3.0), _f("waiter_bot", 356.0, null, 4.0)]),
 		{"x": 386.0, "type": "checkpoint"},
 		{"x": DOME_X1 + 12.0, "type": "call", "fn": _env.bind(false)},
@@ -413,7 +441,7 @@ func _events_cd() -> void:
 		{"x": 394.0, "type": "say", "who": "MISSION CONTROL", "text": "MOON BUGGY! Six wheels, three seats, zero seatbelts. TRIANGLE to hop in! Spare robot camel for whoever is left over."},
 		{"x": 426.0, "type": "crate", "item": "heart", "y": 0.0},
 		_w(420.0, [_f("mini_ufo", 432.0, 10.0), _f("mini_ufo", 436.0, 8.0, 0.8), _f("crater_worm", 442.0, null, 0.4)]),
-		_w(452.0, [_f("moon_hopper", 462.0), _f("moon_hopper", 468.0, null, 0.4), _f("mini_ufo", 472.0, 11.0, 1.0)]),
+		_w(452.0, [_f("prop_goon", 464.0, 9.0), _f("para_trooper", 470.0, 12.0, 0.5), _f("moon_hopper", 468.0, null, 1.0)]),   # QA4: was a copy of hopper x2 + ufo
 		{"x": 466.0, "type": "say", "who": "MISSION CONTROL", "text": "Is that Earth up there? Wave hello! ...It's not waving back. Rude."},
 		_w(486.0, [_f("crater_worm", 490.0), _f("mini_ufo", 500.0, 12.0), _f("mini_ufo", 504.0, 10.0, 0.5), _f("mini_ufo", 508.0, 9.0, 1.0)]),
 		{"x": 508.0, "type": "checkpoint"},
@@ -427,7 +455,9 @@ func _events_cd() -> void:
 		{"x": 618.0, "type": "checkpoint"},
 		{"x": 650.0, "type": "lock", "w": 34.0, "until": "clear"},
 		_w(650.0, [_f("mini_ufo", 630.0, 10.0), _f("mini_ufo", 640.0, 9.0, 1.0), _f("mini_ufo", 646.0, 12.0, 2.0),
-			_f("crater_worm", 636.0, null, 0.5), _f("crater_worm", 644.0, null, 1.5), _f("moon_hopper", 648.0, null, 3.0), _f("moon_hopper", 626.0, null, 4.0)]),
+			_f("crater_worm", 636.0, null, 0.5), _f("crater_worm", 644.0, null, 1.5), _f("moon_hopper", 648.0, null, 3.0), _f("moon_hopper", 626.0, null, 4.0),
+			# QA4: a late tranche for 3-4 heroes (the lock ended in 4.6 s)
+			_p(_f("prop_goon", 640.0, 9.0, 6.0), 3), _p(_f("crater_worm", 632.0, null, 6.5), 3), _p(_f("para_trooper", 646.0, 12.0, 7.5), 3), _p(_f("mini_ufo", 628.0, 11.0, 8.5), 4)]),
 	])
 
 

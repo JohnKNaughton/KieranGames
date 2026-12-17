@@ -221,7 +221,7 @@ func _fork(x: float, y: float) -> void:
 func _part_e() -> void:
 	Kit.zone(self, "space", Rect2(RUSH_X0, -100.0, RUSH_X1 - RUSH_X0, 300.0))
 	Moon.neon(self, B, "LUNCH RUSH", 488.0, 6.6, -6.0, SAUCE, 0.0, true)   # QA3: under the bark box
-	Kit.label(self, "jet pods: one per diner", 488.0, 5.1, -5.9, Color("dcd0ff"))
+	Kit.label(self, "jet pods: please share", 488.0, 5.1, -5.9, Color("dcd0ff"))
 	# the pod rack
 	Moon.box(B, Vector3(488.0, 0.4, -2.6), Vector3(14.0, 0.8, 1.2), STEEL)
 	for i in 4:
@@ -434,7 +434,7 @@ func _events_cd() -> void:
 		_say(300.0, "THE SLOP ITSELF", "blorp blorp. (I just want to go back in the fridge.)"),
 		{"x": 344.0, "type": "lock", "w": 34.0, "until": "clear"},
 		_w(344.0, [_f("waiter_bot", 318.0, null, 0.0, true), _f("slophead", 326.0, null, 0.4), _f("goo_eye", 322.0, 9.0, 0.8), _f("deco_bot", 334.0, null, 1.2),
-			_f("goon_bazooka", 340.0, null, 2.0), _f("mega_blob", 330.0, null, 3.0, true), _f("jet_goon", 328.0, 10.0, 4.0), _f("slop_blob", 338.0, null, 5.0)]),
+			_f("goon_bazooka", 340.0, null, 2.0), _f("mega_blob", 330.0, null, 3.0), _f("goo_eye", 336.0, 10.0, 3.5, true), _f("jet_goon", 328.0, 10.0, 4.0), _f("slop_blob", 338.0, null, 5.0)]),
 		# --- jello hall
 		{"x": 350.0, "type": "checkpoint"},
 		_say(360.0, "MISSION CONTROL", "Jello floors! Bounce high, or hold DOWN to land. Mind the wobble."),
@@ -453,11 +453,10 @@ func _events_ef() -> void:
 		{"x": 472.0, "type": "checkpoint"},
 		{"x": RUSH_X0 + 4.0, "type": "call", "fn": _rush.bind(true)},
 		_say(478.0, "INTERCOM", "LUNCH RUSH! LUNCH RUSH! All servers to the floor! Zero gravity for faster service!"),
-		{"x": 482.0, "type": "vehicle", "kind": "jet_pod", "y": 1.0},
+		# QA4: two pods, not four (heroes float fine in zero-g, so 1 of 4 got used)
 		{"x": 485.6, "type": "vehicle", "kind": "jet_pod", "y": 1.0},
-		{"x": 489.2, "type": "vehicle", "kind": "jet_pod", "y": 1.0},
-		{"x": 492.8, "type": "vehicle", "kind": "jet_pod", "y": 1.0},
-		_say(486.0, "MISSION CONTROL", "Jet Pods on the rack, one for each of you! Climb in with TRIANGLE and FLY!"),
+		{"x": 490.4, "type": "vehicle", "kind": "jet_pod", "y": 1.0},
+		_say(486.0, "MISSION CONTROL", "Two Jet Pods on the rack! Homing blasters and a boost roll. Climb in with TRIANGLE and FLY!"),
 		{"x": 497.0, "type": "captive", "item": "rocket", "y": 0.0},   # no crates in the rush: they wall in the pods
 		_w(500.0, [_sq("swoop_jet", "v", 5, 9.0)]),
 		_w(514.0, [_sq("saucer_swooper", "dive", 5, 7.0, 0.0, true)]),
@@ -483,8 +482,9 @@ func _events_ef() -> void:
 		_say(712.0, "THE SLOP ITSELF", "blorp. (Mom is gonna be SO mad.)"),
 		_w(700.0, [_f("para_trooper", 712.0, 12.0), _f("prop_goon", 718.0, 9.0, 0.6), _f("goon_grunt", 720.0, null, 1.0)]),
 		{"x": 758.0, "type": "lock", "w": 36.0, "until": "clear"},
-		_w(758.0, [_f("mega_blob", 750.0, null, 0.0, true), _f("waiter_bot", 740.0, null, 0.4, true), _f("goon_bazooka", 754.0, null, 1.0), _f("goo_eye", 736.0, 10.0, 1.4),
-			_f("slophead", 730.0, null, 2.2), _f("deco_bot", 746.0, null, 3.0, true), _f("slop_blob", 742.0, null, 4.0), _f("jet_goon", 738.0, 11.0, 5.0), _f("mega_blob", 732.0, null, 6.0)]),
+		# QA4: one mega_blob per lock (contact deaths); the elite is a goo_eye now
+		_w(758.0, [_f("goo_eye", 750.0, 9.0, 0.0, true), _f("waiter_bot", 740.0, null, 0.4, true), _f("goon_bazooka", 754.0, null, 1.0), _f("goo_eye", 736.0, 10.0, 1.4),
+			_f("slophead", 730.0, null, 2.2), _f("deco_bot", 746.0, null, 3.0, true), _f("slop_blob", 742.0, null, 4.0), _f("jet_goon", 738.0, 11.0, 5.0), _f("mega_blob", 732.0, null, 2.6)]),
 	])
 
 

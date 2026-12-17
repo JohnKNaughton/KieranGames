@@ -30,15 +30,25 @@ var volley := 0
 var bursts := 0
 var target_x := 0.0
 var under := true
+var _boom_t := 0.0   # QA4: when the last bomb in the air lands (one volley at a time)
+var _lob_next := 1.4  # QA4: rear-up spit clock (st), so a wait never bunches the volley
 
 
 func _init() -> void:
 	harm_states = {"head": ["burst", "arc"], "seg": ["burst", "arc"]}   # telegraphed attacks only; other contact = a harmless bump
 	boss_name = "BIG MOONIE"
 	name = "BIG MOONIE"     # hits report a real name, not "@Node3D@..."
-	base_hp = 300.0
+	base_hp = 420.0   # QA4: +40% (died in 22-25 s on easy 4p); aim ~35 s at a fairer pace
 	phase_at = [0.66, 0.33]
 	intro_time = 2.0
+
+
+## QA4: arcade with 1-2 heroes keeps about its old length (the +40% is for bigger squads).
+func _start() -> void:
+	super._start()
+	if main != null and not easy() and main.has_method("living_players") and (main.living_players() as Array).size() <= 2:
+		max_hp *= 0.8
+		hp = max_hp
 
 
 func _build() -> void:
@@ -149,8 +159,10 @@ func _erupt(x: float, vy: float) -> void:
 	_shake(0.5)
 	_sfx("boom_m")
 	_dust(x)
+	if t < _boom_t:
+		return   # QA4: a volley is still in the air, so no fresh bombs
 	for sx in [-1.0, 1.0]:
-		shot(Vector3(x + sx * 1.0, ground + 0.6, 0), Vector3(sx * 4.0, 7.0, 0), "enemy_bomb")
+		_bomb(Vector3(x + sx * 1.0, ground + 0.6, 0), Vector3(sx * 4.0, 7.0, 0))
 
 
 func _any_seg_up() -> bool:
@@ -166,6 +178,7 @@ func _rear(dt: float) -> void:
 	if st < 0.02:
 		_tell(side_x)
 		head_pos = Vector3(side_x, ground - 3.0, 0)
+		_lob_next = 1.4
 		for i in trail.size():
 			trail[i] = Vector3(side_x, ground - 3.0 - i * 0.06, 0)
 	if st < 0.8:
@@ -174,17 +187,32 @@ func _rear(dt: float) -> void:
 	var stand := ground + minf(arena.size.y - 4.0, 9.0) + sin(t * 2.0) * 0.4
 	head_pos = head_pos.lerp(Vector3(side_x + sin(t * 1.5) * 0.6, stand, 0), 4.0 * dt)
 	var n := 5 if phase == 0 else 8
-	if volley < n and st > 1.4 + volley * 0.35:
+	var gap := 0.45 if easy() else 0.35
+	if volley < n and st >= _lob_next and (volley > 0 or t >= _boom_t):   # QA4: wait out the last volley
 		if phase >= 1 and volley % 2 == 1:
 			fan(head_pos, 8.0, 5, 70.0, "enemy")
 		else:
-			lob_at(head_pos + Vector3(0, 0.5, 0), Vector3(tpos().x + randf_range(-2.5, 2.5), ground + 0.3, 0))
+			var from := head_pos + Vector3(0, 0.5, 0)
+			_bomb(from, Enemy.lob_vel(from, Vector3(tpos().x + randf_range(-2.5, 2.5), ground + 0.3, 0), 18.0))
 		volley += 1
-	if st > 1.4 + n * 0.35 + 1.0:
+		_lob_next = st + gap
+	if volley >= n and st > _lob_next + 1.0:
 		head_pos.y -= 18.0 * dt * 2.0
-		if head_pos.y < ground - 6.0 or st > 1.4 + n * 0.35 + 2.5:
+		if head_pos.y < ground - 6.0 or st > _lob_next + 2.5:
 			_set_hittable(false)
 			go("fight")
+
+
+## QA4: a bomb with its landing spot marked on the ground for the whole flight (>= 0.8 s).
+func _bomb(at: Vector3, v: Vector3) -> void:
+	shot(at, v, "enemy_bomb")
+	var vv := v * (0.85 if easy() else 1.0)   # shot() slows easy bullets: mark where it really lands
+	var g := 18.0
+	var dy := at.y - (ground + 0.3)
+	var ft := (vv.y + sqrt(maxf(0.0, vv.y * vv.y + 2.0 * g * dy))) / g
+	var lx := clampf(at.x + vv.x * ft, arena.position.x + 0.5, arena.end.x - 0.5)
+	warn(Vector3(lx, ground + 0.4, 1.0), maxf(0.8, ft), 0.8)
+	_boom_t = maxf(_boom_t, t + ft + 0.1)
 
 
 func _follow() -> void:

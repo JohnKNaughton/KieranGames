@@ -10,6 +10,7 @@ extends CanvasLayer
 ##   mission_card(idx, title, sub)   (CORE calls it) -> the shell's "MISSION N START!" card
 ##   on_score(slot, pts)             (CORE calls it) the panel's score bumps
 ##   go_arrow()                      (CORE calls it on unlock) flash "GO ->" for 2.5 s
+##   go_way(x) -> Vector2            the way on (UP on y_up/auto_y climbs, mission `go_dirs`, else RIGHT)
 ##   deaths() -> int                 the squad's death count shown top-centre (skull + number)
 ## The HUD hides itself until mission_started, and the shell hides it on its own screens.
 ## Layout: P1 top-left, P2 top-right, P3 and P4 next to them (the bottom stays clear
@@ -39,6 +40,8 @@ var go_t := 0.0              # how long the camera has stood still while it coul
 var go_force := 0.0          # go_arrow() timer
 var bump := [0.0, 0.0, 0.0, 0.0]
 var _cam_x := -1.0e9
+var _cam_y := 0.0
+var go_dir := Vector2.RIGHT  # CORE: the way the GO arrow points (RIGHT / UP / DOWN; see go_way)
 var _t := 0.0
 var _roster := {}
 var _weapons = null
@@ -92,6 +95,8 @@ func reset() -> void:
 	flashes.clear()
 	go_t = 0.0
 	_cam_x = -1.0e9
+	_cam_y = 0.0
+	go_dir = Vector2.RIGHT
 
 
 func boss_bar(nm: String, frac: float) -> void:
@@ -274,11 +279,45 @@ func _tick_go(delta: float) -> void:
 		_cam_x = (cam as Node3D).global_position.x
 		return
 	var x: float = (cam as Node3D).global_position.x
-	if x > _cam_x + 0.05:
+	var y := float(cam.get("cy")) if cam.get("cy") != null else (cam as Node3D).global_position.y
+	# CORE (QA4 X2): which way is "on"? Up on climbs (y_up / auto_y camera), or what the
+	# mission says for this stretch (`go_dirs`, e.g. M2's Drop goes down), else right.
+	var d := go_way(x)
+	if d != go_dir:
+		go_dir = d
+		go_t = 0.0
+		_cam_x = x
+		_cam_y = y
+	var moved := x > _cam_x + 0.05
+	if go_dir == Vector2.UP:
+		moved = y > _cam_y + 0.05
+	elif go_dir == Vector2.DOWN:
+		moved = moved or y < _cam_y - 0.05
+	if moved:
 		go_t = 0.0
 	else:
 		go_t += delta
 	_cam_x = maxf(_cam_x, x)
+	_cam_y = maxf(_cam_y, y) if go_dir == Vector2.UP else (minf(_cam_y, y) if go_dir == Vector2.DOWN else y)
+
+
+## CORE: the way on at camera x: Vector2.UP on climbs (camera "y_up" / "auto_y"), the
+## mission's `go_dirs` ([[x0, x1, "up" | "down" | "right"], ...]) where it has one, else RIGHT.
+func go_way(x: float) -> Vector2:
+	var cam = main.get("cam") if main != null else null
+	if cam != null and str(cam.get("mode")) in ["y_up", "auto_y"]:
+		return Vector2.UP
+	var ms = main.get("mission") if main != null else null
+	var gd = ms.get("go_dirs") if ms != null and is_instance_valid(ms) else null
+	if gd is Array:
+		for e in gd:
+			if e is Array and (e as Array).size() >= 3 and x >= float(e[0]) and x <= float(e[1]):
+				match str(e[2]):
+					"up":
+						return Vector2.UP
+					"down":
+						return Vector2.DOWN
+	return Vector2.RIGHT
 
 
 # ------------------------------------------------------------------ drawing
@@ -803,6 +842,18 @@ func _draw_go(vs: Vector2) -> void:
 	if fmod(_t, 0.7) > 0.45:
 		return
 	var nudge := sin(_t * 9.0) * 10.0
+	if go_dir != Vector2.RIGHT:
+		# CORE (QA4 X2): climbs point up (top centre, under the HUD band), drops point down
+		var up := go_dir == Vector2.UP
+		var cc := Vector2(vs.x * 0.5, top_band(vs) + 110.0 - nudge) if up else Vector2(vs.x * 0.5, vs.y - 190.0 + nudge)
+		UI.draw_text(root, UI.font_title(), cc + Vector2(-160, 0), "GO", 80, Color("ffd23f"), 16, HORIZONTAL_ALIGNMENT_RIGHT, 140)
+		var s := -1.0 if up else 1.0   # the arrow's tip direction (screen y)
+		var a := cc + Vector2(50, -28)
+		var tri := PackedVector2Array([a + Vector2(-34, -32 * s), a + Vector2(34, -32 * s), a + Vector2(0, 34 * s)])
+		var tri2 := PackedVector2Array([a + Vector2(-46, -40 * s), a + Vector2(46, -40 * s), a + Vector2(0, 48 * s)])
+		root.draw_colored_polygon(tri2, UI.INK)
+		root.draw_colored_polygon(tri, Color("ffd23f"))
+		return
 	var c := Vector2(vs.x - 190 + nudge, vs.y * 0.42)
 	UI.draw_text(root, UI.font_title(), c + Vector2(-60, 0), "GO", 80, Color("ffd23f"), 16)
 	var pts := PackedVector2Array([c + Vector2(66, -58), c + Vector2(130, -28), c + Vector2(66, 2)])

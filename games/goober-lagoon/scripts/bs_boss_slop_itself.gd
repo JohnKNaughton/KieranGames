@@ -16,6 +16,7 @@ const GM = preload("res://scripts/gfx_mesh.gd")
 
 const SLOP := Color("9be33c")
 const INK := Color(0.10, 0.07, 0.13)
+const ARM_Z := -1.7   # QA4: the goo arms always draw behind the play plane (on-foot heroes vanished inside them); hits are 2D, so the slam still lands
 const MOODS := ["beach", "city", "trench", "launch", "space"]
 const TINT := {"beach": Color("9be33c"), "city": Color("5fd8c0"), "trench": Color("6a8cff"), "launch": Color("ff9a4a"), "space": Color("c08aff")}
 
@@ -43,9 +44,17 @@ func _init() -> void:
 	harm_states = {"arm": ["slam_hit"]}   # telegraphed attacks only; other contact = a harmless bump
 	boss_name = "THE SLOP ITSELF"
 	name = "THE SLOP ITSELF"     # hits report a real name, not "@Node3D@..."
-	base_hp = 460.0
+	base_hp = 600.0   # QA4: fought on foot now (the Mega Mech is spat out); 4 heroes easy took 30 s at 460
 	phase_at = [0.8, 0.6, 0.4, 0.2]
 	intro_time = 3.0
+
+
+## QA4: on foot, arcade with 1-2 heroes was a wall (18 downs in 48 s): 15% less HP there.
+func _start() -> void:
+	super._start()
+	if main != null and not easy() and main.has_method("living_players") and (main.living_players() as Array).size() <= 2:
+		max_hp *= 0.85
+		hp = max_hp
 
 
 func _build() -> void:
@@ -102,7 +111,7 @@ func _build() -> void:
 	CM.ball(bb, 0.14, Color(1, 1, 1), Vector3(0.62, 1.5, 0))
 	bake(baron, bb)
 	for i in 2:
-		var an := node(self, Vector3(-5.0 - i * 2.0, 2.0, 0.5))
+		var an := node(self, Vector3(-5.0 - i * 2.0, 2.0, ARM_Z))
 		var ab := GM.begin()
 		CM.ball(ab, 1.1, Color(1, 1, 1), Vector3.ZERO, Vector3(1, 1.2, 1))
 		CM.ball(ab, 0.5, Color(1.0, 1.0, 1.0), Vector3(0.2, 0.3, 0.7), Vector3(1, 0.6, 0.5))
@@ -191,13 +200,13 @@ func _slam(dt: float) -> void:
 		warn(global_position + Vector3(slam_x, 2.0, 1.0), 0.8, 1.1)
 	# one timer (st) runs through all three sub-states: state is set directly, not via go()
 	if st < 0.85:
-		a.position = a.position.lerp(Vector3(slam_x, 8.0, 0.5), 5.0 * dt)
+		a.position = a.position.lerp(Vector3(slam_x, 8.0, ARM_Z), 5.0 * dt)
 		return
 	# only the downstroke + splash (after the 0.8 s warning) is "slam_hit" and hurts; the
 	# rising tell ("slam") and the arm lying in the goo / going home ("slam_back") just bump
 	state = "slam_hit" if st < 1.15 else "slam_back"
 	if st < 1.05:
-		a.position = a.position.lerp(Vector3(slam_x, 1.1, 0.5), 20.0 * dt)
+		a.position = a.position.lerp(Vector3(slam_x, 1.1, ARM_Z), 20.0 * dt)
 		return
 	if st < 1.1:
 		_shake(0.5)
@@ -205,7 +214,7 @@ func _slam(dt: float) -> void:
 		for sx in [-1.0, 1.0]:
 			shot(global_position + Vector3(slam_x + sx * 1.2, 0.5, 0), Vector3(sx * 6.0, 0, 0), "enemy", {"life": 2.0})
 	if st > 1.7:
-		a.position = a.position.lerp(Vector3(-5.0 - i * 2.0, 2.0, 0.5), 4.0 * dt)
+		a.position = a.position.lerp(Vector3(-5.0 - i * 2.0, 2.0, ARM_Z), 4.0 * dt)
 		if st > 2.2:
 			volley += 1
 			go("fight")
@@ -328,5 +337,5 @@ func _animate(dt: float) -> void:
 	for i in arms.size():
 		var a: Node3D = arms[i]
 		if not (state in ["slam", "slam_hit", "slam_back"]):
-			a.position = a.position.lerp(Vector3(-5.0 - i * 2.0, 2.0 + sin(t * 2.0 + i) * 0.4, 0.5), 3.0 * dt)
+			a.position = a.position.lerp(Vector3(-5.0 - i * 2.0, 2.0 + sin(t * 2.0 + i) * 0.4, ARM_Z), 3.0 * dt)
 		(p_arms[i] as Node3D).position = a.position

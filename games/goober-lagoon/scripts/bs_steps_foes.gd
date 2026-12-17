@@ -205,6 +205,8 @@ static func run(t) -> void:
 		t.ok(plain_ok, "foes: boss %s plain contact does no damage (state %s)" % [id, boss.state])
 		var harm_ok := true
 		var s_keep: String = boss.state
+		var st_keep: float = boss.st
+		boss.st = 5.0   # past any wind-up (QA4: the Bathysphere's legs only hurt once the stomp is airborne)
 		for key in boss.harm_states:
 			var hs = boss.harm_states[key]
 			for pp in boss.parts:
@@ -213,6 +215,7 @@ static func run(t) -> void:
 						boss.state = str(hs[0])
 					harm_ok = harm_ok and boss.is_harmful(pp)
 		boss.state = s_keep
+		boss.st = st_keep
 		t.ok(harm_ok, "foes: boss %s attack parts hurt during their telegraphed attacks" % id)
 		# bump on a stand-in body (the real hero's own physics may be mid-anything)
 		var probe := CharacterBody3D.new()

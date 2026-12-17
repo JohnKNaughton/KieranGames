@@ -135,6 +135,15 @@ func _init() -> void:
 	intro_time = 7.4
 
 
+## QA4: arcade with 1-2 heroes was the longest fight in the game (86-106 s): 15% less HP there.
+## Easy and 3-4 hero numbers are unchanged.
+func _start() -> void:
+	super._start()
+	if main != null and not easy() and main.has_method("living_players") and (main.living_players() as Array).size() <= 2:
+		max_hp *= 0.85
+		hp = max_hp
+
+
 # ======================================================================= build
 
 func _build() -> void:
@@ -902,6 +911,8 @@ func _on_phase(i: int) -> void:
 			_talk(2.7, "THE SLOP", "hee... eep.")
 			_bob_trays()
 	_react = [1.0, 1.0]
+	if main != null and main.has_method("spawn_pickup"):   # QA4: a heart off her tray each course
+		main.spawn_pickup("heart", Vector3(global_position.x + (span_l + span_r) * 0.5, gnd + 7.0, 0))
 
 
 func _cutscene(dt: float) -> void:

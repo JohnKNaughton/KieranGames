@@ -259,6 +259,42 @@ static func run(t) -> void:
 	t.ok(not s1.tag.visible and s1.ring.visible, "solo: no P-tag, the ring still shows")
 	await t.shot("coreqa_d_solo")
 
+	# ---- QA4 X2: the GO arrow points the way on (up on climbs, down M2's Drop, else right)
+	var hd = main.hud
+	var gcam = main.cam
+	await t.wait_phys(2)
+	t.ok(hd.go_dir == Vector2.RIGHT, "go: on a normal stretch the GO arrow points right (%s)" % str(hd.go_dir))
+	gcam.set_mode("y_up")
+	await t.wait_phys(2)
+	t.ok(hd.go_dir == Vector2.UP and hd.go_way(gcam.cx) == Vector2.UP, "go: on a climb (camera y_up) it points up (%s)" % str(hd.go_dir))
+	hd.go_t = 5.0
+	gcam.cy += 1.5   # the view climbs: that's progress
+	await t.wait_phys(1)
+	t.ok(float(hd.go_t) < 1.0, "go: climbing counts as progress on a climb (go_t %.2f)" % float(hd.go_t))
+	await t.wait_phys(240)   # (the mission card clears)
+	hd.go_arrow()
+	await t.wait_phys(6)
+	await t.shot("coreqa_g_go_up")
+	gcam.set_mode("auto_y", 0.0)
+	await t.wait_phys(1)
+	t.ok(hd.go_way(gcam.cx) == Vector2.UP, "go: auto_y climbs point up too")
+	gcam.set_mode("x")
+	await t.wait_phys(2)
+	t.ok(hd.go_dir == Vector2.RIGHT, "go: back to right when the climb ends (%s)" % str(hd.go_dir))
+	await t.start(1, "easy", 2)   # M2 (bs_m2.gd): the Drop
+	await t.wait_phys(10)
+	var gd = main.mission.get("go_dirs")
+	t.ok(gd is Array and main.hud.go_way(520.0) == Vector2.DOWN and main.hud.go_way(100.0) == Vector2.RIGHT, "go: M2's Drop points down, the rest of M2 right (%s)" % str(gd))
+	var keep: Array = (gd as Array).duplicate() if gd is Array else []
+	main.mission.set("go_dirs", [[-100.0, 100.0, "down"]])   # (staged picture: the drawn down arrow at the start)
+	await t.wait_phys(2)
+	t.ok(main.hud.go_dir == Vector2.DOWN, "go: a down stretch turns the arrow down (%s)" % str(main.hud.go_dir))
+	await t.wait_phys(240)
+	main.hud.go_arrow()
+	await t.wait_phys(6)
+	await t.shot("coreqa_g_go_down")
+	main.mission.set("go_dirs", keep)
+
 	# ---- arenas: nothing fades in the one-screen arenas
 	if ResourceLoader.exists("res://scripts/bs_brawl.gd"):
 		var party: Array = []

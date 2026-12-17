@@ -31,6 +31,8 @@ var routes: Array = []
 var grottos: Array = []
 var _gulper: Node3D = null
 ## the Drop: [x0, x1, y]
+## CORE (QA4 X2): the HUD's GO arrow points down the Drop (bs_hud.go_way)
+var go_dirs := [[478.0, 576.0, "down"]]
 const LEDGES := [[480.0, 492.0, -20.0], [492.0, 506.0, -30.0], [506.0, 520.0, -40.0], [520.0, 534.0, -50.0],
 	[534.0, 548.0, -60.0], [548.0, 562.0, -70.0], [562.0, 576.0, -80.0]]
 
@@ -483,7 +485,7 @@ func _cams() -> void:
 
 
 # ================================================================== set pieces
-## THE GULPER CHASE (x 552..598): halfway down the Drop the Grand Gulper wakes up early and
+## THE GULPER CHASE (x 538..634): halfway down the Drop the Grand Gulper wakes up early and
 ## chases the squad to her lair. Auto-scroll pushes (no damage); her giant mouth sits behind
 ## the play plane at the left edge; at the lair she swims round to face you as the boss.
 
@@ -497,6 +499,18 @@ func _gulper_on() -> void:
 func _gulper_off() -> void:
 	if _gulper != null:
 		_gulper.stop()
+
+
+## The Drop: a wave placed inside the camera's current view (see the QA4 note in _events).
+func _drop_wave(spec: Array) -> void:
+	if main == null:
+		return
+	var r: Rect2 = main.screen_rect()
+	var foes: Array = []
+	for a in spec:
+		var y := r.position.y + r.size.y * float(a[2])
+		foes.append({"kind": String(a[0]), "x": r.end.x - float(a[1]), "y": y, "delay": float(a[3]), "opts": (a[4] as Dictionary).merged({"home_y": y})})
+	run_event({"x": r.end.x, "type": "wave", "foes": foes})
 
 
 func _ins(e: Dictionary) -> void:
@@ -513,12 +527,15 @@ func _set_piece_events() -> void:
 	_ins({"x": 262.0, "type": "say", "who": "SLOP", "text": "boo."})
 	_ins({"x": 268.0, "type": "wave", "foes": [_f("angler_slop", 284.0, -12.0, 0.0, NE)]})
 	_ins({"x": 302.0, "type": "say", "who": "HQ", "text": "Lights back on. Nobody look at me, I was scared."})
-	_ins({"x": 550.0, "type": "say", "who": "BARON", "text": "Oh no. She's up early. And HUNGRY. Swim, Squad, SWIM!"})
-	_ins({"x": 552.0, "type": "cam", "mode": "auto_x", "speed": 3.0})
-	_ins({"x": 552.0, "type": "call", "fn": _gulper_on})
+	_ins({"x": 536.0, "type": "say", "who": "BARON", "text": "Oh no. She's up early. And HUNGRY. Swim, Squad, SWIM!"})
+	_ins({"x": 538.0, "type": "cam", "mode": "auto_x", "speed": 3.0})
+	_ins({"x": 538.0, "type": "call", "fn": _gulper_on})
 	_ins({"x": 576.0, "type": "say", "who": "HQ", "text": "Big teeth behind you! Keep going, it's slower than it looks!"})
-	_ins({"x": 598.0, "type": "cam", "mode": "x"})
-	_ins({"x": 598.0, "type": "call", "fn": _gulper_off})
+	# QA4: the chase was over in ~9 s; it now runs on across the abyss floor to x634
+	# (~20 s) with a jelly-mine slalom and a last sprint past Glimmer's grotto
+	_ins({"x": 596.0, "type": "say", "who": "BARON", "text": "Mind the jellies! She LOVES jellies. Well. She loves everything."})
+	_ins({"x": 634.0, "type": "cam", "mode": "x"})
+	_ins({"x": 634.0, "type": "call", "fn": _gulper_off})
 	# pacing: a surprise per section + quirky radio
 	_ins({"x": 34.0, "type": "wave", "foes": [_f("balloon_goon", 42.0, 8.0, 0.4)]})
 	_ins({"x": 36.0, "type": "say", "who": "SLOP", "text": "blub."})
@@ -578,15 +595,20 @@ func _events() -> void:
 	events.append({"x": 476.0, "type": "vehicle", "kind": "bubble_sub", "y": SHIP_Y + 0.6})
 	_cp(470.0)
 	_say(478.0, "HQ", "Spare subs! Then down we go. Waaay down.")
-	_wave(490.0, [_f("jelly_mine", 500.0, -26.0), _f("jelly_mine", 504.0, -34.0), _f("torpedo_eel", 512.0, -37.0, 0.5)])
-	_wave(515.0, [_f("angler_slop", 528.0, -44.0), _f("jelly_mine", 530.0, -52.0), _f("torpedo_eel", 535.0, -49.0, 0.5)])
+	# QA4: the Drop's foes used to spawn 6-20 m under the camera (1 kill a run): the camera
+	# trails the squad's dive. They are now placed against the live view when the wave fires
+	# ([kind, metres in from the right edge, height in the view 0=bottom..1=top, delay, opts]).
+	events.append({"x": 490.0, "type": "call", "fn": _drop_wave.bind([["jelly_mine", 5.0, 0.35, 0.0, {}], ["jelly_mine", 9.0, 0.2, 0.0, {}], ["torpedo_eel", 1.5, 0.3, 0.5, {}]])})
+	events.append({"x": 515.0, "type": "call", "fn": _drop_wave.bind([["angler_slop", 4.0, 0.3, 0.0, {}], ["jelly_mine", 8.0, 0.18, 0.0, {}], ["torpedo_eel", 1.5, 0.25, 0.5, {}]])})
 	_captive(540.0, -60.0, "heavy")
-	_wave(540.0, [_f("sub_goon", 552.0, -60.0, 0.0, NE), _f("jelly_mine", 556.0, -64.0), _f("angler_slop", 562.0, -70.0, 1.0, NE)])
+	events.append({"x": 540.0, "type": "call", "fn": _drop_wave.bind([["sub_goon", 3.0, 0.3, 0.0, NE], ["jelly_mine", 7.0, 0.2, 0.0, {}], ["angler_slop", 4.0, 0.15, 1.0, NE]])})
 	_cp(548.0)
 	_wave(562.0, [{"kind": "manta_swooper", "squad": "loop", "n": 5, "x": 580.0, "y": -82.0, "delay": 0.0, "opts": {}}])
 	_wave(565.0, [_f("slop_crab", 580.0, -90.0), _f("slop_crab", 584.0, -90.0, 0.3), _f("angler_slop", 590.0, -82.0, 0.0, NE), _f("torpedo_eel", 600.0, -84.0, 1.0)])
-	_cp(610.0)
+	_wave(588.0, [_f("jelly_mine", 604.0, -83.0), _f("jelly_mine", 609.0, -78.0, 0.3), _f("jelly_mine", 614.0, -85.0, 0.6),
+		_f("jelly_mine", 620.0, -79.0, 0.9), _f("jelly_mine", 625.0, -84.0, 1.2)])   # the slalom
 	_wave(612.0, [_f("angler_slop", 622.0, -84.0, 0.0, NE), _f("sub_goon", 628.0, -86.0, 0.6, NE)])
+	_cp(632.0)
 	_say(632.0, "BARON", "Meet my pet! She's a little shy. And a little ENORMOUS.")
 	events.append({"x": BOSS_ARENA.end.x, "type": "boss", "id": "angler", "arena": BOSS_ARENA})
 	events.append({"x": BOSS_ARENA.end.x + 8.0, "type": "end"})

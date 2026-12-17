@@ -161,20 +161,57 @@ func _sweep(dt: float) -> void:
 		go("fight")
 
 
+## QA4: the ring burst used to wipe a whole easy squad in 7 s. Now:
+## - a 0.6+ s warning: the ring flashes and swells before it fires;
+## - every ring has a clear GAP aimed at the middle of the squad (wider on easy),
+##   and it stays put between rings on easy (on arcade it creeps one slot);
+## - slower orbs, and one ring per burst on easy before the last phase.
+var ring_gap := 0.0
+const RING_N := 12
+
+
 func _ring() -> void:
-	if st < 0.7:
+	var wind := 0.75
+	if st < wind:
 		if st < 0.02:
-			warn(global_position + Vector3(0, 5.0, 1.0), 0.65)
+			warn(global_position + Vector3(0, 5.0, 1.0), wind - 0.05, 1.3)
+			ring_gap = _squad_angle()
+		# flash + swell: a clear "here it comes"
+		if fmod(st, 0.16) < 0.08:
+			_flash = maxf(_flash, 0.06)
+		ring.scale = Vector3.ONE * (1.0 + 0.18 * sin(st / wind * PI))
 		return
-	var reps := 2 if phase < 2 else 3
-	if volley < reps and st > 0.7 + volley * 0.6:
-		var n := 12
-		for i in n:
-			var a := TAU * (float(i) + 0.5 * float(volley % 2)) / float(n)
-			shot(global_position + Vector3(cos(a), sin(a), 0) * 3.5, Vector3(cos(a), sin(a), 0) * 6.5, "enemy")
+	ring.scale = Vector3.ONE
+	var reps := (1 if phase < 2 else 2) if easy() else (2 if phase < 2 else 3)
+	var gap_w := 4 if easy() else 3            # orbs left out around the gap
+	var spd := 5.0 if easy() else 5.8
+	if volley < reps and st > wind + volley * 0.7:
+		var g0 := int(round(ring_gap / (TAU / RING_N)))
+		if not easy():
+			g0 += volley                              # arcade: the gap creeps, keep moving
+		for i in RING_N:
+			var off := posmod(i - g0 + RING_N / 2, RING_N) - RING_N / 2   # slot distance from the gap
+			if absi(off) * 2 < gap_w or (gap_w % 2 == 0 and off == gap_w / 2):
+				continue
+			var a := TAU * float(i) / float(RING_N)
+			shot(global_position + Vector3(cos(a), sin(a), 0) * 3.5, Vector3(cos(a), sin(a), 0) * spd, "enemy")
 		volley += 1
-	if st > 0.7 + reps * 0.6 + 0.4:
+	if st > wind + reps * 0.7 + 0.4:
 		go("fight")
+
+
+## Direction (radians) from the eye to the middle of the living squad.
+func _squad_angle() -> float:
+	var sum := Vector3.ZERO
+	var n := 0
+	if main and main.has_method("living_players"):
+		for p in main.living_players():
+			if p is Node3D:
+				sum += (p as Node3D).global_position + Vector3(0, 0.9, 0)
+				n += 1
+	var c := sum / float(n) if n > 0 else tpos()
+	var d := c - global_position
+	return atan2(d.y, d.x)
 
 
 func _stare() -> void:
@@ -226,6 +263,8 @@ func _animate(dt: float) -> void:
 	lid.visible = open_k < 0.97
 	p_pupil.mul = 1.8 if open_k > 0.6 else 0.15
 	ring.rotation.z += dt * (0.6 + phase * 0.5)
+	if state != "ring":
+		ring.scale = Vector3.ONE   # (a stagger can cut the ring wind-up short)
 	var d := tpos() - global_position
 	look = look.lerp(Vector2(clampf(d.x * 0.03, -0.35, 0.35), clampf(d.y * 0.03, -0.3, 0.3)), 4.0 * dt)
 	pupil.position = Vector3(look.x, look.y, 1.15)
