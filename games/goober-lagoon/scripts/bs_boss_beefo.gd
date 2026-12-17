@@ -5,13 +5,16 @@ extends "res://scripts/bs_boss.gd"
 ## plane (heroes always draw in front of it).
 ## Attacks (every one telegraphed):
 ##   SCOOP SWEEP  the scoop revs, "!" marks run along the floor, then it shoots out low along the
-##                ground (1.4 m tall: JUMP it) and drags back. Afterwards Beefo's cab hatch pops
-##                open and he's dizzy: his face is the weak point (x1.6, x0.5 shut).
+##                ground (1.4 m tall: JUMP it) and drags back. It stops 5 m short of the left wall,
+##                and a "SAFE!" sign marks that pocket. Afterwards Beefo's cab hatch pops open and he's
+##                dizzy: a big bobbing "HIT HIM NOW!" sign, the face is x1.6 and the hull x1.0
+##                (x0.5 the rest of the time).
 ##   SPICE BLOW   the smokestack lobs spice bombs; each landing spot is marked for its whole flight,
 ##                one volley in the air at a time.
 ##   CAB CANNON   the cab barrel glows, then a fan of slow shots.
 ##   DRONEYS      (phase 1+) he whistles up a harvester drone (two in phase 2; never more than 2 alive).
-## Hull x0.5 and a harmless bump; only the scoop's sweep hurts to touch.
+## Hull x0.5 and a harmless bump; only the scoop's sweep hurts to touch. The bump always shoves
+## heroes LEFT, and anyone who ends up behind the harvester (e.g. off a Flapcopter) is shoved back out.
 
 const CM = preload("res://scripts/char_models.gd")
 const GM = preload("res://scripts/gfx_mesh.gd")
@@ -47,6 +50,9 @@ var sweep_to := 0.0
 var open := 0.0
 var _boom_t := 0.0
 var _next_t := 0.0
+var hit_sign: Label3D     # "HIT HIM NOW!" over the open hatch while he's dizzy
+var safe_sign: Label3D    # "SAFE!" over the pocket the sweep never reaches
+var _unstick_t := 0.0
 
 
 func _init() -> void:
@@ -137,11 +143,58 @@ func _build() -> void:
 	lbl.position = Vector3(1.6, 3.0, 1.85)
 	rig.add_child(lbl)
 	# parts (2D boxes, local to the boss)
+	hit_sign = _sign("HIT HIM NOW!\n▼", Color("fff04a"), 130)
+	safe_sign = _sign("SAFE!", Color("7dff8a"), 110)
 	p_hull = add_part("hull", Rect2(-5.5, 0.0, 11.0, 5.5), Vector3.ZERO, 0.5, -1.0, true)
 	p_cab = add_part("cab", Rect2(-1.4, -1.2, 2.8, 2.4), Vector3(-1.6, 6.6, 0), 0.5, -1.0, false)
 	p_scoop = add_part("scoop", Rect2(-2.2, 0.0, 2.6, 1.4), Vector3.ZERO, 0.3, -1.0, true, scoop)
 	parts.erase(p_cab)
 	parts.insert(0, p_cab)
+
+
+## A big billboard sign that always draws on top (readable on a TV across the room).
+func _sign(txt: String, col: Color, size: int) -> Label3D:
+	var l := Label3D.new()
+	l.text = txt
+	l.font_size = size
+	l.pixel_size = 0.012
+	l.outline_size = 24
+	l.modulate = col
+	l.outline_modulate = INK
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.render_priority = 5
+	l.visible = false
+	add_child(l)
+	return l
+
+
+## The hangar wall is right behind him: the bump always shoves heroes back toward the arena (QA6 L-2).
+func bump(pl: Node, r: Rect2) -> void:
+	super.bump(pl, Rect2(r.end.x + 50.0, r.position.y, 1.0, r.size.y))
+
+
+## Anyone on foot behind the harvester gets shoved left every 0.25 s; after 3 s they pop out front.
+func _unstick(dt: float) -> void:
+	_unstick_t -= dt
+	if _unstick_t > 0.0 or main == null or not main.has_method("living_players"):
+		return
+	_unstick_t = 0.25
+	var gx := global_position.x
+	for pl in main.living_players():
+		if not (pl is Node3D) or pl.get("in_vehicle") != null:
+			continue
+		var pp: Vector3 = (pl as Node3D).global_position
+		if pp.x > gx + 4.6 and pp.y < ground + 9.0:
+			bump(pl, Rect2(gx - 5.5, ground, 11.0, 5.5))
+			var bt := float(pl.get_meta("beefo_behind", 0.0)) + 0.25
+			pl.set_meta("beefo_behind", bt)
+			if bt >= 3.0:
+				pl.set_meta("beefo_behind", 0.0)
+				(pl as Node3D).global_position = Vector3(gx - 8.0, ground + 1.0, pp.z)
+				_puff(Vector3(gx - 8.0, ground + 1.0, 0.5))
+		elif pl.has_meta("beefo_behind"):
+			pl.set_meta("beefo_behind", 0.0)
 
 
 func _place_arm() -> void:
@@ -159,6 +212,15 @@ func _think(dt: float) -> void:
 	open = move_toward(open, want_open, dt * 3.0)
 	hatch.rotation.x = -open * 1.9
 	p_cab.mul = 1.6 if open > 0.5 else 0.5
+	p_hull.mul = 1.0 if open > 0.5 else 0.5    # dizzy: any hit on the harvester counts double
+	hit_sign.visible = state == "dizzy" and open > 0.5 and not dying
+	if hit_sign.visible:
+		hit_sign.position = Vector3(-1.6, 9.5 + sin(t * 8.0) * 0.3, 1.0)   # the arrow points at the open hatch
+		hit_sign.scale = Vector3.ONE * (1.0 + 0.08 * sin(t * 16.0))
+	safe_sign.visible = (state == "sweep" or state == "sweep_hit") and not dying
+	if safe_sign.visible:
+		safe_sign.position = Vector3(arena.position.x + 2.6 - global_position.x, 3.2 + sin(t * 8.0) * 0.2, 1.0)
+	_unstick(dt)
 	face.rotation.z = sin(t * 9.0) * 0.25 * open
 	match state:
 		"fight":
@@ -200,7 +262,8 @@ func _sweep(dt: float) -> void:
 	var tell := 1.2 if easy() else 1.0
 	if state == "sweep":
 		if st < 0.02:
-			sweep_to = arena.position.x + 2.6 - global_position.x
+			# stops 5 m short of the left wall: a safe pocket (QA6 F-4: full-floor sweeps wiped squads)
+			sweep_to = arena.position.x + 7.5 - global_position.x
 			var gx := global_position.x
 			for k in 4:
 				var wx := lerpf(gx + SCOOP_REST - 1.5, gx + sweep_to - 1.0, float(k) / 3.0)
@@ -302,6 +365,8 @@ func _on_phase(i: int) -> void:
 
 
 func _death_start() -> void:
+	hit_sign.visible = false
+	safe_sign.visible = false
 	say("UNCLE BARON! WAIT FOR MEEEE!", "BEEFO")
 	open = 1.0
 	hatch.rotation.x = -1.9

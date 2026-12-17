@@ -510,8 +510,9 @@ func _events_gh() -> void:
 		{"x": 698.0, "type": "cam", "zoom": 1.15, "x0": ARENA.position.x - 14.0, "x1": END_X + 30.0},
 		{"x": ARENA.end.x, "type": "boss", "id": "beefo", "arena": ARENA},
 		{"x": ARENA.end.x - 0.05, "type": "call", "fn": _boss_focus},
-		{"x": ARENA.end.x + 0.5, "type": "call", "fn": _baron_escape},
-		_say(ARENA.end.x + 1.0, "SLOP BARON", "Ta-ta, heroes! My suspensors and I have a ROCKET to catch! Bye, Beefo, darling!"),
+		# past lock_x1 + 0.5, so these only fire once Beefo is beaten and the lock lifts (QA6 C-1)
+		{"x": ARENA.end.x + 1.0, "type": "call", "fn": _baron_escape},
+		_say(ARENA.end.x + 1.5, "SLOP BARON", "Ta-ta, heroes! My suspensors and I have a ROCKET to catch! Bye, Beefo, darling!"),
 		_say(ARENA.end.x + 8.0, "MISSION CONTROL", "He's flying to his LAUNCH BASE! After him, Squad!"),
 		{"x": END_X, "type": "end"},
 	])

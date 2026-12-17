@@ -126,6 +126,9 @@ func _ready() -> void:
 		_make_bubble()
 		_set_shield(true)
 	if ai == "trout":
+		# QA6 F-1: heroes' own _touch_damage hurts on ANY foe with touch_dmg > 0, which went
+		# around the bite limiter below. 0 here = the trout's _touch() is the ONLY way it bites.
+		touch_dmg = 0.0
 		var n := clampi(int(opts.get("swarm", 3)), 1, 8)
 		if n > 1:
 			var E = load("res://scripts/bs_enemies.gd")

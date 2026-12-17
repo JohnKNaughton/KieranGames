@@ -5,14 +5,10 @@ extends "res://scripts/bs_mission.gd"
 ## feed the Baron's goons to OLD MOUTHY, wreck a spice harvester crawler, ride a spice-blow
 ## geyser up a mesa, then ride Old Mouthy himself through the Baron's harvester convoy.
 ##
-## WORM SIGN (the chapter's rule, kid-fair):
-##   - walking on OPEN SAND fills a hero's rhythm meter (about 3 s of steady walking);
-##   - hopping breaks your rhythm (each jump off sand knocks the meter down a lot);
-##   - rocks, platforms and rides are safe (the meter drains fast there);
-##   - a full meter = WORM SIGN: a ripple chases the hero for 2 s with a big "!";
-##     reach a rock (or a ride) and it gives up;
-##   - otherwise Old Mouthy CHOMPS up out of the sand: the hero is tossed high and dizzy,
-##     never hurt. Foes standing next to the chomp get eaten.
+## WORM SIGN: the shared rule in DUNEFOES' bs_worm_sign.gd (one rule everywhere, QA6):
+##   walking on OPEN SAND fills the meter (~3 s), a hop knocks it down, rock drains it slowly;
+##   a full meter = "WORM SIGN! HOP!" + a ring that locks on for 1.5 s; any hop, a rock or a
+##   ride cancels it; ignore it and you get CHOMPED (tossed, no damage). Off for the finale.
 ## Sections (x): crash rock -40..44 | dune field 44..185 | rock 185..207 | crawler field 207..300
 ##   | rock + Dusty's grotto 300..352 | spice field 352..455 (geyser 442) | mesa 455..560
 ##   | dune field 2 572..714 | Old Mouthy ride + convoy 714..900 | end rock 900..960
@@ -30,9 +26,6 @@ const ROCKS := [[-40.0, 44.0], [78.0, 92.0], [118.0, 130.0], [150.0, 162.0], [18
 	[240.0, 248.0], [272.0, 280.0], [302.0, 318.0], [326.0, 352.0], [380.0, 390.0], [410.0, 420.0],
 	[440.0, 452.0], [600.0, 612.0], [640.0, 650.0], [680.0, 692.0], [714.0, 730.0], [900.0, 960.0]]
 const RAMP := 2.5
-const SAND_T := 3.2            # seconds of steady walking on sand before worm sign
-const WARN_T := 2.0            # seconds of warning before the chomp (arcade 1.7)
-const HOP_BREAK := 0.38        # each hop off the sand knocks the meter down this much
 const THUMPERS := [98.0, 626.0]
 
 var st: Dictionary
@@ -46,9 +39,7 @@ var _lock_age := 0.0
 var _barrier: StaticBody3D = null
 
 # worm sign state per hero slot: {m, warn, was_ground, rip (Node3D), bang (Label3D)}
-var worm: Dictionary = {}
-var chomps := 0                # tests/bots: how many worm-sign chomps happened
-var warnings := 0
+var ws: Node = null            # the shared worm-sign hazard (bs_worm_sign.gd)
 var thumps := 0                # thumpers used
 var _thumpers: Array = []      # [Node3D post, used(bool)]
 var _jaws_live: Array = []          # live jaws visuals [node, t, dur, x, depth]
@@ -334,9 +325,11 @@ func _events() -> void:
 	_say(214.0, "BARON", "Ha! My SPICE HARVESTER will scoop you up with the rest of the sand!")
 	_wave(226.0, [_f("sand_trout", 228.0, 0.0, 0.0, TR2), _f("harvester_drone", 246.0, 8.0, 0.6)])
 	events.append({"x": 298.0, "type": "lock", "w": 34.0, "until": "clear"})
-	events.append({"x": 298.0, "type": "call", "fn": _spawn_crawler.bind(296.0, 268.0, 1.0)})
+	# (QA6 L-1: it parks at 276, leaving 8 m of room behind it inside the lock 264..298)
+	events.append({"x": 298.0, "type": "call", "fn": _spawn_crawler.bind(296.0, 276.0, 1.0)})
 	_wave(298.0, [_f("spice_cultist", 290.0, 0.0, 2.0, NE), _f("thopter_goon", 280.0, 8.0, 4.0, NE), _f("goon_grunt", 268.0, 0.0, 6.0, NE)])
-	_say(299.0, "DUNE BUDDY", "Shoot that harvester till it pops! Stay on the rocks if you can...")
+	# (QA6 C-2: at 298, so it plays as the fight starts; 299 sat past the lock's edge)
+	_say(298.0, "DUNE BUDDY", "Shoot that harvester till it pops! Stay on the rocks if you can...")
 	_cp(310.0)
 	_captive(312.0, ROCK_Y, "laser")
 	# spice field
@@ -373,6 +366,29 @@ func on_begin() -> void:
 	super()
 	for x in THUMPERS:
 		_thumpers.append([_make_thumper(float(x)), false])
+	var WS = load("res://scripts/bs_worm_sign.gd")
+	if WS != null:
+		ws = WS.new()
+		add_child(ws)
+		ws.setup(sand_ranges())
+
+
+## open-sand x ranges between the rock islands (ramps count as rock; the mesa isn't sand)
+func sand_ranges() -> Array:
+	var out: Array = []
+	var x := -30.0
+	var x0 := -1.0e9
+	while x <= 900.0:
+		var sand := sand_at(x)
+		if sand and x0 < -1.0e8:
+			x0 = x
+		elif not sand and x0 > -1.0e8:
+			out.append(Vector2(x0, x - 0.25))
+			x0 = -1.0e9
+		x += 0.25
+	if x0 > -1.0e8:
+		out.append(Vector2(x0, 900.0))
+	return out
 
 
 func on_event(e: Dictionary) -> bool:
@@ -407,7 +423,6 @@ func _physics_process(delta: float) -> void:
 	if not started or main == null:
 		return
 	_lock_guard(delta)
-	_worm_sign(delta)
 	_thumper_step(delta)
 	_jaws_step(delta)
 	_finale_step(delta)
@@ -434,136 +449,7 @@ func _lock_guard(delta: float) -> void:
 					e.queue_free()
 
 
-# ------------------------------------------------------------------ worm sign
-
-func _hero_on_sand(p: Node3D) -> bool:
-	if p.get("in_vehicle") != null or p.get("held_by") != null:
-		return false
-	if not bool(p.get("on_ground")) or p.get("plat") != null:
-		return false
-	var gp := p.global_position
-	return gp.y < 0.7 and sand_at(gp.x)
-
-
-func _worm_sign(delta: float) -> void:
-	var on := finale == "" or finale == "done"
-	var warn_t := WARN_T if str(main.get("difficulty")) != "arcade" else 1.7
-	for p in main.players:
-		var pl := p as Node3D
-		if pl == null:
-			continue
-		var slot := int(pl.get("slot"))
-		if not worm.has(slot):
-			worm[slot] = {"m": 0.0, "warn": -1.0, "was_ground": false, "rip": null, "bang": null, "rx": 0.0}
-		var w: Dictionary = worm[slot]
-		var alive := bool(pl.get("alive")) and not bool(pl.get("out"))
-		if not alive or not on:
-			_ripple_hide(w)
-			w["m"] = 0.0
-			w["warn"] = -1.0
-			continue
-		var gp := pl.global_position
-		var ground := bool(pl.get("on_ground"))
-		var sand := _hero_on_sand(pl)
-		var safe := (ground and not sand) or pl.get("in_vehicle") != null
-		var vx := absf((pl.get("velocity") as Vector3).x) if pl.get("velocity") is Vector3 else 0.0
-		# hopping breaks your rhythm: leaving the sand with a jump knocks the meter down
-		if bool(w["was_ground"]) and not ground and float(w["warn"]) < 0.0 and sand_at(gp.x) and gp.y < 1.5:
-			w["m"] = maxf(0.0, float(w["m"]) - HOP_BREAK)
-		w["was_ground"] = ground
-		if float(w["warn"]) >= 0.0:
-			# WORM SIGN: get to a rock or get chomped
-			w["warn"] = float(w["warn"]) + delta
-			if safe:
-				w["warn"] = -1.0
-				w["m"] = 0.45
-				_ripple_hide(w)
-				if main.fx != null:
-					main.fx.text(gp + Vector3(0, 2.6, 0), "PHEW!", Color("fff0c0"), 0.9)
-				continue
-			_ripple_show(w, pl, clampf(float(w["warn"]) / warn_t, 0.0, 1.0), delta, true)
-			if float(w["warn"]) >= warn_t:
-				w["warn"] = -1.0
-				w["m"] = 0.0
-				_ripple_hide(w)
-				if sand_at(gp.x) and gp.y < 7.0:
-					_chomp_hero(pl)
-			continue
-		if sand:
-			if vx > 1.2:
-				w["m"] = float(w["m"]) + delta / SAND_T
-			else:
-				w["m"] = maxf(0.0, float(w["m"]) - delta * 0.12)
-		elif ground or pl.get("in_vehicle") != null:
-			w["m"] = maxf(0.0, float(w["m"]) - delta * 1.5)
-		var m := float(w["m"])
-		if m >= 1.0:
-			w["warn"] = 0.0
-			warnings += 1
-			_sfx("worm_rumble", gp)
-			if main.fx != null:
-				main.fx.text(gp + Vector3(0, 3.0, 0), "WORM SIGN!", Color("ff5a3a"), 1.2)
-		elif m > 0.55 and sand:
-			_ripple_show(w, pl, (m - 0.55) / 0.45 * 0.35, delta, false)   # a faint ripple: a hint, not yet a threat
-		else:
-			_ripple_hide(w)
-
-
-func _ripple_show(w: Dictionary, pl: Node3D, k: float, delta: float, warning: bool) -> void:
-	var rip = w["rip"]
-	if rip == null or not is_instance_valid(rip):
-		rip = Node3D.new()
-		rip.name = "WormRipple"
-		add_child(rip)
-		for i in 4:
-			Toon.ball(rip, 0.55 - i * 0.08, (st["ground"] as Color).darkened(0.18 + i * 0.03), Vector3(-i * 0.9, 0, 0.3), Vector3(1.6, 0.5, 1.0))
-		var bang := Label3D.new()
-		bang.text = "!"
-		bang.font_size = 160
-		bang.pixel_size = 0.012
-		bang.outline_size = 28
-		bang.modulate = Color("ff4a2a")
-		bang.outline_modulate = Color(0.1, 0.07, 0.13)
-		bang.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		rip.add_child(bang)
-		w["rip"] = rip
-		w["bang"] = bang
-		w["rx"] = pl.global_position.x - float(pl.get("facing")) * 4.0
-	rip.visible = true
-	var tx := pl.global_position.x
-	w["rx"] = lerpf(float(w["rx"]), tx - float(pl.get("facing")) * (2.2 * (1.0 - k)), clampf(delta * 3.0, 0.0, 1.0))
-	var wob := sin(t * 18.0) * 0.08
-	rip.global_position = Vector3(float(w["rx"]), 0.05 + wob, 0.0)
-	rip.scale = Vector3.ONE * (0.6 + k * 1.1)
-	var bang: Label3D = w["bang"]
-	bang.visible = warning
-	bang.position = Vector3(0, 3.2 + sin(t * 12.0) * 0.15, 0) / rip.scale.y
-	if warning and main.fx != null and fmod(t, 0.12) < delta:
-		main.fx.puff(Vector3(float(w["rx"]), 0.2, 0.6), (st["top"] as Color), 2)
-
-
-func _ripple_hide(w: Dictionary) -> void:
-	var rip = w.get("rip")
-	if rip != null and is_instance_valid(rip):
-		rip.visible = false
-
-
-## Old Mouthy pops up under a hero who kept the rhythm going: a big toss, a dizzy spell, no damage.
-func _chomp_hero(pl: Node3D) -> void:
-	chomps += 1
-	var gp := pl.global_position
-	_jaws(gp.x, 2.2, 1.4)
-	_sfx("worm_chomp", gp)
-	main.shake(0.5)
-	if pl.has_method("launch"):
-		pl.launch(Vector3(float(pl.get("facing")) * 5.0, 17.0, 0.0))
-	pl.set("invuln", maxf(float(pl.get("invuln")), 1.6))
-	if main.fx != null:
-		main.fx.text(gp + Vector3(0, 3.4, 0), "CHOMP!", Color("ffcf3a"), 1.4)
-	if main.has_method("emit_hook"):
-		main.emit_hook("worm_chomp", {"player": pl, "pos": gp})
-	_eat_foes(gp.x, 3.5, null)
-
+# ------------------------------------------------------------------ worm helpers
 
 func _eat_foes(x: float, r: float, by: Node) -> int:
 	var n := 0
@@ -857,14 +743,22 @@ class Harvester extends Node3D:
 				var g = mn.spawn_enemy("goon_grunt", p + Vector3(1.6, 6.2, 0), {"awake": true, "elite": false})
 				if g != null and g.has_method("launch"):
 					g.launch(Vector3(-4.0, 6.0, 0))
-		# a shove for anyone walking into it (no damage: it's a truck, not a trap)
+		# a shove for anyone walking into it (no damage: it's a truck, not a trap). Never into a
+		# wall: with no room on the near side (screen edge / lock), pop the hero up and over to
+		# the open side instead (QA6 L-1: a hero pinned at the left edge got juggled)
 		for h in mn.living_players():
 			var hp3 := (h as Node3D).global_position
 			if h.get("in_vehicle") == null and bs_box().grow(-0.4).has_point(Vector2(hp3.x, hp3.y + 0.8)):
 				var kx := signf(hp3.x - p.x)
 				if kx == 0.0:
 					kx = -1.0
-				h.set("velocity", Vector3(kx * 7.0, 6.0, 0))
+				var room_l := (p.x - 3.6) - r.position.x
+				var room_r := r.end.x - (p.x + 3.6)
+				var vy := 6.0
+				if (kx < 0.0 and room_l < 2.5) or (kx > 0.0 and room_r < 2.5):
+					kx = -kx
+					vy = 14.0
+				h.set("velocity", Vector3(kx * 7.0, vy, 0))
 
 
 # ------------------------------------------------------------------ finale: ride Old Mouthy
@@ -878,6 +772,8 @@ func _finale_start() -> void:
 		return
 	finale = "board"
 	finale_t = 0.0
+	if ws != null:
+		ws.enabled = false
 	var V = load("res://scripts/bs_vehicles.gd")
 	mouthy = V.spawn("old_mouthy", Vector3(FIN_X0, 0.5, 0), self) if V != null else null
 	if mouthy != null:

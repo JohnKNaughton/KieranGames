@@ -9,29 +9,34 @@ extends Node3D
 ##      var ws = WS.new()
 ##      mission.add_child(ws)
 ##      ws.setup([Vector2(x0, x1), ...], {"fill": 4.0})   # open-sand x ranges
-##    Per hero: walking on open sand fills a rhythm meter (~fill seconds). Standing
-##    still fills it slowly; HOPPING knocks it right down (a hop during the warning
-##    makes the chomp miss); rocks (outside the ranges),
-##    rides and the air drain it. At 50% a sand ripple starts chasing the hero, at
-##    100% a "WORM SIGN!" warning ring rumbles under the ripple for WARN seconds; if the
-##    hero is still on open sand near it, the jaws CHOMP: the hero is tossed in the air
-##    with NO damage and a short invulnerability. Never an instant kill.
+##    THE RULE (one rule, matching D1's signs "HOP TO BREAK YOUR RHYTHM" / "ROCKS = SAFE"):
+##    - walking on open sand fills a rhythm meter (~fill s; standing still fills slowly);
+##      a hop knocks it down; rock drains it slowly (short rocks don't reset it);
+##    - at 50% a sand ripple trails the hero; at 100% WORM SIGN: "WORM SIGN! HOP!" and an
+##      orange ring that LOCKS ON for WARN (1.5) s; running does not shake it;
+##    - ANY hop during the warning, or reaching rock or a ride, cancels it ("PHEW!" /
+##      "SAFE!"); a hero who ignores it is CHOMPED: tossed in the air, NO damage, a short
+##      invulnerability. Never an instant kill, never unavoidable (hop always works).
 ##    ws.enabled = false pauses it (boss fights, cut scenes). ws.meter(hero) -> 0..1.
 ##
 ## 2) The visual kit, for your own logic:
 ##      WS.ripple(parent, at, k)    a one-shot ripple mound + puffs at `at` (k 0..1)
-##      WS.warn(parent, at)         the warning ring + "WORM SIGN!" text (~1 s)
+##      WS.warn(parent, at)         the warning ring + "WORM SIGN! HOP!" text (WARN s)
 ##      WS.chomp(main, at, hero)    the jaws pop + a harmless toss of `hero` (may be null)
 
-const FILL := 4.0          # seconds of open-sand strolling to fill the meter
-const WARN := 1.1          # warning ring time before the chomp
+const FILL := 3.0          # seconds of open-sand strolling to fill the meter
+const WARN := 1.5          # warning time before the chomp (a clear telegraph)
 const RIPPLE_AT := 0.5
-const RIPPLE_SPEED := 5.5  # the ripple follows at this speed (a running hero can outpace it)
+const RIPPLE_SPEED := 7.5  # the ripple trails a walker (6.9 m/s) and slowly gains
+const WARN_SPEED := 14.0   # during WORM SIGN it locks on: running away does NOT save you
+const ROCK_DRAIN := 0.3    # per second on rock: short rock hops don't reset the meter
 
 var ranges: Array = []     # Array[Vector2(x0, x1)]
 var enabled := true
 var fill := FILL
-var chomps := 0            # tests read this
+var chomps := 0            # tests read these
+var warnings := 0
+var dodges := 0
 var _m := {}               # hero -> {"k": float, "rip": Node3D, "warn": float, "rx": float}
 var main: Node
 
@@ -79,44 +84,59 @@ func _tick(h: Node3D, d: Dictionary, dt: float) -> void:
 	var p := h.global_position
 	var grounded := bool(h.get("on_ground")) if h.get("on_ground") != null else true
 	var riding = h.get("in_vehicle")
-	var sand := enabled and on_sand(p.x) and grounded and riding == null
+	var over_sand := enabled and on_sand(p.x) and riding == null   # on sand or hopping over it
+	var sand := over_sand and grounded
 	var vx := 0.0
+	var vy := 0.0
 	var v = h.get("velocity")
 	if v is Vector3:
 		vx = absf((v as Vector3).x)
+		vy = (v as Vector3).y
+	var hopping := not grounded and vy > 2.0
 	var k: float = d["k"]
 	if float(d["warn"]) >= 0.0:
-		# warning: the ripple stops tracking; step off the sand or hop to dodge
+		# WORM SIGN: the ripple locks on and keeps up however fast you run. Two things save
+		# you, and the signs say both: HOP (any hop) or stand on a ROCK (or a ride).
 		d["warn"] = float(d["warn"]) + dt
-		if not grounded and v is Vector3 and (v as Vector3).y > 2.0:
-			d["dodged"] = true     # a hop during the warning breaks the rhythm: it misses
+		if hopping:
+			_cancel(d, h, "PHEW!")
+			return
+		if not over_sand:
+			_cancel(d, h, "SAFE!")
+			return
 		var rip: Node3D = d["rip"]
+		var rx: float = move_toward(float(d["rx"]), p.x, WARN_SPEED * dt)
+		d["rx"] = rx
+		var gy := _ground(rx, p.y)
 		if rip and is_instance_valid(rip):
-			rip.scale = Vector3.ONE * (1.0 + float(d["warn"]) * 0.6 + sin(Time.get_ticks_msec() * 0.05) * 0.06)
+			rip.global_position = Vector3(rx, gy + 0.02, 0.25)
+			rip.scale = Vector3.ONE * (1.0 + float(d["warn"]) * 0.5 + sin(Time.get_ticks_msec() * 0.05) * 0.06)
+		var ring = d.get("ring")
+		if ring is Node3D and is_instance_valid(ring):
+			(ring as Node3D).global_position = Vector3(rx, gy + 0.06, 0.3)
+		if randf() < dt * 20.0:
+			_puff(Vector3(rx + randf_range(-0.8, 0.8), gy + 0.1, 0.35))
 		if float(d["warn"]) >= WARN:
-			var rx: float = d["rx"]
-			if sand and absf(p.x - rx) < 2.2 and not bool(d.get("dodged", false)):
-				chomp(main, Vector3(rx, p.y, 0), h)
+			if sand and absf(p.x - rx) < 2.5:
+				chomp(main, Vector3(p.x, p.y, 0), h)
 				chomps += 1
 			else:
-				chomp(main, Vector3(rx, p.y, 0), null)   # it bites the empty sand (still a show)
-			d["k"] = 0.0
-			d["warn"] = -1.0
-			d["dodged"] = false
-			_drop_ripple(d)
+				chomp(main, Vector3(rx, gy, 0), null)   # bites the empty sand (still a show)
+			_reset(d)
 		return
 	if not sand:
-		k -= dt * (0.9 if not grounded else 0.6)   # air and rocks calm the sand
-		if not grounded and v is Vector3 and (v as Vector3).y > 2.0:
-			k -= 0.35 * dt * 10.0                    # a hop breaks the rhythm
+		if hopping:
+			k -= 3.0 * dt                            # a hop breaks the rhythm
+		elif not over_sand:
+			k -= ROCK_DRAIN * dt                     # rocks calm the sand, slowly
 	else:
-		k += dt / fill * (1.0 if vx > 0.8 else 0.35)
+		k += dt / fill * (1.0 if vx > 0.8 else 0.4)
 	k = clampf(k, 0.0, 1.0)
 	d["k"] = k
-	if k >= RIPPLE_AT:
+	if k >= RIPPLE_AT and over_sand:
 		var rip2: Node3D = d["rip"]
 		if rip2 == null or not is_instance_valid(rip2):
-			d["rx"] = p.x - signf(vx + 0.01) * 5.0
+			d["rx"] = p.x - signf(vx + 0.01) * 4.0
 			rip2 = _mound()
 			if get_parent():
 				get_parent().add_child(rip2)
@@ -124,18 +144,38 @@ func _tick(h: Node3D, d: Dictionary, dt: float) -> void:
 				add_child(rip2)
 			d["rip"] = rip2
 			_sfx("worm_rumble", p)
-		var rx2: float = d["rx"]
-		rx2 = move_toward(rx2, p.x, RIPPLE_SPEED * dt)
+		var rx2: float = move_toward(float(d["rx"]), p.x, RIPPLE_SPEED * dt)
 		d["rx"] = rx2
 		rip2.global_position = Vector3(rx2, _ground(rx2, p.y) + 0.02, 0.25)
 		rip2.scale = Vector3.ONE * (0.6 + k * 0.6)
 		if randf() < dt * 14.0:
 			_puff(Vector3(rx2 + randf_range(-0.6, 0.6), rip2.global_position.y + 0.1, 0.35))
-		if k >= 1.0:
+		if k >= 1.0 and sand:
 			d["warn"] = 0.0
-			warn(get_parent() if get_parent() else self, Vector3(rx2, rip2.global_position.y, 0))
-	else:
+			warnings += 1
+			d["ring"] = warn(get_parent() if get_parent() else self, Vector3(rx2, rip2.global_position.y, 0))
+	elif k < RIPPLE_AT * 0.6:
 		_drop_ripple(d)
+
+
+## The warning was dodged: a little popup, the meter drops to half (keep moving smartly).
+func _cancel(d: Dictionary, h: Node3D, txt: String) -> void:
+	dodges += 1
+	var fx = main.get("fx") if main else null
+	if fx != null and fx.has_method("text"):
+		fx.text(h.global_position + Vector3(0, 2.6, 0), txt, Color("8af06a"), 0.9)
+	_reset(d)
+	d["k"] = 0.35
+
+
+func _reset(d: Dictionary) -> void:
+	d["k"] = 0.0
+	d["warn"] = -1.0
+	var ring = d.get("ring")
+	if ring is Node and is_instance_valid(ring):
+		(ring as Node).queue_free()
+	d["ring"] = null
+	_drop_ripple(d)
 
 
 func _ground(x: float, fallback: float) -> float:

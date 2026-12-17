@@ -64,12 +64,22 @@ BIOSLOP (the co-op run-and-gun, added 2026-12-16; placeholders, rewrite freely):
     - the slow-shot hint signs near the start
   - Speaker names: `DUNE BUDDY`, `CANTINA ALIEN`, `SPICE CULTIST`, `SPACEPORT P.A.`, `SLOP BARON`, `MISSION CONTROL`.
   - Barks: every `say` line in `bs_m9.gd`, e.g. the Dune Buddy's shield-belt tip, the cantina "These aren't the goons you're looking for..." and the Baron's suspensor exit "Ta-ta, heroes!...".
+- **DUNEFOES (2026-12-17), desert foes and the worm-sign drop-in (`scripts/bs_dune_foe.gd`, `scripts/bs_worm_sign.gd`; placeholders, rename freely):**
+  - Foe names (wave ids stay the same): `shield goon`, `shield trooper`, `sand trout`, `spice cultist`, `harvester drone`, `thopter goon`, plus each KINDS `blurb` line.
+  - Shield popups (`TIP`, `HINT`, `_fizzle`): `THE SLOW SHOT GETS THROUGH!`, `BONK IT! BOMB IT!`, `FIZZLE!`.
+  - Cultist chants (`CHANTS`): `Spiiice!`, `Snack sea!`, `Blue eyes!`, `The spice must snack!`, `Boing!`, `Worm worm worm!`, `Spice nice!`.
+  - Worm sign popups (`warn`, `chomp`, `_cancel`): `WORM SIGN! HOP!`, `CHOMP!`, `PHEW!` (hopped out of it), `SAFE!` (reached a rock).
 - **LEVELS-A (2026-12-17), Dune chapter D1 "THE DUNE SEA" (mission id 8, `scripts/bs_m8.gd`; placeholders, rename freely):**
   - Mission title and subtitle (`_init`): `THE DUNE SEA` / `walk without rhythm`.
   - The friendly giant sand worm: `Old Mouthy` (in barks, the THUMPER sign and the finale; the ride itself is named in `bs_vehicles.gd`, see RIDES above).
   - The crashed ship's name on the wreck (`_crash_site`): `S.S. MIRACLE SLOP (PARKED)`.
   - Signs (`_signs`, `_geyser`, `_make_thumper`): `WALK WITHOUT RHYTHM`, `ROCKS = SAFE / SAND = WORM`, `HOP TO BREAK YOUR RHYTHM`, `SPICE HARVESTING ZONE`, `THE DUNE SEA (no swimming)`, `SPICE BLOW (hop on, hold on)`, `THUMPER (touch me)`.
   - Foe and boss-bar names: the harvester crawler's side, `BARON SPICE CO.`, and the finale bar, `THE BARON'S SPICE CONVOY`.
-  - Pop-ups: `WORM SIGN!`, `CHOMP!`, `PHEW!`, `THUMP!`, `OM NOM xN!`, `HARVESTER DOWN!`.
+  - Pop-ups: `THUMP!`, `OM NOM xN!`, `HARVESTER DOWN!`. (The worm-sign pop-ups, such as "WORM SIGN! HOP!", now come from DUNEFOES' shared `bs_worm_sign.gd`; see DUNEFOES.)
   - Speaker names: `HQ`, `DUNE BUDDY`, `BARON`.
   - Barks: every `_say` / `main.say` line in `bs_m8.gd`, e.g. "The sand is LISTENING. Walk without rhythm!", "Do not eat the spice. Do not SNIFF the spice." and "Hold on to something! (He doesn't have handles.)".
+- **RIDES (2026-12-17, QA6):** Old Mouthy's pop-up "NOT TODAY!" appears when someone tries the ride kamikaze (hold ○+✕) during the D1 finale. He refuses and chomps instead. It's in `scripts/bs_veh_old_mouthy.gd`; placeholder.
+- **LEVELS-C (2026-12-17, QA6): Beefo fight signs** (placeholders in `scripts/bs_boss_beefo.gd`, `_sign(...)` calls in `_build`):
+  - `HIT HIM NOW!` with a ▼ arrow: bobs over Beefo's open hatch while he's dizzy (his weak moment).
+  - `SAFE!`: floats over the pocket by the left wall that his scoop sweep can't reach.
+  - Keep both very short: they have to read on a TV from the sofa.

@@ -406,8 +406,8 @@ func _make_cue() -> void:
 	_cue.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_cue.no_depth_test = true
 	_cue.font_size = 72
-	_cue.outline_size = 18
-	_cue.pixel_size = 0.008
+	_cue.outline_size = 22
+	_cue.pixel_size = 0.012   # QA6 C-4: big enough to read from the couch on a TV
 	_cue.modulate = Color("ffd23f")
 	_cue.outline_modulate = Color(0.1, 0.07, 0.13)
 	_cue.position = Vector3(0, box_size.y + 0.9, 0)
@@ -430,7 +430,7 @@ func _cue_tick(dt: float) -> void:
 				for p in ps:
 					if is_instance_valid(p) and p.get("in_vehicle") == null and p.get("alive") != false:
 						var d: Vector3 = (p as Node3D).global_position - global_position
-						if absf(d.x) < box_size.x * 0.5 + 2.4 and d.y > -2.2 and d.y < box_size.y + 1.0:
+						if absf(d.x) < box_size.x * 0.5 + 4.5 and d.y > -3.0 and d.y < box_size.y + 2.0:
 							_cue_on = true
 							break
 	_cue.visible = _cue_on
@@ -442,7 +442,9 @@ func _cue_tick(dt: float) -> void:
 			if o != null and is_instance_valid(o):
 				has_rider = true
 				break
-		_cue.position.y = (-0.7 if has_rider else box_size.y + 0.9) + sin(_t * 5.0) * 0.15
+		_cue.position.y = (-0.9 if has_rider else box_size.y + 1.1) + sin(_t * 5.0) * 0.15
+		var pul := 1.0 + 0.08 * sin(_t * 7.0)
+		_cue.scale = Vector3(pul, pul, pul)
 
 
 ## Rolling over slop: crush foes we touch; their touch nibbles our hp.

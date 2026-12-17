@@ -308,10 +308,15 @@ static func _one(t, _main: Node, parent: Node, kind: String, at: Vector3) -> voi
 	k.inp = {"bomb": true, "jump": true}
 	await t.wait_phys(30)
 	k.inp = {}
-	t.ok(_gone(vid0) or String(instance_from_id(vid0).get("state")) == "ram", "%s ○+✕ kamikaze launches" % kind)
-	t.ok(k.in_vehicle == null and k.ejected >= 1, "%s kamikaze ejects the driver" % kind)
-	var boomed: bool = await t.wait_until(func(): return _gone(vid0), 240)
-	t.ok(boomed, "%s kamikaze explodes" % kind)
+	if kind == "old_mouthy":
+		# QA6 F-3: the worm never kamikazes (it chomps "NOT TODAY!"); the driver stays on
+		t.ok(not _gone(vid0) and v2.driver() == k and int(v2.refusals) >= 1, "%s refuses the ○+✕ kamikaze" % kind)
+		v2.queue_free()
+	else:
+		t.ok(_gone(vid0) or String(instance_from_id(vid0).get("state")) == "ram", "%s ○+✕ kamikaze launches" % kind)
+		t.ok(k.in_vehicle == null and k.ejected >= 1, "%s kamikaze ejects the driver" % kind)
+		var boomed: bool = await t.wait_until(func(): return _gone(vid0), 240)
+		t.ok(boomed, "%s kamikaze explodes" % kind)
 	k.queue_free()
 	await t.wait_phys(2)
 
@@ -1238,6 +1243,31 @@ static func _desert(t) -> void:
 	var ax: float = w.global_position.x
 	await t.wait_phys(60)
 	t.ok(w.global_position.x > ax + 2.0 or w.is_on_wall(), "mouthy: auto_speed keeps it slithering with an idle driver (%.1f m)" % (w.global_position.x - ax))
+	# QA6 L-3: holding ◀ on autopilot can't stall or turn it (the driver's gun swings round instead)
+	w.global_position = Vector3(x - 6.0, gy + 0.5, 0)   # back on the open patch
+	await t.wait_until(func(): return w.is_on_floor(), 60)
+	ax = w.global_position.x
+	t.hold(0, "left", true)
+	await t.wait_phys(90)
+	t.ok(w.facing == 1 and w.global_position.x > ax + 3.0, "mouthy: holding ◀ on autopilot keeps it going forward (%.1f m, facing %d)" % [w.global_position.x - ax, w.facing])
+	var wf0: int = w.fired
+	t.hold(0, "fire", true)
+	await t.wait_phys(20)
+	t.hold(0, "fire", false)
+	t.hold(0, "left", false)
+	t.ok(w.fired > wf0, "mouthy: ◀ + □ on autopilot shoots behind")
+	# QA6 F-3: no kamikaze on autopilot (it chomps instead and stays a ride)
+	var wid := w.get_instance_id()
+	t.hold(0, "jump", true)
+	t.hold(0, "bomb", true)
+	await t.wait_phys(60)
+	t.hold(0, "jump", false)
+	t.hold(0, "bomb", false)
+	await t.wait_phys(10)
+	t.ok(not _gone(wid) and str(w.state) == "ride" and w.driver() == p0 and w.refusals >= 1, "mouthy: ○+✕ is refused (a NOT TODAY! chomp, riders stay on)")
+	# the hop-in cue is big (TV) and shows from a few metres away
+	var cue := w.get_node_or_null("HopCue") as Label3D
+	t.ok(cue != null and cue.pixel_size * cue.font_size >= 0.8, "rides: the △ HOP IN cue is TV-sized (%.2f m)" % (cue.pixel_size * cue.font_size if cue else 0.0))
 	w.set("auto_speed", 0.0)
 	for i in 4:
 		t.player(i).exit_vehicle(false)

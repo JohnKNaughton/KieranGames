@@ -301,9 +301,55 @@ static func run(t) -> void:
 	var c0: int = ws.chomps
 	t.press(0, "jump", 10)
 	await t.wait_phys(110)
-	t.ok(ws.chomps == c0, "worm: hopping during the warning dodges the chomp")
+	t.ok(ws.chomps == c0 and ws.dodges >= 1, "worm: hopping during the warning dodges the chomp")
+	# reaching a rock during the warning (here: the sand range moves away) is safe too
+	await t.wait_until(func(): return hero.on_ground, 300)
+	t.hold(0, "right", true)
+	await t.wait_until(func(): return ws._m.has(hero) and float(ws._m[hero]["warn"]) >= 0.0, 400)
+	t.hold(0, "right", false)
+	var d0: int = ws.dodges
+	var keep: Array = ws.ranges
+	ws.ranges = []
+	await t.wait_phys(4)
+	ws.ranges = keep
+	await t.wait_phys(100)
+	t.ok(ws.chomps == c0 and ws.dodges == d0 + 1, "worm: stepping onto rock during the warning is safe")
+	# a hero who ignores it and just keeps running gets chomped (the ripple locks on)
+	t.hold(0, "right", true)
+	var ran: bool = await t.wait_until(func(): return ws.chomps > c0, 500)
+	t.hold(0, "right", false)
+	t.ok(ran, "worm: running without hopping does NOT escape: chomp")
+	t.ok(hero.alive and int(hero.hp) == hp_before, "worm: still no damage")
+	t.ok(ws.warnings > ws.chomps, "worm: every chomp came after a warning (%d warnings, %d chomps)" % [ws.warnings, ws.chomps])
 	t.ok(hero.alive, "worm: hero still up after it all")
 	ws.queue_free()
+	_clear(main)
+	await t.wait_phys(10)
+
+	# --- QA6 F-1: one trout never downs a bunched squad (4 heroes, arcade = any hit downs)
+	await t.start(4, "arcade", 0)
+	main.god = false
+	await t.wait_phys(2)
+	_clear(main)
+	var p0: Node3D = t.player(0)
+	for i in 4:
+		t.put(i, p0.global_position + Vector3(0.2 * i, 0, 0))
+	await t.wait_phys(2)
+	var up0: int = main.living_players().size()
+	var tq: Node3D = E.spawn("sand_trout", p0.global_position + Vector3(0.3, 0, 0), {"awake": true, "passive": true, "parent": _host(main), "swarm": 1})
+	await t.wait_phys(2)
+	t.ok(float(tq.touch_dmg) == 0.0, "trout: touch_dmg 0 (heroes' own touch check can't bypass the limiter)")
+	tq.state = "chase"
+	tq.st = 0.0
+	tq.hidden_box = false
+	tq.contact = true
+	tq.body.position.y = 0.0
+	D._bite_f = -100000
+	for i in 4:
+		t.player(i).invuln = 0.0
+	await t.wait_phys(30)
+	var downs: int = up0 - main.living_players().size()
+	t.ok(downs <= 1, "trout: one trout on 4 bunched heroes downs at most 1 (%d)" % downs)
 	_clear(main)
 	await t.wait_phys(10)
 	# --- screenshots in the REAL desert biome (D1, mission id 8)

@@ -92,7 +92,16 @@ Each brief is self-contained. Include:
 - Old Rudder can carry two extras at once: the veggie sidecar (veggie_rescue_sidecar.gd, one side) and an adopted cat on deck (cats_adopt.gd, visual only, no colliders).
 
 ## State on 2026-12-17 (overnight)
-- Shipped build 10: every suite green on the first run, on an idle machine.
+- Shipped build 11: all suites green on the exact build.
+  - Results: bs 2578/0, core alone 165/0, stress 2.90 ms, side 1373/0 on a re-run alone (the parallel run's cats-perf check read 2.18 ms against its 2 ms limit; a known flake).
+  - Adds the QA6 Dune fixes (`scratchpad/qa6/QA_REPORT6.md`):
+    - The sand trout bites only through its own limiter (touch_dmg 0).
+    - One worm-sign rule, via the shared `bs_worm_sign.gd` that D1 now uses: walking on sand fills the meter, and a hop, rock or ride cancels the warning; ignoring it gets a chomp with no damage.
+    - The D1 crawler pin fix (parks at x276, a space-aware shove) and an earlier harvester hint.
+    - Old Mouthy: holding ◀ can't stall it, and it has no kamikaze ("NOT TODAY!" chomp).
+    - Bigger "△ HOP IN" ride cues.
+    - D2: the Baron escapes after Beefo, Beefo shoves heroes out from behind the hull, a "HIT HIM NOW!" sign shows when he's open, and the sweep leaves a 5 m "SAFE!" pocket.
+- Shipped build 10 (commit 32de282): every suite green on the first run, on an idle machine.
   - Results: bs 2558/0, core alone 165/0, story 1735/0, side 1373/0, reset_dialog 292/0, plus the rest.
   - Stress: 2.57 ms per frame, so build 9's 2× frame time was machine load.
   - Adds ART round 3, GROTTO's Upperton deco, LEVELS-A's M3 gantry steps, the filled M3 pocket under the pad and the M4 roof guard, plus BOTS' re-board cooldown and climb planner fixes.

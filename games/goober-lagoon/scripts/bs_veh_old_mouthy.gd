@@ -158,6 +158,9 @@ func _cue_tick(dt: float) -> void:
 		_cue.visible = false
 		return
 	super._cue_tick(dt)
+	if _cue.visible and occupied():
+		# riders on its back: the cue floats by the tail (under the worm is sand)
+		_cue.position = Vector3(-facing * 5.0, 2.6 + sin(_t * 5.0) * 0.15, 0)
 
 
 # ================================================================ drive
@@ -172,8 +175,9 @@ func _drive(dt: float, inp: Dictionary) -> void:
 		return
 	var mv: Vector2 = inp.get("move", Vector2.ZERO)
 	var inp2 := inp
-	if auto_speed > 0.0 and occupied() and mv.x * facing > -0.4:
-		# LEVELS autopilot: keep slithering forward at least this fast (pushing back still turns it)
+	if auto_speed > 0.0 and occupied():
+		# LEVELS autopilot: always slithers forward at least this fast. Holding back can't stall or
+		# turn it (QA6 L-3); it only swings the driver's gun round to shoot behind.
 		inp2 = inp.duplicate()
 		inp2["move"] = Vector2(facing * maxf(auto_speed / maxf(speed, 0.1), mv.x * facing), mv.y)
 	ground_drive(dt, inp2, speed * (1.35 if burrowing else 1.0), jump_v)
@@ -253,6 +257,8 @@ func _seat_gun(i: int, dt: float, inp: Dictionary) -> void:
 		var mv: Vector2 = inp.get("move", Vector2.ZERO)
 		if mv.y > 0.4:
 			dir = Vector2(facing, 0.7).normalized()
+		if auto_speed > 0.0 and mv.x * facing < -0.4:
+			dir = Vector2(-facing, dir.y).normalized()   # autopilot: ◀ shoots behind instead of turning
 	else:
 		dir = stick_aim(i, inp, 10.0, dt)
 	if inp.get("fire", false):
@@ -418,3 +424,28 @@ func _rumble(on: bool) -> void:
 		_rum_on = false
 		if s.has_method("stop_loop"):
 			s.stop_loop(key)
+
+
+
+## Hold ○+✕ (the ride kamikaze): Old Mouthy is a friend, not a bomb. He never blows up that way
+## (also while the D1 finale is still boarding) and does a huge chomp instead, so a mashing kid
+## can't skip the convoy ride (QA6 F-3).
+var _no_kami_t := 0.0
+var refusals := 0   # tests
+
+
+func kamikaze() -> void:
+	if summoned or not alive or state == "dying":
+		return
+	if _no_kami_t <= 0.0:
+		_no_kami_t = 1.2
+		refusals += 1
+		_chomp_t = 0.75
+		_bite_due = 0.14
+		_sfx("worm_chomp", 0.0)
+		_pop_text("NOT TODAY!", RUG2)
+
+
+func _physics_process(dt: float) -> void:
+	_no_kami_t = maxf(0.0, _no_kami_t - dt)
+	super._physics_process(dt)

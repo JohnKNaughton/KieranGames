@@ -58,6 +58,43 @@ static func _boss_rules(t) -> void:
 		if bb.end.z > 0.05:
 			front += 1
 	t.ok(front == 0, "d2: Beefo's harvester draws behind the play plane (%d meshes in front)" % front)
+	# QA6 C-5: the dizzy window is shown on screen
+	if main.mission != null:
+		main.mission.started = false    # freeze D2's own events; we only want Beefo's arena
+	main.cam.snap_lock(700.0, 738.0)
+	main.players[0].global_position = Vector3(712.0, 0.5, 0.0)
+	if t.shooting:
+		await t.wait_phys(300)    # let the mission banner clear for the shots
+	b.state = "fight"
+	b.go("dizzy")
+	await t.wait_phys(40)
+	await t.shot("d2_dizzy_sign")
+	t.ok(b.hit_sign.visible and b.p_cab.mul > 1.0 and b.p_hull.mul >= 1.0, "d2: dizzy Beefo shows HIT HIM NOW! (cab x%.1f, hull x%.1f)" % [b.p_cab.mul, b.p_hull.mul])
+	# QA6 F-4: the sweep leaves a safe pocket at the left wall
+	b.go("sweep")
+	await t.wait_phys(3)
+	await t.shot("d2_sweep_safe")
+	var reach: float = b.global_position.x + b.sweep_to - 2.2
+	t.ok(reach >= 704.5 and b.safe_sign.visible, "d2: the scoop sweep stops short of the wall (reaches x %.1f; SAFE! shown %s)" % [reach, b.safe_sign.visible])
+	# QA6 L-2: a hero behind the harvester gets out again
+	b.state = "fight"
+	b.plan = ["spice", "spice", "spice", "spice"]
+	var pl = main.players[0]
+	pl.global_position = Vector3(737.0, 0.5, 0.0)
+	pl.velocity = Vector3.ZERO
+	for i in 6 * 60:
+		t.hold(0, "right", i % 40 < 30)    # a stubborn kid even holds RIGHT
+		await t.wait_phys(1)
+	t.hold(0, "right", false)
+	var px: float = pl.global_position.x
+	t.ok(px < b.global_position.x + 4.6 and px > 700.0, "d2: a hero behind Beefo is shoved back out (x %.1f, hull right edge %.1f)" % [px, b.global_position.x + 5.5])
+	main.cam.unlock()
+	# QA6 C-1: the Baron's escape fires only after the boss lock lifts
+	var M = load("res://scripts/bs_m9.gd")
+	var re := RegEx.create_from_string("\"x\": ARENA\\.end\\.x \\+ ([0-9.]+), \"type\": \"call\", \"fn\": _baron_escape")
+	var hit := re.search(FileAccess.get_file_as_string("res://scripts/bs_m9.gd"))
+	var esc: float = M.ARENA.end.x + (float(hit.get_string(1)) if hit != null else 0.0)
+	t.ok(esc > M.ARENA.end.x + 0.5, "d2: the Baron escapes after Beefo, not during his intro (event x %.1f)" % esc)
 	b.queue_free()
 	main.god = false
 	await t.wait_phys(5)
