@@ -28,3 +28,9 @@ Resolved 2026-11-27:
 - Title tagline: left blank.
 - Credits: "Made by Kieran and family!" (title-screen credits and the end-game signpost); the [CREDITS BODY] and [CREDITS SIGN-OFF] placeholders were removed.
 - Asparagus islet: keep "Spearington Isle".
+
+BIOSLOP (the co-op run-and-gun, added 2026-12-16; placeholders, rewrite freely):
+- scripts/bs_title.gd (TAGLINE) | The line under the big BIOSLOP logo on its title screen (blank = no tagline, like Goober's) | `` (blank)
+- scripts/bs_cards.gd (ENDING_TITLE, ENDING_TEXT) | The final ending card after Mission 6 (The Slop Core), before high-score entry | `THE SLOP IS STOPPED!` / `[ENDING TEXT GOES HERE]`
+- scripts/bs_cards.gd (game over line) | The small line under GAME OVER | `The slop wins... this time.`
+- scripts/bs_awards.gd (CATALOG, FALLBACKS, podium header) | The end-of-run trophy names and one-line blurbs (24 trophies + 4 "nobody left out" ones), and the header `TROPHY TIME!` / `PILLOW BRAWL TROPHIES!`. The names are quirky placeholders, so rename freely | e.g. `Professional Napper` / `Most naps taken mid-battle.`

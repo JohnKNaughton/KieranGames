@@ -1,0 +1,466 @@
+extends Control
+## BIOSLOP lobby (SHELL). Up to 4 players: any pad's ✕ (keyboard Enter) claims the
+## lowest free slot; left/right cycles heroes from bs_roster.gd; ✕ readies up; ○ un-readies,
+## then leaves. P1 (slot 0, or the lowest joined slot) picks EASY / ARCADE with up/down.
+## When every joined player is ready a short countdown starts the run.
+## Two players MAY pick the same hero: models and panels are tinted by slot colour.
+## Signals: done(party: Array, difficulty: String), back()
+## party entries match the contract: {slot, device, hero, color}.
+
+signal done(party: Array, difficulty: String)
+signal back
+
+const UI := preload("res://scripts/ui_kit.gd")
+const SAVE := preload("res://scripts/bs_save.gd")
+const FALLBACK_ROSTER := [
+	{"id": "blip", "name": "Blip", "blurb": "Placeholder hero. Very brave. Mostly."},
+	{"id": "gunk", "name": "Gunk", "blurb": "Placeholder hero. Smells faintly of pudding."},
+	{"id": "zazz", "name": "Zazz", "blurb": "Placeholder hero. Has never lost a staring contest."},
+	{"id": "mop", "name": "Mop", "blurb": "Placeholder hero. Cleans up slop for a living."},
+]
+const COUNTDOWN := 1.6
+
+var pads                      # bs_pause.gd Pads (set by the flow)
+var flow                      # bs_title.gd (for sounds), may be null
+var roster: Array = []
+var slots: Array = []         # 4 x {device, hero_i, ready, vp, model, spin} or null
+var difficulty := "easy"
+var start_t := -1.0           # countdown while everyone is ready
+var _t := 0.0
+var _heroes = null            # bs_heroes.gd script, or null
+var _cards: Array = []        # per-slot SubViewportContainer
+var _hats_s = null            # bs_hats.gd (HATS), or null
+const PICK_ROWS := ["hat", "skin", "hero"]   # card rows, top to bottom (▲ ▼ moves, ◀ ▶ changes)
+
+
+static func load_roster() -> Array:
+	var out: Array = FALLBACK_ROSTER
+	if ResourceLoader.exists("res://scripts/bs_roster.gd"):
+		var s = load("res://scripts/bs_roster.gd")
+		if s != null:
+			var r = s.get("ROSTER")
+			if r is Array and not (r as Array).is_empty():
+				out = r
+	# META's secret heroes (bought in THE SLOP LAB), after the regular cast
+	var mh_path := "res://scripts/bs_meta_heroes.gd"
+	var meta_path := "res://scripts/bs_meta.gd"
+	if ResourceLoader.exists(mh_path) and ResourceLoader.exists(meta_path):
+		var mh = load(mh_path)
+		var meta = load(meta_path)
+		var extra = mh.get("ROSTER") if mh != null else null
+		if extra is Array and meta != null:
+			var all: Array = out.duplicate()
+			for e in extra:
+				if e is Dictionary and bool(meta.hero_visible(str(e.get("id", "")))):
+					all.append(e)
+			out = all
+	return out
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	visible = false
+	roster = load_roster()
+	if ResourceLoader.exists("res://scripts/bs_heroes.gd"):
+		_heroes = load("res://scripts/bs_heroes.gd")
+	if ResourceLoader.exists("res://scripts/bs_hats.gd"):
+		_hats_s = load("res://scripts/bs_hats.gd")
+	slots = [null, null, null, null]
+	for i in 4:
+		var box := SubViewportContainer.new()
+		box.stretch = true
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.visible = false
+		var vp := SubViewport.new()
+		vp.own_world_3d = true
+		vp.transparent_bg = true
+		vp.size = Vector2i(300, 330)
+		vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+		vp.msaa_3d = Viewport.MSAA_2X
+		box.add_child(vp)
+		var cam := Camera3D.new()
+		cam.fov = 30.0
+		var cp := Vector3(0, 1.25, 5.6)   # HATS: a little more headroom so tall hats fit
+		cam.transform = Transform3D(Basis.looking_at(Vector3(0, 1.05, 0) - cp), cp)
+		vp.add_child(cam)
+		var sun := DirectionalLight3D.new()
+		sun.rotation_degrees = Vector3(-40, 30, 0)
+		sun.light_energy = 1.2
+		vp.add_child(sun)
+		var env := WorldEnvironment.new()
+		var e := Environment.new()
+		e.background_mode = Environment.BG_CLEAR_COLOR
+		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		e.ambient_light_color = Color(0.75, 0.75, 0.85)
+		e.ambient_light_energy = 0.9
+		env.environment = e
+		vp.add_child(env)
+		add_child(box)
+		_cards.append(box)
+
+
+func open() -> void:
+	roster = load_roster()   # secret heroes may have been bought since
+	visible = true
+	start_t = -1.0
+	_t = 0.0
+	for i in 4:
+		_drop(i)
+	difficulty = SAVE.last_diff()
+	if not resized.is_connected(_layout):
+		resized.connect(_layout)
+	_layout()
+	queue_redraw()
+
+
+func close() -> void:
+	visible = false
+	for i in 4:
+		_drop(i)
+
+
+func joined() -> Array:
+	var out: Array = []
+	for i in 4:
+		if slots[i] != null:
+			out.append(i)
+	return out
+
+
+func lead_slot() -> int:
+	var j := joined()
+	return -1 if j.is_empty() else int(j[0])
+
+
+func party() -> Array:
+	var out: Array = []
+	for i in 4:
+		if slots[i] != null:
+			out.append({"slot": i, "device": int(slots[i]["device"]), "hero": hero_id(i), "color": SAVE.SLOT_COLORS[i]})
+	return out
+
+
+func hero_id(i: int) -> String:
+	if slots[i] == null:
+		return ""
+	return str(roster[int(slots[i]["hero_i"]) % roster.size()].get("id", "hero"))
+
+
+func hero_entry(i: int) -> Dictionary:
+	return roster[int(slots[i]["hero_i"]) % roster.size()]
+
+
+func slot_of_device(d: int) -> int:
+	for i in 4:
+		if slots[i] != null and int(slots[i]["device"]) == d:
+			return i
+	return -1
+
+
+## Claim the lowest free slot for device d. Returns the slot or -1.
+func join(d: int) -> int:
+	if slot_of_device(d) != -1:
+		return slot_of_device(d)
+	for i in 4:
+		if slots[i] == null:
+			var hi := 0
+			var last := SAVE.last_hero(i)
+			for k in roster.size():
+				if str(roster[k].get("id", "")) == last:
+					hi = k
+			slots[i] = {"device": d, "hero_i": hi, "ready": false, "model": null, "spin": 0.0, "row": "hero"}
+			_build_model(i)
+			_layout()
+			_say("ui_ok")
+			return i
+	return -1
+
+
+func _drop(i: int) -> void:
+	if slots[i] != null and slots[i]["model"] != null and is_instance_valid(slots[i]["model"]):
+		slots[i]["model"].queue_free()
+	slots[i] = null
+	if i < _cards.size():
+		_cards[i].visible = false
+
+
+func _build_model(i: int) -> void:
+	var s: Dictionary = slots[i]
+	if s["model"] != null and is_instance_valid(s["model"]):
+		s["model"].queue_free()
+	var vp: SubViewport = _cards[i].get_child(0)
+	var m: Node3D = null
+	if _heroes != null and _heroes.has_method("build"):
+		var got = _heroes.build(hero_id(i), SAVE.SLOT_COLORS[i])
+		if got is Node3D:
+			m = got
+	if m == null:
+		m = _placeholder_model(SAVE.SLOT_COLORS[i])
+	vp.add_child(m)
+	s["model"] = m
+	_cards[i].visible = visible
+
+
+func _placeholder_model(col: Color) -> Node3D:
+	var root := Node3D.new()
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.4
+	cap.height = 1.5
+	body.mesh = cap
+	body.position.y = 0.75
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	body.material_override = mat
+	root.add_child(body)
+	for sx in [-0.15, 0.15]:
+		var eye := MeshInstance3D.new()
+		var sp := SphereMesh.new()
+		sp.radius = 0.09
+		sp.height = 0.18
+		eye.mesh = sp
+		eye.position = Vector3(sx, 1.2, 0.36)
+		var em := StandardMaterial3D.new()
+		em.albedo_color = Color.WHITE
+		eye.material_override = em
+		root.add_child(eye)
+	return root
+
+
+func _layout() -> void:
+	var vs := size
+	if vs.x < 10:
+		vs = get_viewport_rect().size
+	var w := minf(360.0, (vs.x - 100.0) / 4.0)
+	var gap := (vs.x - w * 4.0) / 5.0
+	for i in 4:
+		var x := gap + i * (w + gap)
+		_cards[i].position = Vector2(x + (w - 300.0) * 0.5, 190)
+		_cards[i].size = Vector2(300, 330)
+
+
+func card_rect(i: int) -> Rect2:
+	var vs := size
+	var w := minf(360.0, (vs.x - 100.0) / 4.0)
+	var gap := (vs.x - w * 4.0) / 5.0
+	return Rect2(gap + i * (w + gap), 140, w, 560)
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_t += delta
+	for i in 4:
+		if slots[i] != null:
+			var s: Dictionary = slots[i]
+			s["spin"] = float(s["spin"]) + delta * (2.4 if s["ready"] else 0.9)
+			var m = s["model"]
+			if m != null and is_instance_valid(m):
+				m.rotation.y = float(s["spin"])
+				if m.has_method("pose"):
+					m.pose("win" if s["ready"] else "idle", _t, Vector2.RIGHT)
+	if pads != null:
+		_input_tick()
+	if start_t >= 0.0:
+		start_t -= delta
+		if start_t < 0.0:
+			_finish()
+	queue_redraw()
+
+
+func _all_ready() -> bool:
+	var j := joined()
+	if j.is_empty():
+		return false
+	for i in j:
+		if not slots[i]["ready"]:
+			return false
+	return true
+
+
+func _input_tick() -> void:
+	for d in pads.all_devices():
+		var di := int(d)
+		var si := slot_of_device(di)
+		if si == -1:
+			if pads.p(di, "ok"):
+				pads.eat(di, "ok")
+				join(di)
+			elif pads.p(di, "back") and joined().is_empty():
+				pads.eat(di, "back")
+				_say("ui_back")
+				back.emit()
+				return
+			continue
+		var s: Dictionary = slots[si]
+		if pads.p(di, "back"):
+			pads.eat(di, "back")
+			_say("ui_back")
+			if s["ready"]:
+				s["ready"] = false
+				start_t = -1.0
+			else:
+				_drop(si)
+				start_t = -1.0
+				_layout()
+			continue
+		if not s["ready"]:
+			var row := str(s.get("row", "hero"))
+			if pads.p(di, "left") or pads.p(di, "right"):
+				var dir := -1 if pads.p(di, "left") else 1
+				if row == "hero" or _hats_s == null:
+					s["hero_i"] = (int(s["hero_i"]) + dir + roster.size()) % roster.size()
+				else:
+					_hats_s.cycle(hero_id(si), row, dir)   # HATS: saved per hero
+				_build_model(si)
+				_say("hat_pop" if row == "hat" and _hats_s != null else ("skin_swap" if row == "skin" and _hats_s != null else "ui_move"))
+			elif _hats_s != null and (pads.p(di, "up") or (pads.p(di, "down") and row != "hero")):
+				# HATS: ▲ ▼ walk the card rows (hat / skin / hero); ▼ on the hero row is P1's difficulty
+				var ri := PICK_ROWS.find(row) + (-1 if pads.p(di, "up") else 1)
+				s["row"] = PICK_ROWS[clampi(ri, 0, PICK_ROWS.size() - 1)]
+				pads.eat(di, "up")
+				pads.eat(di, "down")
+				_say("ui_move")
+			elif pads.p(di, "ok"):
+				pads.eat(di, "ok")
+				s["ready"] = true
+				_say("ui_ok")
+				_announce("hero_" + hero_id(si))
+				if _all_ready():
+					start_t = COUNTDOWN
+		if si == lead_slot() and (pads.p(di, "up") or pads.p(di, "down")):
+			difficulty = "arcade" if difficulty == "easy" else "easy"
+			_say("ui_move")
+
+
+func _finish() -> void:
+	var p := party()
+	if p.is_empty():
+		return
+	SAVE.remember_party(p, difficulty)
+	_say("coin")
+	done.emit(p, difficulty)
+
+
+func _say(id: String) -> void:
+	if flow != null and flow.has_method("sfx"):
+		flow.sfx(id)
+
+
+func _announce(id: String) -> void:
+	if flow != null and flow.has_method("announce"):
+		flow.announce(id)
+
+
+# ------------------------------------------------------------------ drawing
+
+func _draw() -> void:
+	var vs := size
+	var f := UI.font_title()
+	_draw_bg(vs)
+	UI.draw_text(self, f, Vector2(0, 104 + sin(_t * 2.0) * 4.0), "PICK YOUR SLOPPER!", 72, Color("9bff3a"), 16, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	for i in 4:
+		_draw_card(i, card_rect(i))
+	# difficulty (P1 picks)
+	var dy := 770.0
+	var lead := lead_slot()
+	var dcol: Color = SAVE.SLOT_COLORS[lead] if lead >= 0 else Color(1, 1, 1, 0.5)
+	var dr := Rect2(vs.x * 0.5 - 360, dy - 50, 720, 112)
+	UI.draw_backing(self, dr)
+	var txt := "EASY" if difficulty == "easy" else "ARCADE"
+	var tc := Color("5ed46a") if difficulty == "easy" else Color("ff5a5a")
+	UI.draw_text(self, f, Vector2(dr.position.x, dy + 4), "< %s >" % txt, 50, tc, 12, HORIZONTAL_ALIGNMENT_CENTER, dr.size.x)
+	var sub := "5 hearts each, pop back in forever" if difficulty == "easy" else "1 hit = out!  3 lives, then CONTINUE?"
+	UI.draw_text(self, UI.font(), Vector2(dr.position.x, dy + 44), sub, 22, Color(1, 1, 1, 0.9), 6, HORIZONTAL_ALIGNMENT_CENTER, dr.size.x)
+	if lead >= 0:
+		UI.draw_text(self, UI.font(), Vector2(dr.position.x + 20, dy - 18), ("P%d: ▼ on the hero row" if _hats_s != null else "P%d: up/down") % (lead + 1), 20, dcol, 5)
+	# footer
+	var foot := "✕ / Enter: join, ready    ◀ ▶: hero    ▲: hat & skin    ○ / Esc: back" if _hats_s != null else "✕ / Enter: join, ready    ◀ ▶: hero    ○ / Esc: back"
+	if start_t >= 0.0:
+		foot = "EVERYBODY'S READY!  GO IN %d..." % int(ceil(start_t / COUNTDOWN * 3.0))
+	UI.draw_text(self, UI.font(), Vector2(0, vs.y - 30), foot, 28 if start_t < 0.0 else 40, Color("ffd23f") if start_t >= 0.0 else Color(1, 1, 1, 0.85), 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+
+
+func _draw_bg(vs: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.09, 0.05, 0.16))
+	for k in 18:
+		var x := fmod(k * 197.0 + 40.0, vs.x)
+		var y := vs.y - fmod(_t * (30.0 + k * 3.0) + k * 90.0, vs.y + 80.0)
+		draw_circle(Vector2(x + sin(_t + k) * 14.0, y), 8.0 + (k % 5) * 5.0, Color(0.5, 1.0, 0.3, 0.07))
+
+
+func _draw_card(i: int, r: Rect2) -> void:
+	var col: Color = SAVE.SLOT_COLORS[i]
+	var s = slots[i]
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.9) if s != null else Color(0.1, 0.08, 0.16, 0.75)
+	sb.border_color = col if s != null else Color(col, 0.45)
+	sb.set_border_width_all(6 if s != null else 4)
+	sb.set_corner_radius_all(24)
+	draw_style_box(sb, r)
+	var f := UI.font_title()
+	UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 50), "P%d" % (i + 1), 44, col, 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	if s == null:
+		var a := 0.55 + 0.45 * sin(_t * 5.0 + i)
+		UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 270), "PRESS ✕", 40, Color(1, 1, 1, a), 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 318), "TO JOIN", 40, Color(1, 1, 1, a), 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		return
+	var h := hero_entry(i)
+	var nm := str(h.get("name", hero_id(i))).to_upper()
+	UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 412), nm, 40 if nm.length() < 11 else 30, Color.WHITE, 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	var row := str(s.get("row", "hero"))
+	if not s["ready"] and row == "hero":
+		var bob := sin(_t * 6.0) * 5.0
+		UI.draw_text(self, f, Vector2(r.position.x + 14 - bob, r.position.y + 260), "<", 54, col, 10)
+		UI.draw_text(self, f, Vector2(r.end.x - 44 + bob, r.position.y + 260), ">", 54, col, 10)
+	if _hats_s != null and not s["ready"] and row != "hero":
+		# HATS: the hat + skin rows take the blurb's spot while you're choosing them
+		var pk: Dictionary = _hats_s.pick(hero_id(i))
+		_pick_row(r, 446, "HAT", _hats_s.hat_name(str(pk["hat"])), row == "hat", col)
+		_pick_row(r, 482, "SKIN", _hats_s.skin_name(str(pk["skin"])), row == "skin", col)
+	else:
+		var blurb := str(h.get("blurb", ""))
+		if int(s["device"]) == -1:
+			blurb = key_hint()   # a laptop-keyboard player: show the keys instead
+		_wrap(blurb, Rect2(r.position.x + 16, r.position.y + 432, r.size.x - 32, 60), 19)
+	var br := Rect2(r.position.x + 24, r.end.y - 58, r.size.x - 48, 46)
+	if s["ready"]:
+		UI.draw_rr(self, br, col, 20)
+		UI.draw_text(self, f, Vector2(br.position.x, br.position.y + 36), "READY!", 36, UI.INK, 0, HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
+	else:
+		UI.draw_text(self, UI.font(), Vector2(br.position.x, br.position.y + 32), "Enter when ready" if int(s["device"]) == -1 else "✕ when ready", 26, Color(1, 1, 1, 0.8), 6, HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
+
+
+## The keyboard player's keys (BsInput device -1), shown on their lobby card.
+static func key_hint() -> String:
+	return "KEYBOARD: WASD/arrows move+aim, J fire, K/Space jump, L goo, I ride/talk, Shift aim in place, Esc/P pause"
+
+
+## HATS: one "< HAT: Party Hat >" row on a card (bright + arrows when it's the active row).
+func _pick_row(r: Rect2, y: float, label: String, value: String, on: bool, col: Color) -> void:
+	var fs := 22 if on else 19
+	var txt := "%s: %s" % [label, value]
+	if on:
+		var bob := sin(_t * 6.0) * 3.0
+		UI.draw_text(self, UI.font_title(), Vector2(r.position.x + 12 - bob, r.position.y + y), "<", 30, col, 8)
+		UI.draw_text(self, UI.font_title(), Vector2(r.end.x - 30 + bob, r.position.y + y), ">", 30, col, 8)
+	UI.draw_text(self, UI.font(), Vector2(r.position.x + 30, r.position.y + y), txt, fs, Color.WHITE if on else Color(1, 1, 1, 0.6), 6, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60)
+
+
+func _wrap(text: String, r: Rect2, fs: int) -> void:
+	var f := UI.font_regular()
+	var words := text.split(" ")
+	var line := ""
+	var y := r.position.y + fs
+	for w in words:
+		var tryl := (line + " " + w).strip_edges()
+		if f.get_string_size(tryl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > r.size.x and line != "":
+			UI.draw_text(self, f, Vector2(r.position.x, y), line, fs, Color(1, 1, 1, 0.85), 4, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+			y += fs + 4
+			line = w
+		else:
+			line = tryl
+	if line != "":
+		UI.draw_text(self, f, Vector2(r.position.x, y), line, fs, Color(1, 1, 1, 0.85), 4, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)

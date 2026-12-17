@@ -53,8 +53,8 @@ static func _title_checks(t) -> void:
 	h.title_open = true
 	h.title.visible = true
 	h._title_main()
-	t.check("title: start, Load Runs, JohnBOX, then the rest", h.title_entries == ["new", "runs", "johnbox", "settings", "credits", "quit"], str(h.title_entries))
-	t.check("title: start row text", h.title_menu.get_child(h.title_menu.get_child_count() - 6).text == "Start new Goober Lagoon adventure")
+	t.check("title: start, Load Runs, JohnBOX, BIOSLOP, then the rest", h.title_entries == ["new", "runs", "johnbox", "bioslop", "settings", "credits", "quit"], str(h.title_entries))
+	t.check("title: start row text", h.title_menu.get_child(h.title_menu.get_child_count() - 7).text == "Start new Goober Lagoon adventure")
 	t.check("runs: only runs that load are listed", h.title_runs.size() == 2, str(h.title_runs))
 	# a new adventure gets its own file and leaves the others alone
 	var run_path: String = Game.SAVE_PATH
@@ -107,7 +107,7 @@ static func _title_checks(t) -> void:
 	await t.press("cancel")
 	await t.phys(3)
 	t.check("title: back from the prompt", h.title_state == "main" and str(h.title_entries[h.title_idx]) == "new", h.title_state)
-	h.title_idx = h.title_entries.find("johnbox")
+	h.title_idx = h.title_entries.find("bioslop")
 	await t.press("nav_down")
 	await t.phys(2)
 	t.check("title: nav moves one row", str(h.title_entries[h.title_idx]) == "settings", str(h.title_entries[h.title_idx]))

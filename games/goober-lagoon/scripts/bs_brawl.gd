@@ -1,0 +1,621 @@
+extends Node
+## PILLOW BRAWL (ARENA): a friendly-fire party round for 2-4 heroes on one screen.
+##   var Brawl = load("res://scripts/bs_brawl.gd")
+##   Brawl.start(main, party, arena := 0) -> Node    (the title's "Pillow Brawl" row calls it after the lobby)
+## Rules: main.brawl = true makes heroes' shots and booms hit OTHER heroes (CORE: bs_bullets
+## _brawl_hit, main.explode). 3 hearts each (mod max_hp -2), EASY rules (no lives, no continue).
+## A KO = a pillow poof, +1 BONK to whoever hit you last (within BONK_MEMORY s); you pop back on a
+## spawn pad ~2 s later with the usual respawn invuln. A round is ROUND_T s or first to WIN bonks.
+## Weapon crates float down on pillow parachutes; a ride drops in now and then.
+## After a round: the scoreboard, then AGAIN (same arena) / NEW ARENA / BACK (to the title).
+## Heroes' HUD score = their bonks. Shots wear their shooter's slot colour (CORE, brawl only).
+## Hooks (main.emit_hook): "brawl_bonk" {by, target}, "brawl_end" {bonks, kos, winners, arena}
+## (slot -> int dictionaries) for AWARDS.
+## Tests: choose("again" | "new" | "back"), state ("build" | "intro" | "play" | "over"),
+##   bonks / kos (slot -> int), t_left, crates_dropped, rides_dropped, end_round().
+
+const ARENA_PATH := "res://scripts/bs_arena.gd"
+const UI := preload("res://scripts/ui_kit.gd")
+const PAUSE := preload("res://scripts/bs_pause.gd")
+const ROUND_T := 90.0
+const ARENA_X0 := -1.0          # = bs_arena.gd X0 / X1
+const ARENA_X1 := 31.0
+const WIN := 10
+const INTRO_T := 1.8
+const BONK_MEMORY := 5.0
+const CRATE_EVERY := 7.0
+const RIDE_FIRST := 22.0
+const RIDE_EVERY := 30.0
+const CRATE_ITEMS := ["heavy", "flame", "laser", "rocket", "spread", "goo", "heart"]
+const RIDES := ["slop_camel", "hop_mech", "slop_camel"]
+const AWARDS_PATH := "res://scripts/bs_awards.gd"
+const MENU := [["again", "AGAIN!"], ["new", "NEW ARENA"], ["back", "BACK"]]
+
+var main: Node = null
+var party: Array = []
+var arena := 0
+var state := "build"
+var t_left := ROUND_T
+var bonks := {}
+var kos := {}
+var winners: Array = []
+var crates_dropped := 0
+var rides_dropped := 0
+var menu_sel := 0
+var pads = null
+var podium: Control = null     # AWARDS' trophy podium while it's up (state "awards")
+
+var _t := 0.0                  # round clock (s, counts while not paused)
+var _intro := 0.0
+var _over_t := 0.0
+var _last_by := {}             # slot -> [hero, _t]
+var _crate_t := 3.0
+var _ride_t := RIDE_FIRST
+var _crates: Array = []        # [{n: Node3D, v: float}]
+var _rides: Array = []
+var _ui: CanvasLayer = null
+var _cv: Control = null
+var _ray := PhysicsRayQueryParameters3D.new()
+
+
+static func start(m: Node, p_party: Array, p_arena: int = 0) -> Node:
+	var tree := m.get_tree()
+	for old in tree.get_nodes_in_group("bs_brawl"):
+		if old.has_method("_shutdown"):
+			old._shutdown()
+	var b = load("res://scripts/bs_brawl.gd").new()
+	b.main = m
+	b.party = p_party.duplicate(true)
+	b.arena = p_arena
+	m.add_child(b)
+	b._load_arena()
+	return b
+
+
+func _ready() -> void:
+	add_to_group("bs_brawl")
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	pads = PAUSE.Pads.new()
+	_ray.collision_mask = 1 | 2
+	_ui = CanvasLayer.new()
+	_ui.layer = 40
+	add_child(_ui)
+	_cv = Control.new()
+	_cv.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cv.draw.connect(_draw_ui)
+	_ui.add_child(_cv)
+	if main != null:
+		main.mission_begun.connect(_on_begun)
+		main.hook.connect(_on_hook)
+
+
+func _load_arena() -> void:
+	state = "build"
+	_clear_drops()
+	main.paused = false
+	for nm in ["BsFeats", "BsMutators"]:   # a finished run's feat tracker / mutators must not see the brawl
+		var old := main.get_node_or_null(nm)
+		if old != null:
+			main.remove_child(old)
+			old.queue_free()
+	main.reset_mods()
+	main.mods["max_hp"] = -2   # 3 hearts: a KO takes a few hits
+	main.set_meta("brawl_arena", arena)
+	main.start_run_script(party, "easy", ARENA_PATH)
+	main.brawl = true
+
+
+func _is_ours() -> bool:
+	if main == null or not is_instance_valid(main):
+		return false
+	var ms = main.get("mission")
+	if ms == null or not is_instance_valid(ms):
+		return false
+	var sc = (ms as Node).get_script()
+	return sc != null and str(sc.resource_path) == ARENA_PATH
+
+
+func _on_begun(_idx: int = 0) -> void:
+	if not _is_ours():
+		_shutdown()
+		return
+	main.brawl = true
+	_reset_round()
+
+
+## Fresh round in the arena that's already built.
+func _reset_round() -> void:
+	_clear_drops()
+	if main.bullets != null:
+		main.bullets.clear()
+	main.paused = false
+	bonks = {}
+	kos = {}
+	winners = []
+	_last_by = {}
+	t_left = ROUND_T
+	_t = 0.0
+	_intro = INTRO_T
+	_crate_t = 3.0
+	_ride_t = RIDE_FIRST
+	crates_dropped = 0
+	rides_dropped = 0
+	podium = null
+	if ResourceLoader.exists(AWARDS_PATH):
+		load(AWARDS_PATH).begin(main, party)   # AWARDS' stat tracker for this round
+	if main.cam != null and main.cam.has_method("snap_lock"):
+		main.cam.snap_lock(ARENA_X0, ARENA_X1)   # before placing: heroes are kept on screen
+	var ms = main.mission
+	var pl: Array = (ms.get("pads") as Array) if ms.get("pads") is Array else [ms.spawn]
+	var order := [0, 1, 4, 5, 2, 3, 6]
+	var i := 0
+	for p in main.players:
+		var sl := int(p.slot)
+		bonks[sl] = 0
+		kos[sl] = 0
+		var pad: Vector3 = pl[order[i % order.size()] % pl.size()]
+		i += 1
+		if not p.alive:
+			p.respawn_drop()
+		if p.in_vehicle != null and p.has_method("exit_vehicle"):
+			p.exit_vehicle(false)
+		_place(p, pad)
+		p.hp = p.max_hp
+		p.score = 0
+		p.weapon = "pistol"
+		p.ammo = -1
+		p.invuln = maxf(float(p.invuln), INTRO_T + 0.5)
+		p.facing = 1 if pad.x < 15.0 else -1
+	state = "intro"
+
+
+func _place(p: Node, pad: Vector3) -> void:
+	p.global_position = pad + Vector3(0, 0.3, 0)
+	p.velocity = Vector3.ZERO
+	p.set("cam_y", pad.y)
+	p.set("plat", null)
+
+
+func _physics_process(dt: float) -> void:
+	if main == null or not is_instance_valid(main):
+		queue_free()
+		return
+	if state != "build" and not _is_ours():
+		_shutdown()
+		return
+	if state != "build" and main.cam != null and not bool(main.cam.locked):
+		main.cam.lock(ARENA_X0, ARENA_X1)   # the whole arena on one screen
+	if state == "awards":
+		main.paused = true
+		return
+	if state == "awards":
+		main.paused = true
+		return
+	if state == "over":
+		if not main.paused and _over_t > 0.3:
+			main.paused = true   # (a pause menu closed over the scoreboard)
+		_over_t += dt
+		return
+	if state == "build" or main.paused:
+		return
+	if state == "intro":
+		_intro -= dt
+		if _intro <= 0.0:
+			state = "play"
+			main.play_sfx("horn_start")
+		return
+	_t += dt
+	if t_left > 10.0 and t_left - dt <= 10.0:
+		main.play_sfx("sudden_death")   # AUDIO: the last-10-seconds sting
+	t_left = maxf(0.0, t_left - dt)
+	for p in main.players:
+		p.score = int(bonks.get(int(p.slot), 0))
+	_crate_step(dt)
+	_ride_step(dt)
+	var top := 0
+	for k in bonks:
+		top = maxi(top, int(bonks[k]))
+	if t_left <= 0.0 or top >= WIN:
+		end_round()
+
+
+func _process(delta: float) -> void:
+	pads.poll(delta)
+	if _cv != null:
+		_cv.queue_redraw()
+	if state != "over" or _over_t < 1.0:
+		return
+	var devs: Array = []
+	for e in party:
+		devs.append(int(e.get("device", -1)))
+	if pads.any_p("up", devs) != -99:
+		menu_sel = (menu_sel - 1 + MENU.size()) % MENU.size()
+		main.play_sfx("ui_move")
+	elif pads.any_p("down", devs) != -99:
+		menu_sel = (menu_sel + 1) % MENU.size()
+		main.play_sfx("ui_move")
+	elif pads.any_p("ok", devs) != -99:
+		main.play_sfx("ui_ok")
+		choose(str(MENU[menu_sel][0]))
+
+
+## End the round now: freeze the arena and show the scoreboard.
+func end_round() -> void:
+	if state == "over" or state == "awards":
+		return
+	state = "over"
+	_over_t = 0.0
+	menu_sel = 0
+	var top := -1
+	for k in bonks:
+		top = maxi(top, int(bonks[k]))
+	winners = []
+	for k in bonks:
+		if int(bonks[k]) == top:
+			winners.append(int(k))
+	main.paused = true
+	main.play_sfx("horn_end")
+	main.emit_hook("brawl_end", {"bonks": bonks.duplicate(), "kos": kos.duplicate(), "winners": winners.duplicate(), "arena": arena})
+	_show_awards()
+
+
+## AWARDS' podium (Pillow Champ & co.) first; ✕ there brings up the scoreboard.
+func _show_awards() -> void:
+	if not ResourceLoader.exists(AWARDS_PATH):
+		return
+	var A = load(AWARDS_PATH)
+	var rows: Array = []
+	var trk = A.tracker(main)
+	if trk != null and trk.has_method("result"):
+		rows = (trk.result() as Dictionary).get("players", [])
+	var have := {}
+	for r in rows:
+		have[int(r.get("slot", -1))] = r
+	var out: Array = []
+	for p in main.players:
+		var sl := int(p.slot)
+		var r: Dictionary = (have[sl] as Dictionary).duplicate(true) if have.has(sl) else A.blank_stats(sl, str(p.hero_id), p.color)
+		r["slot"] = sl
+		r["color"] = p.color
+		r["bonks"] = int(bonks.get(sl, 0))
+		r["kos"] = int(kos.get(sl, 0))
+		r["score"] = int(bonks.get(sl, 0))
+		out.append(r)
+	state = "awards"
+	podium = A.show(self, {"mode": "brawl", "players": out}, pads, _awards_done)
+
+
+func _close_podium() -> void:
+	if podium != null and is_instance_valid(podium):
+		var lay := podium.get_parent()
+		if lay != null and lay.name == "BsAwardsLayer":
+			lay.queue_free()
+		else:
+			podium.queue_free()
+	podium = null
+
+
+func _awards_done() -> void:
+	podium = null
+	if state == "awards":
+		state = "over"
+		_over_t = 0.0
+
+
+func choose(c: String) -> void:
+	_close_podium()
+	match c:
+		"again":
+			_reset_round()
+		"new":
+			arena = (arena + 1) % 3
+			_load_arena()
+		"back":
+			var sh = main.get("shell")
+			_shutdown()
+			if sh != null and is_instance_valid(sh) and sh.has_method("end_run") and sh.has_method("show_title"):
+				sh.end_run(sh.show_title, true)
+			else:
+				main.quit_to_bioslop_title()
+
+
+## Leave brawl mode (campaign rules back) and go away.
+func _shutdown() -> void:
+	if is_queued_for_deletion():
+		return
+	_close_podium()
+	_clear_drops()
+	if main != null and is_instance_valid(main):
+		main.brawl = false
+		main.reset_mods()
+		if state == "over":
+			main.paused = false
+		if main.has_meta("brawl_arena"):
+			main.remove_meta("brawl_arena")
+		if main.mission_begun.is_connected(_on_begun):
+			main.mission_begun.disconnect(_on_begun)
+		if main.hook.is_connected(_on_hook):
+			main.hook.disconnect(_on_hook)
+	state = "build"
+	queue_free()
+
+
+# ------------------------------------------------------------------ bonks
+
+func _hero_of(n) -> Node:
+	if n == null or not (n is Node) or not is_instance_valid(n):
+		return null
+	if (n as Node).is_in_group("bs_player"):
+		return n
+	if (n as Node).has_method("driver"):
+		var d = n.driver()
+		if d is Node and is_instance_valid(d):
+			return d
+	return null
+
+
+func _on_hook(nm: String, d: Dictionary) -> void:
+	if state != "play" and state != "intro":
+		return
+	var p = d.get("player")
+	if p == null or not is_instance_valid(p):
+		return
+	var sl := int(p.slot)
+	match nm:
+		"hurt":
+			var att := _hero_of(d.get("from"))
+			if att != null and att != p:
+				_last_by[sl] = [att, _t]
+		"down":
+			kos[sl] = int(kos.get(sl, 0)) + 1
+			var at: Vector3 = (p as Node3D).global_position + Vector3(0, 1.0, 0.5)
+			if main.fx != null:
+				main.fx.puff(at, Color(1, 1, 1), 14)   # the pillow poof: feathers everywhere
+				main.fx.puff(at + Vector3(0, 0.6, 0), Color(1.0, 0.92, 0.96), 8)
+			main.play_sfx("pillow_poof", at)
+			var lb = _last_by.get(sl, null)
+			_last_by.erase(sl)
+			if lb is Array and is_instance_valid(lb[0]) and _t - float(lb[1]) <= BONK_MEMORY:
+				var att2: Node = lb[0]
+				var asl := int(att2.slot)
+				bonks[asl] = int(bonks.get(asl, 0)) + 1
+				att2.score = int(bonks[asl])
+				if main.fx != null:
+					main.fx.text((att2 as Node3D).global_position + Vector3(0, 2.6, 0), "BONK! +1", att2.color, 1.2)
+				main.play_sfx("bonk_point", (att2 as Node3D).global_position)
+				main.emit_hook("brawl_bonk", {"by": att2, "target": p})
+		"respawn":
+			_place(p, _best_pad(p))
+
+
+## The spawn pad farthest from every other living hero.
+func _best_pad(me: Node) -> Vector3:
+	var ms = main.mission
+	var pl: Array = (ms.get("pads") as Array) if ms.get("pads") is Array else [ms.spawn]
+	var best: Vector3 = pl[0]
+	var best_d := -1.0
+	for pad in pl:
+		var dmin := 1e9
+		for q in main.players:
+			if q == me or not q.alive:
+				continue
+			dmin = minf(dmin, (q as Node3D).global_position.distance_to(pad))
+		if dmin > best_d:
+			best_d = dmin
+			best = pad
+	return best
+
+
+# ------------------------------------------------------------------ crates + rides
+
+func _crate_step(dt: float) -> void:
+	_crate_t -= dt
+	var live := 0
+	for c in _crates:
+		if is_instance_valid(c["n"]):
+			live += 1
+	if _crate_t <= 0.0:
+		_crate_t = CRATE_EVERY * randf_range(0.8, 1.2)
+		if live < 3 and main.get_tree().get_nodes_in_group("bs_pickup").size() < 5:
+			_drop_crate()
+	var keep: Array = []
+	for c in _crates:
+		var n: Node3D = c["n"]
+		if not is_instance_valid(n):
+			continue
+		var pos := n.global_position
+		var nxt := pos + Vector3(0, -2.6 * dt, 0)
+		n.rotation.z = sin(_t * 2.0 + float(c["ph"])) * 0.15
+		var pop := false
+		_ray.from = pos + Vector3(0, 0.1, 0)
+		_ray.to = nxt + Vector3(0, -0.45, 0)
+		var hit := n.get_world_3d().direct_space_state.intersect_ray(_ray)
+		if not hit.is_empty() or nxt.y < -6.0:
+			pop = true
+		var box := Rect2(pos.x - 0.6, pos.y - 0.6, 1.2, 1.2)
+		for p in main.players:
+			if p.alive and box.intersects(p.bs_box()):
+				pop = true
+		if pop:
+			var at := pos + Vector3(0, 0.2, 0)
+			if main.fx != null:
+				main.fx.puff(at, Color(1, 1, 1), 8)
+			main.play_sfx("crate_break", at)
+			main.spawn_pickup(str(c["item"]), at)
+			n.queue_free()
+			continue
+		n.global_position = nxt
+		keep.append(c)
+	_crates = keep
+
+
+func _drop_crate() -> void:
+	var ms = main.mission
+	var x := randf_range(float(ms.get("drop_x0")), float(ms.get("drop_x1")))
+	var item: String = CRATE_ITEMS[randi() % CRATE_ITEMS.size()]
+	var n := Node3D.new()
+	n.name = "BrawlCrate"
+	ms.add_child(n)
+	n.global_position = Vector3(x, float(ms.get("drop_y")), 0)
+	var box := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.0, 1.0, 1.0)
+	box.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("c98a4a")
+	mat.emission_enabled = true
+	mat.emission = Color("ffb03a")
+	mat.emission_energy_multiplier = 0.35
+	box.material_override = mat
+	n.add_child(box)
+	var chute := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 1.0
+	sm.is_hemisphere = true
+	chute.mesh = sm
+	chute.position = Vector3(0, 1.5, 0)
+	chute.scale = Vector3(1.2, 0.6, 0.8)
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color("fff4fa")
+	cm.emission_enabled = true
+	cm.emission = Color("ffd6ec")
+	cm.emission_energy_multiplier = 0.25
+	chute.material_override = cm
+	n.add_child(chute)
+	var q := Label3D.new()
+	q.text = "?"
+	q.font_size = 96
+	q.outline_size = 18
+	q.modulate = Color("fff3a0")
+	q.position = Vector3(0, 0, 0.55)
+	q.pixel_size = 0.008
+	n.add_child(q)
+	_crates.append({"n": n, "item": item, "ph": randf() * TAU})
+	crates_dropped += 1
+
+
+func _ride_step(dt: float) -> void:
+	_ride_t -= dt
+	if _ride_t > 0.0:
+		return
+	_ride_t = RIDE_EVERY
+	var live := 0
+	for r in _rides:
+		if is_instance_valid(r) and bool(r.get("alive")):
+			live += 1
+	if live >= 1 or not ResourceLoader.exists("res://scripts/bs_vehicles.gd"):
+		return
+	var ms = main.mission
+	var x := randf_range(float(ms.get("drop_x0")) + 4.0, float(ms.get("drop_x1")) - 4.0)
+	var kind: String = RIDES[arena % RIDES.size()]
+	var v = load("res://scripts/bs_vehicles.gd").spawn(kind, Vector3(x, float(ms.get("drop_y")), 0), ms)
+	if v != null:
+		_rides.append(v)
+		rides_dropped += 1
+		if main.fx != null:
+			main.fx.text(Vector3(x, float(ms.get("drop_y")) - 3.0, 1), "RIDE DROP!", Color("5af0ff"), 1.4)
+		main.play_sfx("alarm")
+
+
+func _clear_drops() -> void:
+	for c in _crates:
+		if is_instance_valid(c["n"]):
+			(c["n"] as Node).queue_free()
+	_crates.clear()
+	for r in _rides:
+		if is_instance_valid(r):
+			if r.has_method("eject_all"):
+				r.eject_all()
+			(r as Node).queue_free()
+	_rides.clear()
+	if main != null and is_instance_valid(main) and main.is_inside_tree():
+		for pk in main.get_tree().get_nodes_in_group("bs_pickup"):
+			(pk as Node).queue_free()
+
+
+# ------------------------------------------------------------------ screen
+
+func _draw_ui() -> void:
+	if main == null or not is_instance_valid(main) or state == "build" or state == "awards":
+		return
+	var vs := _cv.get_viewport_rect().size
+	var f := UI.font_title()
+	var cx := vs.x * 0.5
+	if state == "intro" or state == "play":
+		var secs := int(ceil(t_left))
+		var col := Color("fff3a0") if secs > 10 else Color("ff5a7a")
+		var by := vs.y - 104.0   # bottom centre: the arena's floor, never over the action
+		UI.draw_rr(_cv, Rect2(cx - 120, by, 240, 92), Color(0.06, 0.08, 0.2, 0.8), 18)
+		UI.draw_text(_cv, f, Vector2(cx - 120, by + 56), "%d:%02d" % [int(secs / 60.0), secs % 60], 58, col, 10, HORIZONTAL_ALIGNMENT_CENTER, 240)
+		UI.draw_text(_cv, f, Vector2(cx - 160, by + 84), "FIRST TO %d BONKS" % WIN, 22, Color(1, 1, 1, 0.9), 6, HORIZONTAL_ALIGNMENT_CENTER, 320)
+		if state == "play" and _t < 0.9:
+			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.45), "BONK!", 120, Color("ff7a5a"), 16, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+		if state == "intro":
+			var nm := str(main.mission.get("subtitle"))
+			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.42), "PILLOW BRAWL!", 96, Color("fff3a0"), 14, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.42 + 70), nm, 48, Color("9ad7f5"), 10, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+		return
+	# scoreboard
+	_cv.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.02, 0.08, 0.55))
+	var w := 760.0
+	var rows: Array = []
+	for p in main.players:
+		rows.append(p)
+	rows.sort_custom(func(a, b): return int(bonks.get(int(a.slot), 0)) > int(bonks.get(int(b.slot), 0)))
+	var h := 250.0 + rows.size() * 74.0
+	var r := Rect2(cx - w * 0.5, vs.y * 0.5 - h * 0.5, w, h)
+	UI.draw_rr(_cv, r.grow(6), Color("f4efe2"), 28)
+	UI.draw_rr(_cv, r, Color(0.07, 0.09, 0.22), 24)
+	var head := "ROUND OVER!"
+	var hcol := Color("fff3a0")
+	if winners.size() == 1:
+		var wp = _player_of(int(winners[0]))
+		head = "P%d WINS!" % (int(winners[0]) + 1)
+		if wp != null:
+			hcol = wp.color
+	elif winners.size() > 1 and int(bonks.get(int(winners[0]), 0)) > 0:
+		head = "IT'S A TIE!"
+	UI.draw_text(_cv, f, Vector2(r.position.x, r.position.y + 70), head, 64, hcol, 12, HORIZONTAL_ALIGNMENT_CENTER, w)
+	var y := r.position.y + 112
+	for i in rows.size():
+		var p = rows[i]
+		var sl := int(p.slot)
+		var rr := Rect2(r.position.x + 40, y, w - 80, 62)
+		UI.draw_rr(_cv, rr, Color(1, 1, 1, 0.07), 14)
+		UI.draw_rr(_cv, Rect2(rr.position.x + 10, rr.position.y + 10, 42, 42), p.color, 10)
+		UI.draw_text(_cv, f, Vector2(rr.position.x + 10, rr.position.y + 42), "P%d" % (sl + 1), 24, Color.WHITE, 6, HORIZONTAL_ALIGNMENT_CENTER, 42)
+		var crown := " ★" if winners.has(sl) and int(bonks.get(sl, 0)) > 0 else ""
+		UI.draw_text(_cv, f, Vector2(rr.position.x + 70, rr.position.y + 44), "%d BONKS%s" % [int(bonks.get(sl, 0)), crown], 36, p.color.lightened(0.2), 8)
+		UI.draw_text(_cv, f, Vector2(rr.position.x + 360, rr.position.y + 42), "got bonked %d" % int(kos.get(sl, 0)), 26, Color(1, 1, 1, 0.75), 6, HORIZONTAL_ALIGNMENT_RIGHT, rr.size.x - 380)
+		y += 74
+	var mx := r.position.x + 40
+	var mw := (w - 80) / MENU.size()
+	for i in MENU.size():
+		var br := Rect2(mx + i * mw + 8, r.end.y - 92, mw - 16, 60)
+		var on := i == menu_sel
+		UI.draw_rr(_cv, br, Color("ffd23f") if on else Color(1, 1, 1, 0.1), 14)
+		UI.draw_text(_cv, f, Vector2(br.position.x, br.position.y + 42), str(MENU[i][1]), 30, Color(0.08, 0.05, 0.12) if on else Color.WHITE, 0 if on else 6, HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
+	if _over_t >= 1.0:
+		var gx := cx - 120.0
+		gx += UI.draw_glyph(_cv, "ok", Vector2(gx, r.end.y + 34), 34) + 8
+		UI.draw_text(_cv, f, Vector2(gx, r.end.y + 46), "choose   ↑↓ move", 26, Color.WHITE, 6)
+
+
+func _player_of(sl: int) -> Node:
+	for p in main.players:
+		if int(p.slot) == sl:
+			return p
+	return null
+
+
+## The title calls this when only one player joined the brawl lobby.
+static func need_friends(host: Node) -> void:
+	var l := UI.label("PILLOW BRAWL needs 2+ players: grab a friend (a pad or the keyboard)!", 34, Color("fff3a0"), 8)
+	l.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.position = Vector2(-700, -150)
+	l.size = Vector2(1400, 60)
+	host.add_child(l)
+	host.get_tree().create_timer(3.5).timeout.connect(l.queue_free)

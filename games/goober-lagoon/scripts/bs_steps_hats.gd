@@ -1,0 +1,305 @@
+extends RefCounted
+## HATS tests (`-- --steps=hats`). Uses TEST save files (never the player's hats, profile or friends).
+##   - the catalog: ~20 hats + 4 skins; every hat builds; free / earned / Lab-bought rules
+##   - every hero (roster + secret) wears a hat on its Head: centred on the head top, sensible
+##     scale, follows Big Head; every skin recolours every hero but keeps the slot colour
+##   - unlocks: feats, friends found, runs won, true finale; buying spends Goo Jars once
+##   - picks are saved per hero (reload from disk), locked picks read back as none/classic,
+##     bs_heroes.build wears the pick (so in-game / lineup / podium / brawl all show it)
+##   - the lobby: ▲ to the HAT / SKIN rows, ◀ ▶ changes + saves, ▼▼ back, ▼ = P1 difficulty
+##   - the Slop Lab HATS page: ✕ buys a hat with jars
+## Shots (--bsshot): hats_lobby, hats_lab.
+
+const TEST_HATS := "user://bioslop_hats_TEST.json"
+const TEST_META := "user://bioslop_meta_HATSTEST.json"
+const TEST_FRIENDS := "user://bioslop_friends_HATSTEST.json"
+
+
+class Poller extends Node:
+	var pads
+
+	func _process(delta: float) -> void:
+		if pads != null:
+			pads.poll(minf(delta, 0.1))
+
+
+static func _tap(t, pads, key: String, dev: int = -1) -> void:
+	pads.press(dev, key, 1)
+	var n := 0
+	while n < 60 and ((pads.fake.get(dev, {}) as Dictionary).has(key)):
+		await t.main.get_tree().process_frame
+		n += 1
+	await t.main.get_tree().process_frame
+	await t.main.get_tree().process_frame
+
+
+static func run(t) -> void:
+	var Hats = load("res://scripts/bs_hats.gd")
+	var Meta = load("res://scripts/bs_meta.gd")
+	var G = load("res://scripts/bs_grotto.gd")
+	var H = load("res://scripts/bs_heroes.gd")
+	var R = load("res://scripts/bs_roster.gd")
+	var MH = load("res://scripts/bs_meta_heroes.gd") if ResourceLoader.exists("res://scripts/bs_meta_heroes.gd") else null
+	var old_hats: String = Hats.save_path
+	var old_meta: String = Meta.path
+	var old_friends: String = G.save_path
+	Hats.save_path = TEST_HATS
+	Hats.reset_save()
+	Meta.path = TEST_META
+	Meta.reset()
+	G.save_path = TEST_FRIENDS
+	G.reset_save()
+	await t.start(1, "easy", 0)
+
+	# ---------------------------------------------------------- catalog
+	var hats: Array = Hats.hat_ids()
+	t.ok(hats[0] == "none" and hats.size() - 1 >= 18 and hats.size() - 1 <= 24, "hats: %d hats in the catalog (+ none)" % (hats.size() - 1))
+	t.ok(Hats.skin_ids()[0] == "classic" and Hats.SKINS.size() >= 4 and Hats.SKINS.size() <= 5, "hats: classic + %d colour swaps" % (Hats.SKINS.size() - 1))
+	var free := []
+	var earned := []
+	var bought := []
+	for h in Hats.HATS:
+		var how: Dictionary = h["how"]
+		if how.is_empty():
+			free.append(h["id"])
+		elif how.has("jars"):
+			bought.append(h["id"])
+		else:
+			earned.append(h["id"])
+	t.ok(free.size() >= 4 and earned.size() >= 6 and bought.size() >= 6, "hats: %d free, %d earned, %d in the Lab" % [free.size(), earned.size(), bought.size()])
+	var bad_build := []
+	for id in hats:
+		var hm: Node3D = Hats.HM.build(str(id))
+		var meshes := 0
+		var st: Array = [hm]
+		while not st.is_empty():
+			var n: Node = st.pop_back()
+			if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+				meshes += 1
+			st.append_array(n.get_children())
+		if (id != "none" and meshes == 0) or (id == "none" and meshes != 0):
+			bad_build.append(id)
+		hm.free()
+	t.ok(bad_build.is_empty(), "hats: every hat builds a model %s" % str(bad_build))
+	var no_how := []
+	for id in hats + Hats.skin_ids():
+		if Hats.how_text(str(id)) == "???":
+			no_how.append(id)
+	t.ok(no_how.is_empty(), "hats: every hat/skin says how to get it %s" % str(no_how))
+
+	# ---------------------------------------------------------- fit on every hero
+	var ids: Array = R.ids().duplicate()
+	if MH != null:
+		for e in MH.ROSTER:
+			ids.append(str(e["id"]))
+	var root := Node3D.new()
+	t.main.add_child(root)
+	var fit_bad := []
+	var big_bad := []
+	var skin_bad := []
+	var slot_bad := []
+	for i in ids.size():
+		var id := str(ids[i])
+		var col: Color = R.SLOT_COLORS[i % 4]
+		var rig: Node3D = H.build(id, col)
+		root.add_child(rig)
+		rig.position = Vector3(i * 3.0, 0, 0)
+		Hats.dress(rig, "crown", "classic", col)
+		var head: Node3D = rig.get("head")
+		var hat: Node3D = head.get_node_or_null("Hat") if head != null else null
+		if hat == null:
+			fit_bad.append(id + ":nohat")
+			continue
+		var a: Dictionary = Hats.anchor(rig)
+		var hm := head.get_node_or_null("HeadMesh") as MeshInstance3D
+		if hm != null:
+			var bb: AABB = hm.transform * hm.mesh.get_aabb()
+			var hp: Vector3 = hat.position
+			if absf(hp.y - bb.end.y) > 0.2 or absf(hp.x - bb.get_center().x) > 0.2 or float(a["scale"]) < 0.55 or float(a["scale"]) > 1.35:
+				fit_bad.append("%s y%.2f/top%.2f s%.2f" % [id, hp.y, bb.end.y, float(a["scale"])])
+		# Big Head: the hat rides the head
+		var g0: float = hat.global_transform.basis.get_scale().x
+		rig.set_head_scale(2.0)
+		var g1: float = hat.global_transform.basis.get_scale().x
+		rig.set_head_scale(1.0)
+		if absf(g1 / maxf(0.001, g0) - 2.0) > 0.05:
+			big_bad.append(id)
+		# skins: something changes, the slot colour stays
+		for sid in ["berry", "mint", "midnight"]:
+			Hats.dress(rig, "crown", sid, col)
+			var changed := 0
+			var slot_left := 0
+			for mi in Hats._body_meshes(rig):
+				var orig: Mesh = mi.get_meta("bs_skin_orig") if mi.has_meta("bs_skin_orig") else mi.mesh
+				if not (orig is ArrayMesh) or not ((mi as MeshInstance3D).mesh is ArrayMesh):
+					continue
+				var c0: PackedColorArray = (orig as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+				var c1: PackedColorArray = ((mi as MeshInstance3D).mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+				for k in mini(c0.size(), c1.size()):
+					if not c0[k].is_equal_approx(c1[k]):
+						changed += 1
+					elif c0[k].is_equal_approx(col):
+						slot_left += 1
+			if changed < 20:
+				skin_bad.append("%s/%s:%d" % [id, sid, changed])
+			if slot_left == 0 and sid == "berry":
+				slot_bad.append(id)
+		Hats.dress(rig, "none", "classic", col)
+		if head.get_node_or_null("Hat") != null:
+			fit_bad.append(id + ":hat stayed")
+	t.ok(fit_bad.is_empty(), "hats: a hat sits on top of all %d heroes' heads %s" % [ids.size(), str(fit_bad)])
+	t.ok(big_bad.is_empty(), "hats: hats grow with Big Head %s" % str(big_bad))
+	t.ok(skin_bad.is_empty(), "hats: every skin recolours every hero %s" % str(skin_bad))
+	t.ok(slot_bad.is_empty(), "hats: the slot colour survives a skin %s" % str(slot_bad))
+	root.queue_free()
+
+	# ---------------------------------------------------------- unlocks
+	t.ok(Hats.is_unlocked("propeller") and Hats.is_unlocked("none") and not Hats.is_unlocked("crown") and not Hats.is_unlocked("duck"), "hats: a fresh profile has only the free hats")
+	t.ok(Hats.unlocked_skins() == ["classic", "berry"], "hats: free skins %s" % str(Hats.unlocked_skins()))
+	Meta.load_profile()["stats"]["clears"] = 1
+	Meta.load_profile()["stats"]["runs"] = 5
+	t.ok(Hats.is_unlocked("crown") and Hats.is_unlocked("cake") and not Hats.is_unlocked("bucket"), "hats: runs won / played unlock the crown + cake")
+	Meta.load_profile()["stats"]["true_clears"] = 1
+	Meta.load_profile()["feats"]["popcorn"] = true
+	Meta.load_profile()["feats"]["hat_trick"] = true
+	t.ok(Hats.is_unlocked("bucket") and Hats.is_unlocked("viking") and Hats.is_unlocked("stack") and not Hats.is_unlocked("halo"), "hats: the true finale + feats unlock theirs")
+	G.mark_found("pip")
+	t.ok(Hats.is_unlocked("pip") and not Hats.is_unlocked("mint"), "hats: finding Pip's grotto unlocks the Pip hat")
+	G.mark_found("purl")
+	G.mark_found("sock")
+	t.ok(Hats.is_unlocked("mint"), "hats: 3 grotto friends unlock the Minty skin")
+	t.ok(not Hats.can_buy("duck") and not Hats.buy("duck"), "hats: no jars, no duck")
+	Meta.add_jars(100)
+	var ok_buy: bool = Hats.buy("duck")
+	t.ok(ok_buy and Hats.is_unlocked("duck") and int(Meta.jars()) == 60, "hats: buying the duck spends 40 jars (%d left)" % int(Meta.jars()))
+	t.ok(not Hats.buy("duck") and int(Meta.jars()) == 60, "hats: you can't buy it twice")
+	t.ok(not Hats.buy("crown"), "hats: earned hats aren't for sale")
+
+	# ---------------------------------------------------------- picks + bs_heroes.build
+	Hats.set_pick("zip", "crown", "berry")
+	Hats.set_pick("granny", "wizard", "midnight")   # both locked: read back as none / classic
+	Hats.reload_save()
+	var pz: Dictionary = Hats.pick("zip")
+	t.ok(pz["hat"] == "crown" and pz["skin"] == "berry", "hats: the pick survives a reload from disk %s" % str(pz))
+	var pg: Dictionary = Hats.pick("granny")
+	t.ok(pg["hat"] == "none" and pg["skin"] == "classic", "hats: a locked pick reads back as none/classic %s" % str(pg))
+	var f := FileAccess.open(TEST_HATS, FileAccess.READ)
+	var j = JSON.parse_string(f.get_as_text()) if f != null else null
+	if f != null:
+		f.close()   # (an open handle would block the next atomic save on Windows)
+	t.ok(j is Dictionary and (j["picks"] as Dictionary).has("zip") and (j["owned"] as Dictionary).has("duck") and not FileAccess.file_exists(TEST_HATS + ".tmp"), "hats: the save is valid JSON, no temp left over")
+	var zr: Node3D = H.build("zip", R.SLOT_COLORS[1])
+	var zh = zr.get("head")
+	t.ok(zh != null and (zh as Node3D).get_node_or_null("Hat") != null and str(zr.get_meta("bs_skin", "")) == "berry", "hats: bs_heroes.build wears the saved pick")
+	zr.free()
+	var br: Node3D = H.build("brassie", R.SLOT_COLORS[0])
+	t.ok((br.get("head") as Node3D).get_node_or_null("Hat") == null and not br.has_meta("bs_skin"), "hats: no pick = the hero as HEROES made them")
+	br.free()
+	if MH != null:
+		Hats.set_pick("slopling", "duck", "berry")
+		var sr: Node3D = H.build("slopling", R.SLOT_COLORS[2])
+		t.ok((sr.get("head") as Node3D).get_node_or_null("Hat") != null, "hats: secret heroes wear hats too")
+		sr.free()
+
+	# ---------------------------------------------------------- in-game: the player's model
+	for hid0 in ids:
+		Hats.set_pick(str(hid0), "propeller", "mint")
+	await t.start(1, "easy", 0)
+	var p: Node3D = t.player(0)
+	var rig_id := ""
+	var found_hat := false
+	var stk: Array = [p]
+	while not stk.is_empty():
+		var nn: Node = stk.pop_back()
+		if nn.get("head") is Node3D and nn.get("hero_id") != null:
+			rig_id = str(nn.get("hero_id"))
+			found_hat = (nn.get("head") as Node3D).get_node_or_null("Hat") != null and str(nn.get_meta("bs_skin", "")) == "mint"
+		stk.append_array(nn.get_children())
+	t.ok(found_hat, "hats: the player's hero (%s) wears its hat + skin in a run" % rig_id)
+	for hid0 in ids:
+		Hats.set_pick(str(hid0), "none", "classic")
+
+	# ---------------------------------------------------------- the lobby
+	var Pause = load("res://scripts/bs_pause.gd")
+	var pads = Pause.Pads.new()
+	var layer := CanvasLayer.new()
+	layer.layer = 60
+	t.main.add_child(layer)
+	var poll := Poller.new()
+	poll.pads = pads
+	poll.process_priority = -100
+	layer.add_child(poll)
+	var lb: Control = load("res://scripts/bs_lobby.gd").new()
+	lb.pads = pads
+	layer.add_child(lb)
+	lb.open()
+	await t.wait_phys(3)
+	await _tap(t, pads, "ok")
+	t.ok(lb.joined() == [0], "hats lobby: keyboard joins")
+	var hid: String = lb.hero_id(0)
+	var before: Dictionary = Hats.pick(hid)
+	await _tap(t, pads, "up")
+	t.ok(str(lb.slots[0]["row"]) == "skin", "hats lobby: ▲ goes to the SKIN row")
+	await _tap(t, pads, "up")
+	t.ok(str(lb.slots[0]["row"]) == "hat", "hats lobby: ▲ again goes to the HAT row")
+	await _tap(t, pads, "right")
+	var after: Dictionary = Hats.pick(hid)
+	t.ok(after["hat"] != before["hat"], "hats lobby: ▶ changes the hat (%s -> %s)" % [before["hat"], after["hat"]])
+	Hats.reload_save()
+	t.ok(str(Hats.pick(hid)["hat"]) == str(after["hat"]), "hats lobby: the pick is saved for %s (%s)" % [hid, str(Hats.pick(hid))])
+	var mdl = lb.slots[0]["model"]
+	var mh = mdl.get("head") if mdl != null else null
+	t.ok(mh != null and ((mh as Node3D).get_node_or_null("Hat") != null) == (str(after["hat"]) != "none"), "hats lobby: the preview model wears it")
+	await _tap(t, pads, "down")
+	await _tap(t, pads, "right")
+	t.ok(Hats.pick(hid)["skin"] != before["skin"], "hats lobby: ▼ + ▶ changes the skin (%s)" % str(Hats.pick(hid)["skin"]))
+	if t.shooting:
+		await t.wait_phys(20)
+		await t.shot("hats_lobby")
+	var d0: String = lb.difficulty
+	await _tap(t, pads, "down")
+	t.ok(str(lb.slots[0]["row"]) == "hero" and lb.difficulty == d0, "hats lobby: ▼ back to the hero row (difficulty unchanged)")
+	await _tap(t, pads, "down")
+	t.ok(lb.difficulty != d0, "hats lobby: ▼ on the hero row still flips P1's difficulty")
+	var h0: String = lb.hero_id(0)
+	await _tap(t, pads, "right")
+	t.ok(lb.hero_id(0) != h0, "hats lobby: ◀ ▶ on the hero row still picks the hero")
+	lb.close()
+	lb.queue_free()
+
+	# ---------------------------------------------------------- the Slop Lab HATS page
+	var lab: Control = load("res://scripts/bs_lab.gd").new()
+	layer.add_child(lab)
+	lab.open()
+	poll.pads = null   # the Lab polls its own pads
+	await t.wait_phys(3)
+	Meta.add_jars(100)
+	lab.page = 3
+	lab.on_tabs = false
+	var items: Array = Hats.lab_items()
+	lab.set_meta("hats_sel", items.find("bunny"))
+	await t.wait_phys(4)
+	var j0: int = int(Meta.jars())
+	await _tap(t, lab.pads, "ok")
+	t.ok(Hats.is_unlocked("bunny") and int(Meta.jars()) == j0 - 50, "hats lab: ✕ buys Bunny Ears (jars %d -> %d)" % [j0, int(Meta.jars())])
+	await _tap(t, lab.pads, "right")
+	t.ok(Hats.lab_sel(lab) == (items.find("bunny") + 1) % items.size(), "hats lab: ▶ moves the cursor")
+	if t.shooting:
+		await t.wait_phys(20)
+		await t.shot("hats_lab")
+	lab.set_meta("hats_sel", 0)
+	await _tap(t, lab.pads, "up")
+	t.ok(lab.on_tabs, "hats lab: ▲ on the top row goes back to the page tabs")
+	lab.close()
+	lab.queue_free()
+	layer.queue_free()
+
+	# clean up: test saves go, the real paths come back
+	for pth in [TEST_HATS, TEST_META, TEST_META + ".bak", TEST_FRIENDS]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(pth))
+	Hats.save_path = old_hats
+	Hats.reload_save()
+	Meta.path = old_meta
+	Meta.reload_profile()
+	G.save_path = old_friends
+	G.reload_save()

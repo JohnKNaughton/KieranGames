@@ -1,0 +1,200 @@
+extends RefCounted
+## BIOSLOP save file (SHELL): user://bioslop.json. Everything is static; the file is
+## read on demand and written atomically (temp file, then rename).
+##   {"version": 2, "unlocked": 1..6, "scores": [{name, score, mission, diff}],
+##    "runs": [{names: ["JKN", ...], heroes: [...], slots: [...], deaths, score, time, diff, date}],
+##    "party": [{slot, hero}], "diff": "easy"}
+## "runs" = BEST RUNS OF ALL TIME: finished runs (all 6 missions from Mission 1), fewest total
+## deaths first, ties by higher score, then faster time. Top 20. (v1 files simply gain [].)
+## Tests point `path` at a scratch file first.
+
+const MISSIONS := 6
+const SLOT_COLORS := [Color("ff5a5a"), Color("4fa3ff"), Color("5ed46a"), Color("ffd23f")]
+## Fallback mission names (the live mission's own title/subtitle win when it exists).
+const MISSION_NAMES := [["Slop Beach", "Sogsworth"], ["The Abyss Trench", "Down, down, down"], ["Launchpad Panic", "Up, up, up"],
+	["Orbital Slop Station", "Mind the airlocks"], ["Moon Colony", "Bouncy bouncy"], ["The Slop Core", "The big one"]]
+const TOP := 10
+const TOP_RUNS := 20
+
+static var path := "user://bioslop.json"
+
+
+static func defaults() -> Dictionary:
+	return {"version": 2, "unlocked": 1, "scores": [], "runs": [], "party": [], "diff": "easy"}
+
+
+static func load_data() -> Dictionary:
+	var d := defaults()
+	if not FileAccess.file_exists(path):
+		return d
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return d
+	var raw = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not (raw is Dictionary):
+		return d
+	var src: Dictionary = raw
+	d["unlocked"] = clampi(int(src.get("unlocked", 1)), 1, MISSIONS)
+	var sc: Array = []
+	if src.get("scores", []) is Array:
+		for e in src.get("scores", []):
+			if e is Dictionary:
+				sc.append({"name": str(e.get("name", "???")).substr(0, 3), "score": int(e.get("score", 0)),
+					"mission": int(e.get("mission", 1)), "diff": str(e.get("diff", "easy"))})
+	sc.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["score"]) > int(b["score"]))
+	d["scores"] = sc.slice(0, TOP)
+	var runs: Array = []
+	if src.get("runs", []) is Array:   # v1 files have none: migrate to []
+		for e in src.get("runs", []):
+			if e is Dictionary:
+				runs.append(_clean_run(e))
+	runs.sort_custom(_run_better)
+	d["runs"] = runs.slice(0, TOP_RUNS)
+	if src.get("party", []) is Array:
+		d["party"] = src.get("party", [])
+	d["diff"] = "arcade" if str(src.get("diff", "easy")) == "arcade" else "easy"
+	return d
+
+
+static func save_data(d: Dictionary) -> bool:
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(d, "\t"))
+	f.close()
+	var dir := DirAccess.open(path.get_base_dir())
+	if dir == null:
+		return false
+	if FileAccess.file_exists(path):
+		dir.remove(path.get_file())
+	return dir.rename(tmp.get_file(), path.get_file()) == OK
+
+
+static func unlocked() -> int:
+	return int(load_data()["unlocked"])
+
+
+## Reaching mission n (1..6, CORE's mission_idx) unlocks it in Mission Select.
+static func unlock(n_mission: int) -> void:
+	var d := load_data()
+	var n := clampi(n_mission, 1, MISSIONS)
+	if n > int(d["unlocked"]):
+		d["unlocked"] = n
+		save_data(d)
+
+
+static func _clean_run(e: Dictionary) -> Dictionary:
+	var names: Array = []
+	for n in (e.get("names", []) if e.get("names", []) is Array else []):
+		names.append(str(n).substr(0, 3))
+	var heroes: Array = []
+	for h in (e.get("heroes", []) if e.get("heroes", []) is Array else []):
+		heroes.append(str(h))
+	var slots: Array = []
+	for sl in (e.get("slots", []) if e.get("slots", []) is Array else []):
+		slots.append(int(sl))
+	return {"names": names, "heroes": heroes, "slots": slots, "deaths": int(e.get("deaths", 0)),
+		"score": int(e.get("score", 0)), "time": float(e.get("time", 0.0)),
+		"diff": "arcade" if str(e.get("diff", "easy")) == "arcade" else "easy", "date": int(e.get("date", 0))}
+
+
+## Sort order for best runs: fewest deaths, then higher score, then faster.
+static func _run_better(a: Dictionary, b: Dictionary) -> bool:
+	if int(a["deaths"]) != int(b["deaths"]):
+		return int(a["deaths"]) < int(b["deaths"])
+	if int(a["score"]) != int(b["score"]):
+		return int(a["score"]) > int(b["score"])
+	return float(a["time"]) < float(b["time"])
+
+
+static func runs() -> Array:
+	return load_data()["runs"]
+
+
+## Where a finished run would land (0-based), or -1 if it misses the top 20.
+static func run_rank(deaths: int, score: int, time: float) -> int:
+	var probe := {"deaths": deaths, "score": score, "time": time}
+	var rs: Array = runs()
+	for i in rs.size():
+		if _run_better(probe, rs[i]):
+			return i if i < TOP_RUNS else -1
+	return rs.size() if rs.size() < TOP_RUNS else -1
+
+
+## Adds a finished run; returns its rank (0-based) or -1.
+static func add_run(e: Dictionary) -> int:
+	var d := load_data()
+	var rs: Array = d["runs"]
+	var run := _clean_run(e)
+	if run["date"] == 0:
+		run["date"] = int(Time.get_unix_time_from_system())
+	var at := rs.size()
+	for i in rs.size():
+		if _run_better(run, rs[i]):
+			at = i
+			break
+	if at >= TOP_RUNS:
+		return -1
+	rs.insert(at, run)
+	d["runs"] = rs.slice(0, TOP_RUNS)
+	save_data(d)
+	return at
+
+
+static func scores() -> Array:
+	return load_data()["scores"]
+
+
+## True if `score` would make the top 10.
+static func is_high(score: int) -> bool:
+	if score <= 0:
+		return false
+	var sc: Array = scores()
+	return sc.size() < TOP or score > int(sc[sc.size() - 1]["score"])
+
+
+## Adds an entry; returns its rank (0-based) or -1 if it didn't make the table.
+static func add_score(nm: String, score: int, mission: int, diff: String) -> int:
+	var d := load_data()
+	var sc: Array = d["scores"]
+	var e := {"name": nm.substr(0, 3), "score": score, "mission": mission, "diff": diff}
+	var at := sc.size()
+	for i in sc.size():
+		if score > int(sc[i]["score"]):
+			at = i
+			break
+	if at >= TOP:
+		return -1
+	sc.insert(at, e)
+	d["scores"] = sc.slice(0, TOP)
+	save_data(d)
+	return at
+
+
+static func last_party() -> Array:
+	return load_data()["party"]
+
+
+static func last_diff() -> String:
+	return str(load_data()["diff"])
+
+
+## party: the lobby's entries ({slot, hero, ...}); only slot + hero are kept.
+static func remember_party(party: Array, diff: String) -> void:
+	var d := load_data()
+	var keep: Array = []
+	for e in party:
+		keep.append({"slot": int(e.get("slot", 0)), "hero": str(e.get("hero", ""))})
+	d["party"] = keep
+	d["diff"] = diff
+	save_data(d)
+
+
+## The hero slot N picked last time ("" if none).
+static func last_hero(slot: int) -> String:
+	for e in last_party():
+		if e is Dictionary and int(e.get("slot", -1)) == slot:
+			return str(e.get("hero", ""))
+	return ""

@@ -1,0 +1,252 @@
+extends Node3D
+## BIOSLOP effects (CORE). Pooled CPU particles drawn by two MultiMeshes (blobs and
+## confetti chips) plus a small pool of floating Label3D texts. No real lights.
+##   main.fx.explosion(at: Vector3, radius: float = 2.0)
+##   main.fx.goo(at, n = 12, col = slime green)    # goo burst (enemy pops)
+##   main.fx.confetti(at, n = 16)
+##   main.fx.spark(at, col)                         # bullet impact
+##   main.fx.muzzle(at, dir: Vector3, col)
+##   main.fx.puff(at, col = grey, n = 4)            # dust / smoke
+##   main.fx.splash(at)                             # water entry
+##   main.fx.text(at, text, col = white, size = 1.0)  # floating "+100", "1UP"
+##   main.fx.blob(at, vel, size, life, col, g = 0.0, size_end = 0.0, drag = 0.0)  # raw
+##   main.fx.chip(at, vel, size, life, col, g = 9.0)                              # raw
+
+const CAP_BLOB := 700
+const CAP_CHIP := 500
+const CAP_TEXT := 20
+
+const SH_BLOB := """
+shader_type spatial;
+render_mode unshaded, cull_back;
+void fragment() {
+	float f = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	ALBEDO = COLOR.rgb * mix(0.55, 1.18, smoothstep(0.0, 0.8, f));
+}
+"""
+const SH_CHIP := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+void fragment() {
+	ALBEDO = COLOR.rgb;
+}
+"""
+const CONFETTI := [Color("ff5a5a"), Color("4fa3ff"), Color("5ed46a"), Color("ffd23f"), Color("ff7ad9"), Color("ffffff")]
+
+var main: Node
+var blobs: Array = []
+var chips: Array = []
+var mm_b: MultiMesh
+var mm_c: MultiMesh
+var texts: Array = []
+var _ti := 0
+var _rng := RandomNumberGenerator.new()
+
+
+func _mm(mesh: Mesh, code: String) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sh := Shader.new()
+	sh.code = code
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mi.material_override = mat
+	mi.custom_aabb = AABB(Vector3(-100000, -100000, -50), Vector3(200000, 200000, 100))
+	add_child(mi)
+	return mm
+
+
+func _ready() -> void:
+	_rng.randomize()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 10
+	sm.rings = 5
+	mm_b = _mm(sm, SH_BLOB)
+	mm_b.instance_count = CAP_BLOB
+	mm_b.visible_instance_count = 0
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1, 1, 0.15)
+	mm_c = _mm(bm, SH_CHIP)
+	mm_c.instance_count = CAP_CHIP
+	mm_c.visible_instance_count = 0
+	for i in CAP_TEXT:
+		var l := Label3D.new()
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.fixed_size = false
+		l.pixel_size = 0.012
+		l.font_size = 64
+		l.outline_size = 18
+		l.outline_modulate = Color(0.1, 0.07, 0.13)
+		l.visible = false
+		l.render_priority = 10
+		l.outline_render_priority = 9
+		add_child(l)
+		texts.append({"l": l, "age": 0.0, "life": 0.0})
+
+
+func clear() -> void:
+	blobs.clear()
+	chips.clear()
+	for t in texts:
+		(t["l"] as Label3D).visible = false
+		t["life"] = 0.0
+	mm_b.visible_instance_count = 0
+	mm_c.visible_instance_count = 0
+
+
+func _rv(spd: float) -> Vector3:
+	var a := _rng.randf() * TAU
+	return Vector3(cos(a), sin(a), 0.0) * spd * _rng.randf_range(0.4, 1.0)
+
+
+func blob(at: Vector3, vel: Vector3, size: float, life: float, col: Color, g: float = 0.0, size_end: float = 0.0, drag: float = 0.0) -> void:
+	if blobs.size() >= CAP_BLOB:
+		blobs.pop_front()
+	blobs.append({"p": at, "v": vel, "s0": size, "s1": size_end, "life": life, "age": 0.0, "c": col, "g": g, "drag": drag})
+
+
+func chip(at: Vector3, vel: Vector3, size: float, life: float, col: Color, g: float = 9.0) -> void:
+	if chips.size() >= CAP_CHIP:
+		chips.pop_front()
+	chips.append({"p": at, "v": vel, "s": size, "life": life, "age": 0.0, "c": col, "g": g,
+		"rot": Vector3(_rng.randf() * TAU, _rng.randf() * TAU, 0), "spin": Vector3(_rng.randf_range(-9, 9), _rng.randf_range(-9, 9), _rng.randf_range(-4, 4))})
+
+
+func explosion(at: Vector3, radius: float = 2.0) -> void:
+	at.z = maxf(at.z, 0.3)
+	blob(at, Vector3.ZERO, radius * 0.3, 0.14, Color(1.5, 1.2, 0.55), 0.0, radius * 0.75)
+	var n := int(clampf(radius * 5.0, 6.0, 22.0))
+	for i in n:
+		var v := _rv(radius * 6.0)
+		var c := Color(1.4, 0.75, 0.2).lerp(Color(1.3, 0.3, 0.1), _rng.randf())
+		blob(at + v * 0.03, v, radius * _rng.randf_range(0.18, 0.32), _rng.randf_range(0.3, 0.55), c, -2.0, 0.0, 3.0)
+	for i in int(n * 0.5):
+		var v2 := _rv(radius * 2.0) + Vector3(0, 2.5, 0)
+		blob(at + Vector3(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.3, 0.5), -0.3) * radius, v2, radius * _rng.randf_range(0.25, 0.4), _rng.randf_range(0.6, 1.0), Color(0.42, 0.38, 0.45), -1.5, radius * 0.1, 1.5)
+	confetti(at, int(n * 0.6))
+
+
+func goo(at: Vector3, n: int = 12, col: Color = Color(0.45, 0.95, 0.3)) -> void:
+	for i in n:
+		var v := _rv(9.0) + Vector3(0, 5.0, 0)
+		blob(at, v, _rng.randf_range(0.16, 0.34), _rng.randf_range(0.5, 0.9), col.lerp(Color.WHITE, _rng.randf() * 0.2), 22.0, 0.04)
+	blob(at, Vector3.ZERO, 0.5, 0.18, col.lerp(Color.WHITE, 0.5), 0.0, 1.0)
+
+
+func confetti(at: Vector3, n: int = 16) -> void:
+	for i in n:
+		var v := _rv(8.0) + Vector3(0, 6.0, _rng.randf_range(-1.0, 1.5))
+		chip(at, v, _rng.randf_range(0.12, 0.22), _rng.randf_range(0.9, 1.5), CONFETTI[_rng.randi() % CONFETTI.size()], 11.0)
+
+
+func spark(at: Vector3, col: Color) -> void:
+	blob(at, Vector3.ZERO, 0.18, 0.08, col.lerp(Color(1.5, 1.5, 1.4), 0.5), 0.0, 0.42)
+	for i in 3:
+		blob(at, _rv(7.0), 0.07, 0.15, col, 10.0, 0.0)
+
+
+func muzzle(at: Vector3, dir: Vector3, col: Color) -> void:
+	blob(at + dir * 0.1, dir * 2.0, 0.3, 0.06, col.lerp(Color(1.6, 1.6, 1.4), 0.6), 0.0, 0.12)
+
+
+func puff(at: Vector3, col: Color = Color(0.85, 0.82, 0.8), n: int = 4) -> void:
+	for i in n:
+		blob(at + Vector3(_rng.randf_range(-0.3, 0.3), 0.05, 0.2), Vector3(_rng.randf_range(-1.5, 1.5), _rng.randf_range(0.4, 1.4), 0), _rng.randf_range(0.14, 0.24), _rng.randf_range(0.25, 0.45), col, 0.0, 0.02, 2.0)
+
+
+func splash(at: Vector3) -> void:
+	for i in 10:
+		var v := Vector3(_rng.randf_range(-3, 3), _rng.randf_range(4, 9), 0)
+		blob(at, v, _rng.randf_range(0.1, 0.22), _rng.randf_range(0.4, 0.7), Color(0.75, 0.92, 1.0), 20.0, 0.03)
+
+
+func text(at: Vector3, s: String, col: Color = Color.WHITE, size: float = 1.0) -> void:
+	var t: Dictionary = texts[_ti]
+	_ti = (_ti + 1) % CAP_TEXT
+	var l: Label3D = t["l"]
+	l.text = s
+	l.modulate = col
+	l.position = at + Vector3(0, 0, 1.0)
+	l.pixel_size = 0.012 * size
+	l.visible = true
+	t["age"] = 0.0
+	t["life"] = 1.0
+	t["y0"] = l.position.y
+
+
+func _physics_process(delta: float) -> void:
+	if main != null and main.get("paused"):
+		return
+	_step_blobs(delta)
+	_step_chips(delta)
+	for t in texts:
+		if float(t["life"]) <= 0.0:
+			continue
+		t["age"] = float(t["age"]) + delta
+		var l: Label3D = t["l"]
+		var k := float(t["age"]) / float(t["life"])
+		if k >= 1.0:
+			l.visible = false
+			t["life"] = 0.0
+			continue
+		l.position.y = float(t["y0"]) + 1.6 * (1.0 - pow(1.0 - k, 3.0))
+		l.modulate.a = 1.0 - clampf((k - 0.7) / 0.3, 0.0, 1.0)
+
+
+func _step_blobs(delta: float) -> void:
+	var keep: Array = []
+	for d in blobs:
+		d["age"] = float(d["age"]) + delta
+		if float(d["age"]) >= float(d["life"]):
+			continue
+		var v: Vector3 = d["v"]
+		v.y -= float(d["g"]) * delta
+		if float(d["drag"]) > 0.0:
+			v *= maxf(0.0, 1.0 - float(d["drag"]) * delta)
+		d["v"] = v
+		d["p"] = (d["p"] as Vector3) + v * delta
+		keep.append(d)
+	blobs = keep
+	var n := blobs.size()
+	mm_b.visible_instance_count = n
+	for i in n:
+		var d: Dictionary = blobs[i]
+		var k := float(d["age"]) / float(d["life"])
+		var s := lerpf(float(d["s0"]), float(d["s1"]), k)
+		mm_b.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s, s, s)), d["p"]))
+		mm_b.set_instance_color(i, d["c"])
+
+
+func _step_chips(delta: float) -> void:
+	var keep: Array = []
+	for d in chips:
+		d["age"] = float(d["age"]) + delta
+		if float(d["age"]) >= float(d["life"]):
+			continue
+		var v: Vector3 = d["v"]
+		v.y -= float(d["g"]) * delta
+		v *= maxf(0.0, 1.0 - 1.6 * delta)
+		d["v"] = v
+		d["p"] = (d["p"] as Vector3) + v * delta
+		d["rot"] = (d["rot"] as Vector3) + (d["spin"] as Vector3) * delta
+		keep.append(d)
+	chips = keep
+	var n := chips.size()
+	mm_c.visible_instance_count = n
+	for i in n:
+		var d: Dictionary = chips[i]
+		var s: float = d["s"]
+		var k := float(d["age"]) / float(d["life"])
+		if k > 0.75:
+			s *= 1.0 - (k - 0.75) / 0.25
+		var bs := Basis.from_euler(d["rot"]).scaled(Vector3(s, s, s))
+		mm_c.set_instance_transform(i, Transform3D(bs, d["p"]))
+		mm_c.set_instance_color(i, d["c"])

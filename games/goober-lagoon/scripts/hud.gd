@@ -2595,7 +2595,7 @@ func _title_main() -> void:
 		title_entries.append("runs")
 		if first:
 			title_idx = 1   # a returning player lands on Load Runs
-	title_entries.append_array(["johnbox", "settings", "credits", "quit"])
+	title_entries.append_array(["johnbox", "bioslop", "settings", "credits", "quit"])
 	title_idx = clampi(title_idx, 0, title_entries.size() - 1)
 	_draw_title()
 	_title_footer()
@@ -2607,7 +2607,7 @@ func _draw_title() -> void:
 	title_menu.visible = true
 	for c in title_menu.get_children():
 		c.queue_free()
-	var names := {"new": "Start new Goober Lagoon adventure", "runs": "Load Runs", "johnbox": "JohnBOX Games", "back": "Back", "settings": "Settings", "credits": "Credits", "quit": "Quit",
+	var names := {"new": "Start new Goober Lagoon adventure", "runs": "Load Runs", "johnbox": "JohnBOX Games", "bioslop": "BIOSLOP", "back": "Back", "settings": "Settings", "credits": "Credits", "quit": "Quit",
 		"yes_new": "Start a new adventure", "no_new": "Go back"}
 	if title_state == "confirm_new" or title_state == "runs":
 		var q := _label("Pick a run" if title_state == "runs" else "Your oldest listed run will drop off Load Runs.", 22, UI.GOLD_SOFT, 6)
@@ -2748,6 +2748,9 @@ func _title_activate() -> void:
 			_title_main()
 		"johnbox":
 			_open_johnbox()
+		"bioslop":   # BIOSLOP, the co-op run-and-gun (its own scene; it changes back to main.tscn when done)
+			if ResourceLoader.exists("res://scenes/bioslop.tscn"):
+				get_tree().change_scene_to_file("res://scenes/bioslop.tscn")
 		"new":
 			if title_runs.size() >= 3:
 				title_state = "confirm_new"

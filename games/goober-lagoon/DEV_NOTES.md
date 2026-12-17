@@ -19,6 +19,12 @@ Goober Lagoon ("Goober" for short; it was called Zeldo Air Amplifier / ZAA until
 - Godot: the Godot 4.6.2 console exe from your local install (the "Goober Playtest" shortcut points at it; see Play.bat).
 - Every launch uses `--audio-driver Dummy`. Add `--headless` unless you need pixels (screenshots).
 - Parse check: `--headless --audio-driver Dummy --path <proj> --quit` (exit 0, no "SCRIPT ERROR").
+  - This does NOT load BIOSLOP's `bs_*.gd` scripts (they're only loaded inside `scenes/bioslop.tscn`).
+  - Check each of them with `--headless --audio-driver Dummy --path <proj> --check-only --script res://scripts/<file>.gd`, or run `scenes/bs_test.tscn`.
+- BIOSLOP: read `BIOSLOP.md` (the contract, user decisions and Status notes) and `BIOSLOP_QUESTIONS.md`.
+  - Suite: `scenes/bs_test.tscn` (`-- --steps=core,shell,heroes,audio,foes,rides,levels_a,levels_b,levels_c,play,grotto,snacks,meta,bots`).
+  - Bot playtests: `scenes/bs_playtest.tscn -- --mission=N --bots=1..4 --diff=easy|arcade`.
+- Static funcs must never be named `reload`: a static `reload()` overrides `Script.reload` and wipes the script's static state.
 - Suites, each printing `==== X TEST DONE ====`:
 
   | Suite | Last green count | Notes |
