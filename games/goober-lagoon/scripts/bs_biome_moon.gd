@@ -125,6 +125,9 @@ static func monorail(B: Dictionary, x0: float, x1: float, y: float, z: float, gr
 		cyl(B, Vector3(x, (y + ground) * 0.5 - 0.4, z), 0.35, 0.55, y - ground - 0.8, Color("a8aebb"), Vector3.ZERO, false, 8)
 		box(B, Vector3(x, y - 0.9, z), Vector3(1.8, 0.4, 1.0), TEAL)
 		x += 14.0
+	# ART: footings, collar bands, cap braces, hazard bands and beam rivets
+	var Art = load("res://scripts/bs_art.gd")
+	Art.into(B["d"], Art.monorail_detail(x0, x1, y, z, ground, Color("a8aebb"), Color("7c8294")))
 
 
 ## A bubble-nosed monorail car (decor), length L, sitting on a beam at y.

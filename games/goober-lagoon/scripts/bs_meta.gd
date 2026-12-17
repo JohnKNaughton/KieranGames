@@ -25,7 +25,7 @@ extends RefCounted
 ## FEATS + MILESTONES
 ##   Meta.is_feat_done(id) -> bool,  Meta.feats_done() -> Array
 ##   Meta.slop_plus_unlocked() -> bool  (1 clear),  Meta.true_finale_unlocked() -> bool (3 clears)
-##   Meta.next_mission_after(idx) -> int  (6 -> 7 when the true finale is unlocked AND bs_m7.gd exists; else 0 = end)
+##   Meta.next_mission_after(idx) -> int  (6, the last chapter in SAVE.ORDER -> 7 when the true finale is unlocked AND bs_m7.gd exists; else 0 = end)
 ## RUN
 ##   Meta.mutators_owned() -> Array of mutator ids,  Meta.loadouts_owned() -> Array of unlock ids
 ##   Meta.run_cfg() -> {mutators: [], loadouts: [], slop_plus: bool}   (last picks, saved)
@@ -38,6 +38,7 @@ extends RefCounted
 ##       new_feats: [ids], gifts: [unlock ids], milestones: [ids], affordable: [unlock ids], summary}
 
 const Unlocks = preload("res://scripts/bs_unlocks.gd")
+const SAVE = preload("res://scripts/bs_save.gd")   # CORE: SAVE.ORDER / pos_of (the Dune chapters' campaign order)
 const VERSION := 1
 const MILESTONE_SLOP_PLUS := 1
 const MILESTONE_TRUE := 3
@@ -476,7 +477,8 @@ static func end_run(main: Node) -> Dictionary:
 
 
 static func mission_value(idx: int) -> int:
-	return 80 if idx >= 7 else 10 + 5 * maxi(idx, 1)
+	# by chapter POSITION (1, 8, 2, 9, 3 ... pay 15, 20, 25 ...); the true finale (7) pays 80
+	return 80 if idx == SAVE.FINALE else 10 + 5 * clampi(SAVE.pos_of(idx), 1, SAVE.count())
 
 
 ## The jar economy. Updates lifetime stats, feats, milestones and gifts; saves.
@@ -505,7 +507,7 @@ static func award_run(s: Dictionary) -> Dictionary:
 	if reached >= 1 and not cleared.has(reached) and prog > 0.0:
 		var pj := int(prog * mission_value(reached) * 0.6)
 		if pj > 0:
-			lines.append(["Mission %d progress %d%%" % [reached, int(prog * 100.0)], pj])
+			lines.append(["Mission %d progress %d%%" % [SAVE.pos_of(reached), int(prog * 100.0)], pj])
 			base += pj
 	var bj := int(s.get("bosses", 0)) * 15
 	if bj > 0:
@@ -576,7 +578,7 @@ static func award_run(s: Dictionary) -> Dictionary:
 	st["rescues"] = int(st["rescues"]) + int(s.get("rescues", 0))
 	st["friends"] = int(st["friends"]) + fn
 	st["missions"] = int(st["missions"]) + cleared.size()
-	st["best_mission"] = maxi(int(st["best_mission"]), reached)
+	st["best_mission"] = maxi(int(st["best_mission"]), SAVE.pos_of(reached))   # a chapter POSITION
 	if cleared.has(1):
 		st["m1_clears"] = int(st["m1_clears"]) + 1
 	var clears_before := int(st["clears"])

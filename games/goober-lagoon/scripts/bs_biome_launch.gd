@@ -55,12 +55,14 @@ static func fence(m: Node3D, x0: float, x1: float, y: float) -> void:
 
 
 static func stripes(m: Node3D, x0: float, x1: float, y: float) -> void:
-	var x := x0
-	var i := 0
-	while x < x1:
-		Toon.box(m, Vector3(0.9, 0.3, 0.06), YELLOW if i % 2 == 0 else INKY, Vector3(x + 0.45, y - 0.6, Kit.Z_FRONT + 0.06), Vector3(0, 0, 30), false)
-		x += 0.9
-		i += 1
+	# ART: one clean framed hazard band on the face just under the lip (was ~1 box per 0.9 m)
+	var Art = load("res://scripts/bs_art.gd")
+	var ab = Art.begin()
+	var z := Kit.Z_FRONT + 0.06
+	Art.bevel_box(ab, Vector3((x0 + x1) * 0.5, y - 0.6, z), Vector3(x1 - x0, 0.42, 0.06), INKY, INKY, 0.02, 0.0)
+	Art.hazard(ab, x0 + 0.05, y - 0.76, x1 - 0.05, y - 0.44, z + 0.035, YELLOW, INKY, 0.35)
+	var mi: MeshInstance3D = Art.out(m, ab, true, "HazardBand")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 static func hangar(m: Node3D, x0: float, x1: float, y: float, h: float, st: Dictionary, num: String) -> void:
@@ -73,6 +75,10 @@ static func hangar(m: Node3D, x0: float, x1: float, y: float, h: float, st: Dict
 	while x < x1 - 1.0:
 		Toon.box(m, Vector3(0.5, h, 0.4), wallc.lightened(0.12), Vector3(x, y + h * 0.5, -4.6), Vector3.ZERO, false)
 		x += 6.0
+	# ART: recessed bays, plates, a conduit and grime on the big back wall (one mesh)
+	var Art = load("res://scripts/bs_art.gd")
+	var wmi: MeshInstance3D = Art.out(m, Art.panel_wall(x0, x1, y, y + h, -4.75, wallc, int(x0 * 5.0) + 1, [], 6.0, false), true, "WallLook")
+	wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# roof truss (high, well above the action)
 	Toon.box(m, Vector3(w, 0.6, 5.0), wallc.darkened(0.2), Vector3(cx, y + h, -2.6), Vector3.ZERO, false)
 	x = x0 + 3.0

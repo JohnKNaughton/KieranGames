@@ -149,6 +149,11 @@ static func _trick_for(a: String) -> String:
 	return "ring"
 
 
+## Subclasses with their own model builder (DUNEFOES bs_dune_foe.gd) override this.
+func _build_model() -> Node3D:
+	return Models.build(kind)
+
+
 func _ready() -> void:
 	add_to_group("bs_hittable")
 	add_to_group("bs_enemy")
@@ -156,7 +161,7 @@ func _ready() -> void:
 	home = global_position
 	if opts.has("home_y"):
 		home.y = float(opts["home_y"])
-	model = Models.build(kind)
+	model = _build_model()
 	add_child(model)
 	body = model.get_node_or_null("Body")
 	pupils = body.find_child("Pupils", true, false) as Node3D

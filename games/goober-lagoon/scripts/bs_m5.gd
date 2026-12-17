@@ -93,6 +93,7 @@ func build_steps() -> Array:
 		_set_pieces,
 		_toys,
 		_grottos,
+		_art_dress,   # ART: Metal Slug set dressing behind the play plane (visual only)
 		func(): Kit.finish(self),
 		func(): _cheese = Moon.chaser(self, "cheese"),
 		_decor_far,
@@ -591,3 +592,10 @@ func _physics_process(delta: float) -> void:
 			var p3 := (e as Node3D).global_position
 			if late or not r.has_point(Vector2(p3.x, p3.y)) or p3.x < main.cam.lock_x0 + 1.5:
 				e.queue_free()
+
+
+# ------------------------------------------------------------------ ART (visual only)
+
+## set-dressing vignettes behind the play plane on this mission's Kit.ground runs
+func _art_dress() -> void:
+	Kit.Art.dress(self, -60.0, END_X, "moon", 1.0)

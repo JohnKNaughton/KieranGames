@@ -20,7 +20,7 @@ extends RefCounted
 ##   Instruments: gtr mute lead saw sq brass trumpet bone bass sub pad choir pluck organ surf bell stab
 
 const THEMES := ["title", "lobby", "m1", "m2", "m3", "m4", "m5", "m6", "boss", "finale", "clear", "gameover",
-	"true_boss", "m7", "lab", "draft", "friends", "brawl"]
+	"true_boss", "m7", "lab", "draft", "friends", "brawl", "dune", "citadel"]
 
 
 static func has_song(name: String) -> bool:
@@ -47,6 +47,8 @@ static func get_song(name: String) -> Dictionary:
 		"draft": return _draft()
 		"friends": return _friends()
 		"brawl": return _brawl()
+		"dune": return _dune()
+		"citadel": return _citadel()
 	return {}
 
 
@@ -304,6 +306,43 @@ static func _lab() -> Dictionary:
 		{"inst": "sq", "notes": mel, "vol": 0.34, "echo": [3, 0.3, 0.5]},
 		{"inst": "rink", "notes": mel, "oct": -1, "vol": 0.2, "pan": -0.25, "pass": [1]},
 		{"inst": "pad", "pat": "c...............", "low": 52, "vol": 0.18, "pass": [1]},
+	]}
+
+
+## D1 THE DUNE SEA: sweeping desert, goofy-epic. A low D drone, hand drums, a plucked
+## ostinato and a Hijaz-flavoured (D Eb F# G A Bb C) original melody on choir, with a
+## trombone doubling it on the second pass for the goofy side.
+static func _dune() -> Dictionary:
+	var mel := "D5:4 Eb5:2 F#5:2 G5:4 F#5:4 | Eb5:2 D5:2 Eb5:4 D5:8 | A5:4 Bb5:2 A5:2 G5:4 F#5:4 | G5:2 F#5:2 Eb5:4 D5:8 | " \
+		+ "D6:4 C6:2 Bb5:2 A5:4 G5:4 | F#5:2 G5:2 A5:4 F#5:8 | G5:2 A5:2 Bb5:2 A5:2 G5:2 F#5:2 Eb5:4 | D5:16"
+	return {"bpm": 96.0, "passes": 2, "gain": 0.85, "chords": "D Eb Gm D Gm D Cm D", "parts": [
+		{"drums": {"k": "x.....x...x.....", "T": "....x.......x.x.", "t": "..........x....x", "h": "..x...x...x...x."}, "vol": 0.42},
+		{"drums": {"m": "x..............."}, "vol": 0.4},
+		{"inst": "sub", "pat": "0...............", "low": 26, "vol": 0.5},
+		{"inst": "pad", "pat": "c...............", "low": 50, "vol": 0.2},
+		{"inst": "pluck", "pat": "0.1.2.1.0.1.2.1.", "low": 62, "vol": 0.17, "pan": -0.35},
+		{"inst": "choir", "notes": mel, "vol": 0.34, "pan": 0.1, "echo": [3, 0.3, 0.5]},
+		{"inst": "bone", "notes": mel, "oct": -1, "vol": 0.24, "pan": -0.2, "pass": [1]},
+		{"inst": "bell", "pat": "--4-----6-------", "low": 74, "vol": 0.08, "pan": 0.45, "pass": [1]},
+	]}
+
+
+## D2 SPICE CITADEL: an industrial refinery march (C minor). Marching snare, timpani booms,
+## muted chugs, an anvil "clank" and an original brass tune; the choir and power chords
+## join on the second pass.
+static func _citadel() -> Dictionary:
+	var mel := "C5:4 C5:2 Eb5:2 G5:4 F5:2 Eb5:2 | D5:4 Eb5:2 F5:2 G5:8 | Ab5:4 G5:2 F5:2 Eb5:4 D5:4 | C5:2 D5:2 Eb5:2 F5:2 G5:8 | " \
+		+ "C6:4 Bb5:2 Ab5:2 G5:4 Eb5:4 | F5:4 G5:2 Ab5:2 G5:8 | Ab5:2 G5:2 F5:2 Eb5:2 D5:4 B4:4 | C5:16"
+	return {"bpm": 112.0, "passes": 2, "gain": 0.85, "chords": "Cm G Ab Eb Cm Fm G Cm", "parts": [
+		{"drums": {"k": "x...x...x...x...", "s": "..x.x.xx..x.x.xg", "h": "x.x.x.x.x.x.x.x."}, "vol": 0.48},
+		{"drums": {"m": "x.......x.......", "c": _every(4)}, "vol": 0.38},
+		{"inst": "bass", "pat": "0.0.0.0.0.0.0.0.", "low": 36, "vol": 0.45},
+		{"inst": "mute", "pat": "0.00.00.0.00.00.", "low": 48, "vol": 0.22, "pan": -0.35},
+		{"inst": "stab", "pat": "c...c...c...c...", "low": 55, "vol": 0.18, "pan": 0.3},
+		{"inst": "bell", "pat": "....4.......4...", "low": 72, "vol": 0.08, "pan": 0.45},
+		{"inst": "brass", "notes": mel, "vol": 0.36, "pan": 0.05},
+		{"inst": "choir", "pat": "c...............", "low": 55, "vol": 0.18, "pass": [1]},
+		{"inst": "gtr", "pat": "p.......p.......", "low": 36, "double": true, "vol": 0.22, "pass": [1]},
 	]}
 
 

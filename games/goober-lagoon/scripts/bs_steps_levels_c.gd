@@ -20,7 +20,7 @@ static var real := false
 const FILE_BUDGET := 20400
 static var used := 0
 static var budget := 7000
-const WEIGHT := {5: 880.0, 6: 944.0, 7: 880.0}   # mission lengths (m), for the budget split
+const WEIGHT := {5: 880.0, 6: 944.0, 7: 880.0, 9: 760.0}   # mission lengths (m), for the budget split
 
 
 static func run(t) -> void:
@@ -32,8 +32,8 @@ static func run(t) -> void:
 			real = true
 	used = 0
 	var todo: Array = []
-	for idx in [5, 6, 7]:
-		if only == 0 or only == idx:
+	for idx in [5, 6, 7, 9]:
+		if (only == 0 and idx != 9) or only == idx:   # D2 (id 9) runs in its own step file: levels_d2
 			todo.append(idx)
 	for i in todo.size():
 		# a share of what's left, weighted by mission length (M6 is the longest); the bot run's
@@ -81,7 +81,7 @@ static func _mission(t, idx: int) -> void:
 	var ride_frames := 0
 	var next_shot: float = m.spawn.x - 1.0
 	var shot_i := 0
-	var want_ride: String = {5: "moon_buggy", 6: "mega_mech", 7: "jet_pod"}[idx]   # the test hero only boards the signature ride
+	var want_ride: String = {5: "moon_buggy", 6: "mega_mech", 7: "jet_pod", 9: "slop_camel"}[idx]   # the test hero only boards the signature ride
 	var max_frames := 21000 if real else budget - 200
 	if not real and main.get("mods") is Dictionary:
 		main.mods["move_speed"] = 1.8   # a brisk test hero so three missions fit the harness budget

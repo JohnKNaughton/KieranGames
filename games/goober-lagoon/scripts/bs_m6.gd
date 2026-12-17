@@ -114,6 +114,7 @@ func build_steps() -> Array:
 		_set_pieces,
 		_toys,
 		func(): load("res://scripts/bs_grotto.gd").place_mission(self, 6),
+		_art_dress,   # ART: Metal Slug set dressing behind the play plane (visual only)
 		func(): Kit.finish(self),
 		func(): _surge = Moon.chaser(self, "surge"),
 		_dec_far,
@@ -219,7 +220,7 @@ func _dec_city_trench() -> void:
 		Kit.prop(self, "coral", x, 0.0, -2.4)
 	Kit.prop(self, "bubble_jar", 272.0, 0.0, -3.0)
 	Kit.prop(self, "bubble_jar", 308.0, 0.0, -3.0)
-	Kit.block(self, 290.0, 0.0, 4.0, 2.0, stt)
+	Kit.block(self, 290.0, 0.0, 4.0, 1.0, stt)   # QA (bots b8): 1 m, one swim stroke clears it (2 m needed fast tapping)
 	Kit.platform(self, 256.0, 5.0, 6.0, stt)
 	Kit.platform(self, 276.0, 7.0, 6.0, stt)
 	Core.bubbles(B, 240.0, 330.0, 0.0, 13.0, -8.0, -1.5, 40, 33, Color("8affff"))
@@ -682,3 +683,11 @@ func _physics_process(delta: float) -> void:
 			var p3 := (e as Node3D).global_position
 			if late or not r.has_point(Vector2(p3.x, p3.y)) or p3.x < main.cam.lock_x0 + 1.5:
 				e.queue_free()
+
+
+# ------------------------------------------------------------------ ART (visual only)
+
+## set-dressing vignettes behind the play plane on this mission's Kit.ground runs
+func _art_dress() -> void:
+	for s in SECTIONS:
+		Kit.Art.dress(self, float(s[0]), float(s[1]), String(s[2]), 1.0)

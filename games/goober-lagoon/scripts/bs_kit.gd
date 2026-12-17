@@ -65,10 +65,14 @@ extends RefCounted
 ##                        does this itself); tagged nodes are never baked by finish
 ##   Kit.finish(m)        bake all plain static meshes under m into a few draw calls (call LAST
 ##                        in build_steps; crates/platforms/dummies are scripted and stay live)
+## LOOK: every solid/platform/crate/prop/backdrop is drawn by bs_art.gd (one mesh per piece, per-
+##   biome lips and faces). A mission can swap a recipe: st["art"] = {"lip": "deck", "face":
+##   "panels", "plat": "girder"} (see Art.look). Collision shapes here are unaffected.
 ## ======================================================================================
 
 const Toon = preload("res://scripts/toon.gd")
 const GM = preload("res://scripts/gfx_mesh.gd")
+const Art = preload("res://scripts/bs_art.gd")   # the scenery look (ART): bevels, seams, bolts, grime
 
 const Z_BACK := -3.5      # ground runs go from Z_BACK ...
 const Z_FRONT := 2.2      # ... to Z_FRONT
@@ -118,6 +122,14 @@ static func style(biome: String) -> Dictionary:
 				"ground": _c("5a2a4c"), "top": _c("9aff4f"), "rock": _c("40203a"), "plat": _c("7a3a6a"), "plat_top": _c("9aff4f"),
 				"wall": _c("6a3058"), "trim": _c("9aff4f"), "accent": _c("7dff4f"), "water": _c("6acc3a"),
 				"bg_near": _c("5a2048"), "bg_mid": _c("4a1a3c"), "bg_far": _c("3a1230"), "backdrop": "rocks", "ambient": 0.65}, true)
+		"desert":
+			# warm sand play plane vs a deep blue sky and cool mauve dunes behind (heroes pop);
+			# rock is a dark rust brown so worm-safe islands read apart from sand. D2: set
+			# st["backdrop"] = "spaceport" for the refinery / spaceport skyline.
+			s.merge({"sky_top": _c("2a64a8"), "sky_bot": _c("a9cfe6"), "fog": _c("c4b4c8"), "sun": Color(1.0, 0.92, 0.78), "sun_energy": 1.15,
+				"ground": _c("c4834a"), "top": _c("eeb866"), "rock": _c("6e3626"), "rock_top": _c("d9a27a"), "plat": _c("7a4a32"), "plat_top": _c("c98a5e"),
+				"wall": _c("a0623e"), "trim": _c("f6e2b8"), "accent": _c("ff7a1a"), "water": _c("3fa7d6"),
+				"bg_near": _c("96646a"), "bg_mid": _c("86769a"), "bg_far": _c("8494be"), "backdrop": "dunes", "ambient": 0.55}, true)
 	return s
 
 
@@ -205,17 +217,7 @@ static func ground(m: Node3D, x0: float, x1: float, top_y: float, st: Dictionary
 	var zd := Z_FRONT - Z_BACK
 	var zc := (Z_FRONT + Z_BACK) * 0.5
 	_shape_box(b, Vector3(w, d, zd + 4.0), Vector3((x0 + x1) * 0.5, top_y - d * 0.5, zc))
-	Toon.box(b, Vector3(w, d - 0.35, zd), st["ground"], Vector3((x0 + x1) * 0.5, top_y - 0.35 - (d - 0.35) * 0.5, zc))
-	Toon.box(b, Vector3(w + 0.1, 0.42, zd + 0.2), st["top"], Vector3((x0 + x1) * 0.5, top_y - 0.2, zc))
-	# chunky stripes / blocks on the front face so long runs read as motion
-	var n := int(w / 4.0)
-	var c2: Color = (st["ground"] as Color).darkened(0.12)
-	for i in n:
-		var bx := x0 + 2.0 + i * 4.0 + (1.0 if i % 2 == 0 else 0.0)
-		if bx > x1 - 1.0:
-			break
-		var hh := 0.5 + float((i * 7) % 5) * 0.25
-		Toon.box(b, Vector3(1.6, hh, 0.12), c2, Vector3(bx, top_y - 1.2 - float((i * 3) % 4) * 0.6, Z_FRONT + 0.04), Vector3.ZERO, false)
+	Art.ground_vis(b, x0, x1, top_y, d, st)
 	return b
 
 
@@ -234,43 +236,27 @@ static func slope(m: Node3D, x0: float, y0: float, x1: float, y1: float, st: Dic
 	sh.points = pts
 	cs.shape = sh
 	b.add_child(cs)
-	var bb := GM.begin()
-	var gc: Color = st["ground"]
-	var zf := Z_FRONT
-	var zb := Z_BACK
-	var y0d := y0 - 0.38
-	var y1d := y1 - 0.38
-	# front face
-	GM.quad(bb, Vector3(x0, yb, zf), Vector3(x0, y0d, zf), Vector3(x1, y1d, zf), Vector3(x1, yb, zf), gc)
-	var mesh := GM.commit(bb)
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = GM.vmat(true, true)
-	b.add_child(mi)
-	# the sloped top strip (a rotated box) in the top colour
-	var dx := x1 - x0
-	var dy := y1 - y0
-	var ln := sqrt(dx * dx + dy * dy)
-	var ang := atan2(dy, dx)
-	var top := Toon.box(b, Vector3(ln + 0.3, 0.42, Z_FRONT - Z_BACK + 0.2), st["top"], Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5 - 0.2, (Z_FRONT + Z_BACK) * 0.5))
-	top.rotation.z = ang
+	Art.slope_vis(b, x0, y0, x1, y1, yb, st)
 	return b
 
 
 static func block(m: Node3D, x: float, y: float, w: float, h: float, st: Dictionary, col = null) -> StaticBody3D:
+	return _block(m, x, y, w, h, st, col, false)
+
+
+static func _block(m: Node3D, x: float, y: float, w: float, h: float, st: Dictionary, col, is_wall: bool) -> StaticBody3D:
 	var b := _body(m)
 	b.name = "Block"
 	var c: Color = col if col is Color else st["rock"]
 	var zd := 2.6
 	_shape_box(b, Vector3(w, h, zd + 3.0), Vector3(x + w * 0.5, y + h * 0.5, 0))
-	Toon.box(b, Vector3(w, h, zd), c, Vector3(x + w * 0.5, y + h * 0.5, 0))
-	Toon.box(b, Vector3(w + 0.08, 0.3, zd + 0.08), st["top"], Vector3(x + w * 0.5, y + h - 0.15, 0))
+	Art.block_vis(b, x, y, w, h, st, c, zd, is_wall)
 	return b
 
 
 ## opts: {"walljump": true} makes it a climbable wall-jump wall (see shaft_wall)
 static func wall(m: Node3D, x: float, y: float, w: float, h: float, st: Dictionary, opts: Dictionary = {}) -> StaticBody3D:
-	var b := block(m, x, y, w, h, st, st["wall"])
+	var b := _block(m, x, y, w, h, st, st["wall"], true)
 	if bool(opts.get("walljump", false)):
 		_walljump_marks(b, x, y, w, h, st)
 	return b
@@ -284,18 +270,11 @@ static func shaft_wall(m: Node3D, x: float, y: float, w: float, h: float, st: Di
 
 static func _walljump_marks(b: StaticBody3D, x: float, y: float, w: float, h: float, st: Dictionary) -> void:
 	b.add_to_group("bs_walljump")
-	var c: Color = (st["accent"] as Color).lerp(Color(1, 1, 1), 0.25)
-	var n := int(h / 1.6)
-	for i in n:
-		var yy := y + 0.8 + i * 1.6
-		for sx in [x - 0.03, x + w + 0.03]:
-			Toon.box(b, Vector3(0.08, 0.5, 2.0), c, Vector3(sx, yy, 0.0), Vector3(0, 0, 0.6 if sx < x else -0.6), false)
+	Art.walljump_vis(b, x, y, w, h, st, 2.6)
 
 
 static func pit(m: Node3D, x0: float, x1: float, st: Dictionary) -> void:
-	var c: Color = (st["accent"] as Color).lerp(Color(0.3, 0.9, 0.3), 0.5).darkened(0.35)
-	var mi := Toon.box(m, Vector3(x1 - x0 + 2.0, 0.5, Z_FRONT - Z_BACK), c, Vector3((x0 + x1) * 0.5, -9.0, (Z_FRONT + Z_BACK) * 0.5), Vector3.ZERO, false)
-	mi.name = "PitGoo"
+	Art.pit_vis(m, x0, x1, st)
 
 
 # ------------------------------------------------------------------ jump-through
@@ -312,11 +291,8 @@ static func platform(m: Node3D, x: float, y: float, w: float, st: Dictionary, th
 	b.collision_mask = 0
 	p.add_child(b)
 	_shape_box(b, Vector3(w, 0.2, 3.0), Vector3(w * 0.5, -0.1, 0))
-	Toon.box(p, Vector3(w, thick, 2.2), st["plat"], Vector3(w * 0.5, -thick * 0.5 - 0.06, 0))
-	Toon.box(p, Vector3(w + 0.1, 0.14, 2.3), st["plat_top"], Vector3(w * 0.5, -0.07, 0))
-	# little support struts so it doesn't look like it floats (purely visual)
-	for sx in [0.4, w - 0.4]:
-		Toon.box(p, Vector3(0.18, 0.7, 0.18), (st["plat"] as Color).darkened(0.3), Vector3(sx, -thick - 0.35, -0.8), Vector3(0, 0, 0), false)
+	# one shared mesh per size/colour: deck, fascia, bolts and a shallow truss behind the plane
+	Art.place(p, Art.plat_mesh(w, thick, st), Vector3.ZERO, true, "PlatLook")
 	return p
 
 
@@ -406,6 +382,7 @@ static func barrel(m: Node3D, x: float, y: float) -> Node3D:
 
 class Crate extends Node3D:
 	const TN = preload("res://scripts/toon.gd")
+	const ART = preload("res://scripts/bs_art.gd")
 	var item := ""
 	var hp := 3.0
 	var boom := 0.0
@@ -432,17 +409,9 @@ class Crate extends Node3D:
 		vis = Node3D.new()
 		add_child(vis)
 		if boom > 0.0:
-			TN.cyl(vis, 0.55, 0.55, 1.2, Color("e84a3a"), Vector3(0, 0.6, 0))
-			TN.cyl(vis, 0.57, 0.57, 0.14, Color("ffd23f"), Vector3(0, 0.35, 0))
-			TN.cyl(vis, 0.57, 0.57, 0.14, Color("ffd23f"), Vector3(0, 0.85, 0))
-			TN.ball(vis, 0.3, Color("7dff4f"), Vector3(0, 1.22, 0), Vector3(1, 0.5, 1))
+			ART.place(vis, ART.barrel_mesh(), Vector3.ZERO, true, "BarrelLook")
 		else:
-			var wood := Color("c98a4a")
-			var dark := Color("8a5a2a")
-			TN.box(vis, Vector3(size, size, size), wood, Vector3(0, size * 0.5, 0))
-			for yy in [0.12, size - 0.12]:
-				TN.box(vis, Vector3(size + 0.04, 0.16, size + 0.04), dark, Vector3(0, yy, 0), Vector3.ZERO, false)
-			TN.box(vis, Vector3(0.16, size * 1.25, 0.06), dark, Vector3(0, size * 0.5, size * 0.5 + 0.02), Vector3(0, 0, 45), false)
+			ART.place(vis, ART.crate_mesh(size), Vector3.ZERO, true, "CrateLook")
 			if item != "":
 				var l := Label3D.new()
 				l.text = "?"
@@ -451,7 +420,7 @@ class Crate extends Node3D:
 				l.outline_size = 16
 				l.modulate = Color("ffd23f")
 				l.outline_modulate = Color(0.1, 0.07, 0.13)
-				l.position = Vector3(0, size * 0.5, size * 0.5 + 0.06)
+				l.position = Vector3(0, size * 0.5, size * 0.5 + 0.1)
 				vis.add_child(l)
 
 	func bs_box() -> Rect2:
@@ -684,7 +653,9 @@ static func zone(m: Node3D, kind: String, rect: Rect2) -> void:
 static func backdrop(m: Node3D, st: Dictionary, x0: float, x1: float, kind: String = "") -> void:
 	var k := kind if kind != "" else String(st.get("backdrop", "hills"))
 	var fog: Color = st["fog"]
-	var layers := [[-18.0, st["bg_near"], 1.0, 0.12], [-40.0, st["bg_mid"], 1.7, 0.3], [-85.0, st["bg_far"], 3.0, 0.5]]
+	# near / mid / far: each farther layer is hazier (toward the fog colour) and calmer, so the
+	# play plane stays the most saturated, highest-contrast layer
+	var layers := [[-18.0, st["bg_near"], 1.0, 0.22], [-40.0, st["bg_mid"], 1.7, 0.4], [-85.0, st["bg_far"], 3.0, 0.58]]
 	for li in layers.size():
 		var L: Array = layers[li]
 		var z: float = L[0]
@@ -693,17 +664,10 @@ static func backdrop(m: Node3D, st: Dictionary, x0: float, x1: float, kind: Stri
 		# parallax: farther layers span a wider x range so they cover the view
 		var span0 := x0 - 20.0 * sc
 		var span1 := x1 + 20.0 * sc
-		var b := GM.begin()
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash(k) + li * 977
-		var x := span0
-		while x < span1:
-			var w := rng.randf_range(4.0, 9.0) * sc
-			_silhouette(b, k, x, w, z, sc, col, rng)
-			x += w * rng.randf_range(0.7, 1.15)
+		var b = Art.backdrop_layer(k, li, span0, span1, z, sc, col, fog, st, hash(k) + li * 977)
 		var mi := MeshInstance3D.new()
-		mi.mesh = GM.commit(b)
-		mi.material_override = GM.vmat(false)
+		mi.mesh = b.commit()
+		mi.material_override = Art.near_mat() if li == 0 else Art.haze_mat()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.name = "Backdrop%d" % li
 		m.add_child(mi)
@@ -809,66 +773,20 @@ static func prop(m: Node3D, kind: String, x: float, y: float, z: float = -2.5, s
 	n.name = "Prop_" + kind
 	n.add_to_group("bs_cam_fade")   # fades if it ever hides a hero (only matters in front)
 	m.add_child(n)
+	# one cached, detailed mesh per kind (was ~4-14 separate parts); glowing bits stay separate
+	var pm: ArrayMesh = Art.prop_mesh(kind)
+	if pm != null:
+		Art.place(n, pm, Vector3.ZERO, true, "PropLook")
 	match kind:
-		"palm":
-			Toon.cyl(n, 0.16, 0.26, 5.0, Color("a07a4a"), Vector3(0.3, 2.5, 0), Vector3(0, 0, -7))
-			for i in 6:
-				var a := float(i) / 6.0 * 360.0
-				var leaf := Toon.box(n, Vector3(2.6, 0.12, 0.7), Color("4fae4a"), Vector3(0.6, 5.0, 0), Vector3(0, a, -22))
-				leaf.position += Vector3(cos(deg_to_rad(a)) * 1.1, 0, -sin(deg_to_rad(a)) * 1.1)
-			Toon.ball(n, 0.25, Color("6a4a2a"), Vector3(0.55, 4.8, 0.2))
-		"rock":
-			Toon.ball(n, 1.0, Color("8a8478"), Vector3(0, 0.45, 0), Vector3(1.3, 0.75, 1.0))
-		"barrel":
-			Toon.cyl(n, 0.45, 0.45, 1.1, Color("4a8ac8"), Vector3(0, 0.55, 0))
-			Toon.cyl(n, 0.47, 0.47, 0.12, Color("2a4a6a"), Vector3(0, 0.3, 0))
-			Toon.cyl(n, 0.47, 0.47, 0.12, Color("2a4a6a"), Vector3(0, 0.8, 0))
-		"pipe":
-			Toon.cyl(n, 0.4, 0.4, 6.0, Color("7a8a8a"), Vector3(0, 3.0, 0))
-			Toon.cyl(n, 0.5, 0.5, 0.3, Color("c9a45a"), Vector3(0, 1.2, 0))
-			Toon.cyl(n, 0.5, 0.5, 0.3, Color("c9a45a"), Vector3(0, 4.8, 0))
 		"lamp":
-			Toon.cyl(n, 0.08, 0.12, 3.6, Color("3a3a40"), Vector3(0, 1.8, 0))
 			var bulb := Toon.ball(n, 0.32, Color("ffe08a"), Vector3(0, 3.7, 0))
 			bulb.material_override = Toon.mat(Color("ffe08a"), true, 1.6)
-		"girder":
-			Toon.box(n, Vector3(0.4, 8.0, 0.4), Color("c24a3a"), Vector3(-0.8, 4.0, 0))
-			Toon.box(n, Vector3(0.4, 8.0, 0.4), Color("c24a3a"), Vector3(0.8, 4.0, 0))
-			for i in 4:
-				Toon.box(n, Vector3(2.2, 0.22, 0.22), Color("c24a3a"), Vector3(0, 1.0 + i * 2.0, 0), Vector3(0, 0, 40 if i % 2 == 0 else -40))
-		"coral":
-			for i in 4:
-				Toon.cyl(n, 0.08, 0.18, 1.2 + i * 0.3, Color("ff7a9a").lerp(Color("ffb05a"), i / 4.0), Vector3(i * 0.3 - 0.45, 0.6 + i * 0.15, 0), Vector3(0, 0, -20 + i * 14))
-				Toon.ball(n, 0.2, Color("ffd0e0"), Vector3(i * 0.3 - 0.45 - sin(deg_to_rad(-20 + i * 14)) * (0.6 + i * 0.15), 1.2 + i * 0.3, 0))
 		"antenna":
-			Toon.cyl(n, 0.06, 0.14, 5.0, Color("a8adb5"), Vector3(0, 2.5, 0))
-			Toon.cyl(n, 1.0, 0.1, 0.5, Color("e0e4ea"), Vector3(0, 5.0, 0), Vector3(30, 0, 0))
 			var tip := Toon.ball(n, 0.14, Color("ff4a4a"), Vector3(0, 5.4, 0))
 			tip.material_override = Toon.mat(Color("ff4a4a"), true, 2.0)
-		"sign_post":
-			Toon.cyl(n, 0.08, 0.08, 2.0, Color("8a5a2a"), Vector3(0, 1.0, 0))
-			Toon.box(n, Vector3(1.6, 0.8, 0.12), Color("e8d0a0"), Vector3(0, 2.0, 0))
-		"column":
-			Toon.cyl(n, 0.55, 0.65, 7.0, Color("d8c9a0"), Vector3(0, 3.5, 0), Vector3.ZERO, true, 10)
-			Toon.box(n, Vector3(1.6, 0.4, 1.6), Color("c9a45a"), Vector3(0, 7.1, 0))
-			Toon.box(n, Vector3(1.6, 0.4, 1.6), Color("c9a45a"), Vector3(0, 0.2, 0))
 		"bubble_jar":
-			Toon.cyl(n, 0.7, 0.7, 2.0, Color("2a3a40"), Vector3(0, 0.25, 0))
 			var g := Toon.ball(n, 0.75, Color("7adfff"), Vector3(0, 1.8, 0), Vector3(1, 1.4, 1))
 			g.material_override = Toon.mat(Color("7adfff"), true, 0.5)
-		"cone":
-			Toon.cyl(n, 0.05, 0.35, 0.8, Color("ff7a2a"), Vector3(0, 0.4, 0))
-			Toon.cyl(n, 0.2, 0.26, 0.14, Color("ffffff"), Vector3(0, 0.4, 0))
-		"tank":
-			Toon.cyl(n, 1.2, 1.2, 4.0, Color("dfe3ea"), Vector3(0, 2.0, 0))
-			Toon.ball(n, 1.2, Color("dfe3ea"), Vector3(0, 4.0, 0), Vector3(1, 0.5, 1))
-			Toon.cyl(n, 1.22, 1.22, 0.4, Color("ff8a2a"), Vector3(0, 2.6, 0))
-		"crater":
-			Toon.cyl(n, 2.0, 2.4, 0.3, Color("8a867c"), Vector3(0, 0.1, 0))
-			Toon.cyl(n, 1.5, 1.6, 0.32, Color("6a665c"), Vector3(0, 0.12, 0))
-		"flag":
-			Toon.cyl(n, 0.05, 0.05, 3.0, Color("e0e0e0"), Vector3(0, 1.5, 0))
-			Toon.box(n, Vector3(1.2, 0.8, 0.04), Color("ff5a5a"), Vector3(0.6, 2.6, 0))
 	return n
 
 

@@ -218,42 +218,68 @@ static func buy(id: String) -> bool:
 
 # ------------------------------------------------------------------ save (per-hero picks)
 
+## The first readable save: the file, then a finished temp (a kill between the two renames),
+## then the backup (same pattern as bs_save).
+static func _read_raw():
+	for p in [save_path, save_path + ".tmp", save_path + ".bak"]:
+		if not FileAccess.file_exists(p):
+			continue
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			continue
+		var raw = JSON.parse_string(f.get_as_text())
+		f.close()
+		if raw is Dictionary:
+			return raw
+	return null
+
+
+## Deletes the file, its temp and its backup (tests: removing only the file would let the
+## loader fall back to the .bak). The cache is dropped too.
+static func erase_save() -> void:
+	for p in [save_path, save_path + ".tmp", save_path + ".bak"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	_data = null
+
+
 static func _load() -> Dictionary:
 	if _data == null:
 		_data = {"version": SAVE_VERSION, "owned": {}, "picks": {}}
-		if FileAccess.file_exists(save_path):
-			var f := FileAccess.open(save_path, FileAccess.READ)
-			if f != null:
-				var j = JSON.parse_string(f.get_as_text())
-				if j is Dictionary:
-					if j.get("owned") is Dictionary:
-						_data["owned"] = j["owned"]
-					if j.get("picks") is Dictionary:
-						_data["picks"] = j["picks"]
+		var j = _read_raw()
+		if j is Dictionary:
+			if j.get("owned") is Dictionary:
+				_data["owned"] = j["owned"]
+			if j.get("picks") is Dictionary:
+				_data["picks"] = j["picks"]
 	return _data
 
 
+## Kill-safe like bs_save: write the temp, move the old file to .bak, move the temp in.
 static func _save() -> bool:
-	var d := _load()
+	var txt := JSON.stringify(_load(), "\t")
 	var tmp := save_path + ".tmp"
+	var bak := save_path + ".bak"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f == null:
+	if f != null:
+		f.store_string(txt)
+		f.close()
+		var dir := DirAccess.open(save_path.get_base_dir())
+		if dir != null:
+			var moved := true
+			if FileAccess.file_exists(save_path):
+				if FileAccess.file_exists(bak):
+					dir.remove(bak.get_file())
+				moved = dir.rename(save_path.get_file(), bak.get_file()) == OK
+			if moved and dir.rename(tmp.get_file(), save_path.get_file()) == OK:
+				return true
+	# the swap failed (Windows: a file held open somewhere): write in place, no stray temp
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	var w := FileAccess.open(save_path, FileAccess.WRITE)
+	if w == null:
 		return false
-	f.store_string(JSON.stringify(d, "\t"))
-	f.close()
-	var a := ProjectSettings.globalize_path(tmp)
-	var b := ProjectSettings.globalize_path(save_path)
-	if FileAccess.file_exists(save_path):
-		DirAccess.remove_absolute(b)
-	if DirAccess.rename_absolute(a, b) == OK:
-		return true
-	# the rename can fail on Windows while something holds the file open: write it in place
-	var g := FileAccess.open(save_path, FileAccess.WRITE)
-	if g == null:
-		return false
-	g.store_string(JSON.stringify(d, "\t"))
-	g.close()
-	DirAccess.remove_absolute(a)
+	w.store_string(txt)
+	w.close()
 	return true
 
 

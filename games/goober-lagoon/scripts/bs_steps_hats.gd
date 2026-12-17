@@ -188,6 +188,7 @@ static func run(t) -> void:
 	if f != null:
 		f.close()   # (an open handle would block the next atomic save on Windows)
 	t.ok(j is Dictionary and (j["picks"] as Dictionary).has("zip") and (j["owned"] as Dictionary).has("duck") and not FileAccess.file_exists(TEST_HATS + ".tmp"), "hats: the save is valid JSON, no temp left over")
+	await _kill_states(t, Hats, TEST_HATS, func(): return Hats.pick("zip") == {"hat": "crown", "skin": "berry"} and Hats.is_unlocked("duck"), "hats save")
 	var zr: Node3D = H.build("zip", R.SLOT_COLORS[1])
 	var zh = zr.get("head")
 	t.ok(zh != null and (zh as Node3D).get_node_or_null("Hat") != null and str(zr.get_meta("bs_skin", "")) == "berry", "hats: bs_heroes.build wears the saved pick")
@@ -295,7 +296,9 @@ static func run(t) -> void:
 	layer.queue_free()
 
 	# clean up: test saves go, the real paths come back
-	for pth in [TEST_HATS, TEST_META, TEST_META + ".bak", TEST_FRIENDS]:
+	Hats.erase_save()
+	G.erase_save()
+	for pth in [TEST_META, TEST_META + ".tmp", TEST_META + ".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(pth))
 	Hats.save_path = old_hats
 	Hats.reload_save()
@@ -303,3 +306,33 @@ static func run(t) -> void:
 	Meta.reload_profile()
 	G.save_path = old_friends
 	G.reload_save()
+
+
+## QA5 N-1: the states a hard kill mid-save can leave. Each must still load the last save.
+## `check` is a Callable that returns true when the reloaded save still has the data.
+static func _kill_states(t, S, pth: String, check: Callable, tag: String) -> void:
+	var gp := ProjectSettings.globalize_path(pth)
+	S.call("_save")   # file + .bak of the previous one
+	t.ok(FileAccess.file_exists(pth) and FileAccess.file_exists(pth + ".bak") and not FileAccess.file_exists(pth + ".tmp"), "%s: a save leaves the file + a .bak, no temp" % tag)
+	# killed after the old file moved to .bak, before the temp moved in: only .tmp + .bak
+	DirAccess.copy_absolute(gp, gp + ".tmp")
+	DirAccess.remove_absolute(gp)
+	S.call("reload_save")
+	t.ok(check.call(), "%s: kill between the renames (only .tmp + .bak) still loads" % tag)
+	# only the temp (the old remove-then-rename gap)
+	DirAccess.remove_absolute(gp + ".bak")
+	S.call("reload_save")
+	t.ok(check.call(), "%s: only a .tmp left still loads" % tag)
+	# only the backup
+	DirAccess.rename_absolute(gp + ".tmp", gp + ".bak")
+	S.call("reload_save")
+	t.ok(check.call(), "%s: only a .bak left still loads" % tag)
+	# a half-written file falls back to the backup
+	var w := FileAccess.open(pth, FileAccess.WRITE)
+	w.store_string("{ \"half")
+	w.close()
+	S.call("reload_save")
+	t.ok(check.call(), "%s: a half-written file falls back to the .bak" % tag)
+	S.call("_save")
+	S.call("reload_save")
+	t.ok(check.call() and not FileAccess.file_exists(pth + ".tmp"), "%s: the next save heals it" % tag)

@@ -78,6 +78,7 @@ func build_steps() -> Array:
 		_part_events,
 		_part_climb_events,
 		_part_set_pieces,
+		_art_dress,   # ART: Metal Slug set dressing behind the play plane (visual only)
 		func(): Kit.finish(self),
 		func(): GM_bake(pad_root),
 	]
@@ -303,6 +304,9 @@ func _part_gantry() -> void:
 		Kit.platform(self, sp[0], sp[1], sp[2], st)
 	for rp in [[534.5, 31.7], [536.0, 33.5], [534.5, 35.3], [536.0, 37.1], [534.5, 38.9]]:
 		route.append([Vector2(rp[0], rp[1]), ""])
+	# (build 8: the right end of the 37.1 step was a dead end under the 40.9 deck, where
+	# a bot stalled: a short step there lets you hop straight up: 37.1 -> 38.9 -> 40.9)
+	Kit.platform(self, 537.8, 38.9, 2.0, st)
 	Kit.platform(self, 532.0, 40.9, 8.0, st)
 	_step(534.6, 539.6, 40.9)
 	# side ledges for the turret nests + a goodie
@@ -1123,3 +1127,10 @@ func on_begin() -> void:
 		main.mods["enemy_hp"] = 1.5
 		main.mods["enemy_speed"] = 1.15
 		main.mods["enemy_fire_rate"] = 1.2
+
+
+# ------------------------------------------------------------------ ART (visual only)
+
+## set-dressing vignettes behind the play plane on this mission's Kit.ground runs
+func _art_dress() -> void:
+	Kit.Art.dress(self, -60.0, 1200.0, "launch", 1.0)

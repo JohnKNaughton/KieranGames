@@ -15,7 +15,8 @@ const BsInput = preload("res://scripts/bs_input.gd")
 var UI = null   # ui_kit.gd, loaded at runtime (it needs the Sfx autoload)
 
 const MISSION_NAMES := {1: "Slop Beach / Sogsworth", 2: "The Abyss Trench", 3: "Launchpad Panic",
-	4: "Orbital Slop Station", 5: "Moon Colony", 6: "The Slop Core", 7: "The Cosmic Cafeteria"}
+	4: "Orbital Slop Station", 5: "Moon Colony", 6: "The Slop Core", 7: "The Cosmic Cafeteria",
+	8: "The Dune Sea", 9: "Spice Citadel"}   # D1/D2 working titles (WRITING_NEEDED)
 
 var sel := 0
 var root: Control
@@ -179,7 +180,9 @@ func _draw_all() -> void:
 	var nm2 := str(fr2["name"]).to_upper() if got2 else "? ? ?"
 	canvas.draw_string_outline(f, Vector2(720, 548) * k, nm2, HORIZONTAL_ALIGNMENT_LEFT, -1, int(38 * k), int(9 * k), UI.INK)
 	canvas.draw_string(f, Vector2(720, 548) * k, nm2, HORIZONTAL_ALIGNMENT_LEFT, -1, int(38 * k), (fr2["color"] as Color).lightened(0.3) if got2 else UI.DIM)
-	var where := "Hides somewhere in Mission %d: %s" % [int(fr2["mission"]), MISSION_NAMES.get(int(fr2["mission"]), "")]
+	var mid := int(fr2["mission"])
+	# D1/D2 (ids 8/9) sit between other chapters, so they go by name, not number
+	var where := ("Hides somewhere in Mission %d: %s" % [load("res://scripts/bs_save.gd").pos_of(mid), MISSION_NAMES.get(mid, "")]) if mid <= 7 else ("Hides somewhere in the desert: %s" % MISSION_NAMES.get(mid, ""))
 	canvas.draw_string(f, Vector2(720, 584) * k, where, HORIZONTAL_ALIGNMENT_LEFT, 520 * k, int(18 * k), UI.SKY)
 	var blurb := str(fr2["blurb"]) if got2 else "Not found yet. Look for cracked walls, slop waterfalls, glowing shafts and tricky jumps!"
 	canvas.draw_multiline_string(f, Vector2(720, 616) * k, blurb, HORIZONTAL_ALIGNMENT_LEFT, 520 * k, int(19 * k), 3, UI.CREAM)

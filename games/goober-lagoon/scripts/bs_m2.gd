@@ -70,6 +70,7 @@ func build_steps() -> Array:
 		_events,
 		_swim_cap,
 		func(): BT.bubbles(self),
+		_art_dress,   # ART: Metal Slug set dressing behind the play plane (visual only)
 		func(): Kit.finish(self),
 		func(): _gulper = BB.chaser(self, "gulper"),
 		func(): BT.blackout(self, 248.0, 300.0, -40.0, 8.0),
@@ -734,3 +735,10 @@ class RoofFade extends Node:
 		for gi in _geo:
 			if is_instance_valid(gi):
 				(gi as GeometryInstance3D).transparency = _a
+
+
+# ------------------------------------------------------------------ ART (visual only)
+
+## set-dressing vignettes behind the play plane on this mission's Kit.ground runs
+func _art_dress() -> void:
+	Kit.Art.dress(self, -60.0, END_X, "trench", 1.0)

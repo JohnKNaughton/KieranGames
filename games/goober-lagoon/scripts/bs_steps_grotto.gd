@@ -17,7 +17,7 @@ static func run(t) -> void:
 	var old_path: String = G.save_path
 	G.save_path = TEST_SAVE
 	G.reset_save()
-	t.ok(G.found_count() == 0 and G.total() == 19 and G.ids().size() == 19 and G.TOTAL == 19, "grotto: test save empty, 19 friends in the catalog")
+	t.ok(G.found_count() == 0 and G.total() == 20 and G.ids().size() == 20 and G.TOTAL == 20, "grotto: test save empty, 20 friends in the catalog")
 	var per_m := {}
 	for id in G.ids():
 		var fr: Dictionary = G.FRIENDS[id]
@@ -30,6 +30,7 @@ static func run(t) -> void:
 		if int(per_m.get(i, 0)) < 2 or int(per_m.get(i, 0)) > hi:
 			ok_m = false
 	t.ok(ok_m, "grotto: 2-3 friends per mission (M7: 4) %s" % str(per_m))
+	t.ok(G.mission_friends(8) == ["dusty"] and str(G.FRIENDS["dusty"]["gift"]) == "heavy" and G.VOICES.has("dusty"), "grotto: D1 (id 8) has the Dune Buddy, Dusty, who gives the heavy blaster")
 
 	await t.start(1, "easy", 0)
 	var main: Node = t.main
@@ -111,7 +112,8 @@ static func run(t) -> void:
 	if f != null:
 		f.close()   # an open read handle blocks the next save's rename on Windows
 	t.ok(j is Dictionary and (j["found"] as Dictionary).has("purl") and not FileAccess.file_exists(TEST_SAVE + ".tmp"), "grotto: the file is valid JSON, no temp left over")
-	t.ok(G.summary(1).begins_with("FRIENDS FOUND 1/19"), "grotto: summary '%s'" % G.summary(1))
+	t.ok(G.summary(1).begins_with("FRIENDS FOUND 1/20"), "grotto: summary '%s'" % G.summary(1))
+	await _kill_states(t, G, TEST_SAVE, func(): return G.is_found("purl") and G.found_count() == 1, "grotto save")
 
 	# ---------------------------------------------------------- new run re-gifts (once per RUN)
 	await t.start(1, "easy", 0)
@@ -261,14 +263,16 @@ static func run(t) -> void:
 		for gg in gl:
 			await _in_and_out(t, main, gg, idx)
 
+	# ---------------------------------------------------------- D1: the Dune Buddy's hideout
+	await _dune_buddy(t)
+
 	# ---------------------------------------------------------- QA4 X3: the visit grace
 	await _visit_grace(t)
 	# ---------------------------------------------------------- QA4 X3: M7 arcade, P2 out, cloche hatch
 	await _cloche_solo_exit(t)
 
 	# clean up: the test save goes, the real path comes back
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE + ".tmp"))
+	G.erase_save()
 	G.save_path = old_path
 	G.reload_save()
 
@@ -462,3 +466,53 @@ static func _cloche_solo_exit(t) -> void:
 		t.hold(0, "right", false)
 		await t.wait_phys(60)
 	t.ok(int(p0.get("lives")) == lv and bool(p0.get("alive")), "grotto cloche: no lives lost on arcade after the roof spots (%d -> %d)" % [lv, int(p0.get("lives"))])
+
+
+## QA5 N-1: the states a hard kill mid-save can leave. Each must still load the last save.
+## `check` is a Callable that returns true when the reloaded save still has the data.
+static func _kill_states(t, S, pth: String, check: Callable, tag: String) -> void:
+	var gp := ProjectSettings.globalize_path(pth)
+	S.call("_save")   # file + .bak of the previous one
+	t.ok(FileAccess.file_exists(pth) and FileAccess.file_exists(pth + ".bak") and not FileAccess.file_exists(pth + ".tmp"), "%s: a save leaves the file + a .bak, no temp" % tag)
+	# killed after the old file moved to .bak, before the temp moved in: only .tmp + .bak
+	DirAccess.copy_absolute(gp, gp + ".tmp")
+	DirAccess.remove_absolute(gp)
+	S.call("reload_save")
+	t.ok(check.call(), "%s: kill between the renames (only .tmp + .bak) still loads" % tag)
+	# only the temp (the old remove-then-rename gap)
+	DirAccess.remove_absolute(gp + ".bak")
+	S.call("reload_save")
+	t.ok(check.call(), "%s: only a .tmp left still loads" % tag)
+	# only the backup
+	DirAccess.rename_absolute(gp + ".tmp", gp + ".bak")
+	S.call("reload_save")
+	t.ok(check.call(), "%s: only a .bak left still loads" % tag)
+	# a half-written file falls back to the backup
+	var w := FileAccess.open(pth, FileAccess.WRITE)
+	w.store_string("{ \"half")
+	w.close()
+	S.call("reload_save")
+	t.ok(check.call(), "%s: a half-written file falls back to the .bak" % tag)
+	S.call("_save")
+	S.call("reload_save")
+	t.ok(check.call() and not FileAccess.file_exists(pth + ".tmp"), "%s: the next save heals it" % tag)
+
+
+## D1 (id 8): Dusty's hideout is in the real chapter and in/out works. Until LEVELS-A places it
+## in bs_m8, only the catalog + the "every friend builds" pass check it.
+static func _dune_buddy(t) -> void:
+	if not ResourceLoader.exists("res://scripts/bs_m8.gd"):
+		t.ok(true, "grotto: dusty (D1): bs_m8.gd not in yet, in-mission check skipped")
+		return
+	await t.start(1, "easy", 8)
+	var main: Node = t.main
+	var m: Node3D = main.mission
+	main.god = true
+	m.started = false
+	var g: Node3D = _grotto_by_id(main, "dusty")
+	if g == null:
+		t.ok(true, "grotto: dusty (D1): bs_m8 doesn't place it yet, in-mission check skipped")
+		return
+	t.ok(g.room.size.x > 6.0 and g.npc != null, "grotto: D1 places Dusty's hideout (%s at x %.0f)" % [g.entrance, g.room.position.x])
+	await _in_and_out(t, main, g, 8)
+

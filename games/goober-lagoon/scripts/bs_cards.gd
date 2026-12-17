@@ -489,10 +489,10 @@ func _draw_mission_start(vs: Vector2) -> void:
 	var idx := int(data.get("idx", 0))
 	if sign_up:
 		# the level's sign already names the place: just the number and a GO!
-		_slam("MISSION %d" % idx if idx >= 1 else "TEST ZONE", cy - 20, 96)
+		_slam("MISSION %d" % SAVE.pos_of(idx) if idx >= 1 else "TEST ZONE", cy - 20, 96)   # chapter POSITION, not id
 		_slam("GO!", cy + 80, 72, Color("ffd23f"))
 		return
-	_slam("MISSION %d START!" % idx if idx >= 1 else "TEST ZONE START!", cy - 20, 96)
+	_slam("MISSION %d START!" % SAVE.pos_of(idx) if idx >= 1 else "TEST ZONE START!", cy - 20, 96)
 	var slide := clampf((t - 0.3) * 3.5, 0.0, 1.0)
 	UI.draw_text(self, UI.font_title(), Vector2(lerpf(-vs.x, 0, slide), cy + 58), str(data.get("title", "")).to_upper(), 48, Color("ffd23f"), 12, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	UI.draw_text(self, UI.font(), Vector2(lerpf(vs.x, 0, slide), cy + 100), str(data.get("subtitle", "")), 28, Color.WHITE, 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
@@ -614,7 +614,7 @@ static func draw_scores_table(ci: CanvasItem, vs: Vector2, rows: Array, rank: in
 		UI.draw_text(ci, f, Vector2(cols[0], y), "%d." % (i + 1), 40, col, 8)
 		UI.draw_text(ci, f, Vector2(cols[1], y), str(r.get("name", "???")), 44, col, 8)
 		UI.draw_text(ci, f, Vector2(cols[2], y), str(int(r.get("score", 0))), 44, col, 8, HORIZONTAL_ALIGNMENT_RIGHT, 220)
-		UI.draw_text(ci, UI.font(), Vector2(cols[3], y), "M%d" % int(r.get("mission", 1)), 30, Color(1, 1, 1, 0.75), 6)
+		UI.draw_text(ci, UI.font(), Vector2(cols[3], y), "M%d" % SAVE.pos_of(int(r.get("mission", 1))), 30, Color(1, 1, 1, 0.75), 6)
 		var arc := str(r.get("diff", "easy")) == "arcade"
 		UI.draw_text(ci, UI.font(), Vector2(cols[4], y), "ARCADE" if arc else "EASY", 26, Color("ff5a5a") if arc else Color("5ed46a"), 6)
 

@@ -31,9 +31,15 @@ const KINDS := {
 	"slop_camel": {"name": "Slop Camel", "biome": "any", "seats": 1,
 		"blurb": "A robot camel. Two humps, one seat, zero manners.",
 		"controls": "stick: sprint | X: jump, X again in the air: flap double-jump | SQUARE: your own gun (aim with stick) | CIRCLE: peck dash"},
+	"old_mouthy": {"name": "Old Mouthy", "biome": "desert", "seats": 4,
+		"blurb": "A sandworm the size of a bus. Mostly mouth. Very friendly.",
+		"controls": "stick: slither | X: lunge hop | CIRCLE: CHOMP | hold DOWN: burrow (can't be hurt), let go: SURPRISE CHOMP | everyone: SQUARE fires your own gun (seats 2-4 aim with the stick)"},
+	"flapcopter": {"name": "Flapcopter", "biome": "desert", "seats": 2,
+		"blurb": "A dragonfly you sit in. Flaps a lot, complains never.",
+		"controls": "stick: fly 8-way (glides down when you let go) | X: FLAP | SQUARE: nose gun | CIRCLE: goo bomb | seat 2: tail gunner (stick aims, SQUARE fires)"},
 }
 
-const ORDER := ["slop_tank", "bubble_sub", "hop_mech", "jet_pod", "moon_buggy", "mega_mech", "slop_camel"]
+const ORDER := ["slop_tank", "bubble_sub", "hop_mech", "jet_pod", "moon_buggy", "mega_mech", "slop_camel", "old_mouthy", "flapcopter"]
 
 ## Every ride: hold CIRCLE + X together = eject and send the empty ride ramming
 ## forward to explode (kamikaze).

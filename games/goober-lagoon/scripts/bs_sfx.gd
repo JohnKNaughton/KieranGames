@@ -17,6 +17,7 @@ const Voice = preload("res://scripts/bs_audio_voice.gd")
 const Rig = preload("res://scripts/bs_audio_rig.gd")
 const Sfx2 = preload("res://scripts/bs_audio_sfx2.gd")
 const Sfx3 = preload("res://scripts/bs_audio_sfx3.gd")
+const Sfx4 = preload("res://scripts/bs_audio_sfx4.gd")
 const VoiceSynth = preload("res://scripts/audio_voice.gd")
 const SR := 22050
 
@@ -25,7 +26,7 @@ const BASE_IDS := ["shot_pistol", "shot_heavy", "shot_flame", "shot_laser", "sho
 	"pickup", "crate_break", "captive_free", "thanks",
 	"jump", "land", "splash", "veh_in", "veh_out", "engine_loop",
 	"ui_move", "ui_ok", "ui_back", "coin", "oneup", "alarm", "boss_roar"]
-static var IDS: Array = BASE_IDS + Sfx2.IDS + Sfx3.IDS
+static var IDS: Array = BASE_IDS + Sfx2.IDS + Sfx3.IDS + Sfx4.IDS
 
 ## id -> [max voices, min seconds between starts, pitch jitter, base dB]
 const LIM := {
@@ -156,6 +157,8 @@ static func _lim(id: String) -> Array:
 		return LIM[id]
 	if Sfx3.LIM.has(id):
 		return Sfx3.LIM[id]
+	if Sfx4.LIM.has(id):
+		return Sfx4.LIM[id]
 	return Sfx2.LIM.get(id, [3, 0.05, 0.05, -4.0])
 
 
@@ -479,6 +482,8 @@ static func build(id: String) -> AudioStreamWAV:
 		return Sfx2.build(id)
 	if id in Sfx3.IDS:
 		return Sfx3.build(id)
+	if id in Sfx4.IDS:
+		return Sfx4.build(id)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("bs_" + id)
 	var b := PackedFloat32Array()

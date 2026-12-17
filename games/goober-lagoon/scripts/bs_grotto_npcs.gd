@@ -18,7 +18,7 @@ const BLUSH := Color("ff8aa8")
 
 const IDS := ["purl", "pinch", "upperton", "glimmer", "octavia", "chuckles", "pip", "wobbles",
 	"parsnip", "sock", "lunelle", "regolith", "ping", "drizzle", "peekaboo",
-	"rinse", "nebbie", "cloche", "nana"]
+	"rinse", "nebbie", "cloche", "nana", "dusty"]
 
 
 class Npc extends Node3D:
@@ -217,6 +217,7 @@ static func build(id: String) -> Npc:
 		"nebbie": _nebbie(n)
 		"cloche": _cloche(n)
 		"nana": _nana(n)
+		"dusty": _dusty(n)
 		_: _wobbles(n)
 	return n
 
@@ -784,6 +785,49 @@ static func _nana(n: Npc) -> void:
 	n.height = 1.75
 
 
+# Dusty Dewdrop: a Dune Buddy in a very serious stillsuit, with big blue-on-blue eyes and a
+# nose-tube mask. Holds Gerald, the one drop of water he's saved for forty years.
+static func _dusty(n: Npc) -> void:
+	var b := n.body
+	var suit := Color("ffbe5c")
+	var dark := Color("8a4a2a")
+	var hood := Color("ff8a4a")
+	# boots + a stocky suited body with ribbed seams and a utility belt
+	for sx in [-1.0, 1.0]:
+		Toon.box(b, Vector3(0.22, 0.18, 0.32), dark, Vector3(sx * 0.15, 0.09, 0.04))
+	Toon.ball(b, 0.42, suit, Vector3(0, 0.58, 0), Vector3(1.0, 1.15, 0.85))
+	for i in 3:
+		Toon.box(b, Vector3(0.62, 0.035, 0.05), dark, Vector3(0, 0.42 + i * 0.16, 0.34 - absf(i - 1.0) * 0.03), Vector3.ZERO, false)
+	Toon.box(b, Vector3(0.78, 0.1, 0.72), Color("7a5a3a"), Vector3(0, 0.3, 0))
+	Toon.box(b, Vector3(0.14, 0.12, 0.08), Color("ffd23a"), Vector3(0, 0.3, 0.37), Vector3.ZERO, false)
+	# head under a big sandy hood
+	n.head = _node(b)
+	var hc := Vector3(0, 1.18, 0.04)
+	Toon.ball(b, 0.4, hood, hc + Vector3(0, 0.04, -0.06), Vector3(1.08, 1.05, 1.0))
+	Toon.ball(b, 0.3, Color("ffd8a8"), hc + Vector3(0, 0.0, 0.12))
+	face(n, b, hc + Vector3(0, 0.06, 0.13), 0.3, 0.1, 0.12, 0.06, false, Color("1a5aff"))
+	# blue-in-blue eyes: a soft blue glow where the whites would be
+	for e in n.eyes:
+		for ch in (e as Node).get_children():
+			if ch is MeshInstance3D and (ch as MeshInstance3D).scale.x > 0.9:
+				(ch as MeshInstance3D).material_override = Toon.mat(Color("7ab8ff"), false, 0.8)
+				break
+	# the mask over mouth + nose, with a tube to each side
+	Toon.box(b, Vector3(0.34, 0.16, 0.1), dark, hc + Vector3(0, -0.07, 0.38), Vector3.ZERO, true)
+	for sx in [-1.0, 1.0]:
+		var tb := Toon.cyl(b, 0.025, 0.025, 0.36, Color("8a7a6a"), hc + Vector3(sx * 0.2, -0.24, 0.3), Vector3(0, 0, sx * 55), false)
+		tb.name = "Tube"
+	# arms: one rests, one holds up Gerald's jar
+	Toon.ball(b, 0.11, suit, Vector3(-0.42, 0.5, 0.2))
+	var a := _arm(n, b, Vector3(0.4, 0.78, 0.1), 0.32, 0.08, suit, dark)
+	var jar := Toon.cyl(a, 0.08, 0.08, 0.16, Color(0.8, 0.95, 1.0, 0.3), Vector3(0.02, -0.46, 0.08), Vector3.ZERO, false)
+	jar.material_override = _mat_glass(Color(0.8, 0.95, 1.0, 0.3))
+	glow(a, 0.035, Color("5ac8ff"), Vector3(0.02, -0.48, 0.08), 2.5)   # Gerald
+	n.arm_rest = 1.1
+	n.style = "bob"
+	n.height = 1.65
+
+
 # ================================================================ furniture
 
 static func _lamp(p: Node3D, x: float, z: float, c: Color = Color("ffcf7a"), h: float = 1.5) -> void:
@@ -848,7 +892,7 @@ static func _sign(p: Node3D, text: String, x: float, y: float, c: Color = Color(
 
 
 static func props(id: String, p: Node3D) -> void:
-	if id in ["rinse", "nebbie", "cloche", "nana"]:
+	if id in ["rinse", "nebbie", "cloche", "nana", "dusty"]:
 		props2(id, p)
 		return
 	match id:
@@ -1030,6 +1074,18 @@ static func props2(id: String, p: Node3D) -> void:
 			_frame(p, 1.9, 2.0, Color("ffcf5a"), Color("2a1a4a"))
 			_sign(p, "EMPLOYEE OF THE EON", 1.9, 2.55, Color("ffcf5a"))
 			_rug(p, 0.0, 2.6, Color("d0203a"))
+		"dusty":
+			# the hideout: sand rugs, a thumper leaning in the corner, a shelf of empty water jars
+			# (all saved for Gerald's friends, one day) and a cheeky sign
+			_rug(p, 0.0, 2.8, Color("c86a3a"))
+			Toon.cyl(p, 0.09, 0.09, 1.5, Color("7a7a86"), Vector3(-2.5, 0.75, -1.2), Vector3(0, 0, 10))
+			Toon.cyl(p, 0.16, 0.16, 0.3, Color("ffd23a"), Vector3(-2.38, 1.4, -1.2), Vector3(0, 0, 10))
+			_shelf(p, 2.3, 1.4, 1.8, Color("8a6a4a"))
+			for i in 4:
+				var jr := Toon.cyl(p, 0.1, 0.1, 0.22, Color(0.8, 0.95, 1, 0.25), Vector3(1.85 + i * 0.3, 1.3, -1.6), Vector3.ZERO, false)
+				jr.material_override = _mat_glass(Color(0.8, 0.95, 1.0, 0.25))
+			_lamp(p, 1.2, -1.2, Color("ffb05a"), 1.2)
+			_sign(p, "WALK WITHOUT RHYTHM\n(indoors optional)", -0.8, 2.75, Color("ffe0a0"))
 		"nana":
 			# the rocking chair, the good biscuits and a photo of little Munchie
 			Toon.box(p, Vector3(1.2, 0.12, 0.8), Color("8a5a3a"), Vector3(0.0, 0.5, -0.6))

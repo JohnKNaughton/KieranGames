@@ -40,6 +40,14 @@ static func run(t) -> void:
 	var gloop := Sfx._make_loop(Sfx.stream("ghost_drift"))
 	t.ok(gloop.loop_mode == AudioStreamWAV.LOOP_FORWARD and gloop.loop_end > 20000, "ghost_drift has a looping copy")
 	t.ok(Songs.has_song("brawl") and Music.NEXT.has("brawl"), "the Pillow Brawl theme 'brawl' exists")
+	var desert_ok := true
+	for id in ["worm_rumble", "worm_chomp", "worm_surface", "thumper_thump", "thumper", "shield_ping", "shield_break", "flapcopter_loop", "spice_blow"]:
+		desert_ok = desert_ok and sfx.has(id)
+	t.ok(desert_ok, "desert-chapter sound ids are all known (worm / thumper / shield / flapcopter / spice)")
+	for lid in ["worm_rumble", "flapcopter_loop"]:
+		var lw := Sfx._make_loop(Sfx.stream(lid))
+		t.ok(lw.loop_mode == AudioStreamWAV.LOOP_FORWARD and lw.loop_end > 10000, "%s has a looping copy" % lid)
+	t.ok(Songs.has_song("dune") and Songs.has_song("citadel") and Music.NEXT.has("dune") and Music.NEXT.has("citadel"), "the desert themes 'dune' and 'citadel' exist")
 
 	# --- every announcer line (and an unknown hero id read generically)
 	var ann = Ann.new()

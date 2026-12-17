@@ -201,6 +201,33 @@ static func run(t) -> void:
 				ps[i].exit_vehicle(false)
 		await t.wait_phys(5)
 		mech.queue_free()
+	# a long 4-seat ride (Old Mouthy): each rider's tag sits over that rider's own seat
+	var worm = main.spawn_vehicle("old_mouthy", Vector3(40, 1.0, 0)) if ResourceLoader.exists("res://scripts/bs_veh_old_mouthy.gd") else null
+	await t.wait_phys(3)
+	if worm != null:
+		for i in 4:
+			(ps[i] as Node3D).global_position = (worm as Node3D).global_position
+			ps[i].enter_vehicle(worm)
+		await t.wait_phys(20)
+		var over_seat := 0
+		var info: Array = []
+		for i in 4:
+			var si := int(worm.seat_of(ps[i]))
+			if si < 0:
+				continue
+			var sx: float = (worm.seat_world(si) as Vector3).x
+			for c in main.tags.get_children():
+				if c is Label3D and (c as Label3D).visible and str((c as Label3D).text).begins_with("P%d" % (i + 1)):
+					info.append("P%d tag %.1f seat %.1f" % [i + 1, (c as Label3D).global_position.x, sx])
+					if absf((c as Label3D).global_position.x - sx) < 0.35:
+						over_seat += 1
+		t.ok(int(main.tags.ride_tags) == 4 and over_seat == 4, "tags: on Old Mouthy each rider's tag sits over its own seat (%s)" % ", ".join(info))
+		await t.shot("coreqa_c3_mouthy")
+		for i in 4:
+			if ps[i].in_vehicle != null:
+				ps[i].exit_vehicle(false)
+		await t.wait_phys(5)
+		worm.queue_free()
 	var tank2 = main.spawn_vehicle("slop_tank", Vector3(50, 1.0, 0))
 	await t.wait_phys(3)
 	for i in 2:

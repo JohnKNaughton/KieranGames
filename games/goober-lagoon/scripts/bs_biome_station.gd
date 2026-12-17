@@ -54,6 +54,29 @@ static func corridor(m: Node3D, x0: float, x1: float, y: float, ceil_y: float, s
 			Toon.box(m, Vector3(pw * 0.6, 0.25, 0.2), PANEL_D, Vector3(x + pw * 0.5, y + h * 0.3, -3.5), Vector3.ZERO, false)
 		x += pw
 		i += 1
+	# ART: structure on the big flat wall (recessed bays, ribs, conduit, plates, grime) and
+	# thick bolted frames round the portholes. One merged mesh, behind the play plane.
+	var Art = load("res://scripts/bs_art.gd")
+	var gaps: Array = []
+	var gx := x0
+	var gi := 0
+	while gx < x1 - 0.1:
+		if windows and gi % 3 == 1 and minf(4.0, x1 - gx) >= 3.9:
+			gaps.append(Vector2(gx, gx + 4.0))
+		gx += minf(4.0, x1 - gx)
+		gi += 1
+	var ab = Art.panel_wall(x0, x1, y, y + h, -3.6, PANEL, int(x0 * 7.0) + 3, gaps)
+	for g in gaps:
+		var gv: Vector2 = g
+		var fy0 := y + h * 0.32
+		var fy1 := y + h * 0.7
+		for fr in [[gv.x + 0.35, fy1 - 0.05, gv.y - 0.35, fy1 + 0.3], [gv.x + 0.35, fy0 - 0.3, gv.y - 0.35, fy0 + 0.05]]:
+			Art.bevel_box(ab, Vector3((fr[0] + fr[2]) * 0.5, (fr[1] + fr[3]) * 0.5, -3.5), Vector3(fr[2] - fr[0], fr[3] - fr[1], 0.3), PANEL_D.lightened(0.1), PANEL_D, 0.05, 0.0)
+		for bx in [gv.x + 0.7, gv.x + 2.0, gv.y - 0.7]:
+			Art.bolt(ab, bx, fy1 + 0.13, -3.34, 0.06, PANEL)
+			Art.bolt(ab, bx, fy0 - 0.13, -3.34, 0.06, PANEL)
+	var wmi: MeshInstance3D = Art.out(m, ab, true, "WallLook")
+	wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# glowing strip lights under the ceiling + floor trim (not baked: emissive)
 	var sl := MeshInstance3D.new()
 	sl.mesh = Toon.box_mesh(Vector3(w, 0.18, 0.18))
@@ -171,7 +194,9 @@ static func debris(m: Node3D, x: float, y: float, z: float, s: float, kind: Stri
 	mv.scale = Vector3(s, s, s)
 	match kind:
 		"crate":
-			Toon.box(mv, Vector3(1, 1, 1), Color("c98a4a"))
+			# ART: a proper framed supply crate (was a plain orange cube)
+			var Art = load("res://scripts/bs_art.gd")
+			Art.place(mv, Art.crate_mesh(1.0), Vector3(0, -0.5, 0), true, "CrateLook")
 		"wrench":
 			Toon.box(mv, Vector3(2.0, 0.3, 0.2), Color("b8bfcc"))
 			Toon.cyl(mv, 0.4, 0.4, 0.2, Color("b8bfcc"), Vector3(1.0, 0, 0), Vector3(90, 0, 0), true, 8)
@@ -180,8 +205,16 @@ static func debris(m: Node3D, x: float, y: float, z: float, s: float, kind: Stri
 			Toon.ball(mv, 0.38, Color("ffd23f"), Vector3(0.5, 0.6, 0))
 			Toon.box(mv, Vector3(0.35, 0.12, 0.25), Color("ff8a2a"), Vector3(0.9, 0.55, 0))
 		"panel":
-			Toon.box(mv, Vector3(2.2, 1.4, 0.15), PANEL)
-			Toon.box(mv, Vector3(1.4, 0.2, 0.2), HAZ, Vector3(0, 0.3, 0.05))
+			# ART: a torn-off hull plate: bevelled, riveted, with a hazard band and a scorch
+			var Art = load("res://scripts/bs_art.gd")
+			var pb = Art.begin()
+			Art.bevel_box(pb, Vector3.ZERO, Vector3(2.2, 1.4, 0.15), PANEL.lightened(0.05), PANEL.darkened(0.1), 0.05, 0.2)
+			Art.hazard(pb, -0.8, 0.2, 0.8, 0.42, 0.08, HAZ, INK, 0.18)
+			for bx in [-0.95, -0.3, 0.3, 0.95]:
+				for by in [-0.58, 0.58]:
+					Art.bolt(pb, bx, by, 0.08, 0.045, PANEL_D)
+			Art.rect(pb, -0.4, -0.45, 0.5, -0.1, 0.081, PANEL.darkened(0.45))
+			Art.out(mv, pb, true, "PanelLook")
 		_:
 			Toon.ball(mv, 1.0, Color("8a867c"), Vector3.ZERO, Vector3(1.2, 0.85, 1.0))
 			Toon.ball(mv, 0.4, Color("6a665c"), Vector3(0.5, 0.45, 0.6))

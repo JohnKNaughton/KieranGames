@@ -185,6 +185,22 @@ func _rides(items: Array) -> void:
 			var bs = v.get("box_size")
 			var top: float = vg.y + (float((bs as Vector2).y) if bs is Vector2 else 2.0)
 			var x0: float = vg.x - GAP * float(riders.size() - 1) * 0.5
+			# long multi-seat rides (Old Mouthy): each tag over its own seat, unless seats sit
+			# closer than GAP (then the even spread above)
+			var seat_x: Array = []
+			if riders.size() > 1 and v.has_method("seat_world") and v.has_method("seat_of"):
+				for r0 in riders:
+					var si := int(v.seat_of(r0))
+					if si < 0:
+						seat_x.clear()
+						break
+					seat_x.append(float((v.seat_world(si) as Vector3).x))
+				var sx: Array = seat_x.duplicate()
+				sx.sort()
+				for k in range(1, sx.size()):
+					if float(sx[k]) - float(sx[k - 1]) < GAP:
+						seat_x.clear()
+						break
 			for i in riders.size():
 				var lb := _label(used)
 				used += 1
@@ -192,7 +208,7 @@ func _rides(items: Array) -> void:
 				lb.text = "P%d\n▼" % (int(r.slot) + 1)
 				lb.set_meta("tag_up", lb.text)
 				lb.modulate = (r.color as Color).lightened(0.15)
-				var at := Vector3(x0 + GAP * float(i), top + 0.7, 0.0)
+				var at := Vector3(float(seat_x[i]) if seat_x.size() == riders.size() else x0 + GAP * float(i), top + 0.7, 0.0)
 				lb.global_position = at
 				lb.visible = true
 				items.append([lb, at.x, at.y, 0.0, vg.y, _w(lb), true])

@@ -15,6 +15,7 @@ extends Node
 ##   slop_plus, mutators: [ids], cleared_game, true_clear, snacks, feats: [ids hit in-run],
 ##   m_times: {idx: sec}, m_deaths: {idx: n}
 
+const SAVE = preload("res://scripts/bs_save.gd")   # CORE: the campaign ORDER (pos_of)
 const FEATS := [
 	{"id": "first_splat", "name": "First Splat", "jars": 10, "blurb": "Pop your very first slop foe."},
 	{"id": "full_table", "name": "Full Table", "jars": 15, "blurb": "Start a run with four players."},
@@ -202,7 +203,8 @@ func feat(id: String) -> void:
 func _on_started(idx: int = 0) -> void:
 	if int(sum["start"]) < 0:
 		sum["start"] = idx
-	sum["reached"] = maxi(int(sum["reached"]), idx)
+	if SAVE.pos_of(idx) > SAVE.pos_of(int(sum["reached"])):   # furthest chapter by campaign ORDER (ids 8/9 sit early)
+		sum["reached"] = idx
 	sum["progress"] = 0.0
 	_m = {"idx": idx, "cont": false, "captives_total": 0, "freed": {}}
 	_bosses.clear()

@@ -32,7 +32,8 @@ extends RefCounted
 ##   Grotto.mission_friends(idx) -> Array of ids for mission idx (1..6)
 ##   gift: a pickup kind for main.spawn_pickup: heart life goo heavy flame laser rocket spread
 ##
-## SAVE (user://bioslop_friends.json, atomic: temp file then rename)
+## SAVE (user://bioslop_friends.json, kill-safe like bs_save: temp, old file to .bak, temp in;
+## the loader tries the file, then .tmp, then .bak)
 ##   Grotto.total() -> int (15), Grotto.listen(cb(id, is_new)) / unlisten(cb), or join group
 ##   "bs_friend_listener" with on_friend_met(id, is_new), or main's hook "friend"
 ##   {id, new, player, found, total}   (META: badges toward unlocks)
@@ -58,7 +59,7 @@ const NPCS = preload("res://scripts/bs_grotto_npcs.gd")
 
 const SAVE_PATH := "user://bioslop_friends.json"
 const INK := Color(0.10, 0.07, 0.13)
-const TOTAL := 19
+const TOTAL := 20
 const ROOM_W := 7.0
 const ROOM_H := 3.6
 const T := 0.5
@@ -201,6 +202,14 @@ const FRIENDS := {
 			"Psst! The Slop is her greens. She hid them in the fridge when she was six. Four billion years ago!",
 			"Go on, take this. And tell her Nana says: EAT YOUR VEGETABLES."],
 		"again": "Don't tell Munchie I told you. Another biscuit?"},
+	# D1 (id 8, "THE DUNE SEA"): a Dune Buddy in a hidden cave hideout in a rock island
+	"dusty": {"name": "Dusty Dewdrop", "mission": 8, "gift": "heavy", "color": Color("d9b27a"),
+		"blurb": "A Dune Buddy in a very serious stillsuit. Has saved one drop of water for forty years. It's called Gerald.",
+		"lines": ["Shh! Walk without rhythm! ...Oh, we're indoors. Never mind. Welcome to my hideout!",
+			"This is my stillsuit. It recycles everything. EVERYTHING. Please don't ask.",
+			"Forty years I've saved one drop of water. His name is Gerald. Say hi, Gerald.",
+			"Those shiny shield goons? Fast shots bounce off. Take this heavy blaster: the slow shot gets through!"],
+		"again": "Gerald says thanks for visiting. He's doing great. Still wet."},
 }
 
 ## Voice hints for AUDIO (`main.sfx.friend_talk(voice: Dictionary)` is called per line when it exists):
@@ -215,7 +224,7 @@ const VOICES := {
 	"ping": {"style": "beep", "pitch": 1.8}, "drizzle": {"style": "warble", "pitch": 1.2},
 	"peekaboo": {"style": "whisper", "pitch": 1.6}, "rinse": {"style": "beep", "pitch": 0.7},
 	"nebbie": {"style": "sing", "pitch": 1.7}, "cloche": {"style": "posh", "pitch": 1.0},
-	"nana": {"style": "warble", "pitch": 0.9},
+	"nana": {"style": "warble", "pitch": 0.9}, "dusty": {"style": "whisper", "pitch": 1.2},
 }
 
 
@@ -234,12 +243,13 @@ const PLAN := [
 	[5, "lunelle", 120.0, 0.0, "high_ledge"],
 	[5, "ping", 196.0, 0.0, "shaft"],
 	[5, "regolith", 584.0, 0.0, "high_ledge"],
-	[6, "drizzle", 300.0, 0.0, "curtain"],
+	[6, "drizzle", 300.0, 1.2, "curtain"],   # QA (bots b8): raised 1.2 m so a floating swimmer clears the room floor (it snagged at x 307, y 1)
 	[6, "peekaboo", 804.0, 0.0, "high_ledge"],
 	[7, "nebbie", 100.0, 0.0, "curtain"],
 	[7, "cloche", 222.0, 0.0, "shaft"],
 	[7, "rinse", 760.0, 0.0, "crack_wall"],
 	[7, "nana", 787.0, 0.0, "high_ledge", {"tough": true}],
+	[8, "dusty", 340.0, 2.0, "curtain"],   # D1 rock island (LEVELS-A's spot; worm-safe), a sand-fall curtain
 ]
 
 
@@ -302,19 +312,40 @@ static func mission_friends(idx: int) -> Array:
 
 # ================================================================ save
 
+## The first readable save: the file, then a finished temp (a kill between the two renames),
+## then the backup (same pattern as bs_save).
+static func _read_raw():
+	for p in [save_path, save_path + ".tmp", save_path + ".bak"]:
+		if not FileAccess.file_exists(p):
+			continue
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			continue
+		var raw = JSON.parse_string(f.get_as_text())
+		f.close()
+		if raw is Dictionary:
+			return raw
+	return null
+
+
+## Deletes the file, its temp and its backup (tests: removing only the file would let the
+## loader fall back to the .bak). The cache is dropped too.
+static func erase_save() -> void:
+	for p in [save_path, save_path + ".tmp", save_path + ".bak"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	_data = null
+
+
 static func _load() -> Dictionary:
 	if _data != null:
 		return _data
 	var d := {"found": {}}
-	if FileAccess.file_exists(save_path):
-		var f := FileAccess.open(save_path, FileAccess.READ)
-		if f != null:
-			var j = JSON.parse_string(f.get_as_text())
-			f.close()
-			if j is Dictionary and (j as Dictionary).get("found") is Dictionary:
-				for k in (j["found"] as Dictionary).keys():
-					if FRIENDS.has(str(k)):
-						d["found"][str(k)] = (j["found"] as Dictionary)[k]
+	var j = _read_raw()
+	if j is Dictionary and (j as Dictionary).get("found") is Dictionary:
+		for k in (j["found"] as Dictionary).keys():
+			if FRIENDS.has(str(k)):
+				d["found"][str(k)] = (j["found"] as Dictionary)[k]
 	_data = d
 	return d
 
@@ -323,18 +354,21 @@ static func _save() -> bool:
 	var d := _load()
 	var txt := JSON.stringify({"ver": 1, "found": d["found"]}, "\t")
 	var tmp := save_path + ".tmp"
+	var bak := save_path + ".bak"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f != null:
 		f.store_string(txt)
 		f.close()
 		var dir := DirAccess.open(save_path.get_base_dir())
 		if dir != null:
+			var moved := true
 			if FileAccess.file_exists(save_path):
-				dir.remove(save_path.get_file())
-			if dir.rename(tmp.get_file(), save_path.get_file()) == OK:
+				if FileAccess.file_exists(bak):
+					dir.remove(bak.get_file())
+				moved = dir.rename(save_path.get_file(), bak.get_file()) == OK
+			if moved and dir.rename(tmp.get_file(), save_path.get_file()) == OK:
 				return true
-	# the swap failed (Windows: the old file or the temp is held open somewhere). Write the
-	# file in place instead and never leave a stray temp behind.
+	# the swap failed (Windows: a file held open somewhere): write in place, no stray temp
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
 	var w := FileAccess.open(save_path, FileAccess.WRITE)
 	if w == null:
@@ -384,7 +418,7 @@ static func mark_found(id: String) -> bool:
 
 static func summary(idx: int = 0) -> String:
 	var s := "FRIENDS FOUND %d/%d" % [found_count(), total()]
-	if idx >= 1 and idx <= 7:
+	if idx >= 1 and idx <= 9:
 		var here := mission_friends(idx)
 		var n := 0
 		for id in here:
@@ -495,6 +529,8 @@ static func place(m: Node3D, id: String, x: float, y: float, entrance: String = 
 			var cu := Curtain.new()
 			cu.rect = Rect2(x0 - T - porch - 0.3, y, porch + T + 0.9, fy + ROOM_H + 0.7 - y)
 			cu.col = (st["accent"] as Color).lerp(Color("7dff4f"), 0.5)
+			if biome == "desert":
+				cu.col = Color("e8c07a")   # D1/D2: a falling-sand curtain, not slop
 			g.add_child(cu)
 			Kit.fade_tag(cu)   # CORE's occluder fade: the waterfall fades if it hides a hero on the path
 		"high_ledge":

@@ -28,8 +28,15 @@ extends Camera3D
 ##   zoom out so everyone (with margins) stays in view.
 
 const FOV := 35.0
-const BASE_DIST := 20.5      # ~23 m of the plane across at 16:9 (a hero is ~1/7 of the height)
-const MAX_DIST := 29.0       # ~32.5 m across when co-op players spread out
+# (big-TV pass 2026-12-17: default ~15% wider, spread zoom-out goes further; was 20.5 / 29.0)
+const BASE_DIST := 23.5      # ~26 m of the plane across at 16:9 (a hero is ~1/9 of the height)
+const MAX_DIST := 35.0       # ~39 m across when co-op players spread out
+## Hero-size floor: however far the camera pulls back (spread, zones, focus, locks), a hero
+## (HERO_H m tall) stays at least MIN_HERO_PX tall on a REF_H_PX-high frame (1080p TV).
+const HERO_H := 1.6
+const MIN_HERO_PX := 64.0
+const REF_H_PX := 1080.0
+const FOCUS_PAD := 5.0       # metres of air around a focus rect (bosses); was 3.0
 const PITCH := -4.0          # degrees, looks slightly down so ground tops read
 const Y_ABOVE := 4.5         # the camera centre sits this far above the players' footing (at
                              # BASE_DIST; it grows with the view, see y_above()). Framing pass
@@ -136,7 +143,7 @@ func snap_lock(x0: float, x1: float) -> void:
 	lock(x0, x1)
 	cx = (x0 + x1) * 0.5
 	var need_hh := ((x1 - x0) * 0.5) / aspect()
-	dist = maxf(BASE_DIST * zoom_now, need_hh / tan(deg_to_rad(FOV * 0.5)))
+	dist = minf(maxf(BASE_DIST * zoom_now, need_hh / tan(deg_to_rad(FOV * 0.5))), max_dist())
 	_apply(0.0)
 
 
@@ -154,6 +161,11 @@ func y_above(hh: float = -1.0) -> float:
 	if hh < 0.0:
 		hh = half_h()
 	return Y_ABOVE * hh / half_h(BASE_DIST)
+
+
+## the farthest the camera may sit (the hero-size floor above)
+func max_dist() -> float:
+	return (HERO_H * REF_H_PX / MIN_HERO_PX) * 0.5 / tan(deg_to_rad(FOV * 0.5))
 
 
 func half_h(d: float = -1.0) -> float:
@@ -236,7 +248,7 @@ func _physics_process(delta: float) -> void:
 						focus_active = fid
 					break
 		var spread := maxf(mxx - mnx, (mxy - mny) * asp)
-		target_dist = lerpf(BASE_DIST, MAX_DIST, clampf((spread - 9.0) / 13.0, 0.0, 1.0))
+		target_dist = lerpf(BASE_DIST, MAX_DIST, clampf((spread - 10.0) / 16.0, 0.0, 1.0))
 		# zoom: mission value, zones under the players' centre, vertical rooms, vertical spread
 		var z := zoom * float(main.mod("cam_zoom", 1.0)) if main.has_method("mod") else zoom
 		var ctr := Vector2((mnx + mxx) * 0.5, (mny + mxy) * 0.5)
@@ -255,9 +267,9 @@ func _physics_process(delta: float) -> void:
 		if fw > 0.0:
 			u = frect.merge(Rect2(mnx, mny, mxx - mnx, mxy - mny + 1.8))
 			var hb := half_h(BASE_DIST)
-			var zf := maxf((u.size.x + 3.0) * 0.5 / (hb * asp), (u.size.y + 3.0) * 0.5 / hb)
+			var zf := maxf((u.size.x + FOCUS_PAD) * 0.5 / (hb * asp), (u.size.y + FOCUS_PAD) * 0.5 / hb)
 			z = maxf(z, lerpf(1.0, zf, fw))
-		zoom_now = clampf(z, 0.5, minf(MAX_ZOOM, zoom_cap))
+		zoom_now = clampf(z, 0.5, minf(minf(MAX_ZOOM, zoom_cap), max_dist() / BASE_DIST))
 		target_dist = maxf(target_dist, BASE_DIST * zoom_now)
 		if locked:
 			# the arena's fit-the-span distance, known before the y framing below uses it
@@ -322,6 +334,7 @@ func _physics_process(delta: float) -> void:
 		var hw := half_h(dist) * asp
 		if hw * 2.0 <= w:
 			cx = clampf(cx, lock_x0 + hw, lock_x1 - hw)
+	target_dist = minf(target_dist, max_dist())   # the hero-size floor always wins
 	dist = lerpf(dist, target_dist, clampf(delta * 1.5, 0.0, 1.0))
 	trauma = maxf(0.0, trauma - delta * 1.8)
 	_apply(delta)

@@ -77,6 +77,7 @@ func build_steps() -> Array:
 		_grottos,
 		_cams,
 		_events,
+		_art_dress,   # ART: Metal Slug set dressing behind the play plane (visual only)
 		func(): Kit.finish(self),
 		func(): _tsunami = BB.chaser(self, "wave"),
 	]
@@ -862,3 +863,11 @@ func on_begin() -> void:
 		main.mods["enemy_hp"] = 1.5
 		main.mods["enemy_speed"] = 1.15
 		main.mods["enemy_fire_rate"] = 1.2
+
+
+# ------------------------------------------------------------------ ART (visual only)
+
+## set-dressing vignettes behind the play plane on this mission's Kit.ground runs
+func _art_dress() -> void:
+	Kit.Art.dress(self, -60.0, 400.0, "beach", 1.0)
+	Kit.Art.dress(self, 400.0, END_X, "city", 1.0)

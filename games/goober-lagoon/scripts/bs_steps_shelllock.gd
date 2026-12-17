@@ -263,11 +263,16 @@ static func _pause_waits(t, shell) -> void:
 	var drafted: bool = await t.wait_until(func() -> bool: return shell.draft != null and is_instance_valid(shell.draft) and str(shell.draft.state) == "vote", 900)
 	t.ok(drafted and not shell.pause.visible, "S-1: the draft opens once the pause menu closes")
 	if drafted:
+		# N-7: a voter still browsing at 25 s isn't auto-picked; the 30 s counts from their last press
+		await t.wait_phys(60 * 25)
+		shell.pads.press(100, "right", 2)
+		await t.wait_phys(60 * 10)
+		t.ok(shell.draft != null and str(shell.draft.state) == "vote", "N-7 draft: a press at 25 s restarts the idle timer (still voting at 35 s)")
 		var t0 := Time.get_ticks_msec()
-		var f0 := Engine.get_physics_frames()
+		var f0 := Engine.get_physics_frames() - 60 * 10
 		var idle: bool = await t.wait_until(func() -> bool: return shell.draft == null or str(shell.draft.state) != "vote", 60 * 40)
 		var secs := float(Engine.get_physics_frames() - f0) / 60.0
-		t.ok(idle and secs > 29.0 and secs < 33.0, "P-3 draft: nobody touches a pad -> the highlighted snacks lock in after ~30 s (%.1f s)" % secs)
+		t.ok(idle and secs > 29.0 and secs < 33.0, "P-3 draft: no input for ~30 s -> the highlighted snacks lock in (%.1f s after the last press)" % secs)
 		var shut: bool = await t.wait_until(func() -> bool: return shell.draft == null, 1200)
 		t.ok(shut, "P-3 draft: the idle draft closes and the run goes on (%d ms)" % (Time.get_ticks_msec() - t0))
 	shell.end_run(Callable(shell, "show_title"), true)

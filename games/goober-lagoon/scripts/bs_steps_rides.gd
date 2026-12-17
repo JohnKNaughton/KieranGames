@@ -40,6 +40,32 @@ class FakeRider:
 		return Rect2(global_position.x - 0.4, global_position.y, 0.8, 1.7)
 
 
+## A stand-in slop for bite / chomp tests.
+class FakeFoe:
+	extends Node3D
+	var team := 1
+	var alive := true
+	var hp := 100.0
+	var hits := 0
+
+	func _ready() -> void:
+		add_to_group("bs_hittable")
+
+	func bs_box() -> Rect2:
+		return Rect2(global_position.x - 0.5, global_position.y, 1.0, 1.6)
+
+	func bs_hit(dmg: float, _at: Vector3, _k: String, _from) -> void:
+		hits += 1
+		hp -= dmg
+
+
+static func _foe(parent: Node, at: Vector3) -> Node3D:
+	var f := FakeFoe.new()
+	parent.add_child(f)
+	f.global_position = at
+	return f
+
+
 static func _fake(parent: Node, slot: int) -> Node3D:
 	var f := FakeRider.new()
 	f.slot = slot
@@ -68,6 +94,7 @@ static func run(t) -> void:
 		await _box_covers_mesh(t)
 		await _spread(t)
 		await _in_front(t)
+		await _desert(t)
 	var parent: Node = null
 	if main != null:
 		var ms = main.get("mission")
@@ -227,7 +254,7 @@ static func _one(t, _main: Node, parent: Node, kind: String, at: Vector3) -> voi
 	await t.wait_phys(1)
 	r.inp = {}
 	await t.wait_phys(2)
-	t.ok(v.fired > f0 or kind == "slop_camel", "%s ○ special fires" % kind)
+	t.ok(v.fired > f0 or kind in ["slop_camel", "old_mouthy"], "%s ○ special fires" % kind)
 	for e in extras:
 		f0 = v.fired
 		e.inp = {"fire": true, "fire_p": true, "move": Vector2(0, 1)}
@@ -1136,3 +1163,127 @@ static func lineup_main(root: Node3D) -> void:
 		root.get_viewport().get_texture().get_image().save_png(dir.path_join("ride_all.png"))
 	print("==== RIDE LINEUP DONE ====")
 	tree.quit()
+
+
+## Dune rides: Old Mouthy (behind the play plane, fades over heroes on foot, CHOMP, burrow =
+## can't be hurt, SURPRISE CHOMP on surfacing, autopilot, THUMPER summon) and the Flapcopter
+## (FLAP climbs, letting go glides down, nose gun + goo bomb + tail gunner).
+static func _desert(t) -> void:
+	var main: Node = t.main
+	await t.start(4, "easy", 0)
+	var ms: Node = main.get("mission")
+	var p0: Node3D = t.player(0)
+	if ms == null or p0 == null:
+		return
+	var x: float = _open_x(ms, p0.global_position.x + 8.0, p0.global_position.y)
+	var gy := _gy(ms, x, p0.global_position.y)
+	await _frame_patch(t, ms, x, gy)
+	var w: Node3D = Vehicles.spawn("old_mouthy", Vector3(x, gy + 0.5, 0), ms)
+	t.ok(w != null and Vehicles.KINDS.has("old_mouthy") and int(Vehicles.KINDS["old_mouthy"]["seats"]) == 4 and w.seats == 4, "mouthy: spawns with 4 seats")
+	await t.wait_until(func(): return w.is_on_floor(), 120)
+	# draws well behind a hero on foot, and fades while one stands in front of it
+	t.put(1, Vector3(x + 1.0, gy + 0.3, 0))
+	await t.wait_phys(40)
+	var fl: Node3D = w.get("flip")
+	t.ok(fl.global_position.z < -2.0 and fl.global_position.z < t.player(1).global_position.z - 2.0, "mouthy: the worm sits deep behind the play plane (z %.2f)" % fl.global_position.z)
+	t.ok(w.faded(), "mouthy: it goes see-through while a hero on foot stands over it")
+	await t.shot("rides_mouthy_fade")
+	t.put(1, Vector3(x - 14.0, gy + 0.3, 0))
+	await t.wait_phys(30)
+	t.ok(not w.faded(), "mouthy: solid again when nobody's in front of it")
+	# the whole squad hops in
+	for i in 4:
+		t.player(i).enter_vehicle(w)
+	await t.wait_phys(10)
+	t.ok(w.free_seat() == -1 and w.driver() == p0, "mouthy: all four heroes ride it")
+	await t.shot("rides_mouthy_squad")
+	var by_z := true
+	for i in 4:
+		if t.player(i).global_position.z < fl.global_position.z:
+			by_z = false
+	t.ok(by_z, "mouthy: riders sit in front of the worm's body (on its back)")
+	# CHOMP
+	var foe := _foe(ms, w.local_pt(Vector3(5.0, 0.6, 0)))
+	t.press(0, "bomb", 2)
+	await t.wait_phys(30)
+	t.ok(foe.hits >= 1 and w.bites >= 1, "mouthy: ○ CHOMP bites the slop in front of its mouth (%d hits)" % foe.hits)
+	await t.shot("rides_mouthy_chomp")
+	foe.queue_free()
+	# burrow: hold ▼ -> under the sand, can't be hurt, riders surf; let go -> SURPRISE CHOMP
+	t.hold(0, "down", true)
+	var dug: bool = await t.wait_until(func(): return bool(w.burrowing), 30)
+	await t.wait_phys(20)
+	var hp0: float = w.hp
+	w.bs_hit(5.0, w.global_position, "enemy_shot", null)
+	t.ok(dug and w.hp == hp0, "mouthy: ▼ burrows and nothing can hurt it under the sand")
+	t.ok((w.body as Node3D).position.y < -1.0 and p0.global_position.y > w.global_position.y + 2.0, "mouthy: it dives (body y %.2f) while its riders surf on top" % (w.body as Node3D).position.y)
+	await t.shot("rides_mouthy_burrow")
+	var above := _foe(ms, w.global_position + Vector3(0, w.box_size.y + 0.6, 0))
+	t.hold(0, "down", false)
+	var up: bool = await t.wait_until(func(): return not bool(w.burrowing), 20)
+	await t.wait_phys(3)
+	t.ok(up and w.surfaces >= 1 and above.hits >= 1, "mouthy: letting go surfaces with a chomp that hits what's above (%d)" % above.hits)
+	await t.wait_phys(8)
+	await t.shot("rides_mouthy_surface")
+	above.queue_free()
+	t.hold(0, "down", true)
+	await t.wait_until(func(): return bool(w.burrowing), 30)
+	var auto_up: bool = await t.wait_until(func(): return not bool(w.burrowing), int(60 * 2.2))
+	t.hold(0, "down", false)
+	t.ok(auto_up, "mouthy: a long burrow surfaces by itself (max %.1f s)" % w.BURROW_MAX)
+	# autopilot for the D1 convoy finale
+	await t.wait_phys(40)
+	w.set("auto_speed", 5.0)
+	w.facing = 1
+	var ax: float = w.global_position.x
+	await t.wait_phys(60)
+	t.ok(w.global_position.x > ax + 2.0 or w.is_on_wall(), "mouthy: auto_speed keeps it slithering with an idle driver (%.1f m)" % (w.global_position.x - ax))
+	w.set("auto_speed", 0.0)
+	for i in 4:
+		t.player(i).exit_vehicle(false)
+	await t.wait_phys(10)
+	w.queue_free()
+	await t.wait_phys(3)
+	# THUMPER summon: no riders, eats nearby slop, leaves by itself
+	var sx: float = x
+	var near := _foe(ms, Vector3(sx + 3.0, gy + 0.1, 0))
+	var far := _foe(ms, Vector3(sx + 15.0, gy + 0.1, 0))
+	var W = load("res://scripts/bs_veh_old_mouthy.gd")
+	var sw: Node3D = W.summon(Vector3(sx, gy, 0), {"warn": 0.6, "r": 7.0, "dmg": 60.0})
+	t.ok(sw != null and not sw.can_board(t.player(0)), "summon: Old Mouthy erupts on its own (not boardable)")
+	await t.wait_phys(int(60 * 1.05))
+	t.ok(near.hits >= 1 and far.hits == 0 and int(sw.eaten) >= 1, "summon: it eats the slop next to it, not the far one")
+	await t.wait_phys(4)
+	await t.shot("rides_mouthy_summon")
+	var sid := sw.get_instance_id()
+	var left: bool = await t.wait_until(func(): return _gone(sid), 180)
+	t.ok(left, "summon: it sinks and frees itself")
+	near.queue_free()
+	far.queue_free()
+	# Flapcopter
+	var fc: Node3D = Vehicles.spawn("flapcopter", Vector3(x, gy + 3.0, 0), ms)
+	t.ok(fc != null and fc.can_fly and fc.seats == 2, "flapcopter: a 2-seat flyer")
+	await t.wait_phys(10)
+	p0.enter_vehicle(fc)
+	t.player(1).enter_vehicle(fc)
+	await t.wait_phys(10)
+	var y0: float = fc.global_position.y
+	await t.wait_phys(60)
+	t.ok(fc.global_position.y < y0 - 0.3 or fc.is_on_floor(), "flapcopter: hands off, it glides down (%.2f -> %.2f)" % [y0, fc.global_position.y])
+	var y1: float = fc.global_position.y
+	for k in 3:
+		t.press(0, "jump", 2)
+		await t.wait_phys(20)
+	t.ok(fc.flaps >= 3 and fc.global_position.y > y1 + 1.5, "flapcopter: ✕ FLAP climbs (%.2f -> %.2f)" % [y1, fc.global_position.y])
+	await t.shot("rides_flapcopter")
+	var f0: int = fc.fired
+	t.press(0, "bomb", 2)
+	t.hold(1, "fire", true)
+	await t.wait_phys(20)
+	t.hold(1, "fire", false)
+	t.ok(fc.fired >= f0 + 2, "flapcopter: goo bomb + tail gunner fire (%d)" % (fc.fired - f0))
+	p0.exit_vehicle(false)
+	t.player(1).exit_vehicle(false)
+	await t.wait_phys(5)
+	fc.queue_free()
+	await t.wait_phys(3)

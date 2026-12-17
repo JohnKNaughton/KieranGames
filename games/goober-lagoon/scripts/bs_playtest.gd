@@ -3,7 +3,7 @@ extends Node
 ##   godot --headless --audio-driver Dummy --fixed-fps 60 --path <proj> res://scenes/bs_playtest.tscn \
 ##         -- --mission=1 --bots=4 --diff=easy
 ## Options:
-##   --mission=N      0 = sandbox, 1..6 = bs_m<N>.gd
+##   --mission=N      0 = sandbox, 1..9 = bs_m<N>.gd (8 = D1 Dune Sea, 9 = D2 Spice Citadel; campaign order 1,8,2,9,3,4,5,6)
 ##   --bots=1..4      bot players (virtual pads 100+slot)
 ##   --diff=easy|arcade
 ##   --speed=4        windowed runs: Engine.time_scale = N with physics ticks scaled (delta stays 1/60);
@@ -1294,7 +1294,8 @@ func _finish_full(at_title: bool) -> void:
 		if " CLEAR " in str(l):
 			cleared += 1
 	var last := int(main.get("last_mission")) if main.get("last_mission") != null else 6
-	var res := "COMPLETE" if at_title and cleared >= last else ("ENDED_EARLY" if at_title else ("TIMEOUT" if frames >= int(max_min * 3600.0) else "ABORT"))
+	var need: int = load("res://scripts/bs_save.gd").pos_of(last)   # chapters in this run (8, or 9 with the finale)
+	var res := "COMPLETE" if at_title and cleared >= need else ("ENDED_EARLY" if at_title else ("TIMEOUT" if frames >= int(max_min * 3600.0) else "ABORT"))
 	if ResourceLoader.exists(P_DARES):
 		var t = null
 		for c in main.get_children():

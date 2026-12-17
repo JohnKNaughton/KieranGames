@@ -24,12 +24,12 @@ const Rig = preload("res://scripts/bs_audio_rig.gd")
 const THEMES := Songs.THEMES
 const JINGLES := ["clear", "gameover"]
 ## what to pre-render while a theme plays
-const NEXT := {"title": ["lobby", "m1"], "lobby": ["m1", "title"], "m1": ["boss", "clear", "gameover", "m2"],
-	"m2": ["boss", "clear", "m3"], "m3": ["boss", "clear", "m4"], "m4": ["boss", "clear", "m5"],
+const NEXT := {"title": ["lobby", "m1"], "lobby": ["m1", "title"], "m1": ["boss", "clear", "gameover", "dune"],
+	"m2": ["boss", "clear", "citadel"], "m3": ["boss", "clear", "m4"], "m4": ["boss", "clear", "m5"],
 	"m5": ["boss", "clear", "m6"], "m6": ["boss", "finale", "clear"], "boss": ["clear", "gameover"],
 	"finale": ["clear"], "clear": [], "gameover": ["title"],
 	"m7": ["true_boss", "clear", "friends"], "true_boss": ["clear", "gameover"], "lab": ["title"], "draft": [],
-	"friends": [], "brawl": ["title"]}
+	"friends": [], "brawl": ["title"], "dune": ["boss", "clear", "gameover", "m2"], "citadel": ["boss", "clear", "gameover", "m3"]}
 
 var theme := ""       # what was asked for (by this instance)
 var _resume := {}     # theme -> playback position to resume from (room_end)

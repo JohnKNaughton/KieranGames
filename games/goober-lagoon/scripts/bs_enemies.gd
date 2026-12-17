@@ -147,6 +147,9 @@ static func _all() -> Dictionary:
 	if _merged.is_empty():
 		_merged = KINDS.duplicate()
 		_merged.merge(AIR_KINDS)
+		# DUNEFOES (2026-12-17): the desert roster lives in bs_dune_foe.gd (biome "desert")
+		if ResourceLoader.exists("res://scripts/bs_dune_foe.gd"):
+			_merged.merge(load("res://scripts/bs_dune_foe.gd").KINDS)
 	return _merged
 
 

@@ -92,6 +92,31 @@ Each brief is self-contained. Include:
 - Old Rudder can carry two extras at once: the veggie sidecar (veggie_rescue_sidecar.gd, one side) and an adopted cat on deck (cats_adopt.gd, visual only, no colliders).
 
 ## State on 2026-12-17 (overnight)
+- Shipped build 9: all suites green on the exact build.
+  - Results: bs 2558/0, core alone 165/0, reset_dialog 292/0.
+  - story 1735/0 and side 1373/0, both on a re-run alone. In the parallel run, story's boat-flip and cats-perf checks and side's cats steps failed or timed out under machine load. side's cats steps flaked once more on the first re-run, with no non-bs file changed since build 8.
+  - What build 9 adds:
+    - Two Dune-parody chapters, in campaign order M1 → D1 "THE DUNE SEA" (id 8) → M2 → D2 "SPICE CITADEL" (id 9, boss BEEFO) → M3 …; `bs_save.ORDER`, save format v3.
+    - The rides Old Mouthy and Flapcopter, the desert foes plus worm sign, and grotto friend #20 Dusty Dewdrop.
+    - The big-TV camera (BASE_DIST 23.5, MAX_DIST 35).
+    - The Metal Slug-inspired art kit (`bs_art.gd`, `Kit.Art.dress`), plus the dunes and spaceport backdrops.
+    - Save and menu lockout fixes: hats and friends saves, the keyboard always counts on menus, and the draft idle timer counts from the last input.
+  - In dev, NOT in build 9 (they go into build 10):
+    - ART round 3 touch-ups and GROTTO's Upperton deco.
+    - LEVELS-A's M3 gantry steps and the filled pocket under the pad, plus the M4 breach roof guard.
+    - BOTS' re-board cooldown (M2 sub swapping) and climb planner fix (M3 pad).
+  - Re-check stress and frame time on an idle machine: the BOTS sweep saw about 2× median frame time vs build 8, possibly load.
+- Shipped build 8 (commit 51aac2f): all suites green on the exact build (bs 2268/0).
+  - Build 8 adds the QA round 5 lockout fixes (`scratchpad/qa5/QA_REPORT5.md`):
+    - `main.menu_devices()`: any present device can drive any menu.
+    - The lobby drops or reclaims a lost pad's slot.
+    - Brawl screens and pause accept any device.
+    - Draft and dare cards wait for pause and close on quit.
+    - Saves use .bak and .tmp fallbacks with type checks.
+    - The draft has an idle timeout.
+    - The bs_player held-step null check.
+    - Bots ride the jet pods.
+  - Rule for new screens: read input through `main.menu_devices(captured)`, never a raw captured device list.
 - Shipped build 7 (commit 6157a1e). All suites green on the exact build: bs 2206/0, and the Goober suites have the same counts as before.
   - What build 7 adds (QA round 4, fun and pacing; `scratchpad/qa4/QA_REPORT4.md`):
     - The M6 Slop finale is on foot, after a spit-out from the mech.

@@ -201,6 +201,20 @@ static func hall(m: Node3D, x0: float, x1: float, fy: float, h: float, opts: Dic
 				box(b, Vector3(w, 0.06, 1.95), Vector3(tx + w * 0.5, fy + 0.02, zc), c)
 			tx += 2.0
 			ti += 1
+	# ART: framed inset panels on the wainscot and the marble piers, grime at the foot
+	var Art = load("res://scripts/bs_art.gd")
+	var ab = Art.deco_wall(x0, x1, fy, wy0 - 0.4, zw + 0.5, wall.darkened(0.08), trim, int(x0 * 3.0))
+	var qx := x0
+	while qx < x1 - 0.5:
+		var qa := qx + (every - ww) * 0.5
+		var qb := qa + ww
+		if qb > x1 - 0.5:
+			break
+		Art.inset_panel(ab, qx + 0.8, wy0 + 0.6, qa - 0.45, wy1 - 0.6, zw + 0.5, wall, trim)
+		if qx + every <= x1:
+			Art.inset_panel(ab, qb + 0.45, wy0 + 0.6, qx + every - 0.8, wy1 - 0.6, zw + 0.5, wall, trim)
+		qx += every
+	Art.into(b, ab)
 	out(m, b, true, "Hall")
 	glow_out(m, gb, 2.0)
 	# the sea behind the windows: deep teal curtain far back, plus kelp

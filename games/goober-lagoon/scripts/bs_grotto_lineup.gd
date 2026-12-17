@@ -129,7 +129,7 @@ func _shoot_gallery() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/gallery_%d.png" % [shot_dir, i])
 		gal._pick(18 if i == 0 else 3)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Grotto.save_path))
+	Grotto.erase_save()
 	Grotto.save_path = old
 	Grotto.reload_save()
 	print("==== GROTTO LINEUP DONE ====")

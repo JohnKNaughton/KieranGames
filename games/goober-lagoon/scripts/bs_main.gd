@@ -40,7 +40,8 @@ const Kit = preload("res://scripts/bs_kit.gd")
 const BsInput = preload("res://scripts/bs_input.gd")
 
 const SLOT_COLORS := [Color("ff5a5a"), Color("4fa3ff"), Color("5ed46a"), Color("ffd23f")]
-const MISSION_COUNT := 6
+const MISSION_COUNT := 6   # the id of the LAST campaign chapter (SAVE.ORDER ends with it)
+const SAVE = preload("res://scripts/bs_save.gd")   # SAVE.ORDER: the campaign order of mission ids
 const MAX_FOES := 40
 
 var players: Array = []
@@ -258,14 +259,25 @@ func next_mission() -> void:
 	_auto_next = -1.0
 	if mission_idx == 0:
 		_load_mission(0)
-	elif mission_idx >= last_mission:
+	elif _next_id() == 0:
 		state = "done"
 		run_stats = _death_stats()
 		run_finished.emit()
 		if run_finished.get_connections().is_empty():
 			quit_to_bioslop_title()
 	else:
-		_load_mission(mission_idx + 1)
+		_load_mission(_next_id())
+
+
+## Dune chapters: the mission id after this one in the campaign ORDER (1, 8, 2, 9, 3, 4, 5, 6,
+## then 7 when last_mission says this is a TRUE FINALE run); 0 = this run ends here.
+func _next_id() -> int:
+	if mission_idx == last_mission or SAVE.pos_of(mission_idx) >= SAVE.pos_of(last_mission):
+		return 0
+	var n := SAVE.next_after(mission_idx)
+	if n == 0 and last_mission == SAVE.FINALE and mission_idx == SAVE.last_id():
+		n = SAVE.FINALE
+	return n
 
 
 ## Tears the run down; SHELL (if present) shows its own title afterwards.
@@ -285,7 +297,8 @@ func quit_to_bioslop_title() -> void:
 ## opened. Keeps the captured devices still present (keyboard -1 and virtual pads >= 100
 ## always are; a pad while plugged in), plus party pads that came back under a NEW id (the
 ## shell's on_joy moves the party's slot to the new id). If none of them is present: every
-## plugged-in pad plus the keyboard, so SOME present device can always drive the screen.
+## plugged-in pad. The laptop keyboard (-1) is ALWAYS in the list (QA5 N-5/N-6), so whoever
+## is at the laptop can help on shared menus. Gameplay input stays per-player (not this).
 ## "Plugged in" asks the shell's Pads (tests simulate unplugging there), else Godot.
 func menu_devices(captured: Array) -> Array:
 	var out: Array = []
@@ -303,10 +316,11 @@ func menu_devices(captured: Array) -> Array:
 			if pd >= 0 and pd < 100 and pad_present(pd) and not out.has(pd):
 				out.append(pd)   # a party pad back under a new id
 	if out.is_empty():
-		out.append(-1)
 		for d in pads_plugged():
 			if not out.has(int(d)):
 				out.append(int(d))
+	if not out.has(-1):
+		out.append(-1)   # QA5 N-5/N-6: the laptop keyboard always helps on shared menus
 	return out
 
 
@@ -398,7 +412,7 @@ func _load_mission(idx: int) -> void:
 	mission.name = "Mission"
 	mission.main = self
 	if fallback:
-		mission.title = "MISSION %d" % idx
+		mission.title = "MISSION %d" % SAVE.pos_of(idx)
 		mission.subtitle = "(not built yet: here's the sandbox)"
 	world.add_child(mission)
 	for p in players:

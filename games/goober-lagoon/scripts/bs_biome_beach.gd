@@ -108,6 +108,7 @@ static func fortress(b: Dictionary, gb: Dictionary, x0: float, x1: float, y: flo
 		D.ball(b, 0.4, Vector3(tx + 1.7, y + h + 5.6, z + 2.5), Color("ffd23f"))
 		D.cyl(b, 0.07, 0.07, 1.8, Vector3(tx + 1.0, y + h + 6.8, z + 2.0), Color("1a1a22"), Vector3(0, 0, -40))
 		D.box(gb, Vector3(1.0, 1.6, 0.1), Vector3(tx, y + h + 1.5, z + 3.25), Color("ffd27a"))   # lit window
+		load("res://scripts/bs_art.gd").into(b, load("res://scripts/bs_art.gd").fort_tower(tx, y, z + 0.5, h + 5.0, 2.75, CONCRETE))   # ART
 		tx += 24.0
 	# big slop-green banners with a goofy blob logo
 	var bx := x0 + 16.0
@@ -118,6 +119,8 @@ static func fortress(b: Dictionary, gb: Dictionary, x0: float, x1: float, y: flo
 		D.ball(b, 0.2, Vector3(bx + 0.3, y + h - 2.9, z + 1.82), Color.WHITE, Vector3(1, 1, 0.3))
 		D.prism(b, Vector3(3.0, 1.0, 0.15), Vector3(bx, y + h - 7.1, z + 1.6), Color("3a7a2a"), Vector3(0, 0, 180))
 		bx += 24.0
+	# ART: stone courses, grime toward the foot, arrow slits, shell damage + rubble (one bulk append)
+	load("res://scripts/bs_art.gd").into(b, load("res://scripts/bs_art.gd").fortress_detail(x0, x1, y, z + 1.5, h, CONCRETE))
 
 
 static func umbrella(b: Dictionary, x: float, y: float, z: float, col: Color) -> void:

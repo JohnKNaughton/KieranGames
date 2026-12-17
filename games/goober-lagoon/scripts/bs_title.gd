@@ -364,7 +364,7 @@ func _devices_of(p: Array) -> Array:
 func last_mission() -> int:
 	if main != null and is_instance_valid(main) and main.get("last_mission") != null:
 		return int(main.get("last_mission"))
-	return SAVE.MISSIONS
+	return SAVE.last_id()   # the last chapter id (6)
 
 
 func _on_rs_finished(kind: String, result: Variant) -> void:
@@ -637,7 +637,7 @@ func _title_input() -> void:
 				screen.visible = false
 				_set_state("friends")
 			"select":
-				sel_mission = clampi(SAVE.unlocked() - 1, 0, SAVE.MISSIONS - 1)
+				sel_mission = clampi(SAVE.unlocked() - 1, 0, SAVE.count() - 1)
 				_set_state("select")
 			"scores":
 				scores_page = 0
@@ -659,7 +659,7 @@ func _select_input() -> void:
 		_set_state("title")
 	elif pads.any_p("ok") != -99:
 		sfx("ui_ok")
-		_open_lobby(sel_mission + 1)
+		_open_lobby(SAVE.id_at(sel_mission + 1))   # select rows are chapter POSITIONS; lobby takes the id
 
 
 # ------------------------------------------------------------------ pause
@@ -726,7 +726,7 @@ func show_mission_card(idx: int, title: String, sub: String) -> void:
 	screen.visible = false
 	if state != "paused":
 		_set_state("run")
-	if title == "" and idx >= 1 and idx <= SAVE.MISSION_NAMES.size():
+	if title == "" and idx >= 1 and idx <= SAVE.MISSION_NAMES.size():   # names by ID
 		title = SAVE.MISSION_NAMES[idx - 1][0]
 		sub = SAVE.MISSION_NAMES[idx - 1][1]
 	_card_for = idx
@@ -813,8 +813,8 @@ func _rows(stats: Dictionary) -> Array:
 
 func _on_mission_cleared(idx: int = 0, stats: Dictionary = {}) -> void:
 	mission_idx = idx
-	if idx >= 1:
-		SAVE.unlock(idx + 1)
+	if idx >= 1 and SAVE.next_after(idx) > 0:
+		SAVE.unlock(SAVE.next_after(idx))   # the next chapter in the campaign ORDER
 	_set_state("results")
 	var friends := ""
 	if idx >= 1 and ResourceLoader.exists(GROTTO_PATH):
@@ -908,7 +908,7 @@ func _on_card_done(kind: String, result: Variant) -> void:
 			pass
 		"complete":
 			var idx := mission_idx
-			if run_live and idx >= 1 and idx < last_mission() and ResourceLoader.exists(DRAFT_PATH):
+			if run_live and idx >= 1 and SAVE.pos_of(idx) < SAVE.pos_of(last_mission()) and ResourceLoader.exists(DRAFT_PATH):
 				open_draft("clear", _after_clear.bind(idx))
 			else:
 				_after_clear(idx)
@@ -950,7 +950,7 @@ func _on_card_done(kind: String, result: Variant) -> void:
 
 ## After MISSION COMPLETE (and its draft): roll on, via the "cooking" beat when M7 is next.
 func _after_clear(idx: int) -> void:
-	if idx == SAVE.MISSIONS and last_mission() > SAVE.MISSIONS:
+	if idx == SAVE.last_id() and last_mission() == SAVE.FINALE:
 		_set_state("results")
 		cards.cooking()
 		sfx("cooking_sting")
@@ -1081,11 +1081,11 @@ func _draw_jars(vs: Vector2, n: int, a: float) -> void:
 func _draw_select(vs: Vector2) -> void:
 	var un := SAVE.unlocked()
 	UI.draw_text(screen, UI.font_title(), Vector2(0, 330), "MISSION SELECT", 56, Color("ffd23f"), 12, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
-	for i in SAVE.MISSIONS:
+	for i in SAVE.count():   # the BUILT chapters
 		var y := 410.0 + i * 70.0
 		var open := i < un
 		var on := open and i == sel_mission
-		var txt := "%d   %s" % [i + 1, str(SAVE.MISSION_NAMES[i][0]).to_upper()] if open else "%d   ? ? ?" % (i + 1)
+		var txt := "%d   %s" % [i + 1, str(SAVE.name_of(SAVE.id_at(i + 1))[0]).to_upper()] if open else "%d   ? ? ?" % (i + 1)
 		if on:
 			UI.draw_rr(screen, Rect2(vs.x * 0.5 - 400, y - 50, 800, 64), Color(SLIME_DK, 0.9), 30)
 		UI.draw_text(screen, UI.font_title(), Vector2(0, y), txt, 46 if on else 38, Color("ffd23f") if on else (Color.WHITE if open else Color(1, 1, 1, 0.3)), 10, HORIZONTAL_ALIGNMENT_CENTER, vs.x)

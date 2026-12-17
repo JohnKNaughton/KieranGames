@@ -12,6 +12,7 @@ static func _unplug(sh, d: int) -> void:
 	sc.erase(d)
 	sh.pads.sim_connected = sc
 	sh.pads.fake.erase(d)
+	_mirror(sh, sc)
 	sh.on_joy(d, false)
 
 
@@ -20,7 +21,15 @@ static func _plug(sh, d: int) -> int:
 	if not sc.has(d):
 		sc.append(d)
 	sh.pads.sim_connected = sc
+	_mirror(sh, sc)
 	return sh.on_joy(d, true)
+
+
+## QA tip: the brawl has its own Pads (null pad list headless): keep its plug list in step.
+static func _mirror(sh, sc: Array) -> void:
+	var br = sh.get_tree().get_first_node_in_group("bs_brawl")
+	if br != null and br.get("pads") != null:
+		br.pads.sim_connected = sc.duplicate()
 
 
 static func run(t) -> void:
@@ -33,7 +42,7 @@ static func run(t) -> void:
 	# ---------------------------------------------------------------- main.menu_devices
 	var party0: Array = (main.party as Array).duplicate(true)
 	sh.pads.sim_connected = [0, 1]
-	t.ok(main.menu_devices([0]) == [0], "menu_devices: a captured pad that is plugged in drives it alone (%s)" % str(main.menu_devices([0])))
+	t.ok(main.menu_devices([0]) == [0, -1], "menu_devices: a captured pad that is plugged in drives it, plus the laptop keyboard (%s)" % str(main.menu_devices([0])))
 	t.ok(main.menu_devices([-1]) == [-1], "menu_devices: the keyboard always counts")
 	_unplug(sh, 0)
 	var fb: Array = main.menu_devices([0])
@@ -43,6 +52,10 @@ static func run(t) -> void:
 	var took: int = _plug(sh, 3)   # the same player's pad comes back as id 3
 	var rm: Array = main.menu_devices([0])
 	t.ok(took == 0 and rm.has(3), "menu_devices: a party pad back under a NEW id counts (slot %d, %s)" % [took, str(rm)])
+	# N-5/N-6: P1's pad dead, P2's still plugged in: P2's pad AND the laptop keyboard drive menus
+	sh.pads.sim_connected = [1]
+	var n5: Array = main.menu_devices([0, 1])
+	t.ok(n5.has(1) and n5.has(-1) and not n5.has(0), "N-5: P1's pad gone, P2's plugged in: P2's pad and the keyboard both drive menus (%s)" % str(n5))
 	main.party = party0
 
 	# ---------------------------------------------------------------- L-4: brawl setup, pad gone
@@ -68,6 +81,10 @@ static func run(t) -> void:
 	b.pads.press(5, "down")
 	await t.wait_phys(4)
 	t.ok(int(b.setup_sel) != s1, "L-4: a pad back under a new id steers it too (%d -> %d)" % [s1, int(b.setup_sel)])
+	var s2 := int(b.setup_sel)
+	b.pads.press(-1, "up")
+	await t.wait_phys(4)
+	t.ok(int(b.setup_sel) != s2, "N-6: with a human pad present again, the laptop keyboard still steers the brawl setup (%d -> %d, devs %s)" % [s2, int(b.setup_sel), str(b._devs())])
 	_unplug(sh, 5)
 
 	# ---------------------------------------------------------------- pause with no human pad, S-3 restart, P-1

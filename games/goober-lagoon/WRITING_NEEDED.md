@@ -38,3 +38,38 @@ BIOSLOP (the co-op run-and-gun, added 2026-12-16; placeholders, rewrite freely):
 - BIOSLOP / RIDES (2026-12-17): the Slop Camel is a real robot camel now, so its ride blurb in `scripts/bs_vehicles.gd` changed from "A robot ostrich. Nobody knows why it's called a camel." to a placeholder: "A robot camel. Two humps, one seat, zero manners." Rewrite it if you like. M5's radio line now says "Spare robot camel for whoever is left over."
 
 - BIOSLOP / lobby difficulty hint (2026-12-17): the line in the EASY/ARCADE box tells the lead player how to switch difficulty. Placeholder now: "P1: ▼ to change" (or "P1: ▲▼ to change" when hats are off). It used to say "P1: ▼ on the hero row", which QA found cryptic. Reword it in your voice if you like; keep it short (it sits in the box's top-left corner).
+- **RIDES (2026-12-17), Dune rides (placeholders, rename freely):**
+  - Ride names: "Old Mouthy" (sandworm) and "Flapcopter" (dragonfly ornithopter). They're in `bs_vehicles.gd` KINDS "name".
+  - Blurbs (KINDS "blurb"):
+    - Old Mouthy: "A sandworm the size of a bus. Mostly mouth. Very friendly."
+    - Flapcopter: "A dragonfly you sit in. Flaps a lot, complains never."
+  - Pop-up barks:
+    - Old Mouthy: "CHOMP!", "SURPRISE CHOMP!", "OLD MOUTHY!" (thumper summon), "ALL ABOARD THE WORM!", "BURP!" (victory). These are in `bs_veh_old_mouthy.gd`.
+    - Flapcopter: "BZZZT!".
+
+- **LEVELS-C (2026-12-17), Dune chapter D2 "SPICE CITADEL" (mission id 9; placeholders, rename freely):**
+  - Mission card title and subtitle: `SPICE CITADEL` / `the Baron's refinery`. These are in `scripts/bs_m9.gd` (title, subtitle).
+  - Boss name: `BEEFO`, the Baron's beefy nephew, who drives a giant spice harvester. His lines are in `scripts/bs_boss_beefo.gd` (`say(...)`):
+    - phase lines: "Uncle says I'm not allowed to lose...", "BEEFO... IS... ANGRY!"
+    - drone call: "GET 'EM, DRONEYS!"
+    - dizzy lines: "Ow. My scoop." and others.
+    - defeat line: "UNCLE BARON! WAIT FOR MEEEE!"
+  - Signs (Label3D/neon in `bs_m9.gd`):
+    - `SPICE CITADEL` (the gate arch)
+    - `DUNE BUDDIES ONLY (and friends)` (the cave hideout)
+    - `THE SANDY SPOON CANTINA` (the spaceport cantina with a four-alien horn band)
+    - `FEAR IS THE SNACK-KILLER` (a mist-room neon)
+    - `NO SANDWORMS PAST THIS POINT`
+    - `HANGAR 9: BEEFO'S`
+    - the slow-shot hint signs near the start
+  - Speaker names: `DUNE BUDDY`, `CANTINA ALIEN`, `SPICE CULTIST`, `SPACEPORT P.A.`, `SLOP BARON`, `MISSION CONTROL`.
+  - Barks: every `say` line in `bs_m9.gd`, e.g. the Dune Buddy's shield-belt tip, the cantina "These aren't the goons you're looking for..." and the Baron's suspensor exit "Ta-ta, heroes!...".
+- **LEVELS-A (2026-12-17), Dune chapter D1 "THE DUNE SEA" (mission id 8, `scripts/bs_m8.gd`; placeholders, rename freely):**
+  - Mission title and subtitle (`_init`): `THE DUNE SEA` / `walk without rhythm`.
+  - The friendly giant sand worm: `Old Mouthy` (in barks, the THUMPER sign and the finale; the ride itself is named in `bs_vehicles.gd`, see RIDES above).
+  - The crashed ship's name on the wreck (`_crash_site`): `S.S. MIRACLE SLOP (PARKED)`.
+  - Signs (`_signs`, `_geyser`, `_make_thumper`): `WALK WITHOUT RHYTHM`, `ROCKS = SAFE / SAND = WORM`, `HOP TO BREAK YOUR RHYTHM`, `SPICE HARVESTING ZONE`, `THE DUNE SEA (no swimming)`, `SPICE BLOW (hop on, hold on)`, `THUMPER (touch me)`.
+  - Foe and boss-bar names: the harvester crawler's side, `BARON SPICE CO.`, and the finale bar, `THE BARON'S SPICE CONVOY`.
+  - Pop-ups: `WORM SIGN!`, `CHOMP!`, `PHEW!`, `THUMP!`, `OM NOM xN!`, `HARVESTER DOWN!`.
+  - Speaker names: `HQ`, `DUNE BUDDY`, `BARON`.
+  - Barks: every `_say` / `main.say` line in `bs_m8.gd`, e.g. "The sand is LISTENING. Walk without rhythm!", "Do not eat the spice. Do not SNIFF the spice." and "Hold on to something! (He doesn't have handles.)".

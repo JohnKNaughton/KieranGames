@@ -121,13 +121,17 @@ static func bubbles(B: Dictionary, x0: float, x1: float, y0: float, y1: float, z
 static func spires(B: Dictionary, x0: float, x1: float, z: float, seed_v: int, col: Color = PURPLE) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
+	# ART: organic stacked goo spires (were plain cones), built in one Art batch
+	var Art = load("res://scripts/bs_art.gd")
+	var ab = Art.begin()
 	var x := x0
 	while x < x1:
 		var h := rng.randf_range(5.0, 16.0)
-		GM.add(B["d"], Toon.cyl_mesh(0.3, rng.randf_range(1.5, 3.0), h, 7), GM.xf(Vector3(x, h * 0.5 - 2.0, z + rng.randf_range(-3.0, 3.0)), Vector3(0, rng.randf() * 50.0, rng.randf_range(-8, 8))), col.lerp(FLESH, rng.randf() * 0.5))
+		var tip: Vector3 = Art.goo_spire(ab, rng, x, -2.0, z + rng.randf_range(-3.0, 3.0), h, rng.randf_range(1.5, 3.0), col.lerp(FLESH, rng.randf() * 0.5))
 		if rng.randf() < 0.4:
-			GM.add(B["p"], Toon.sphere_mesh(0.6, -1.0, 8, 4), GM.xf(Vector3(x, h - 2.0, z)), GOO)
+			GM.add(B["p"], Toon.sphere_mesh(0.6, -1.0, 8, 4), GM.xf(tip, Vector3.ZERO), GOO)
 		x += rng.randf_range(4.0, 9.0)
+	Art.into(B["d"], ab)
 
 
 ## The Heart of the Slop: a huge throbbing goo ball with veins and one big eye.

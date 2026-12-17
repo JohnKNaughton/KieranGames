@@ -178,6 +178,10 @@ func _tiles() -> int:
 func _set_state(s: String) -> void:
 	state = s
 	_st = 0.0
+	_idle = 0.0
+
+
+var _idle := 0.0   # s since any voter pressed anything (IDLE_TIMEOUT)
 
 
 # ---------------------------------------------------------------- input / flow
@@ -254,6 +258,11 @@ func _step_vote(delta: float) -> void:
 	if n <= 0:
 		_close()
 		return
+	_idle += delta
+	for v in voters:
+		for k in ["left", "right", "up", "down", "ok", "back"]:
+			if pads.p(int(v["device"]), k) or (pads.has_method("held") and pads.held(int(v["device"]), k)):
+				_idle = 0.0   # still browsing: the idle timer starts over
 	for v in voters:
 		var dv := int(v["device"])
 		if pads.p(dv, "back") and bool(v["locked"]):
@@ -286,7 +295,7 @@ func _step_vote(delta: float) -> void:
 		if _lock_t > AUTO_LOCK:
 			for v in voters:
 				v["locked"] = true
-	elif _st > IDLE_TIMEOUT:
+	elif _idle > IDLE_TIMEOUT:
 		for v in voters:
 			v["locked"] = true   # an idle couch: the highlighted snacks win, the run goes on
 	var all := true
