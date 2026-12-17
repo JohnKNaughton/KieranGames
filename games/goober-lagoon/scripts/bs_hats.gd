@@ -531,7 +531,8 @@ static func lab_draw(lab) -> void:
 		var bg := Color(0.09, 0.2, 0.07, 0.92) if own else (Color(0.16, 0.12, 0.02, 0.92) if buyable and jars >= cost(id) else Color(0, 0, 0, 0.55))
 		UI.draw_rr(lab, r, bg, 16)
 		if i == sel and not bool(lab.on_tabs):
-			lab.draw_rect(r.grow(3), Color(Color("9bff3a"), 0.65 + sin(t * 8.0) * 0.3), false, 4)
+			# same thick gold frame as the Slop Lab tiles (bs_lab), with its little bob
+			lab.draw_rect(r.grow(4.5 + sin(t * 7.0)), Color("ffd23f"), false, 5)
 		var tag := "HAT" if is_hat(id) else "SKIN"
 		UI.draw_text(lab, f, r.position + Vector2(14, 28), str(item(id)["name"]), 22, Color.WHITE if own else Color(1, 1, 1, 0.7), 5)
 		var sub := "OWNED" if own else (how_text(id) if cost(id) == 0 else "%d JARS" % cost(id))

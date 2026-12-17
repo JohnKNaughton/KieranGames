@@ -23,6 +23,7 @@ const SLOP_L := Color("d6ff8a")
 const SUIT := Color("7a5cc4")      # the Baron's goons: purple diving suits
 const SUIT_D := Color("4e3a8a")
 const BRASS := Color("e8b64a")
+const GOON_HELM := Color("6e7a78")   # goon helmets: gunmetal (brass is Brassie Bolt's look)
 const FEZ := Color("e0393f")
 const SKIN := Color("f2c29a")
 const DECO := Color("2fb5a8")      # Sogsworth art-deco teal
@@ -123,10 +124,11 @@ static func _drips(b: Dictionary, c: Vector3, r: float, n: int, col: Color, seed
 static func _goon(body: Node3D, b: Dictionary, suit: Color = SUIT, legs: bool = true) -> void:
 	CM.ball(b, 0.42, suit, Vector3(0, 0.78, 0), Vector3(1.0, 1.05, 0.85))          # round body
 	CM.ball(b, 0.3, suit.lightened(0.15), Vector3(0, 0.72, 0.22), Vector3(1.0, 1.0, 0.5))
-	CM.cyl(b, 0.08, 0.08, 0.06, BRASS, Vector3(0, 0.9, 0.36), Vector3(90, 0, 0), 10)  # belly button rivet
-	CM.ball(b, 0.38, BRASS, Vector3(0, 1.38, 0), Vector3.ONE)                       # helmet
-	CM.torus(b, 0.22, 0.3, BRASS.darkened(0.2), Vector3(0, 1.36, 0.3), Vector3(90, 0, 0))
-	CM.ball(b, 0.26, Color("bfe9ff"), Vector3(0, 1.36, 0.24), Vector3(1, 1, 0.5))  # glass
+	CM.cyl(b, 0.08, 0.08, 0.06, GOON_HELM, Vector3(0, 0.9, 0.36), Vector3(90, 0, 0), 10)  # belly button rivet
+	# helmet: dull gunmetal with slop-green glass, so a goon never reads as Brassie Bolt's brass dome
+	CM.ball(b, 0.38, GOON_HELM, Vector3(0, 1.38, 0), Vector3.ONE)                   # helmet
+	CM.torus(b, 0.22, 0.3, GOON_HELM.darkened(0.35), Vector3(0, 1.36, 0.3), Vector3(90, 0, 0))
+	CM.ball(b, 0.26, Color("b8f27c"), Vector3(0, 1.36, 0.24), Vector3(1, 1, 0.5))  # glass
 	CM.cyl(b, 0.13, 0.17, 0.26, FEZ, Vector3(0, 1.82, -0.02), Vector3(-8, 0, 6), 12)
 	CM.cyl(b, 0.01, 0.01, 0.2, INK, Vector3(0.06, 1.98, -0.04), Vector3(0, 0, -50), 4)
 	CM.ball(b, 0.05, Color("ffd23f"), Vector3(0.15, 1.96, -0.04))                   # tassel
@@ -137,7 +139,7 @@ static func _goon(body: Node3D, b: Dictionary, suit: Color = SUIT, legs: bool = 
 			var lg := _node(body, "LegA" if i == 0 else "LegB", Vector3(sx * 0.2, 0.45, 0))
 			var lb := GM.begin()
 			CM.cyl(lb, 0.11, 0.1, 0.36, suit.darkened(0.15), Vector3(0, -0.2, 0))
-			CM.ball(lb, 0.15, BRASS.darkened(0.25), Vector3(0, -0.38, 0.06), Vector3(1, 0.6, 1.4))  # boot
+			CM.ball(lb, 0.15, GOON_HELM.darkened(0.3), Vector3(0, -0.38, 0.06), Vector3(1, 0.6, 1.4))  # boot
 			CM.commit(lg, lb)
 
 
@@ -203,8 +205,8 @@ static func _m_slop_tank(body: Node3D) -> void:
 	var goon := _node(body, "Goon", Vector3(-0.3, 0.55, 0))
 	var gb := GM.begin()
 	gb = GM.begin()
-	CM.ball(gb, 0.38, BRASS, Vector3(0, 1.38, 0))
-	CM.torus(gb, 0.22, 0.3, BRASS.darkened(0.2), Vector3(0, 1.36, 0.3), Vector3(90, 0, 0))
+	CM.ball(gb, 0.38, GOON_HELM, Vector3(0, 1.38, 0))
+	CM.torus(gb, 0.22, 0.3, GOON_HELM.darkened(0.35), Vector3(0, 1.36, 0.3), Vector3(90, 0, 0))
 	CM.ball(gb, 0.24, Color("bfe9ff"), Vector3(0, 1.36, 0.24), Vector3(1, 1, 0.5))
 	CM.cyl(gb, 0.13, 0.17, 0.26, FEZ, Vector3(0, 1.82, -0.02), Vector3(-8, 0, 6), 12)
 	_eyes(gb, goon, Vector3(0, 1.38, 0.33), 0.085, 0.09, 18.0)

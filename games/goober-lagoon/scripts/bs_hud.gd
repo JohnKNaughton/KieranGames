@@ -32,6 +32,8 @@ var boss_t := 0.0
 var pops: Array = []         # {pos: Vector2, text, color, t}
 var barks: Array = []        # queue of {text, who}
 var bark := {}               # the one showing: {text, who, t}
+var bark_a := 1.0            # bark box opacity: fades to BARK_FADE while anything is under it
+const BARK_FADE := 0.25
 var flashes: Array = []      # {text, color, t}
 var go_t := 0.0              # how long the camera has stood still while it could scroll
 var go_force := 0.0          # go_arrow() timer
@@ -115,7 +117,21 @@ func say(text: String, who: String = "") -> void:
 
 
 func flash(text: String, color: Color = Color("ffd23f")) -> void:
+	if flashes.size() >= 3:
+		flashes.remove_at(1)   # a long queue: drop the older waiting ones, keep the showing one
 	flashes.append({"text": text, "color": color, "t": 0.0})
+
+
+## True while a full-screen card (MISSION START, COMPLETE, ...) or a snack draft / dare vote is up:
+## the big centre words wait their turn.
+func flash_held() -> bool:
+	var fl := get_tree().get_first_node_in_group("bs_flow") if is_inside_tree() else null
+	if fl == null:
+		return false
+	var cd = fl.get("cards")
+	if cd != null and is_instance_valid(cd) and (cd as CanvasItem).visible and str(cd.get("kind")) != "":
+		return true
+	return str(fl.get("state")) == "draft"
 
 
 func pop_score(world_pos, pts: int, color: Color = Color.WHITE) -> void:
@@ -129,9 +145,16 @@ func pop_score(world_pos, pts: int, color: Color = Color.WHITE) -> void:
 		sp = world_pos
 	else:
 		return
+	# merge: score pops close together on screen within 0.3 s add up into one "+sum"
+	for o in pops:
+		if float(o["t"]) < 0.3 and (o["pos"] as Vector2).distance_to(sp) < 90.0:
+			o["pts"] = int(o.get("pts", 0)) + pts
+			o["text"] = "+%d" % int(o["pts"])
+			o["t"] = minf(float(o["t"]), 0.1)
+			return
 	if pops.size() >= 40:
 		pops.pop_front()
-	pops.append({"pos": sp, "text": "+%d" % pts, "color": color, "t": 0.0})
+	pops.append({"pos": sp, "text": "+%d" % pts, "pts": pts, "color": color, "t": 0.0})
 
 
 func go_showing() -> bool:
@@ -163,12 +186,15 @@ func _process(delta: float) -> void:
 		for p in pops:
 			p["t"] = float(p["t"]) + delta
 		pops = pops.filter(func(p: Dictionary) -> bool: return float(p["t"]) < 1.0)
-		for fl in flashes:
-			fl["t"] = float(fl["t"]) + delta
+		# big words queue one at a time and wait while a card / draft / dare is up (QA: "DARE FAILED"
+		# used to print under "MISSION 1 START!")
+		if not flashes.is_empty() and not flash_held():
+			flashes[0]["t"] = float(flashes[0]["t"]) + delta
 		flashes = flashes.filter(func(fl: Dictionary) -> bool: return float(fl["t"]) < 1.3)
 		boss_t += delta
 		boss_lag = move_toward(boss_lag, boss_frac, delta * 0.35) if boss_lag > boss_frac else boss_frac
 		_tick_bark(delta)
+		bark_a = move_toward(bark_a, BARK_FADE if bark_blocked() else 1.0, delta * 4.0)
 		_tick_go(delta)
 		go_force = maxf(0.0, go_force - delta)
 		for i in 4:
@@ -235,7 +261,7 @@ func _draw_all() -> void:
 		_draw_bark(vs)
 	if go_showing():
 		_draw_go(vs)
-	for fl in flashes:
+	for fl in (flashes.slice(0, 1) if not flash_held() else []):
 		var k := float(fl["t"])
 		var sc := 1.0 + maxf(0.0, 0.4 - k) * 2.0
 		var a := clampf((1.3 - k) * 3.0, 0.0, 1.0)
@@ -314,7 +340,10 @@ func _draw_panel(p: Node, vs: Vector2) -> void:
 		return
 	# hearts (easy) or lives (arcade)
 	var y := r.position.y + 96
-	if arcade:
+	if not alive:
+		# BRB! takes the hearts row while down (it used to sit on the bomb count)
+		UI.draw_text(root, UI.font(), Vector2(tx + 4, y + 8), "BRB!", 22, Color(1, 1, 1, 0.7 + 0.3 * sin(_t * 8.0)), 5)
+	elif arcade:
 		for i in mini(lives, 5):
 			_head(Vector2(tx + 12 + i * 28, y), col)
 		if lives > 5:
@@ -324,8 +353,6 @@ func _draw_panel(p: Node, vs: Vector2) -> void:
 		var mx := maxi(int(p.get("max_hp")), 1)
 		for i in mini(mx, 6):
 			_heart(Vector2(tx + 12 + i * 28, y), 11.0, i < hp)
-	if not alive:
-		UI.draw_text(root, UI.font(), Vector2(tx + 175, y + 8), "BRB!", 20, Color(1, 1, 1, 0.7 + 0.3 * sin(_t * 8.0)), 5)
 	# weapon letter + ammo, bombs (right column)
 	var rx := r.end.x - 78
 	var wid := str(p.get("weapon"))
@@ -436,37 +463,167 @@ func _draw_bark(vs: Vector2) -> void:
 	var text := str(bark["text"])
 	var who := str(bark.get("who", ""))
 	var k := float(bark["t"])
-	var shown := text.substr(0, int(k * 42.0))
+	var a := bark_a
 	var r := bark_rect(vs)
 	var slide := clampf(k * 6.0, 0.0, 1.0)
 	r.position.y -= (1.0 - slide) * (r.end.y + 10.0)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.06, 0.17, 0.72)
-	sb.border_color = Color(UI.INK, 0.85)
+	sb.bg_color = Color(0.05, 0.06, 0.17, 0.72 * a)
+	sb.border_color = Color(UI.INK, 0.85 * a)
 	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(18)
+	sb.set_corner_radius_all(16)
 	root.draw_style_box(sb, r)
 	# portrait: the hero's icon, or a radio blob face tinted by speaker
 	var h: Dictionary = _roster.get(who, {})
 	var pc: Color = h.get("main", Color.from_hsv(fmod(float(abs(who.hash() % 1000)) / 1000.0, 1.0), 0.55, 0.95))
-	var c := r.position + Vector2(44, r.size.y * 0.5)
-	UI.draw_rr(root, Rect2(c - Vector2(34, 34), Vector2(68, 68)), UI.INK, 14)
-	UI.draw_rr(root, Rect2(c - Vector2(31, 31), Vector2(62, 62)), Color(0.15, 0.3, 0.25), 12)
-	var talk := absf(sin(k * 22.0)) * 6.0 if shown.length() < text.length() else 1.0
+	var c := r.position + Vector2(34, r.size.y * 0.5)
+	UI.draw_rr(root, Rect2(c - Vector2(26, 26), Vector2(52, 52)), Color(UI.INK, a), 11)
+	UI.draw_rr(root, Rect2(c - Vector2(23, 23), Vector2(46, 46)), Color(0.15, 0.3, 0.25, a), 9)
+	var lay: Array = _bark_layout(text, who)
+	var fs: int = lay[0]
+	var lines: Array = lay[1]
+	var shown_n := int(k * 42.0)
+	var talk := absf(sin(k * 22.0)) * 4.5 if shown_n < text.length() else 1.0
 	var ico := _icon(who, pc) if not h.is_empty() else null
 	if ico != null:
-		root.draw_texture_rect(ico, Rect2(c - Vector2(28, 28 + talk * 0.5), Vector2(56, 56)), false)
+		root.draw_texture_rect(ico, Rect2(c - Vector2(21, 21 + talk * 0.5), Vector2(42, 42)), false, Color(1, 1, 1, a))
 	else:
-		root.draw_set_transform(c * (1.0 - 0.75), 0.0, Vector2(0.75, 0.75))
-		_blob_face(c, pc, talk)
+		root.draw_set_transform(c * (1.0 - 0.56), 0.0, Vector2(0.56, 0.56))
+		_blob_face(c, pc, talk, a)
 		root.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for i in 3:   # scanlines
-		var yy := -24.0 + i * 20.0 + fmod(k * 30.0, 20.0)
-		root.draw_line(c + Vector2(-31, yy), c + Vector2(31, yy), Color(1, 1, 1, 0.06), 2.0)
+		var yy := -18.0 + i * 15.0 + fmod(k * 24.0, 15.0)
+		root.draw_line(c + Vector2(-23, yy), c + Vector2(23, yy), Color(1, 1, 1, 0.06 * a), 2.0)
 	var label := str(h.get("name", who)).to_upper() if who != "" else "RADIO"
-	var tx := r.position.x + 90
-	UI.draw_text(root, UI.font_title(), Vector2(tx, r.position.y + 26), label, 19, Color("9bff3a"), 5)
-	_wrap(shown, Vector2(tx, r.position.y + 52), r.size.x - 104, 21, 2)
+	var tx := r.position.x + 70
+	UI.draw_text(root, UI.font_title(), Vector2(tx, r.position.y + 21), label, 16, Color(Color("9bff3a"), a), 4)
+	# typed text over the final line breaks (no re-wrapping while it types)
+	var left := shown_n
+	var y := r.position.y + 25.0 + fs
+	for ln in lines:
+		if left <= 0:
+			break
+		var part := str(ln).substr(0, left)
+		left -= str(ln).length() + 1
+		UI.draw_text(root, UI.font(), Vector2(tx, y), part, fs, Color(1, 1, 1, a), 4)
+		y += fs + 3
+
+
+## The bark's font size and lines, fitted to the box once per bark: the biggest size that
+## fits in 2 lines (19 -> 15), else 3 lines at 14; a word too wide is split. Never overflows.
+func _bark_layout(text: String, who: String) -> Array:
+	if bark.has("_lay") and str(bark.get("_lay_for", "")) == text + "|" + who:
+		return bark["_lay"]
+	var width := bark_rect(root.size).size.x - 70.0 - 12.0
+	var out: Array = []
+	for fs in [19, 17, 15]:
+		var ls := _break_lines(text, width, fs)
+		if ls.size() <= 2:
+			out = [fs, ls]
+			break
+	if out.is_empty():
+		var ls3 := _break_lines(text, width, 14)
+		if ls3.size() > 3:
+			ls3 = ls3.slice(0, 3)
+			var last := str(ls3[2])
+			var f := UI.font()
+			while last.length() > 1 and f.get_string_size(last + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > width:
+				last = last.substr(0, last.length() - 1)
+			ls3[2] = last + "..."
+		out = [14, ls3]
+	bark["_lay"] = out
+	bark["_lay_for"] = text + "|" + who
+	return out
+
+
+func _break_lines(text: String, width: float, fs: int) -> Array:
+	var f := UI.font()
+	var lines: Array = []
+	var line := ""
+	for w0 in text.split(" "):
+		var w := str(w0)
+		# a single word wider than the box gets split
+		while f.get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width and w.length() > 1:
+			var n := w.length() - 1
+			while n > 1 and f.get_string_size(w.substr(0, n), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
+				n -= 1
+			if line != "":
+				lines.append(line)
+				line = ""
+			lines.append(w.substr(0, n))
+			w = w.substr(n)
+		var tryl := (line + " " + w).strip_edges()
+		if f.get_string_size(tryl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width and line != "":
+			lines.append(line)
+			line = w
+		else:
+			line = tryl
+	if line != "":
+		lines.append(line)
+	return lines
+
+
+## True while any foe, foe bullet or hero is under the bark box on screen (it fades so
+## flyers and their shots stay readable). Maps the camera's z = 0 rect to the HUD.
+func bark_blocked() -> bool:
+	if bark.is_empty() or main == null or not is_instance_valid(main) or not main.has_method("screen_rect"):
+		return false
+	var vs := root.size
+	if vs.x <= 0.0 or vs.y <= 0.0:
+		return false
+	var cm = main.get("cam")
+	if cm != null and is_instance_valid(cm) and cm.has_method("aspect"):
+		vs.y = vs.x / float(cm.aspect())   # the camera's own aspect (headless roots aren't 16:9)
+	var wr: Rect2 = main.screen_rect()
+	if wr.size.x <= 0.0 or wr.size.y <= 0.0:
+		return false
+	var br := bark_rect(vs).grow(10.0)
+	# the box in world XY (y flips: screen top = world top)
+	var x0 := wr.position.x + br.position.x / vs.x * wr.size.x
+	var x1 := wr.position.x + br.end.x / vs.x * wr.size.x
+	var y1 := wr.end.y - br.position.y / vs.y * wr.size.y
+	var y0 := wr.end.y - br.end.y / vs.y * wr.size.y
+	var wbox := Rect2(x0, y0, x1 - x0, y1 - y0)
+	for n in get_tree().get_nodes_in_group("bs_hittable"):
+		if not is_instance_valid(n) or not n.has_method("bs_box"):
+			continue
+		var al = n.get("alive")
+		if al != null and not bool(al):
+			continue
+		var tm = n.get("team")
+		if (n as Node).is_in_group("bs_vehicle"):
+			pass   # a ride (any team; its bs_box is empty unless someone is aboard)
+		elif tm == null or int(tm) == -1:
+			continue
+		elif int(tm) == 0 and n.get("hero_id") == null:
+			continue   # heroes' side: only the heroes themselves (and their rides, above)
+		if (n.bs_box() as Rect2).intersects(wbox):
+			return true
+	# P-tags and rider tags (CORE bs_tags): a 0.9 x 1.0 m label each
+	var tl: Array = []
+	for p in _players():
+		if p != null and is_instance_valid(p) and p.get("tag") is Label3D:
+			tl.append(p.get("tag"))
+	var tg = main.get("tags")
+	if tg != null and is_instance_valid(tg):
+		for c in (tg as Node).get_children():
+			if c is Label3D:
+				tl.append(c)
+	for l in tl:
+		var lb := l as Label3D
+		if lb.is_visible_in_tree():
+			var lp := lb.global_position
+			if Rect2(lp.x - 0.45, lp.y - 0.5, 0.9, 1.0).intersects(wbox):
+				return true
+	var bl = main.get("bullets")
+	if bl != null and bl.get("b") is Array:
+		for d in bl.b:
+			if int(d["team"]) != 1:
+				continue
+			var p: Vector3 = d["p"]
+			if wbox.grow(float(d["r"])).has_point(Vector2(p.x, p.y)):
+				return true
+	return false
 
 
 ## True when P3 or P4 is in the run (the panel row fills the top).
@@ -486,10 +643,38 @@ func deaths() -> int:
 	return 0
 
 
+## CORE (tags): the bottom (px) of the HUD's top band: the panel row + ride bars / key hints,
+## the death pill and, while a bark shows, the bark box. Tag rows stay below it.
+func top_band(vs: Vector2) -> float:
+	var y := 14.0 + PANEL.y + _under_panel_h()
+	if root == null or not root.visible:
+		return 0.0
+	y = maxf(y, deaths_rect(vs).end.y)
+	if not bark.is_empty():
+		y = maxf(y, bark_rect(vs).end.y)
+	return y + 6.0
+
+
 ## The small death counter: top centre (under the panel row when P3/P4 are in).
 func deaths_rect(vs: Vector2) -> Rect2:
-	var y := 14.0 + PANEL.y + 8.0 if _crowded() else 14.0
+	var y := 14.0 + PANEL.y + 8.0 + _under_panel_h() if _crowded() else 14.0
 	return Rect2(vs.x * 0.5 - 60.0, y, 120.0, 34.0)
+
+
+## How far the ride bars / keyboard hints hang under the panel row (the pill goes below them).
+func _under_panel_h() -> float:
+	var h := 0.0
+	for p in _players():
+		if p == null or not is_instance_valid(p):
+			continue
+		var e := 0.0
+		var v = p.get("in_vehicle")
+		if v != null and is_instance_valid(v):
+			e += 32.0
+		if key_hint(p) != "":
+			e += 30.0
+		h = maxf(h, e)
+	return h
 
 
 func _draw_deaths(vs: Vector2) -> void:
@@ -502,13 +687,13 @@ func _draw_deaths(vs: Vector2) -> void:
 ## Radio barks sit at the top centre, clear of the playfield: between the P1 and P2 panels
 ## when only they're up, under the panel row when P3/P4 crowd the top.
 func bark_rect(vs: Vector2) -> Rect2:
-	var w := 560.0
-	var hgt := 92.0
+	var w := 470.0
+	var hgt := 80.0
 	var crowded := _crowded()
 	var gap := vs.x - 2.0 * (14.0 + PANEL.x) - 24.0
 	if gap < w:
 		crowded = true
-	var y := 14.0 + PANEL.y + 50.0 if crowded else 56.0   # just under the death counter
+	var y := 14.0 + PANEL.y + 50.0 + (_under_panel_h() if _crowded() else 0.0) if crowded else 56.0   # just under the death counter
 	return Rect2(vs.x * 0.5 - w * 0.5, y, w, hgt)
 
 
@@ -519,13 +704,13 @@ func _icon(hid: String, col: Color) -> Texture2D:
 	return _heroes.icon(hid, col, 96)
 
 
-func _blob_face(c: Vector2, pc: Color, talk: float) -> void:
-	root.draw_circle(c + Vector2(0, 6), 32, pc)
-	root.draw_circle(c + Vector2(-11, -2), 7, Color.WHITE)
-	root.draw_circle(c + Vector2(11, -2), 7, Color.WHITE)
-	root.draw_circle(c + Vector2(-10, -1), 3.5, UI.INK)
-	root.draw_circle(c + Vector2(12, -1), 3.5, UI.INK)
-	root.draw_rect(Rect2(c + Vector2(-9, 16 - talk * 0.5), Vector2(18, 3 + talk)), UI.INK)
+func _blob_face(c: Vector2, pc: Color, talk: float, a: float = 1.0) -> void:
+	root.draw_circle(c + Vector2(0, 6), 32, Color(pc, a))
+	root.draw_circle(c + Vector2(-11, -2), 7, Color(1, 1, 1, a))
+	root.draw_circle(c + Vector2(11, -2), 7, Color(1, 1, 1, a))
+	root.draw_circle(c + Vector2(-10, -1), 3.5, Color(UI.INK, a))
+	root.draw_circle(c + Vector2(12, -1), 3.5, Color(UI.INK, a))
+	root.draw_rect(Rect2(c + Vector2(-9, 16 - talk * 0.5), Vector2(18, 3 + talk)), Color(UI.INK, a))
 
 
 func _wrap(text: String, at: Vector2, width: float, fs: int, max_lines: int = 99) -> void:

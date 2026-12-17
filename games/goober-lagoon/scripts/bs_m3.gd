@@ -30,6 +30,7 @@ var grottos: Array = []
 var yevents: Array = []      # [{y, ev}] fired when the camera's top edge passes y (climb)
 var _yi := 0
 var climbing := false
+const CLIMB_ZOOM_CAP := 1.3
 var board: Label3D
 var pad_root: Node3D         # everything that falls away when the rocket lifts off
 var sky_root: Node3D         # clouds + stars that stream past during the ride
@@ -199,7 +200,7 @@ func _part_hangar() -> void:
 		Kit.prop(self, "barrel", x, 2.5, -1.6)
 	BL.fuel_tank(self, 214.0, 1.5)
 	Kit.label(self, "PLEASE DO NOT RIDE THE BELTS", 152.0, 12.4, -4.4, Color("ff8a2a"))
-	Kit.label(self, "CARGO: SLOP (VERY)", 226.0, 12.4, -4.4, Color("eef0f4"))
+	Kit.label(self, "CARGO: SLOP (VERY)", 226.0, 8.0, -4.4, Color("eef0f4"))
 
 
 func _part_fuel() -> void:
@@ -549,12 +550,18 @@ func _board(s: String) -> void:
 
 func _start_climb() -> void:
 	climbing = true
+	# QA: the shaft zoomed out until heroes were ~25 px tall. Cap it (the climb net whoops
+	# stragglers back up) so the camera follows the leaders instead of shrinking everyone.
+	if main != null and main.cam != null and main.cam.get("zoom_cap") != null:
+		main.cam.zoom_cap = CLIMB_ZOOM_CAP
 	_yi = 0
 	_board("T-MINUS 120")
 
 
 func _end_climb() -> void:
 	climbing = false
+	if main != null and main.cam != null and main.cam.get("zoom_cap") != null:
+		main.cam.zoom_cap = main.cam.MAX_ZOOM
 	if main != null and main.cam != null:
 		main.cam.set_mode("x", 0.0)
 	cam_floor = TOP + 2.6
@@ -861,6 +868,13 @@ func _part_set_pieces() -> void:
 	# an extra right-hand foothold on the gantry zig-zag (29.9 -> 31.7 -> 33.5) where the
 	# bots kept stalling at x 539: you can now also go straight up on the right
 	Kit.platform(self, 537.2, 31.7, 3.0, st)
+	# a soft haze between the busy slab skyline and the gantry tower: the climb reads calmer
+	_gantry_haze()
+	# the shootable FUEL (SLOPPY) tanks stood right in the heroes' plane and swallowed them
+	# whole: tuck them just behind the path (shots hit their 2D box, so nothing else changes)
+	for c in get_children():
+		if c is BL.FuelTank:
+			(c as Node3D).position.z = -1.35
 	var X: Array = []
 	X.append({"x": 52.0, "type": "say", "who": "LAUNCH CONTROL", "text": "Beach is clear-ish. Mind the crabs. They pinch AND judge."})
 	X.append({"x": 142.0, "type": "say", "who": "THE SLOP", "text": "ooh... a hangar... we hang in it... hee"})
@@ -880,6 +894,26 @@ func _part_set_pieces() -> void:
 	for e in events:
 		if float(e.get("x", 0.0)) >= 540.0:
 			_plain(e)
+
+
+func _gantry_haze() -> void:
+	var q := QuadMesh.new()
+	q.size = Vector2(140.0, 90.0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var c: Color = (st["bg_far"] as Color).lerp(Color("e8e4ea"), 0.35)
+	c.a = 0.72
+	mat.albedo_color = c
+	mat.disable_receive_shadows = true
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(G0 + 14.0, TOP * 0.5 + 6.0, -12.5)
+	mi.set_meta("no_bake", true)
+	mi.name = "GantryHaze"
+	(pad_root if pad_root != null else self).add_child(mi)
 
 
 func _plain(ev: Dictionary) -> void:
@@ -911,14 +945,117 @@ func _tank_boom(tk: Node3D) -> void:
 	if main == null or not is_instance_valid(tk):
 		return
 	var p := tk.global_position
-	if main.fx != null:
-		main.fx.explosion(Vector3(p.x, p.y + 3.0, p.z), 5.5)
-		main.fx.explosion(Vector3(p.x + 1.5, p.y + 6.5, p.z - 1.0), 3.5)
+	_fireball(Vector3(p.x, p.y + 3.2, p.z + 1.0), 4.2)
+	_fireball(Vector3(p.x + 1.6, p.y + 7.0, p.z), 2.6, 0.12)
 	main.play_sfx("boom_l")
 	main.shake(0.55)
 	tk.visible = false
-	# the blast wave rolls over the path: foes only (team 0 = the heroes' side)
+	# the blast wave rolls over the path: foes only (team 0 = the heroes' side). The shared
+	# explode() would also draw its grey puff ball right over the heroes, so it runs fx-less
+	# here and the path gets a small fireball of our own instead.
+	var fx_was = main.fx
+	main.fx = null
 	main.explode(Vector3(p.x, 2.5, 0.0), 5.0, 8.0, 0, "s")
+	main.fx = fx_was
+	_fireball(Vector3(p.x, 2.2, -1.2), 1.8, 0.18)
+
+
+## a proper fuel-tank fireball (the shared fx.explosion is pulled to the path and reads as grey
+## smoke from back here): white-hot flash -> rolling yellow/orange core -> a shockwave ring ->
+## flying tank bits and embers -> THEN the black smoke column. All drawn at the tank's own depth.
+const FB_COLS := [Color(1.0, 0.95, 0.55), Color(1.0, 0.78, 0.18), Color(1.0, 0.5, 0.08), Color(0.85, 0.22, 0.05)]
+
+
+func _fireball(at: Vector3, r: float, delay: float = 0.0) -> void:
+	if delay > 0.0:
+		_seq.append([delay, _fireball.bind(at, r, 0.0)])
+		return
+	var root := Node3D.new()
+	root.set_meta("fireball", true)
+	add_child(root)
+	root.global_position = at
+	var tw := root.create_tween().set_parallel(true).set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	# white-hot flash
+	var fm := _fb_mat(Color(1.0, 1.0, 0.92, 1.0))
+	var fl := _fb_mesh(root, _fb_sphere(), fm, Vector3.ZERO, 0.2)
+	tw.tween_property(fl, "scale", Vector3.ONE * r * 1.3, 0.08).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fm, "albedo_color", Color(1.0, 0.9, 0.4, 0.0), 0.2).set_delay(0.08)
+	# the rolling core: a cluster of balls that swell, climb, and cool yellow -> orange -> red
+	for i in 9:
+		var off := Vector3(randf_range(-0.55, 0.55) * r, randf_range(-0.25, 0.6) * r, randf_range(-0.2, 0.6))
+		var cm := _fb_mat(FB_COLS[0])
+		var b := _fb_mesh(root, _fb_sphere(), cm, off * 0.25, 0.25)
+		var sz := r * randf_range(0.45, 0.72)
+		var life := randf_range(0.75, 1.05)
+		var rise := Vector3(off.x * 0.35, r * randf_range(0.45, 0.8), 0.0)
+		tw.tween_property(b, "scale", Vector3.ONE * sz, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_property(b, "position", off + rise, life).set_ease(Tween.EASE_OUT)
+		tw.tween_property(cm, "albedo_color", FB_COLS[1], 0.18)
+		tw.tween_property(cm, "albedo_color", FB_COLS[2], 0.3).set_delay(0.18)
+		tw.tween_property(cm, "albedo_color", Color(FB_COLS[3].r, FB_COLS[3].g, FB_COLS[3].b, 0.0), life - 0.48).set_delay(0.48)
+		tw.tween_property(b, "scale", Vector3.ONE * sz * 0.6, life - 0.4).set_delay(0.4)
+	# the shockwave ring (faces the camera)
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.88
+	tor.outer_radius = 1.0
+	tor.rings = 32
+	tor.ring_segments = 6
+	var rm := _fb_mat(Color(1.0, 0.92, 0.7, 0.95))
+	var ring := _fb_mesh(root, tor, rm, Vector3(0, -0.3 * r, 0.3), 0.3)
+	ring.rotation_degrees = Vector3(90, 0, 0)
+	tw.tween_property(ring, "scale", Vector3(r * 3.0, r * 0.6, r * 3.0), 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(rm, "albedo_color", Color(1.0, 0.75, 0.4, 0.0), 0.42).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(root.queue_free).set_delay(0.75)
+	if main != null and main.fx != null:
+		# tank bits: painted panels + dark scrap, tumbling out on big arcs
+		for i in 16:
+			var a := randf_range(0.15, PI - 0.15)
+			var v := Vector3(cos(a) * randf_range(6.0, 15.0), sin(a) * randf_range(8.0, 17.0), randf_range(-1.0, 3.0))
+			var c: Color = [Color("d8dde4"), Color("ff8a2a"), Color("3a3d44"), Color("ffcf3a")][i % 4]
+			main.fx.chip(at, v, randf_range(0.3, 0.65), randf_range(1.4, 2.2), c, 16.0)
+		# embers
+		for i in 14:
+			var v2 := Vector3(randf_range(-9.0, 9.0), randf_range(4.0, 14.0), randf_range(-0.5, 1.5))
+			main.fx.blob(at, v2, randf_range(0.12, 0.22), randf_range(0.6, 1.1), Color(1.0, randf_range(0.5, 0.85), 0.15), 10.0, 0.04, 0.6)
+	_seq.append([0.4, _fb_smoke.bind(at, r)])
+
+
+func _fb_smoke(at: Vector3, r: float) -> void:
+	if main == null or main.fx == null:
+		return
+	for i in 14:
+		var o := Vector3(randf_range(-0.5, 0.5) * r, randf_range(0.0, 0.8) * r, -0.6)
+		var v := Vector3(randf_range(-0.8, 0.8), randf_range(1.6, 3.4), 0.0)
+		var g := randf_range(0.14, 0.3)
+		main.fx.blob(at + o, v, r * randf_range(0.25, 0.4), randf_range(1.8, 2.8), Color(g, g * 0.95, g * 1.05), -0.3, r * randf_range(0.55, 0.8), 0.5)
+
+
+func _fb_sphere() -> SphereMesh:
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 14
+	sm.rings = 7
+	return sm
+
+
+func _fb_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = c
+	return m
+
+
+func _fb_mesh(root: Node3D, mesh: Mesh, mat: Material, pos: Vector3, sc: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos
+	mi.scale = Vector3.ONE * sc
+	root.add_child(mi)
+	return mi
 
 
 func _seq_step(delta: float) -> void:

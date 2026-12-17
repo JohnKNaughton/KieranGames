@@ -46,6 +46,7 @@ var rider_shoots := false
 
 ## tuning (subclasses set these in _setup)
 var box_size := Vector2(3.0, 2.0)       # hit box w,h (bottom-centre at origin)
+var view_hw := -1.0   # half-width of the whole mesh (either facing) for the screen clamp; -1 = measure once
 var seat_pos: Array = []                # Vector3 local, x toward facing
 var speed := 7.0
 var accel := 40.0
@@ -285,6 +286,11 @@ func _flip_vis_abs() -> float:
 
 # ================================================================ hittable
 
+## The ride's body box, parked or not (bs_box is empty while parked).
+func ride_rect() -> Rect2:
+	return Rect2(global_position.x - box_size.x * 0.5, global_position.y, box_size.x, box_size.y)
+
+
 func bs_box() -> Rect2:
 	# Parked / charging / dying rides are scenery: not a target for anyone.
 	if not alive or state == "ram" or state == "dying" or not occupied():
@@ -340,6 +346,7 @@ func _physics_process(dt: float) -> void:
 	_drive(dt, inp)
 	move_and_slide()
 	_toys(dt, inp)
+	_separate(dt)
 	_clamp_screen()
 	_landing()
 	for i in occupants.size():
@@ -565,7 +572,9 @@ func _clamp_screen() -> void:
 	var x1 := maxf(r.position.x, r.end.x)
 	var y0 := minf(r.position.y, r.end.y)
 	var y1 := maxf(r.position.y, r.end.y)
-	var hw := box_size.x * 0.5
+	if view_hw < 0.0:
+		view_hw = mesh_half_width()
+	var hw := maxf(box_size.x * 0.5, view_hw)   # the mesh is wider than the hit box: keep all of it on screen
 	var p := global_position
 	if p.x < x0 + hw:
 		p.x = x0 + hw
@@ -580,6 +589,47 @@ func _clamp_screen() -> void:
 		p.y = y0 + 0.2
 		velocity.y = maxf(velocity.y, 0.0)
 	global_position = p
+
+
+const SEP_SPEED := 3.0   # m/s: how fast two overlapping rides drift apart (a nudge, not a wall)
+var sep_nudges := 0      # tests: frames this ride was nudged off another
+
+## Soft ride-to-ride separation: when this ride's box overlaps another ride's, slide it
+## sideways away a little each frame (move_and_collide, so it never goes through walls).
+## No velocity change, no collision: rides never block or launch each other; parked
+## same-kind rides (4 subs on one spot) spread out instead of stacking exactly.
+func _separate(dt: float) -> void:
+	var me := ride_rect()
+	var push := 0.0
+	for n in get_tree().get_nodes_in_group("bs_vehicle"):
+		if n == self or not is_instance_valid(n) or not (n is Node3D) or str(n.get("state")) == "dying" or not n.has_method("ride_rect"):
+			continue
+		var o: Rect2 = n.ride_rect()
+		if not me.intersects(o):
+			continue
+		var ox := minf(me.end.x, o.end.x) - maxf(me.position.x, o.position.x)
+		var dx: float = global_position.x - (n as Node3D).global_position.x
+		var dir := signf(dx)
+		if absf(dx) < 0.01:
+			dir = 1.0 if get_instance_id() > n.get_instance_id() else -1.0
+		push += dir * minf(ox, 1.0)
+	if push == 0.0:
+		return
+	sep_nudges += 1
+	move_and_collide(Vector3(clampf(push, -1.0, 1.0) * SEP_SPEED * dt, 0, 0))
+
+
+## Half-width of the visible model around the origin, for either facing (the widest side).
+func mesh_half_width() -> float:
+	var inv := global_transform.affine_inverse()
+	var w := 0.0
+	for n in find_children("*", "MeshInstance3D", true, false):
+		var m := n as MeshInstance3D
+		if m.mesh == null or not m.is_visible_in_tree() or (_cue != null and _cue.is_ancestor_of(m)):
+			continue
+		var ab: AABB = (inv * m.global_transform) * m.get_aabb()
+		w = maxf(w, maxf(absf(ab.position.x), absf(ab.end.x)))
+	return w
 
 
 func _landing() -> void:

@@ -299,18 +299,13 @@ func _on_lobby_done(p: Array, diff: String) -> void:
 	party = p
 	difficulty = diff
 	lobby.close()
-	if brawl_lobby:   # ARENA: PILLOW BRAWL runs its own rounds (2+ players)
-		var Brawl = load("res://scripts/bs_brawl.gd")
-		if p.size() < 2:
-			lobby.open()
-			Brawl.need_friends(self)
-			return
+	if brawl_lobby:   # ARENA: PILLOW BRAWL runs its own rounds (its setup screen: mode, arena, + BOTS)
 		brawl_lobby = false
 		screen.visible = false
 		_new_run(0)
 		run_live = false
 		_set_state("run")
-		Brawl.start(main, p, 0)
+		load("res://scripts/bs_brawl.gd").start(main, p, 0, true)
 		return
 	var meta = _meta()
 	if meta != null and rs != null and bool(meta.picker_needed()):
@@ -450,6 +445,11 @@ func open_draft(kind: String, then: Callable = Callable()) -> void:
 
 
 func _on_mission_begun(_idx: int = 0) -> void:
+	# the MISSION START banner plays out first: the snack draft / dare card never open over it (QA)
+	var guard := 0
+	while run_live and cards != null and is_instance_valid(cards) and cards.visible and str(cards.kind) == "mission_start" and guard < 600:
+		await get_tree().process_frame
+		guard += 1
 	if _pending_draft != "" and run_live:
 		var k := _pending_draft
 		_pending_draft = ""
@@ -985,8 +985,8 @@ func _draw_screen() -> void:
 		UI.draw_text(screen, UI.font_title(), Vector2(0, 470), TAGLINE, 34, Color("ffd23f"), 10, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	var ma := clampf((_intro - 0.6) * 4.0, 0.0, 1.0)
 	var rows := menu()
-	var step := 70.0 if rows.size() <= 4 else 56.0
-	var y0 := 600.0 if rows.size() <= 4 else 548.0
+	var step := 70.0 if rows.size() <= 4 else (56.0 if rows.size() <= 5 else 50.0)
+	var y0 := 600.0 if rows.size() <= 4 else (548.0 if rows.size() <= 5 else 522.0)   # 6-7 rows: the last clears the ✕ hint
 	var meta = _meta()
 	if meta != null:
 		_draw_jars(vs, int(meta.jars()), ma)
@@ -994,7 +994,7 @@ func _draw_screen() -> void:
 		var y := y0 + i * step
 		var on := i == sel
 		var txt := str(rows[i][1]).to_upper()
-		var fs := (50 if on else 40) if step >= 70.0 else (44 if on else 34)
+		var fs := (50 if on else 40) if step >= 70.0 else ((44 if on else 34) if step >= 56.0 else (40 if on else 31))
 		if str(rows[i][0]) == "lab" and meta != null and bool(meta.has_new()):
 			var tw := UI.font_title().get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			var pulse := 1.0 + sin(_t * 6.0) * 0.12
@@ -1002,7 +1002,7 @@ func _draw_screen() -> void:
 			UI.draw_text(screen, UI.font_title(), Vector2(vs.x * 0.5 + tw * 0.5 + 64, y - 8), "NEW!", nfs, Color(Color("ff4fb0"), ma), 8)
 		if on:
 			var w := UI.font_title().get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 120.0
-			var bh := 66.0 if step >= 70.0 else 56.0
+			var bh := 66.0 if step >= 70.0 else (56.0 if step >= 56.0 else 50.0)
 			UI.draw_rr(screen, Rect2(vs.x * 0.5 - w * 0.5, y - bh * 0.79, w, bh), Color(SLIME_DK, 0.85 * ma), bh * 0.5)
 			UI.draw_rr(screen, Rect2(vs.x * 0.5 - w * 0.5 + 6, y - bh * 0.79 + 6, w - 12, 10), Color(SLIME, 0.25 * ma), 5)
 			var bob := sin(_t * 8.0) * 6.0

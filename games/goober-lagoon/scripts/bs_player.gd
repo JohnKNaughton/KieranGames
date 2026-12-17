@@ -89,6 +89,23 @@ var team := 0
 
 var model: Node3D
 var tag: Label3D           # "P1 ▼" over the head in the slot colour (co-op only)
+var ring: MeshInstance3D   # find-my-hero: a soft slot-coloured ring on the ground under the hero (always)
+var _ring_ray := PhysicsRayQueryParameters3D.new()
+var _blink_faded := false
+const BLINK_FADE := 0.6       # invuln blink "off" beat: 40% visible, never gone
+
+const RING_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 col : source_color = vec4(1.0);
+void fragment() {
+	float r = length(UV * 2.0 - 1.0);
+	float a = smoothstep(0.5, 0.6, r) * (1.0 - smoothstep(0.9, 1.0, r));
+	// slot colour with a darker inner edge, so it reads on pale floors (moon, snow) too
+	ALBEDO = mix(col.rgb * 0.45, col.rgb, smoothstep(0.55, 0.7, r));
+	ALPHA = a * col.a;
+}
+"""
 var state := "idle"
 var anim_t := 0.0
 var crouching := false
@@ -237,6 +254,23 @@ func _ready() -> void:
 	tag.line_spacing = -18.0
 	tag.position = Vector3(0, 2.55, 0)
 	add_child(tag)
+	ring = MeshInstance3D.new()
+	ring.name = "FindRing"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(1.9, 1.25)
+	ring.mesh = pm
+	var rsh := Shader.new()
+	rsh.code = RING_SHADER
+	var rmat := ShaderMaterial.new()
+	rmat.shader = rsh
+	rmat.set_shader_parameter("col", Color(color.r, color.g, color.b, 0.8))
+	rmat.render_priority = 1
+	ring.material_override = rmat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.top_level = true
+	ring.visible = false
+	add_child(ring)
+	_ring_ray.collision_mask = 1
 
 
 func _build_model() -> void:
@@ -536,6 +570,7 @@ func _sling_step(delta: float) -> void:
 	if model != null:
 		model.rotation = Vector3(0, _yaw, 0)
 		model.visible = true
+		_set_blink(false)
 		if model.has_method("pose"):
 			model.pose("tumble", anim_t, aim)   # HEROES spin the body about the belly
 	if tag != null:
@@ -856,6 +891,7 @@ func _dead_step(delta: float) -> void:
 	if model != null:
 		model.rotation = Vector3(0, _yaw, _spin)
 		model.visible = global_position.y > (main.screen_rect().position.y - 4.0 if main != null else -50.0)
+		_set_blink(false)
 		if model.has_method("pose"):
 			model.pose("die", anim_t, aim)
 	if out:
@@ -1192,7 +1228,7 @@ func _shoot() -> void:
 		weapon = "pistol"
 		ammo = -1
 		if main.fx != null:
-			main.fx.text(global_position + Vector3(0, 2.3, 0), "out of ammo!", Color(1, 1, 1), 0.7)
+			main.fx.text(global_position + Vector3(0, 2.3, 0), "OUT OF AMMO!", color.lightened(0.35), 0.85)   # the hero's own colour, bigger (QA contrast)
 
 
 func _throw() -> void:
@@ -1336,9 +1372,42 @@ func _pick_state() -> void:
 		state = "idle"
 
 
+## Find-my-hero ring: on the floor right under the hero (up to 8 m down), hidden while riding / KO'd.
+func _ring_step() -> void:
+	if ring == null:
+		return
+	if not alive or state == "ride" or in_vehicle != null or not is_inside_tree():
+		ring.visible = false
+		return
+	var from := global_position + Vector3(0, 0.4, 0)
+	_ring_ray.from = from
+	_ring_ray.to = from - Vector3(0, 8.4, 0)
+	_ring_ray.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(_ring_ray)
+	if hit.is_empty():
+		ring.visible = false
+		return
+	ring.visible = true
+	var gy: float = (hit["position"] as Vector3).y
+	ring.global_position = Vector3(global_position.x, gy + 0.05, global_position.z)
+	var k := clampf(1.0 - (global_position.y - gy) / 10.0, 0.45, 1.0)   # a bit smaller the higher you are
+	ring.scale = Vector3(k, 1.0, k)
+
+
+## Invuln blink: the hero fades to ~40% on the "off" beats instead of vanishing, so you can
+## always find them (4 heroes respawned together used to all disappear on the same frame).
+func _set_blink(faded: bool) -> void:
+	if faded == _blink_faded or model == null:
+		return
+	_blink_faded = faded
+	for g in model.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).transparency = BLINK_FADE if faded else 0.0
+
+
 func _pose(delta: float) -> void:
 	if tag != null:
 		tag.visible = main != null and main.players.size() > 1 and alive and state != "ride"
+	_ring_step()
 	if model == null:
 		return
 	var want := (PI * 0.5 - 0.45) if facing > 0 else (-PI * 0.5 + 0.45)
@@ -1346,10 +1415,8 @@ func _pose(delta: float) -> void:
 		want = (PI * 0.5 - 0.3) if facing > 0 else (-PI * 0.5 + 0.3)
 	_yaw = lerp_angle(_yaw, want, clampf(delta * 18.0, 0.0, 1.0))
 	model.rotation = Vector3(0, _yaw, 0)
-	if invuln > 0.0 and alive:
-		model.visible = int(invuln * 14.0) % 2 == 0
-	else:
-		model.visible = true
+	model.visible = true
+	_set_blink(invuln > 0.0 and alive and int(invuln * 14.0) % 2 == 1)
 	if model.has_method("pose"):
 		model.pose(state, anim_t, aim)
 

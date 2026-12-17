@@ -30,8 +30,12 @@ extends Camera3D
 const FOV := 35.0
 const BASE_DIST := 20.5      # ~23 m of the plane across at 16:9 (a hero is ~1/7 of the height)
 const MAX_DIST := 29.0       # ~32.5 m across when co-op players spread out
-const PITCH := -5.0          # degrees, looks slightly down so ground tops read
-const Y_ABOVE := 3.7         # the camera centre sits this far above the players' average
+const PITCH := -4.0          # degrees, looks slightly down so ground tops read
+const Y_ABOVE := 4.5         # the camera centre sits this far above the players' footing (at
+                             # BASE_DIST; it grows with the view, see y_above()). Framing pass
+                             # (LEVELS-A, 2026-12-17): was 3.7 / pitch -5, which left the ground
+                             # (front wall + deck top) at ~30% of the screen; now it's ~22% and
+                             # the heroes stand in the lower third with sky room for flyers.
 
 var main: Node
 var mode := "x"
@@ -45,6 +49,11 @@ var lock_x1 := 0.0
 var zoom := 1.0              # mission-wide zoom multiplier (1 = default)
 const AUTO_Y_ZOOM := 1.2
 const MAX_ZOOM := 2.2
+## HUD-safe framing: the hero panels cover the top of the screen and the boss bar the bottom,
+## so heroes (and the rides they're in, by their box) are kept inside the band between.
+const SAFE_TOP := 0.19       # share of the screen height under the hero panels (+ ride bars) / skull pill
+const SAFE_BOT := 0.15       # share at the bottom (boss bar: its top edge sits ~0.13 up, plus margin)
+var zoom_cap := MAX_ZOOM     # missions may cap the zoom-out (M3 gantry); reset() restores
 var zoom_now := 1.0
 const FOCUS_NEAR := 4.0
 var _focus := {}             # id -> [Rect2, weight]
@@ -84,6 +93,7 @@ func reset(at: Vector3) -> void:
 	ceil_y = 1.0e9
 	zoom = 1.0
 	zoom_now = 1.0
+	zoom_cap = MAX_ZOOM
 	locked = false
 	mode = "x"
 	speed = 0.0
@@ -138,6 +148,14 @@ func shake(amount: float) -> void:
 	trauma = clampf(maxf(trauma, amount), 0.0, 1.2)
 
 
+## how far above the heroes' footing the view centre sits for a view of half-height hh:
+## scales with the zoom so the ground strip stays the same share of the screen
+func y_above(hh: float = -1.0) -> float:
+	if hh < 0.0:
+		hh = half_h()
+	return Y_ABOVE * hh / half_h(BASE_DIST)
+
+
 func half_h(d: float = -1.0) -> float:
 	if d < 0.0:
 		d = dist
@@ -185,6 +203,8 @@ func _physics_process(delta: float) -> void:
 		var mny := 1e9
 		var mxy := -1e9
 		var sy := 0.0
+		var top := -1e9          # highest hero head / ride top
+		var bot := 1e9           # lowest hero feet / ride bottom
 		for p in ps:
 			var pp: Vector3 = (p as Node3D).global_position
 			var cyv = p.get("cam_y")
@@ -194,6 +214,11 @@ func _physics_process(delta: float) -> void:
 			mny = minf(mny, pp.y)
 			mxy = maxf(mxy, pp.y)
 			sy += pp.y
+			var b := _body(p, pp)
+			top = maxf(top, b.end.y)
+			bot = minf(bot, b.position.y)
+			mnx = minf(mnx, b.position.x + 0.6)
+			mxx = maxf(mxx, b.end.x - 0.6)
 		var avg_y := sy / ps.size()
 		# focus rect: lean the framing toward heroes + rect
 		var fw := 0.0
@@ -223,14 +248,20 @@ func _physics_process(delta: float) -> void:
 			z = maxf(z, AUTO_Y_ZOOM)
 		var need_h := (mxy - mny) + 6.5
 		z = maxf(z, (need_h * 0.5) / half_h(BASE_DIST))
+		# everybody (rides included) must fit the HUD-safe band
+		var band := 1.0 - SAFE_TOP - SAFE_BOT
+		z = maxf(z, ((top - bot) + 1.6) * 0.5 / band / half_h(BASE_DIST))
 		var u := Rect2()
 		if fw > 0.0:
 			u = frect.merge(Rect2(mnx, mny, mxx - mnx, mxy - mny + 1.8))
 			var hb := half_h(BASE_DIST)
 			var zf := maxf((u.size.x + 3.0) * 0.5 / (hb * asp), (u.size.y + 3.0) * 0.5 / hb)
 			z = maxf(z, lerpf(1.0, zf, fw))
-		zoom_now = clampf(z, 0.5, MAX_ZOOM)
+		zoom_now = clampf(z, 0.5, minf(MAX_ZOOM, zoom_cap))
 		target_dist = maxf(target_dist, BASE_DIST * zoom_now)
+		if locked:
+			# the arena's fit-the-span distance, known before the y framing below uses it
+			target_dist = maxf(target_dist, _lock_dist(asp))
 		match mode:
 			"x":
 				var want := (mnx + mxx) * 0.5 + 2.5
@@ -242,13 +273,15 @@ func _physics_process(delta: float) -> void:
 				# frame the players' footing (jumps don't drag the view), but keep
 				# everyone inside a comfy margin
 				var hh := half_h(target_dist)
-				var wy := avg_y + Y_ABOVE
+				var wy := avg_y + y_above(hh)
 				if fw > 0.0:
 					wy = lerpf(wy, u.get_center().y, fw)
-				wy = maxf(wy, mxy + 2.6 - hh)
-				wy = minf(wy, mny + hh - 1.2)
+				wy = minf(wy, _y_for_bot(bot, hh))
+				var tneed := _y_for_top(top, hh)
+				wy = maxf(wy, tneed)   # the HUD band wins: nobody under the panels
 				wy = maxf(wy, floor_y)
-				cy = lerpf(cy, wy, clampf(delta * 3.0, 0.0, 1.0))
+				# catch up quicker when someone is heading under the panels
+				cy = lerpf(cy, wy, clampf(delta * (9.0 if cy < tneed else 3.0), 0.0, 1.0))
 			"y_up":
 				# climb with the heroes' FOOTING (cam_y), so a falling or respawning hero never
 				# drags the view up; never past ceil_y
@@ -259,22 +292,30 @@ func _physics_process(delta: float) -> void:
 					var fy: float = float(fcy) if fcy != null else (p as Node3D).global_position.y
 					fmn = minf(fmn, fy)
 					fmx = maxf(fmx, fy)
-				var wy2 := minf((fmn + fmx) * 0.5 + 2.0, ceil_y)
+				var tneed2 := _y_for_top(top, half_h(target_dist))
+				var wy2 := minf(maxf((fmn + fmx) * 0.5 + 2.0, tneed2), ceil_y)
 				if wy2 > cy:
-					cy = lerpf(cy, wy2, clampf(delta * 5.0, 0.0, 1.0))
+					cy = lerpf(cy, wy2, clampf(delta * (10.0 if cy < tneed2 else 5.0), 0.0, 1.0))
 				var wx := (mnx + mxx) * 0.5
 				if not locked:
 					cx = lerpf(cx, wx, clampf(delta * 1.5, 0.0, 1.0))
 			"auto_x":
 				if not locked:
 					cx += speed * delta
-				cy = lerpf(cy, maxf(avg_y + Y_ABOVE, floor_y), clampf(delta * 3.0, 0.0, 1.0))
+					# the scroll is a minimum: a squad that outruns it is followed like in "x"
+					# mode (a bit left of centre, room ahead) instead of piling up on the right edge
+					var want3 := maxf((mnx + mxx) * 0.5 + 2.5, mxx - half_h(dist) * asp * 0.35)
+					if want3 > cx:
+						cx = lerpf(cx, want3, clampf(delta * 3.0, 0.0, 1.0))
+				var hh3 := half_h(target_dist)
+				var wy3 := minf(avg_y + y_above(hh3), _y_for_bot(bot, hh3))
+				wy3 = maxf(wy3, _y_for_top(top, hh3))
+				cy = lerpf(cy, maxf(wy3, floor_y), clampf(delta * 3.0, 0.0, 1.0))
 			"auto_y":
 				cy = minf(cy + speed * delta, maxf(ceil_y, cy))
 	if locked:
 		var w := lock_x1 - lock_x0
-		var need_hh := (w * 0.5) / asp
-		target_dist = maxf(maxf(BASE_DIST * zoom_now, BASE_DIST), need_hh / tan(deg_to_rad(FOV * 0.5)))
+		target_dist = maxf(maxf(BASE_DIST * zoom_now, BASE_DIST), _lock_dist(asp))
 		var mid := (lock_x0 + lock_x1) * 0.5
 		cx = lerpf(cx, mid, clampf(delta * 4.0, 0.0, 1.0))
 		# never let the view slide past the arena walls (heroes pushing the edge can't drag it)
@@ -285,6 +326,32 @@ func _physics_process(delta: float) -> void:
 	trauma = maxf(0.0, trauma - delta * 1.8)
 	_apply(delta)
 	_fade_occluders(delta, ps)
+
+
+## a hero's on-screen body: their own ~1.8 m, or the box of the ride they're in
+func _body(p: Node, pp: Vector3) -> Rect2:
+	var v = p.get("in_vehicle")
+	if v != null and is_instance_valid(v) and v is Node3D:
+		var bs = v.get("box_size")
+		if bs is Vector2 or bs is Vector3:
+			var vp: Vector3 = (v as Node3D).global_position
+			var r := Rect2(vp.x - float(bs.x) * 0.5, vp.y, float(bs.x), float(bs.y))
+			return r.merge(Rect2(pp.x - 0.4, pp.y, 0.8, 1.8))
+	return Rect2(pp.x - 0.4, pp.y, 0.8, 1.8)
+
+
+## the lowest view centre that keeps `top` (+0.6 m) below the HUD band
+func _y_for_top(top: float, hh: float) -> float:
+	return top + 0.6 - hh * (1.0 - 2.0 * SAFE_TOP)
+
+
+## the highest view centre that keeps `bot` (-0.3 m) above the bottom band
+func _y_for_bot(bot: float, hh: float) -> float:
+	return bot - 0.3 + hh * (1.0 - 2.0 * SAFE_BOT)
+
+
+func _lock_dist(asp: float) -> float:
+	return ((lock_x1 - lock_x0) * 0.5 / asp) / tan(deg_to_rad(FOV * 0.5))
 
 
 func _fade_occluders(delta: float, ps: Array) -> void:

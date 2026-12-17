@@ -14,12 +14,16 @@ const KNOWN := ["wave", "lock", "vehicle", "crate", "captive", "checkpoint", "me
 
 static func run(t) -> void:
 	var f0 := Engine.get_physics_frames()
+	if OS.get_environment("LB_ONLY") == "kaboom":
+		await _kaboom(t)
+		return
 	for idx in [3, 4]:
 		await _mission(t, idx)
 		print("    [frames] m%d traversal done at %d" % [idx, Engine.get_physics_frames() - f0])
 		await _toys(t, idx)
 		print("    [frames] m%d toys done at %d" % [idx, Engine.get_physics_frames() - f0])
 	await _pockets(t)
+	await _kaboom(t)
 	await _coop(t)
 	print("    [frames] co-op done at %d (runner budget 21600)" % (Engine.get_physics_frames() - f0))
 
@@ -566,3 +570,40 @@ static func _pockets(t) -> void:
 	var g1 := _top_at(m, 540.2, g0 + 2.4, g0 + 0.3)   # the half-step
 	var g2 := _top_at(m, 542.0, g1 + 2.4, g1 + 0.3)   # the launch deck
 	t.ok(g0 > 40.0 and g1 > g0 + 0.3 and g2 > g1 + 0.3, "M3: gantry top has a half-step to the deck: %.1f -> %.1f -> %.1f" % [g0, g1, g2])
+
+
+## the Fuel Farm KA-BOOM: real fireballs (core + ring + debris, then smoke), every tank goes
+static func _kaboom(t) -> void:
+	await t.start(1, "easy", 3)
+	var m: Node3D = t.main.mission
+	_put_p(t, Vector3(296.0, 2.0, 0.0))
+	await t.wait_phys(220)   # let the MISSION START banner go
+	m.call("_chain_start")
+	var shots := [62, 75, 95, 130, 200]
+	var f := 0
+	var most := 0
+	for at in shots:
+		while f < int(at):
+			await t.wait_phys(1)
+			f += 1
+			# walk the hero along without resetting the camera (real framing in the shots)
+			var hp: Node3D = t.player(0)
+			hp.global_position.x = 296.0 + f * 0.1
+			most = maxi(most, _fireballs(m))
+		await t.shot("lb_m3_kaboom_%03d" % int(at))
+	t.ok(most >= 2, "M3: the KA-BOOM spawns its own fireballs (peak %d at once)" % most)
+	await t.wait_phys(260)
+	var hidden := 0
+	for tk in m.get("_tanks"):
+		if not (tk as Node3D).visible:
+			hidden += 1
+	t.ok(hidden >= 6, "M3: the chain reaction pops the tank farm (%d tanks)" % hidden)
+	t.ok(_fireballs(m) == 0, "M3: the fireballs clean up after themselves (%d left)" % _fireballs(m))
+
+
+static func _fireballs(m: Node) -> int:
+	var n := 0
+	for c in m.get_children():
+		if c.has_meta("fireball"):
+			n += 1
+	return n

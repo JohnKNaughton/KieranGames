@@ -27,6 +27,14 @@ extends Node
 ##   no_floor      fail: a hero stands on the real floor between x0 and x1 (riding counts too)
 ##   kills         win at clear: the squad popped `n` foes this mission
 ##   speed         win at clear: the mission took under `t` s
+## CO-OP dares ("coop": true; only offered with 2+ heroes; x0/x1 = optional span by lead x):
+##   together      fail: living heroes spread more than `d` m apart for over a second
+##   leader        fail: somebody runs more than `d` m ahead of P1 for over a second
+##   no_sling      fail: a straggler gets slingshotted up to the squad
+##   one_picker    fail: anybody but P1 picks up a weapon
+##   share_kills   win at clear: EVERY hero popped at least `n` foes
+##   ride_all      fail: at x, a living hero isn't riding (any of `rides`, or any vehicle)
+##   ride_turns    fail: at x, a hero never took a turn on a `ride` vehicle this mission
 
 signal done(accepted: bool)   # (unused on the tracker; the Card emits its own)
 
@@ -42,6 +50,10 @@ const GENERIC := [
 	{"id": "g_no_deaths", "name": "NOBODY FALLS DOWN", "desc": "The whole squad clears the mission without going down once.", "kind": "no_deaths", "jars": 30},
 	{"id": "g_kills", "name": "POP 50 FOES", "desc": "The squad pops at least 50 foes this mission.", "kind": "kills", "n": 50, "jars": 15},
 	{"id": "g_boss_safe", "name": "BOSS WITHOUT A SCRATCH", "desc": "Nobody goes down once the boss shows up.", "kind": "boss_safe", "jars": 20},
+	{"id": "g_no_sling", "name": "NO ONE LEFT BEHIND", "desc": "Nobody gets slingshotted back to the squad. Wait for your friends!", "kind": "no_sling", "coop": true, "jars": 20},
+	{"id": "g_leader", "name": "FOLLOW THE LEADER", "desc": "Nobody runs more than 4 m ahead of P1. P1 sets the pace!", "kind": "leader", "d": 4.0, "coop": true, "jars": 20},
+	{"id": "g_quarter", "name": "P1 IS THE QUARTERMASTER", "desc": "Only P1 may pick up weapons. Everyone else: say please.", "kind": "one_picker", "coop": true, "jars": 15},
+	{"id": "g_share", "name": "SHARE THE POPS", "desc": "Every hero pops at least 8 foes this mission. No hogging!", "kind": "share_kills", "n": 8, "coop": true, "jars": 15},
 ]
 
 ## per mission (1..7; 7 = the true finale)
@@ -51,36 +63,48 @@ const MISSION := {
 		{"id": "m1_wave", "name": "OUTRUN THE WAVE", "desc": "Nobody goes down while the slop tsunami chases you.", "kind": "no_deaths", "x0": 150.0, "x1": 246.0, "jars": 20},
 		{"id": "m1_interns", "name": "SAVE EVERY INTERN", "desc": "Free every captive in Slop Beach and Sogsworth.", "kind": "all_captives", "jars": 20},
 		{"id": "m1_bathy", "name": "QUICK DIP", "desc": "Pop the Baron's Bathysphere within 75 seconds.", "kind": "boss_time", "t": 75.0, "jars": 25},
+		{"id": "m1_turns", "name": "TAKE TURNS!", "desc": "Every hero drives the Slop Tank at least once before the fortress gate.", "kind": "ride_turns", "ride": "slop_tank", "x": 296.0, "coop": true, "jars": 25},
+		{"id": "m1_hands", "name": "HOLD HANDS ON THE BEACH", "desc": "Stay within 6 m of each other all the way across Slop Beach.", "kind": "together", "d": 6.0, "x0": 10.0, "x1": 140.0, "coop": true, "jars": 20},
 	],
 	2: [
 		{"id": "m2_reef", "name": "DON'T TOUCH THE REEF", "desc": "Nobody touches the trench floor (subs count too).", "kind": "no_floor", "x0": 112.0, "x1": 330.0, "jars": 25},
 		{"id": "m2_gulper_chase", "name": "SWIM FOR IT", "desc": "Beat the Gulper chase with no deaths.", "kind": "no_deaths", "x0": 548.0, "x1": 600.0, "jars": 20},
 		{"id": "m2_interns", "name": "SAVE EVERY INTERN", "desc": "Free every captive in the Abyss Trench.", "kind": "all_captives", "jars": 20},
 		{"id": "m2_gulper", "name": "FAST FOOD", "desc": "Pop the Grand Gulper within 60 seconds.", "kind": "boss_time", "t": 60.0, "jars": 25},
+		{"id": "m2_convoy", "name": "SUB CONVOY", "desc": "Everybody is in a Bubble Sub when the convoy reaches the wreck.", "kind": "ride_all", "rides": ["bubble_sub"], "x": 300.0, "coop": true, "jars": 25},
+		{"id": "m2_buddy", "name": "BUDDY SWIM", "desc": "Stay within 6 m of each other through the deep dark.", "kind": "together", "d": 6.0, "x0": 340.0, "x1": 460.0, "coop": true, "jars": 20},
 	],
 	3: [
 		{"id": "m3_mech", "name": "STOMPY ARRIVAL", "desc": "Somebody rides the Hop Mech to the foot of the gantry.", "kind": "ride", "ride": "hop_mech", "x": 500.0, "jars": 20},
 		{"id": "m3_climb", "name": "CAREFUL CLIMBERS", "desc": "Nobody goes down on the gantry climb.", "kind": "no_deaths", "x0": 520.0, "x1": 562.0, "jars": 25},
 		{"id": "m3_interns", "name": "SAVE EVERY INTERN", "desc": "Free every captive on the launch base.", "kind": "all_captives", "jars": 20},
 		{"id": "m3_crane", "name": "CRANE CRUNCH", "desc": "Pop the gantry crane within 45 seconds.", "kind": "boss_time", "t": 45.0, "jars": 25},
+		{"id": "m3_camel", "name": "EVERYONE RIDES THE CAMEL", "desc": "Every hero takes a turn on the Slop Camel before the gantry.", "kind": "ride_turns", "ride": "slop_camel", "x": 500.0, "coop": true, "jars": 25},
+		{"id": "m3_rope", "name": "ROPE TEAM", "desc": "Climb the gantry within 8 m of each other. Nobody races ahead!", "kind": "together", "d": 8.0, "x0": 520.0, "x1": 562.0, "coop": true, "jars": 20},
 	],
 	4: [
 		{"id": "m4_zerog", "name": "FLOAT LIKE A PRO", "desc": "Nobody goes down in the zero-g breach.", "kind": "no_deaths", "x0": 200.0, "x1": 292.0, "jars": 20},
 		{"id": "m4_pods", "name": "KEEP YOUR POD", "desc": "Somebody is still in a Jet Pod at the end of the spacewalk.", "kind": "ride", "ride": "jet_pod", "x": 640.0, "jars": 20},
 		{"id": "m4_interns", "name": "SAVE EVERY INTERN", "desc": "Free every captive on the station.", "kind": "all_captives", "jars": 20},
 		{"id": "m4_eye", "name": "STARING CONTEST", "desc": "Close the Station Eye within 70 seconds.", "kind": "boss_time", "t": 70.0, "jars": 25},
+		{"id": "m4_tether", "name": "SPACEWALK TETHER", "desc": "Stay within 6 m of each other through the zero-g breach.", "kind": "together", "d": 6.0, "x0": 200.0, "x1": 292.0, "coop": true, "jars": 25},
+		{"id": "m4_quarter", "name": "P1 HOLDS THE KEYS", "desc": "Only P1 may pick up weapons on the station.", "kind": "one_picker", "coop": true, "jars": 20},
 	],
 	5: [
 		{"id": "m5_buggy", "name": "RALLY CHAMPS", "desc": "Somebody drives a Moon Buggy all the way to Main Street.", "kind": "ride", "ride": "moon_buggy", "x": 640.0, "jars": 20},
 		{"id": "m5_dome", "name": "DOME SWEET DOME", "desc": "Nobody goes down in the Comet Dome.", "kind": "no_deaths", "x0": 256.0, "x1": 388.0, "jars": 20},
 		{"id": "m5_interns", "name": "SAVE EVERY INTERN", "desc": "Free every captive in Lunaville.", "kind": "all_captives", "jars": 20},
 		{"id": "m5_worm", "name": "EARLY BIRD", "desc": "Pop the Moon Worm within 70 seconds.", "kind": "boss_time", "t": 70.0, "jars": 25},
+		{"id": "m5_carpool", "name": "CARPOOL!", "desc": "Everybody is riding something when you reach Main Street.", "kind": "ride_all", "x": 600.0, "coop": true, "jars": 25},
+		{"id": "m5_leader", "name": "MOONWALK PARADE", "desc": "Nobody passes P1 (more than 3 m ahead) in the Comet Dome.", "kind": "leader", "d": 3.0, "x0": 256.0, "x1": 388.0, "coop": true, "jars": 20},
 	],
 	6: [
 		{"id": "m6_mech", "name": "MECH MARCH", "desc": "Somebody is still piloting the Mega Mech at the heart's door.", "kind": "ride", "ride": "mega_mech", "x": 880.0, "jars": 25},
 		{"id": "m6_trench", "name": "DEJA BLUE", "desc": "Nobody goes down in the trench flashback.", "kind": "no_deaths", "x0": 240.0, "x1": 330.0, "jars": 20},
 		{"id": "m6_peas", "name": "PEAS AT THE CORE", "desc": "Pea Shooters only, all the way to the heart of the slop.", "kind": "peas", "jars": 30},
 		{"id": "m6_heart", "name": "HEARTBREAKERS", "desc": "Pop the Slop itself within 90 seconds.", "kind": "boss_time", "t": 90.0, "jars": 30},
+		{"id": "m6_all_mech", "name": "ALL ABOARD THE MEGA MECH", "desc": "All heroes are in the Mega Mech at the heart's door.", "kind": "ride_all", "rides": ["mega_mech"], "x": 880.0, "coop": true, "jars": 30},
+		{"id": "m6_share", "name": "SHARE THE SLOP", "desc": "Every hero pops at least 12 foes at the core.", "kind": "share_kills", "n": 12, "coop": true, "jars": 20},
 	],
 	7: [
 		{"id": "m7_rush", "name": "SURVIVE LUNCH RUSH", "desc": "Nobody goes down during the lunch rush.", "kind": "no_deaths", "x0": 470.0, "x1": 620.0, "jars": 30},
@@ -88,10 +112,14 @@ const MISSION := {
 		{"id": "m7_interns", "name": "SAVE EVERY INTERN", "desc": "Free every captive in the Cosmic Cafeteria.", "kind": "all_captives", "jars": 25},
 		{"id": "m7_no_bombs", "name": "NO FOOD FIGHTS", "desc": "No goo grenades in Mom's cafeteria.", "kind": "no_bombs", "jars": 30},
 		{"id": "m7_mom", "name": "CLEAN PLATE", "desc": "Beat the finale boss within 120 seconds.", "kind": "boss_time", "t": 120.0, "jars": 40},
+		{"id": "m7_formation", "name": "FLYING FORMATION", "desc": "Everybody is in a Jet Pod as the lunch rush ends.", "kind": "ride_all", "rides": ["jet_pod"], "x": 610.0, "coop": true, "jars": 30},
+		{"id": "m7_conga", "name": "CAFETERIA CONGA", "desc": "Conga line! Nobody passes P1 (more than 3 m ahead) before the lunch rush.", "kind": "leader", "d": 3.0, "x0": 0.0, "x1": 470.0, "coop": true, "jars": 25},
 	],
 }
 
-const KINDS := ["peas", "no_bombs", "no_deaths", "boss_safe", "boss_time", "all_captives", "ride", "no_floor", "kills", "speed"]
+const KINDS := ["peas", "no_bombs", "no_deaths", "boss_safe", "boss_time", "all_captives", "ride", "no_floor", "kills", "speed",
+	"together", "leader", "no_sling", "one_picker", "share_kills", "ride_all", "ride_turns"]
+const GRACE := 1.0   # together / leader: how long you may be out of line before it counts
 
 
 # ------------------------------------------------------------------ catalog
@@ -118,14 +146,31 @@ static func pool(main: Node, idx: int) -> Array:
 	var ms = main.get("mission") if main != null else null
 	var n_cap := captive_count(ms)
 	var has_boss := _has_boss(ms)
+	var squad := hero_count(main)
 	for d in MISSION.get(idx, []) + GENERIC:
 		var k := str(d["kind"])
+		if bool(d.get("coop", false)) and squad < 2:
+			continue   # co-op dares need friends to yell at
 		if k == "all_captives" and ms != null and n_cap == 0:
 			continue
 		if (k == "boss_time" or k == "boss_safe") and ms != null and not has_boss:
 			continue
 		out.append((d as Dictionary).duplicate(true))
 	return out
+
+
+static func hero_count(main: Node) -> int:
+	if main == null:
+		return 1
+	var pl = main.get("players")
+	var n := 0
+	if pl is Array:
+		for p in pl:
+			if is_instance_valid(p):
+				n += 1
+	if n == 0 and main.get("party") is Array:
+		n = (main.party as Array).size()
+	return maxi(n, 1)
 
 
 static func captive_count(ms) -> int:
@@ -224,6 +269,9 @@ var _kills := 0
 var _caps := 0
 var _boss_t := -1.0
 var _m_t := 0.0
+var _apart := 0.0            # together / leader: seconds out of line
+var _pops := {}              # slot -> foes popped (share_kills)
+var _turns := {}             # slot -> took a turn on the ride (ride_turns)
 var _flash := 0.0
 var _hooked := false
 var _layer: CanvasLayer
@@ -261,6 +309,9 @@ func begin(d: Dictionary) -> void:
 	_caps = 0
 	_boss_t = -1.0
 	_m_t = 0.0
+	_apart = 0.0
+	_pops.clear()
+	_turns.clear()
 	_flash = 1.0
 	_bombs.clear()
 	_ammo.clear()
@@ -333,6 +384,22 @@ func _on_hook(name: String, data: Dictionary) -> void:
 			_kills += 1
 			if k == "kills" and _kills >= int(dare.get("n", 50)):
 				win()
+			for sl in _killer_slots(data.get("by")):
+				_pops[sl] = int(_pops.get(sl, 0)) + 1
+		"sling":
+			if k == "no_sling" and _in_span():
+				var sp = data.get("player")
+				fail("P%d got slingshotted" % (int(sp.slot) + 1) if sp != null and is_instance_valid(sp) else "someone got slingshotted")
+		"pickup":
+			var pp = data.get("player")
+			var pk := str(data.get("kind", ""))
+			if k == "one_picker" and pp != null and is_instance_valid(pp) and int(pp.slot) != 0 and not (pk in ["goo", "heart", "life", "gem"]):
+				fail("P%d grabbed a weapon" % (int(pp.slot) + 1))
+		"vehicle_in":
+			var vp = data.get("player")
+			var vv = data.get("vehicle")
+			if vp != null and is_instance_valid(vp) and vv != null and is_instance_valid(vv) and str(vv.get("kind")) == str(dare.get("ride", "")):
+				_turns[int(vp.slot)] = true
 		"captive":
 			_caps += 1
 		"boss_start":
@@ -362,6 +429,13 @@ func _on_clear() -> void:
 				fail("%d of %d interns" % [_caps, need])
 		"kills":
 			fail("%d of %d foes" % [_kills, int(dare.get("n", 50))])
+		"share_kills":
+			var need := int(dare.get("n", 8))
+			for p in main.players:
+				if is_instance_valid(p) and int(_pops.get(int(p.slot), 0)) < need:
+					fail("P%d popped only %d" % [int(p.slot) + 1, int(_pops.get(int(p.slot), 0))])
+					return
+			win()
 		"speed":
 			if _m_t <= float(dare.get("t", 300.0)):
 				win()
@@ -385,6 +459,39 @@ func _on_down(p) -> void:
 		fail("someone went down")
 	elif k == "boss_safe" and _boss_t >= 0.0:
 		fail("someone went down")
+
+
+## which hero slots get credit for a kill: the shooter, or everybody in the shooting vehicle
+func _killer_slots(by) -> Array:
+	var out: Array = []
+	if by == null or not is_instance_valid(by) or main == null:
+		return out
+	if by in main.players:
+		out.append(int(by.slot))
+		return out
+	var occ = by.get("occupants")
+	if occ is Array:
+		for o in occ:
+			if o != null and is_instance_valid(o) and o in main.players:
+				out.append(int(o.slot))
+	return out
+
+
+## inside the dare's x0..x1 span (by the lead hero); no span = the whole mission
+func _in_span() -> bool:
+	if not dare.has("x0"):
+		return true
+	var lx := _lead_x()
+	return lx >= float(dare["x0"]) and lx <= float(dare["x1"])
+
+
+## the heroes a co-op check looks at: alive, on the field, not mid-slingshot
+func _squad() -> Array:
+	var out: Array = []
+	for p in main.players:
+		if is_instance_valid(p) and bool(p.alive) and not bool(p.get("out")) and float(p.get("_sling_t")) <= 0.0:
+			out.append(p)
+	return out
 
 
 func _lead_x() -> float:
@@ -439,6 +546,53 @@ func _physics_process(delta: float) -> void:
 					if on and ms != null and ms.has_method("ground_y") and pos.y <= float(ms.ground_y(pos.x)) + 0.35:
 						fail("P%d touched the floor" % (sl + 1))
 						return
+	if k == "together" or k == "leader":
+		var sq := _squad()
+		var bad := ""
+		if sq.size() >= 2 and _in_span():
+			var dd := float(dare.get("d", 6.0))
+			if k == "together":
+				var far := 0.0
+				for a in sq:
+					for b in sq:
+						far = maxf(far, (a as Node3D).global_position.distance_to((b as Node3D).global_position))
+				if far > dd:
+					bad = "the squad split up (%d m)" % int(far)
+			else:
+				var p1 = null
+				for p in sq:
+					if int(p.slot) == 0:
+						p1 = p
+				if p1 != null:
+					for p in sq:
+						if p != p1 and (p as Node3D).global_position.x > (p1 as Node3D).global_position.x + dd:
+							bad = "P%d passed P1" % (int(p.slot) + 1)
+		_apart = _apart + delta if bad != "" else 0.0
+		if _apart > GRACE:
+			fail(bad)
+			return
+	if k == "ride_all" or k == "ride_turns":
+		if _lead_x() >= float(dare.get("x", 0.0)):
+			var rides: Array = dare.get("rides", [])
+			for p in main.players:
+				if not is_instance_valid(p) or bool(p.get("out")):
+					continue
+				if k == "ride_turns":
+					if not _turns.has(int(p.slot)):
+						fail("P%d never got a turn" % (int(p.slot) + 1))
+						return
+				elif bool(p.alive):
+					var v = p.in_vehicle
+					var ok := v != null and is_instance_valid(v) and (rides.is_empty() or str(v.get("kind")) in rides)
+					if not ok:
+						fail("P%d was walking" % (int(p.slot) + 1))
+						return
+			win()
+		elif k == "ride_turns":
+			for p in main.players:
+				if is_instance_valid(p) and p.in_vehicle != null and is_instance_valid(p.in_vehicle) and str(p.in_vehicle.get("kind")) == str(dare.get("ride", "")):
+					_turns[int(p.slot)] = true
+		return
 	if k == "ride":
 		var lx := _lead_x()
 		if lx >= float(dare.get("x", 0.0)):

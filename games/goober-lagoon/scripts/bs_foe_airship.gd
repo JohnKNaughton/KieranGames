@@ -265,7 +265,7 @@ func _bar(on: bool) -> void:
 	if h == null or not h.has_method("boss_bar"):
 		return
 	if on and alive:
-		h.boss_bar(("GOLDEN " if elite else "") + str(NAMES.get(kind, "AIRSHIP")), clampf(hp / max_hp, 0.01, 1.0))
+		h.boss_bar(bar_name(), clampf(hp / max_hp, 0.01, 1.0))
 		shown_bar = true
 	elif shown_bar:
 		h.boss_bar("", 0.0)
@@ -297,7 +297,7 @@ func bs_hit(dmg: float, at: Vector3, hit_kind: String, from: Node) -> void:
 		return
 	_last_from = from
 	hp -= dmg
-	_flash = 0.07
+	_hit_flash(0.07)
 	if hp <= 0.0:
 		die(from)
 
@@ -383,3 +383,13 @@ func _crash_end() -> void:
 
 func _exit_tree() -> void:
 	_bar(false)
+
+
+## The boss-bar name; elites get "GOLDEN" after a leading "THE" ("THE GOLDEN LADY SLOPPINGTON").
+func bar_name() -> String:
+	var nm := str(NAMES.get(kind, "AIRSHIP"))
+	if not elite:
+		return nm
+	if nm.begins_with("THE "):
+		return "THE GOLDEN " + nm.substr(4)
+	return "GOLDEN " + nm

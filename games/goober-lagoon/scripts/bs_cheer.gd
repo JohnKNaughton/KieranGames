@@ -140,7 +140,7 @@ func _process(delta: float) -> void:
 		if m == null or not is_instance_valid(m):
 			continue
 		var tt := _t + i * 0.37   # out of step, so the row ripples
-		(m as Node3D).rotation.y = sin(tt * 1.3) * 0.45
+		(m as Node3D).rotation.y = 0.8 + sin(tt * 1.3) * 0.2   # a 3/4 turn: the raised blaster swings clear of the face (QA)
 		if m.has_method("pose"):
 			m.pose("cheer", tt, Vector2.RIGHT)
 			posed = "cheer"

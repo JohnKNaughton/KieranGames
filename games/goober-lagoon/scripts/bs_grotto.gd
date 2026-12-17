@@ -391,7 +391,7 @@ static func _box(par: Node3D, x0: float, y0: float, x1: float, y1: float, z0: fl
 	return Toon.box(par, Vector3(x1 - x0, y1 - y0, z1 - z0), c, Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5), Vector3.ZERO, outline)
 
 
-static func _solid(g: Node3D, vis: Node3D, x0: float, y0: float, x1: float, y1: float, c: Color, z0: float = -2.9, z1: float = 2.2) -> void:
+static func _solid(g: Node3D, vis: Node3D, x0: float, y0: float, x1: float, y1: float, c: Color, z0: float = -2.9, z1: float = 2.2, front: Node3D = null) -> void:
 	var b := StaticBody3D.new()
 	b.collision_layer = 1
 	b.collision_mask = 0
@@ -402,7 +402,12 @@ static func _solid(g: Node3D, vis: Node3D, x0: float, y0: float, x1: float, y1: 
 	cs.shape = sh
 	cs.position = Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, -0.3)
 	b.add_child(cs)
-	_box(vis, x0, y0, x1, y1, z0, z1, c)
+	if front != null and z1 > 0.45:
+		# the part in front of the play plane goes on a fade-tagged node (it can hide a hero)
+		_box(vis, x0, y0, x1, y1, z0, 0.45, c)
+		_box(front, x0, y0, x1, y1, 0.45, z1, c)
+	else:
+		_box(vis, x0, y0, x1, y1, z0, z1, c)
 
 
 static func place(m: Node3D, id: String, x: float, y: float, entrance: String = "crack_wall", opts: Dictionary = {}) -> Node3D:
@@ -435,6 +440,10 @@ static func place(m: Node3D, id: String, x: float, y: float, entrance: String = 
 	var vis := Node3D.new()      # plain meshes: baked at the end
 	vis.name = "Static"
 	g.add_child(vis)
+	var front := Node3D.new()    # QA: wall fronts that sit before the play plane fade if they hide a hero
+	front.name = "WallFronts"
+	g.add_child(front)
+	Kit.fade_tag(front)
 	var porch := 1.6 if entrance != "shaft" else 0.0
 	# floor (with a hole over the shaft), roof, right wall
 	if entrance == "shaft":
@@ -449,7 +458,7 @@ static func place(m: Node3D, id: String, x: float, y: float, entrance: String = 
 		_box(vis, x0 + 0.6 + i * 1.2, fy + 0.081, x0 + 0.64 + i * 1.2, fy + 0.09, -2.4, 2.2, wood.darkened(0.3), false)
 	_solid(g, vis, x0 - T - 0.3, fy + ROOM_H, x1 + T + 0.3, fy + ROOM_H + 0.7, shell)
 	_box(vis, x0 - T - 0.4, fy + ROOM_H + 0.6, x1 + T + 0.4, fy + ROOM_H + 0.85, -3.0, 2.35, trim)
-	_solid(g, vis, x1, fy, x1 + T, fy + ROOM_H, shell)
+	_solid(g, vis, x1, fy, x1 + T, fy + ROOM_H, shell, -2.9, 2.2, front)
 	# the cosy inside: warm back wall, wainscot, skirting
 	_box(vis, x0 - T, fy - 0.5, x1 + T, fy + ROOM_H + 0.2, -2.95, -2.45, warm, false)
 	_box(vis, x0, fy, x1, fy + 0.95, -2.44, -2.35, Color("9a5a3a"), false)
@@ -461,7 +470,7 @@ static func place(m: Node3D, id: String, x: float, y: float, entrance: String = 
 	var door_top := fy + 2.5
 	match entrance:
 		"crack_wall":
-			_solid(g, vis, x0 - T, door_top, x0, fy + ROOM_H, shell)
+			_solid(g, vis, x0 - T, door_top, x0, fy + ROOM_H, shell, -2.9, 2.2, front)
 			var cw := CrackWall.new()
 			cw.hp = float(opts.get("hp", 5.0))
 			cw.rect = Rect2(x0 - T - 0.05, fy, T + 0.1, door_top - fy)
@@ -469,7 +478,7 @@ static func place(m: Node3D, id: String, x: float, y: float, entrance: String = 
 			g.add_child(cw)
 			g.crack = cw
 		"curtain":
-			_solid(g, vis, x0 - T, door_top, x0, fy + ROOM_H, shell)
+			_solid(g, vis, x0 - T, door_top, x0, fy + ROOM_H, shell, -2.9, 2.2, front)
 			# a waterfall of slop spills from the roof past the porch and hides the doorway
 			var cu := Curtain.new()
 			cu.rect = Rect2(x0 - T - porch - 0.3, y, porch + T + 0.9, fy + ROOM_H + 0.7 - y)
@@ -477,9 +486,9 @@ static func place(m: Node3D, id: String, x: float, y: float, entrance: String = 
 			g.add_child(cu)
 			Kit.fade_tag(cu)   # CORE's occluder fade: the waterfall fades if it hides a hero on the path
 		"high_ledge":
-			_solid(g, vis, x0 - T, door_top, x0, fy + ROOM_H, shell)
+			_solid(g, vis, x0 - T, door_top, x0, fy + ROOM_H, shell, -2.9, 2.2, front)
 		"shaft":
-			_solid(g, vis, x0 - T, fy, x0, fy + ROOM_H, shell)
+			_solid(g, vis, x0 - T, fy, x0, fy + ROOM_H, shell, -2.9, 2.2, front)
 	g.door_x = x0 - T - porch
 	# approach
 	var plats: Array = []
@@ -567,6 +576,7 @@ static func place(m: Node3D, id: String, x: float, y: float, entrance: String = 
 	for v in [g.veil, g.veil2]:
 		if v == null:
 			continue
+		Kit.fade_tag(v)   # QA: a hero passing behind the house front (outside) must not vanish
 		for ch in (v as Node).get_children():
 			if ch is MeshInstance3D and (ch as MeshInstance3D).material_override != null:
 				var um := (ch as MeshInstance3D).material_override.duplicate() as StandardMaterial3D

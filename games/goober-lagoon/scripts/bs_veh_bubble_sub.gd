@@ -15,6 +15,8 @@ var _dash_cd := 0.0
 var _gun_side := 1.0
 var _bub_t := 0.0
 var bubbles := 0          # tests
+const SETTLE_V := 1.2      # m/s an empty sub sinks at, to rest on the bottom
+var _settle := 0.0
 
 
 func _setup() -> void:
@@ -92,7 +94,15 @@ func _drive(dt: float, inp: Dictionary) -> void:
 	_dash_cd -= dt
 	if swimming():
 		free_drive(dt, inp, speed, accel)
-		if inp.is_empty() or (inp.get("move", Vector2.ZERO) as Vector2).length() < 0.2:
+		if not occupied():
+			# an empty sub settles gently to the seabed (never drifts up into the HUD band)
+			_settle = move_toward(_settle, SETTLE_V, 2.0 * dt)
+			velocity.y = -_settle
+			if is_on_floor():
+				_settle = 0.0
+		else:
+			_settle = 0.0
+		if occupied() and (inp.is_empty() or (inp.get("move", Vector2.ZERO) as Vector2).length() < 0.2):
 			velocity.y += sin(_t * 2.0) * 0.4 * dt   # lazy bob
 		if inp.get("jump_p", false) and _dash_cd <= 0.0:
 			var mv: Vector2 = inp.get("move", Vector2.ZERO)

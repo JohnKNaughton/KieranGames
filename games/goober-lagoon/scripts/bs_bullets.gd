@@ -46,12 +46,15 @@ void fragment() {
 		c = mix(vec3(0.16, 0.03, 0.08), c, smoothstep(0.22, 0.42, f));
 		ALBEDO = c;
 	} else {
-		// hero shot: bright in its own colour with a small white-hot core and a thin dark edge
-		vec3 c = mix(COLOR.rgb * 1.15, vec3(1.6, 1.55, 1.4), smoothstep(0.9, 1.0, f));
-		ALBEDO = mix(COLOR.rgb * 0.35, c, smoothstep(0.08, 0.3, f));
+		// hero shot: the shooter's slot colour in the core, a bright WHITE rim (enemy shots
+		// have a dark ink rim), so ours never read as incoming fire
+		vec3 c = COLOR.rgb * 1.1;
+		ALBEDO = mix(vec3(1.35, 1.35, 1.35), c, smoothstep(0.28, 0.5, f));
 	}
 }
 """
+
+const HERO_NEUTRAL := Color(0.75, 0.95, 1.0)   # hero-side shots with no slot (driverless rides, turrets)
 
 var main: Node
 var mm: MultiMesh
@@ -127,12 +130,14 @@ func spawn(from: Vector3, vel: Vector3, kind: String, team: int, shooter: Node, 
 	if opts.has("child"):
 		d["child"] = true
 		d["split"] = 0
-	if team == 0 and main != null and bool(main.get("brawl")) and not opts.has("color"):
+	if team == 0 and not opts.has("color"):
+		# every hero shot wears its shooter's slot colour (one family, never enemy orange/pink)
+		d["col"] = HERO_NEUTRAL
 		var who := shooter
 		if who != null and is_instance_valid(who) and who.get("color") == null and who.has_method("driver"):
 			who = who.driver()   # a ride's shots wear its driver's colour
 		if who != null and is_instance_valid(who) and who.get("color") is Color:
-			d["col"] = (who.get("color") as Color).lightened(0.25)   # PILLOW BRAWL: whose shot is whose
+			d["col"] = (who.get("color") as Color).lightened(0.25)
 	b.append(d)
 	return b.size()
 
@@ -382,7 +387,10 @@ func _hit_target(d: Dictionary, tn: Node, at: Vector3) -> void:
 	var al = tn.get("alive")
 	var was := al == null or bool(al)
 	var by: Node = d["shooter"] if is_instance_valid(d["shooter"]) else null
-	tn.bs_hit(float(d["dmg"]), at, String(d["kind"]), by)
+	var dmg := float(d["dmg"])
+	if main != null and bool(main.get("brawl")) and tn.is_in_group("bs_player"):
+		dmg *= float(main.get("brawl_dmg"))   # HOT POTATO: 0 = shots only shove
+	tn.bs_hit(dmg, at, String(d["kind"]), by)
 	if main != null and main.has_method("after_hit"):
 		main.after_hit(tn, was, by, String(d["kind"]), float(d["dmg"]), at, true)
 	if main != null and main.fx != null:
@@ -424,6 +432,7 @@ func _draw() -> void:
 		mm.set_instance_transform(i, Transform3D(bs, pos))
 		var c: Color = d["col"]
 		if String(d["kind"]) == "flame":
-			c = c.lerp(Color(1.0, 0.15, 0.05), clampf(float(d["age"]) / float(d["life"]), 0.0, 1.0))
+			var fk := clampf(float(d["age"]) / float(d["life"]), 0.0, 1.0)
+			c = c.lerp(Color(1.0, 0.15, 0.05), fk) if int(d["team"]) == 1 else c.lerp(Color(1, 1, 1), fk * 0.6)
 		c.a = 0.0 if int(d["team"]) == 1 else 1.0
 		mm.set_instance_color(i, c)

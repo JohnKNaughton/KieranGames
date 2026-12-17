@@ -20,6 +20,7 @@ static var real := false
 const FILE_BUDGET := 20400
 static var used := 0
 static var budget := 7000
+const WEIGHT := {5: 880.0, 6: 944.0, 7: 880.0}   # mission lengths (m), for the budget split
 
 
 static func run(t) -> void:
@@ -35,7 +36,12 @@ static func run(t) -> void:
 		if only == 0 or only == idx:
 			todo.append(idx)
 	for i in todo.size():
-		budget = maxi(600, int(float(FILE_BUDGET - used) / float(todo.size() - i)))
+		# a share of what's left, weighted by mission length (M6 is the longest); the bot run's
+		# pace swings ~500 frames from run to run, so an even split starved M6 after a slow M5
+		var wsum := 0.0
+		for j in range(i, todo.size()):
+			wsum += float(WEIGHT.get(int(todo[j]), 900.0))
+		budget = maxi(600, int(float(FILE_BUDGET - used) * float(WEIGHT.get(int(todo[i]), 900.0)) / wsum))
 		var f0 := Engine.get_physics_frames()
 		await _mission(t, int(todo[i]))
 		used += Engine.get_physics_frames() - f0

@@ -22,7 +22,8 @@ Goober Lagoon ("Goober" for short; it was called Zeldo Air Amplifier / ZAA until
   - This does NOT load BIOSLOP's `bs_*.gd` scripts (they're only loaded inside `scenes/bioslop.tscn`).
   - Check each of them with `--headless --audio-driver Dummy --path <proj> --check-only --script res://scripts/<file>.gd`, or run `scenes/bs_test.tscn`.
 - BIOSLOP: read `BIOSLOP.md` (the contract, user decisions and Status notes) and `BIOSLOP_QUESTIONS.md`.
-  - Suite: `scenes/bs_test.tscn` (`-- --steps=core,shell,heroes,audio,foes,rides,levels_a,levels_b,levels_c,play,grotto,snacks,meta,bots`).
+  - Suite: `scenes/bs_test.tscn`. Always run it with `--fixed-fps 60`: without the flag it runs in real time, so it's about 10x slower and the timing checks can't measure below 16.7 ms.
+    - The whole suite takes about 3 minutes with no `--steps`. To run part of it, pick from `--steps=core,shell,heroes,audio,foes,rides,levels_a,levels_b,levels_c,play,grotto,snacks,meta,bots,input,arena,ghost,awards,dares,hats`.
   - Bot playtests: `scenes/bs_playtest.tscn -- --mission=N --bots=1..4 --diff=easy|arcade`.
 - Static funcs must never be named `reload`: a static `reload()` overrides `Script.reload` and wipes the script's static state.
 - Suites, each printing `==== X TEST DONE ====`:
@@ -89,6 +90,30 @@ Each brief is self-contained. Include:
 - Staged boot: see above. Windmere builds in 14 steps (`windmere.build_steps`).
 - The sea chart is ONE chart that grows to fit every cell in `Game.island_names` (no North/South sheets any more; `MapView`/`MapPane`/`MapTop` in ui_widgets.gd). Stick pointer with hover names, △ "Find me", edge arrows. Other systems add chart icons via the group `"chart_marker"` + `chart_markers()` (see the comment at the top of MapView); the old `draw_chart(ci, o, cell)` hooks still work.
 - Old Rudder can carry two extras at once: the veggie sidecar (veggie_rescue_sidecar.gd, one side) and an adopted cat on deck (cats_adopt.gd, visual only, no colliders).
+
+## State at the end of 2026-12-16
+- Shipped to the playtest folder and KieranGames `main` (commit 32fa912). Every suite passed on that exact build:
+
+  | Suite | Result |
+  |---|---|
+  | story | 1735/0 |
+  | side | 1373/0 |
+  | engine | 0 failed |
+  | audio | 0 failed |
+  | coop | 64/0 |
+  | ux | 56/0 |
+  | spout | 26/0 |
+  | photo | 26/0 |
+  | pikpik | 58/0 |
+  | reset_dialog | 292/0 |
+  | BIOSLOP | 2039 pass, plus core 165/0 with `--fixed-fps 60` |
+- New: **BIOSLOP**, a 1-4 player co-op run-and-gun on the Goober title. Read `BIOSLOP.md` first: it has the contract, the user's decisions and the Status log.
+  - Missions M1-M6, plus M7 as the true finale.
+  - Snacks, the Lab, grottos, rides, bosses and bots.
+  - The party round: Pillow Brawl, awards, dares, the ghost, hats, and the keyboard as a player.
+- Open: `BIOSLOP_QUESTIONS.md` has about 59 questions, each with a default already in the game. Walk the user through them.
+- Bots playtest runner: `scenes/bs_playtest.tscn -- --mission=N --bots=1..4 --diff=easy|arcade`. It reports deaths by real cause (`last_hit_kind`/`last_hit_by`). Bots get stuck in grotto rooms and on swing bars sometimes, but that's the bots, not a softlock.
+- Agents' test runs can hang. Before a ship run, list the Godot processes and stop only stale ones started by this session.
 
 ## State at the end of 2026-12-06
 - Shipped and green on the exact build (story 1735/0, side 1373/0, engine, audio, coop 64/0, ux 56/0, spout 26/0, photo 26/0, pikpik 58/0, reset_dialog 292/0).

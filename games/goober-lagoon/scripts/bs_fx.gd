@@ -169,6 +169,21 @@ func splash(at: Vector3) -> void:
 
 
 func text(at: Vector3, s: String, col: Color = Color.WHITE, size: float = 1.0) -> void:
+	# no pile-ups: the same word near the same spot within 0.3 s is skipped (4 heroes
+	# bonking one boss = one BONK!), and "+N" score texts nearby merge into one "+sum"
+	var is_pts := s.begins_with("+") and s.substr(1).is_valid_int()
+	for o in texts:
+		if float(o["life"]) <= 0.0 or float(o["age"]) > 0.3:
+			continue
+		var ol: Label3D = o["l"]
+		if Vector2(ol.position.x - at.x, float(o["y0"]) - at.y - 0.0).length() > 1.6:
+			continue
+		if ol.text == s and not is_pts:
+			return
+		if is_pts and ol.text.begins_with("+") and ol.text.substr(1).is_valid_int():
+			ol.text = "+%d" % (int(ol.text.substr(1)) + int(s.substr(1)))
+			o["age"] = 0.0
+			return
 	var t: Dictionary = texts[_ti]
 	_ti = (_ti + 1) % CAP_TEXT
 	var l: Label3D = t["l"]

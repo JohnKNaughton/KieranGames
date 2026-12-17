@@ -11,6 +11,7 @@ static func run(t) -> void:
 	_catalog(t)
 	await _vote(t)
 	await _checks(t)
+	await _coop(t)
 	await _meta(t)
 
 
@@ -27,10 +28,19 @@ static func _catalog(t) -> void:
 			t.ok(false, "dare %s has a name, a description and a goo reward" % d["id"])
 	t.ok(not dup, "dare ids are unique (%d dares)" % ids.size())
 	var short := []
+	var no_coop := []
 	for m in range(1, 8):
-		if (Dares.MISSION.get(m, []) as Array).size() < 3:
+		var ds: Array = Dares.MISSION.get(m, [])
+		if ds.size() < 4:
 			short.append(m)
-	t.ok(short.is_empty(), "missions 1-7 have 3+ dares each %s" % str(short))
+		var nc := 0
+		for d in ds:
+			if bool(d.get("coop", false)):
+				nc += 1
+		if nc < 1 or nc > 2:
+			no_coop.append(m)
+	t.ok(short.is_empty(), "missions 1-7 have 4+ dares each %s" % str(short))
+	t.ok(no_coop.is_empty(), "missions 1-7 each have 1-2 co-op dares %s" % str(no_coop))
 	t.ok(Dares.GENERIC.size() >= 3, "the generic pool has %d dares" % Dares.GENERIC.size())
 
 
@@ -288,3 +298,134 @@ static func _meta(t) -> void:
 	Meta.reset()
 	Meta.path = old_path
 	Meta.reload_profile()
+
+
+static func _ids(arr: Array) -> Array:
+	var out: Array = []
+	for d in arr:
+		out.append(str(d["id"]))
+	return out
+
+
+static func _coop(t) -> void:
+	var main = t.main
+	# solo: no co-op dares on the card
+	await t.start(1, "easy", 1)
+	var solo := false
+	for d in Dares.pool(main, 1):
+		if bool(d.get("coop", false)):
+			solo = true
+	t.ok(not solo, "co-op dares stay off the card for a solo hero")
+	await t.start(3, "easy", 1)
+	main.god = true
+	var p0 = t.player(0)
+	var p1 = t.player(1)
+	var p2 = t.player(2)
+	var ids := _ids(Dares.pool(main, 1))
+	t.ok(ids.has("m1_turns") and ids.has("g_no_sling"), "3 heroes: co-op dares join the pool")
+	# together: hold hands (6 m) on the beach
+	var trk = _begin(t, "m1_hands")
+	_at(t, Vector3(50.0, 2.0, 0.0))
+	await t.wait_phys(40)
+	t.ok(trk.status == "live", "hold hands: side by side is fine")
+	for i in 90:
+		p2.global_position = Vector3(59.0, 2.0, 0.0)
+		await t.wait_phys(1)
+		if trk.status != "live":
+			break
+	t.ok(trk.status == "failed", "hold hands: drifting 9 m away for a second fails it (%s)" % trk.why)
+	await t.wait_phys(6)
+	await t.shot("dares_coop_failed")
+	trk = _begin(t, "m1_hands")
+	_at(t, Vector3(50.0, 2.0, 0.0))
+	await t.wait_phys(2)
+	p2.global_position = Vector3(59.0, 2.0, 0.0)
+	await t.wait_phys(20)
+	_at(t, Vector3(50.0, 2.0, 0.0))
+	await t.wait_phys(40)
+	t.ok(trk.status == "live", "hold hands: a quick stray (under a second) is forgiven")
+	# follow the leader
+	trk = _begin(t, "g_leader")
+	_at(t, Vector3(50.0, 2.0, 0.0))
+	p1.global_position = Vector3(53.0, 2.0, 0.0)
+	await t.wait_phys(30)
+	t.ok(trk.status == "live", "follow the leader: 3 m ahead of P1 is fine")
+	for i in 90:
+		p1.global_position = Vector3(56.0, 2.0, 0.0)
+		await t.wait_phys(1)
+		if trk.status != "live":
+			break
+	t.ok(trk.status == "failed" and trk.why.contains("P2"), "follow the leader: P2 running 6 m ahead fails it (%s)" % trk.why)
+	# no one left behind
+	trk = _begin(t, "g_no_sling")
+	_at(t, Vector3(50.0, 2.0, 0.0))
+	main.emit_hook("sling", {"player": p2, "to": p0})
+	t.ok(trk.status == "failed" and trk.why.contains("P3"), "no one left behind: a slingshot fails it (%s)" % trk.why)
+	# quartermaster
+	trk = _begin(t, "g_quarter")
+	main.emit_hook("pickup", {"player": p0, "kind": "heavy"})
+	main.emit_hook("pickup", {"player": p1, "kind": "heart"})
+	t.ok(trk.status == "live", "quartermaster: P1's weapons and anyone's hearts are fine")
+	main.emit_hook("pickup", {"player": p1, "kind": "flame"})
+	t.ok(trk.status == "failed" and trk.why.contains("P2"), "quartermaster: P2 grabbing a weapon fails it (%s)" % trk.why)
+	# share the pops
+	trk = _begin(t, "g_share")
+	for pl in [p0, p1]:
+		for i in 8:
+			main.emit_hook("kill", {"by": pl})
+	for i in 7:
+		main.emit_hook("kill", {"by": p2})
+	main.emit_hook("mission_clear", {"idx": 1, "stats": {}})
+	t.ok(trk.status == "failed" and trk.why.contains("P3"), "share the pops: P3 one short fails it (%s)" % trk.why)
+	trk = _begin(t, "g_share")
+	for pl in [p0, p1, p2]:
+		for i in 8:
+			main.emit_hook("kill", {"by": pl})
+	main.emit_hook("mission_clear", {"idx": 1, "stats": {}})
+	t.ok(trk.status == "won", "share the pops: 8 each wins it")
+	# take turns on the tank
+	_at(t, Vector3(280.0, 2.0, 0.0))
+	await t.wait_phys(2)
+	var tank = main.spawn_vehicle("slop_tank", Vector3(282.0, 1.0, 0.0))
+	await t.wait_phys(3)
+	trk = _begin(t, "m1_turns")
+	main.emit_hook("vehicle_in", {"player": p0, "vehicle": tank})
+	main.emit_hook("vehicle_in", {"player": p1, "vehicle": tank})
+	_at(t, Vector3(300.0, 2.0, 0.0))
+	await t.wait_phys(2)
+	t.ok(trk.status == "failed" and trk.why.contains("P3"), "take turns: P3 never driving fails it (%s)" % trk.why)
+	_at(t, Vector3(280.0, 2.0, 0.0))
+	await t.wait_phys(2)
+	trk = _begin(t, "m1_turns")
+	for pl in [p0, p1, p2]:
+		main.emit_hook("vehicle_in", {"player": pl, "vehicle": tank})
+	_at(t, Vector3(300.0, 2.0, 0.0))
+	await t.wait_phys(2)
+	t.ok(trk.status == "won", "take turns: everybody drove, so it wins")
+	# everybody riding at x (carpool)
+	_at(t, Vector3(580.0, 2.0, 0.0))
+	await t.wait_phys(2)
+	if is_instance_valid(tank):
+		tank.queue_free()
+	tank = main.spawn_vehicle("slop_tank", Vector3(600.0, 1.0, 0.0))
+	await t.wait_phys(3)
+	trk = _begin(t, "m5_carpool")
+	p0.in_vehicle = tank
+	p1.in_vehicle = tank
+	_at(t, Vector3(605.0, 2.0, 0.0))
+	await t.wait_phys(2)
+	t.ok(trk.status == "failed" and trk.why.contains("P3"), "carpool: P3 walking fails it (%s)" % trk.why)
+	_at(t, Vector3(580.0, 2.0, 0.0))
+	await t.wait_phys(2)
+	trk = _begin(t, "m5_carpool")
+	p2.in_vehicle = tank
+	_at(t, Vector3(605.0, 2.0, 0.0))
+	await t.wait_phys(2)
+	t.ok(trk.status == "won", "carpool: all three riding wins it")
+	await t.wait_phys(4)
+	await t.shot("dares_coop_won")
+	for pl in [p0, p1, p2]:
+		pl.in_vehicle = null
+	if is_instance_valid(tank):
+		tank.queue_free()
+	Dares.reset(main)

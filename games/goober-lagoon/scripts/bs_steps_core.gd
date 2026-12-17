@@ -1087,11 +1087,17 @@ static func _perf(t) -> void:
 	await t.wait_phys(30)
 	var mx := 0
 	var w0 := Time.get_ticks_usec()
+	# the frame's own work (first _physics_process .. last _process: scripts + physics), not the
+	# idle wait: without --fixed-fps the harness runs in real time and the wall clock sits at 16.7 ms
+	var probe := FrameProbe.new()
+	m.add_child(probe)
 	for i in 120:
 		await t.wait_phys(1)
 		mx = maxi(mx, m.bullets.count())
-	var ms := (Time.get_ticks_usec() - w0) / 120000.0
-	print("    perf: %.2f ms per frame (headless, everything), %d bullets max" % [ms, mx])
+	var wall := (Time.get_ticks_usec() - w0) / 120000.0
+	var ms: float = probe.avg_ms()
+	probe.queue_free()
+	print("    perf: %.2f ms of work per frame (wall %.2f ms; headless, everything), %d bullets max" % [ms, wall, mx])
 	if DisplayServer.get_name() == "headless":   # windowed runs are vsync-capped
 		t.ok(ms < 14.0, "stress: a frame stays cheap (%.2f ms, %d bullets)" % [ms, mx])
 	for i in 4:
@@ -1237,3 +1243,28 @@ static func _boss_rules(t) -> void:
 		main.hook.disconnect(cb)
 		# (the moon worm only shows parts while it leaps = always a telegraphed attack, so it may log 0 touch frames)
 		t.ok(int(tally["bad"]) == 0 and (touches > 100 or BOSS_M[idx] == "moon_worm"), "M%d %s: body contact never hurts (%d touch frames, %d bad %s, %d telegraphed hits)" % [idx, BOSS_M[idx], touches, int(tally["bad"]), str(tally["what"]), int(tally["ok"])])
+
+
+## Times each frame from its first _physics_process to its last _process (the stress test).
+class FrameProbe:
+	extends Node
+	var t0 := -1
+	var total := 0
+	var frames := 0
+
+	func _ready() -> void:
+		process_physics_priority = -1000000
+		process_priority = 1000000
+
+	func _physics_process(_d: float) -> void:
+		if t0 < 0:
+			t0 = Time.get_ticks_usec()
+
+	func _process(_d: float) -> void:
+		if t0 >= 0:
+			total += Time.get_ticks_usec() - t0
+			frames += 1
+			t0 = -1
+
+	func avg_ms() -> float:
+		return float(total) / 1000.0 / maxf(1.0, float(frames))

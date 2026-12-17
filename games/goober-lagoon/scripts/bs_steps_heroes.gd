@@ -21,6 +21,39 @@ static func _finite(v: Vector3) -> bool:
 	return is_finite(v.x) and is_finite(v.y) and is_finite(v.z)
 
 
+## Screen-plane (XY, camera looks down -Z) distance from point p to segment a-b.
+static func _seg_d(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var k := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+	return p.distance_to(a + ab * k)
+
+
+const FACE_R := 0.25  # face radius (m) around the head pivot + 0.25 up (Broc and Sprout wear faces lower)
+
+
+## " st@yaw d" for every pose frame where the gun line sits in front of the face
+static func _face_clear(h: Node3D, tt: float) -> String:
+	var bad := ""
+	var worst := 99.0
+	for yaw in [0.8, 1.1, -0.8, -1.1]:
+		h.rotation.y = yaw
+		for st in ["cheer", "win"]:
+			for k in 12:
+				h.pose(st, tt + k * 0.13, Vector2.RIGHT)
+				if not h.gun.visible:
+					continue
+				var hd: Vector3 = h.head.global_position + h.head.global_basis.y.normalized() * 0.25
+				var a: Vector3 = h.gun.global_position
+				var b: Vector3 = h.muzzle()
+				var d := _seg_d(Vector2(hd.x, hd.y), Vector2(a.x, a.y), Vector2(b.x, b.y))
+				worst = minf(worst, d)
+				if d < FACE_R and maxf(a.z, b.z) > hd.z - 0.05 and bad.find(st) < 0:
+					bad += " %s@%.1f d %.2f" % [st, yaw, d]
+		tt += 2.0
+	print("FACECHK %s worst %.2f%s" % [str(h.name), worst, bad])
+	return bad
+
+
 static func run(t) -> void:
 	var main: Node = t.main
 	var root: Node = main if main != null else (Engine.get_main_loop() as SceneTree).root
@@ -114,6 +147,12 @@ static func run(t) -> void:
 			r3 += " fx-left-on"
 		tt += 40.0
 		t.ok(r3 == "", "heroes: %s wallslide/walljump/cheer(%s)/fidget(%s)/hurt flash/revive%s" % [id, h.flair_kind(), h.fidget_kind(), r3])
+		# cheer / win at the podium + complete-screen yaws: the blaster / cane / prop never
+		# crosses the face (screen-plane distance from the face to the hand->muzzle line)
+		var face_bad := _face_clear(h, tt)
+		tt += 20.0
+		t.ok(face_bad == "", "heroes: %s cheer/win keep the face clear%s" % [id, face_bad])
+		h.rotation.y = PI * 0.5 - 0.45
 		# platforming toys
 		var toys_bad := ""
 		for st in ["swing", "zip", "climb"]:

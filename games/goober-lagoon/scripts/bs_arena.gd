@@ -5,6 +5,9 @@ extends "res://scripts/bs_mission.gd"
 ##   pads: Array[Vector3]  spawn / respawn spots (bs_brawl picks the one farthest from others)
 ##   drop_x0 / drop_x1 / drop_y: where crates and rides fall in
 ## The camera is locked to X0..X1 (the whole arena on screen).
+##   hills: Array[Rect2]   KING OF THE SLOP HILL spots (bs_brawl cycles through them)
+## Gimmicks: RING STATION has a ZERO-G band (medium "space") above the deck; SUNKEN BALLROOM
+## floods: the water rises to ~4.5 m and drains again (FLOOD_PERIOD s, `flood_y` = its top).
 
 const Play = preload("res://scripts/bs_play.gd")
 
@@ -12,6 +15,8 @@ const ARENAS := [
 	["PILLOW FORT", "beach"],
 	["BUBBLE ROOFTOPS", "city"],
 	["MOON BOUNCE", "moon"],
+	["RING STATION", "station"],
+	["SUNKEN BALLROOM", "trench"],
 ]
 const X0 := -1.0
 const X1 := 31.0
@@ -21,7 +26,16 @@ var pads: Array = []
 var drop_x0 := 3.0
 var drop_x1 := 27.0
 var drop_y := 15.0
+var hills: Array = []
 var st: Dictionary
+const FLOOD_PERIOD := 22.0
+const FLOOD_LOW := -0.6
+const FLOOD_HIGH := 4.6
+var flood_y := -100.0          # SUNKEN BALLROOM: current water top (else -100)
+var _flood: Node3D = null
+var _flood_i := -1             # its entry in media
+var _flood_t := 0.0
+var _warned := false
 
 
 func _init() -> void:
@@ -72,6 +86,7 @@ func _build_arena() -> void:
 			# BUBBLE ROOFTOPS: two roofs over a bubbly gap (a goo net, never a pit), a lift in the gap
 			Kit.ground(self, X0 - 2.0, 11.0, 0.0, st)
 			Kit.ground(self, 19.0, X1 + 2.0, 0.0, st)
+			hills = [Rect2(1.0, 0.0, 6.0, 3.0), Rect2(12.0, 9.0, 6.0, 3.0), Rect2(23.0, 0.0, 6.0, 3.0)]
 			Kit.ground(self, 11.0, 19.0, -3.0, st)
 			Play.bounce_goo(self, 11.0, 19.0, -3.0, st, 6.5)
 			Play.riser(self, 13.0, 0.5, 4.0, st, 5.0, 4.0)
@@ -83,6 +98,39 @@ func _build_arena() -> void:
 			Kit.prop(self, "lamp", 9.0, 0.0, -2.2)
 			Kit.prop(self, "lamp", 21.0, 0.0, -2.2)
 			pads = [Vector3(2, 0, 0), Vector3(28, 0, 0), Vector3(3, 6, 0), Vector3(27, 6, 0), Vector3(15, 9, 0), Vector3(8, 0, 0), Vector3(22, 0, 0)]
+		3:
+			# RING STATION: a deck with two decks above it; the upper half is a ZERO-G band
+			Kit.ground(self, X0 - 2.0, X1 + 2.0, 0.0, st)
+			Kit.platform(self, 3.0, 4.0, 6.0, st)
+			Kit.platform(self, 21.0, 4.0, 6.0, st)
+			Kit.platform(self, 12.0, 4.0, 6.0, st)
+			Kit.platform(self, 7.0, 10.0, 4.0, st)
+			Kit.platform(self, 19.0, 10.0, 4.0, st)
+			Kit.zone(self, "space", Rect2(X0 - 2.0, 6.0, X1 - X0 + 4.0, 30.0))
+			_band(Rect2(X0, 6.0, X1 - X0, 6.6), Color(0.55, 0.4, 1.0, 0.13), "ZERO-G")
+			Kit.block(self, X0 - 2.0, 12.6, X1 - X0 + 4.0, 3.0, st, st["wall"])   # the roof: nobody floats off the top
+			Play.spring(self, 15.0, 0.0, 8.0, st)
+			Kit.prop(self, "antenna", 2.0, 0.0, -3.0)
+			Kit.prop(self, "pipe", 27.0, 0.0, -2.6)
+			pads = [Vector3(2, 0, 0), Vector3(28, 0, 0), Vector3(5, 4, 0), Vector3(24, 4, 0), Vector3(9, 10, 0), Vector3(10, 0, 0), Vector3(20, 0, 0)]
+			hills = [Rect2(12.0, 4.0, 6.0, 3.0), Rect2(1.0, 0.0, 6.0, 3.0), Rect2(23.0, 0.0, 6.0, 3.0)]
+		4:
+			# SUNKEN BALLROOM: a dance floor with a stage and balconies; the flood comes and goes
+			Kit.ground(self, X0 - 2.0, X1 + 2.0, 0.0, st)
+			Kit.block(self, 11.0, 0.0, 8.0, 1.2, st)
+			Kit.platform(self, 1.0, 5.5, 5.0, st)
+			Kit.platform(self, 24.0, 5.5, 5.0, st)
+			Kit.platform(self, 11.5, 7.0, 7.0, st)
+			Play.mushroom(self, 7.5, 0.0, st, 5.5)
+			Play.mushroom(self, 22.5, 0.0, st, 5.5)
+			Kit.prop(self, "column", 4.0, 0.0, -2.8)
+			Kit.prop(self, "column", 26.0, 0.0, -2.8)
+			Kit.prop(self, "coral", 15.0, 1.2, -2.4)
+			_flood = Kit.water(self, X0 - 1.0, X1 + 1.0, 6.0, -6.0, st)
+			_flood_i = media.size() - 1
+			_set_flood(FLOOD_LOW)
+			pads = [Vector3(2, 0, 0), Vector3(28, 0, 0), Vector3(3, 5.5, 0), Vector3(26, 5.5, 0), Vector3(15, 7, 0), Vector3(13, 1.2, 0), Vector3(17, 1.2, 0)]
+			hills = [Rect2(11.0, 1.2, 8.0, 3.0), Rect2(11.5, 7.0, 7.0, 3.0), Rect2(1.0, 5.5, 5.0, 3.0)]
 		_:
 			# MOON BOUNCE: low gravity, two seesaws, high ledges, a fan in the middle
 			Kit.ground(self, X0 - 2.0, X1 + 2.0, 0.0, st)
@@ -95,6 +143,9 @@ func _build_arena() -> void:
 			Kit.prop(self, "antenna", 3.0, 0.0, -3.0)
 			Kit.prop(self, "rock", 26.0, 0.0, -2.6)
 			pads = [Vector3(2, 0, 0), Vector3(28, 0, 0), Vector3(3, 8, 0), Vector3(27, 8, 0), Vector3(10, 0, 0), Vector3(20, 0, 0)]
+			hills = [Rect2(12.0, 0.0, 6.0, 3.0), Rect2(1.0, 8.0, 4.0, 3.0), Rect2(25.0, 8.0, 4.0, 3.0)]
+	if hills.is_empty():
+		hills = [Rect2(12.0, 0.0, 6.0, 3.0), Rect2(3.5, 3.6, 5.0, 3.0), Rect2(21.5, 3.6, 5.0, 3.0)]
 	spawn = pads[0] + Vector3(0, 0.5, 0)
 
 
@@ -102,3 +153,60 @@ func on_begin() -> void:
 	if main != null and main.cam != null:
 		main.cam.lock(X0, X1)
 		main.cam.floor_y = 3.0
+	# one fixed screen, heroes always on the play plane: platforms and toys never fade out
+	# (the camera's occluder fade made MOON BOUNCE's seesaws look like see-through placeholders)
+	for n in get_tree().get_nodes_in_group("bs_cam_fade"):
+		if is_ancestor_of(n):
+			n.remove_from_group("bs_cam_fade")
+
+
+## A see-through tinted band with a label (RING STATION's zero-g strip).
+func _band(r: Rect2, col: Color, text: String) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(r.size.x, r.size.y, 0.2)
+	mi.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(r.get_center().x, r.get_center().y, -1.6)
+	add_child(mi)
+	Kit.label(self, text, r.get_center().x, r.end.y - 1.2, -1.5, Color(0.8, 0.7, 1.0))
+
+
+## SUNKEN BALLROOM: move the flood (visual + water medium) so its top sits at y.
+func _set_flood(y: float) -> void:
+	flood_y = y
+	if _flood != null:
+		_flood.position.y = y - 6.0
+	if _flood_i >= 0 and _flood_i < media.size():
+		media[_flood_i] = ["water", Rect2(X0 - 1.0, -6.0, X1 - X0 + 2.0, y + 6.0)]
+
+
+func _physics_process(dt: float) -> void:
+	super._physics_process(dt)
+	if _flood == null or not started or (main != null and bool(main.get("paused"))):
+		return
+	_flood_t += dt
+	# rest low, rise, hold high, drain (a smooth step each way)
+	var ph := fposmod(_flood_t, FLOOD_PERIOD) / FLOOD_PERIOD
+	var k := 0.0
+	if ph < 0.35:
+		k = 0.0
+	elif ph < 0.5:
+		k = smoothstep(0.35, 0.5, ph)
+	elif ph < 0.8:
+		k = 1.0
+	else:
+		k = 1.0 - smoothstep(0.8, 0.95, ph)
+	_set_flood(lerpf(FLOOD_LOW, FLOOD_HIGH, k))
+	if ph > 0.27 and ph < 0.35:
+		if not _warned and main != null and main.fx != null:
+			_warned = true
+			main.fx.text(Vector3(15, 3.5, 1), "FLOOD INCOMING!", Color("5af0ff"), 1.6)
+			main.play_sfx("alarm")
+	else:
+		_warned = false

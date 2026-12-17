@@ -24,11 +24,14 @@ var _state_i := 0
 func _ready() -> void:
 	var dir := ""
 	var only := ""
+	var yaw := PI * 0.5 - 0.45   # --yaw=<rad>: turn every hero (0.8 = complete-screen cheer, 1.1 = podium)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			dir = a.substr(7)
 		elif a.begins_with("--only="):
 			only = a.substr(7)
+		elif a.begins_with("--yaw="):
+			yaw = float(a.substr(6))
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("9cc4d8")
@@ -61,7 +64,7 @@ func _ready() -> void:
 		add_child(slab)
 		var h := Heroes.build(ids[i], Roster.SLOT_COLORS[i % 4])
 		h.position = Vector3(x, y, 0)
-		h.rotation.y = PI * 0.5 - 0.45
+		h.rotation.y = yaw
 		add_child(h)
 		heroes.append(h)
 	cam.position = Vector3(0, ROW_H * 0.5 + 0.85, 11.0)

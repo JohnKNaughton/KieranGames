@@ -1,7 +1,7 @@
 extends Control
 ## BIOSLOP full-screen cards (SHELL), driven by bs_title.gd. One card at a time; each
 ## ends with finished(kind, result).
-##   mission_start(idx, title, subtitle)  "MISSION N START!" (auto, ~2.6 s; result null)
+##   mission_start(idx, title, subtitle)  "MISSION N START!" (auto, ~2 s, upper third; result null)
 ##   mission_complete(idx, rows)          "MISSION COMPLETE!" + per-player tally (✕ or 12 s)
 ##        rows: [{slot, name, score, kills, rescues, acc (0..1 or -1)}]
 ##   continue_prompt(devices)             "CONTINUE?" 9..0 (result true = continue)
@@ -29,6 +29,7 @@ const SLIME_DK := Color("1d5a12")
 var pads
 var flow
 var kind := ""
+var sign_up := false   # mission_start: the level's own title sign is on screen (short banner)
 var t := 0.0
 var data := {}
 var devices: Array = []
@@ -143,6 +144,7 @@ func _end(result: Variant = null) -> void:
 
 
 func mission_start(idx: int, title: String, subtitle: String) -> void:
+	sign_up = false
 	_show("mission_start", {"idx": idx, "title": title, "subtitle": subtitle})
 
 
@@ -205,6 +207,34 @@ func _ok_any() -> bool:
 	return pads != null and pads.any_p("ok", devices) != -99
 
 
+## The level already shows its name as a big in-world sign (Kit.label with the mission
+## title) on screen: the banner then shortens to "MISSION n" + "GO!" so the name isn't said twice.
+func _title_sign_on_screen() -> bool:
+	if flow == null or not is_instance_valid(flow):
+		return false
+	var m = flow.get("main")
+	var ms = m.get("mission") if m != null and is_instance_valid(m) else null
+	var cam := get_viewport().get_camera_3d()
+	var title := str(data.get("title", "")).strip_edges().to_upper()
+	if ms == null or not is_instance_valid(ms) or cam == null or title == "":
+		return false
+	for n in (ms as Node).find_children("*", "Label3D", true, false):
+		var l := n as Label3D
+		var txt := l.text.strip_edges().to_upper()
+		if (txt == title or (title.length() >= 4 and txt.contains(title))) and l.is_visible_in_tree() and cam.is_position_in_frustum(l.global_position):
+			return true
+	return false
+
+## a snack draft, dare vote or pause menu is up (the dare / pause freeze the world)
+func _overlay_up() -> bool:
+	if flow == null or not is_instance_valid(flow):
+		return false
+	if str(flow.get("state")) == "draft":
+		return true
+	var m = flow.get("main")
+	return m != null and is_instance_valid(m) and bool(m.get("paused"))
+
+
 func _process(delta: float) -> void:
 	if not visible:
 		return
@@ -212,8 +242,11 @@ func _process(delta: float) -> void:
 	_sync_cheer()
 	match kind:
 		"mission_start":
-			if t > 2.6:
+			# a snack draft / dare vote opening on top ends the banner (never two overlays at once)
+			if t > START_T or _overlay_up():
 				_end()
+			elif not sign_up and Engine.get_process_frames() % 6 == 0:
+				sign_up = _title_sign_on_screen()
 		"complete":
 			if (t > 2.4 and _ok_any()) or t > 12.0:
 				_end()
@@ -389,7 +422,8 @@ func _draw() -> void:
 		"continue":
 			_draw_continue(vs)
 		"gameover":
-			draw_rect(Rect2(Vector2.ZERO, vs), Color(0.05, 0.0, 0.05, minf(t * 2.0, 0.8)))
+			draw_rect(Rect2(Vector2.ZERO, vs), Color(0.05, 0.0, 0.05, minf(t * 2.0, 0.9)))
+			draw_rect(Rect2(0, vs.y * 0.5 - 170, vs.x, 330), Color(0.07, 0.01, 0.06, minf(t * 2.0, 1.0)))   # solid backing (QA)
 			_slam("GAME OVER", vs.y * 0.5, 150, Color("ff5a5a"))
 			UI.draw_text(self, UI.font(), Vector2(0, vs.y * 0.5 + 110), "The slop wins... this time.", 34, Color(1, 1, 1, 0.9), 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 		"ending":
@@ -441,19 +475,27 @@ func _slam(text: String, y: float, fs: int, col: Color = SLIME) -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## The start banner: short, and in the upper third so the heroes dropping in stay visible (QA).
+const START_T := 2.0
 func _draw_mission_start(vs: Vector2) -> void:
-	var a := clampf(minf(t * 4.0, (2.6 - t) * 3.0), 0.0, 1.0)
-	var band := Rect2(0, vs.y * 0.5 - 170, vs.x, 340)
+	var a := clampf(minf(t * 4.0, (START_T - t) * 3.0), 0.0, 1.0)
+	var cy := vs.y * 0.27
+	var band := Rect2(0, cy - 120, vs.x, 250)
 	draw_rect(band, Color(0.06, 0.03, 0.12, 0.85 * a))
 	draw_rect(Rect2(0, band.position.y, vs.x, 8), Color(SLIME, a))
 	draw_rect(Rect2(0, band.end.y - 8, vs.x, 8), Color(SLIME, a))
-	if a <= 0.01 or t > 2.45:
+	if a <= 0.01 or t > START_T - 0.15:
 		return
 	var idx := int(data.get("idx", 0))
-	_slam("MISSION %d START!" % idx if idx >= 1 else "TEST ZONE START!", vs.y * 0.5 - 20, 110)
-	var slide := clampf((t - 0.4) * 3.0, 0.0, 1.0)
-	UI.draw_text(self, UI.font_title(), Vector2(lerpf(-vs.x, 0, slide), vs.y * 0.5 + 72), str(data.get("title", "")).to_upper(), 56, Color("ffd23f"), 12, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
-	UI.draw_text(self, UI.font(), Vector2(lerpf(vs.x, 0, slide), vs.y * 0.5 + 122), str(data.get("subtitle", "")), 32, Color.WHITE, 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	if sign_up:
+		# the level's sign already names the place: just the number and a GO!
+		_slam("MISSION %d" % idx if idx >= 1 else "TEST ZONE", cy - 20, 96)
+		_slam("GO!", cy + 80, 72, Color("ffd23f"))
+		return
+	_slam("MISSION %d START!" % idx if idx >= 1 else "TEST ZONE START!", cy - 20, 96)
+	var slide := clampf((t - 0.3) * 3.5, 0.0, 1.0)
+	UI.draw_text(self, UI.font_title(), Vector2(lerpf(-vs.x, 0, slide), cy + 58), str(data.get("title", "")).to_upper(), 48, Color("ffd23f"), 12, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	UI.draw_text(self, UI.font(), Vector2(lerpf(vs.x, 0, slide), cy + 100), str(data.get("subtitle", "")), 28, Color.WHITE, 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 
 
 func _draw_complete(vs: Vector2) -> void:
@@ -512,7 +554,9 @@ func _draw_complete(vs: Vector2) -> void:
 
 
 func _draw_continue(vs: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.05, 0.0, 0.08, minf(t * 3.0, 0.75)))
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.05, 0.0, 0.08, minf(t * 3.0, 0.9)))
+	# a solid backing so world labels / barks never print through the letters (QA)
+	draw_rect(Rect2(0, vs.y * 0.18, vs.x, vs.y * 0.82), Color(0.06, 0.02, 0.1, minf(t * 3.0, 1.0)))
 	slime_text(Vector2(0, vs.y * 0.36), "CONTINUE?", 120, vs.x, Color("ffd23f"))
 	var n := continue_left()
 	var frac := 1.0 - fmod(t, 1.0)

@@ -51,6 +51,7 @@ var mission: Node3D
 var cam: Camera3D
 var bullets: Node3D
 var fx: Node3D
+var tags: Node = null       # bs_tags.gd: P-tag fan-out + rider tag rows
 var sfx = null
 var music = null
 var announcer = null
@@ -111,6 +112,10 @@ func _ready() -> void:
 	fx.main = self
 	fx.name = "Fx"
 	world.add_child(fx)
+	tags = load("res://scripts/bs_tags.gd").new()   # P-tag fan-out + rider tag rows
+	tags.main = self
+	tags.name = "Tags"
+	world.add_child(tags)
 	sfx = _opt("res://scripts/bs_sfx.gd")
 	music = _opt("res://scripts/bs_music.gd")
 	announcer = _opt("res://scripts/bs_announcer.gd")
@@ -209,12 +214,14 @@ func _base_time_scale() -> float:
 
 var last_mission := MISSION_COUNT   # META sets 7 for TRUE FINALE runs; start_run doesn't reset it
 var custom_script := ""       # set by start_run_script: mission idx 0 loads this instead of the sandbox
+var brawl_dmg := 1.0          # PILLOW BRAWL modes: damage multiplier hero-on-hero (0 = shove only)
 var brawl := false            # PILLOW BRAWL (ARENA, bs_brawl.gd): heroes' shots and booms hit OTHER heroes
 
 
 func start_run(p_party: Array, p_difficulty: String, p_mission_idx: int) -> void:
 	custom_script = ""
 	brawl = false
+	brawl_dmg = 1.0
 	_start_party(p_party, p_difficulty)
 	_load_mission(p_mission_idx)
 
@@ -603,7 +610,8 @@ func explode(at: Vector3, radius: float, dmg: float, team: int, size: String = "
 		var r: Rect2 = n.bs_box()
 		var cp := Vector2(clampf(at.x, r.position.x, r.end.x), clampf(at.y, r.position.y, r.end.y))
 		if cp.distance_to(Vector2(at.x, at.y)) <= radius:
-			n.bs_hit(dmg, at, "boom", by if is_instance_valid(by) else null)
+			var hd := dmg * (brawl_dmg if brawl and n.is_in_group("bs_player") else 1.0)
+			n.bs_hit(hd, at, "boom", by if is_instance_valid(by) else null)
 			after_hit(n, true, by, "boom", dmg, at, false)
 
 
@@ -768,6 +776,13 @@ func spawn_captive(item: String, at: Vector3) -> Node3D:
 ## built once in front of the camera (asleep) and freed a moment later, so its meshes and
 ## shaders are ready; every boss with prebuild() is built asleep and reused by spawn_boss.
 var _prebuilt_bosses := {}
+var _warm_scripts := {}        # path -> Script loaded by _prewarm (kept: a first load mid-level hitches)
+
+
+func _warm_script(path: String) -> void:
+	if path == "" or _warm_scripts.has(path) or not ResourceLoader.exists(path):
+		return
+	_warm_scripts[path] = load(path)
 
 func _prewarm() -> void:
 	if mission == null:
@@ -777,14 +792,43 @@ func _prewarm() -> void:
 	evs.append_array(mission.get("yev") if mission.get("yev") is Array else [])
 	var rides := {}
 	var bosses := {}
+	# Scripts this mission loads on first use (a first load/compile is a 30-130 ms hitch
+	# mid-level): load them now, under the mission card, and keep them for the session.
+	var foes := {}
+	var squads := false
+	for k in (mission.get("prewarm") if mission.get("prewarm") is Array else []):
+		if String(k).begins_with("res://"):
+			_warm_script(String(k))
+		else:
+			foes[String(k)] = true
 	for e in evs:
 		if not (e is Dictionary):
 			continue
 		var ty := String(e.get("type", ""))
+		if ty == "wave":
+			for f in e.get("foes", []):
+				if f is Dictionary:
+					foes[String((f as Dictionary).get("kind", ""))] = true
+					squads = squads or (f as Dictionary).has("squad")
+		elif ty == "captive":
+			_warm_script("res://scripts/bs_captives.gd")
 		if ty == "vehicle" and String(e.get("kind", "")) != "":
 			rides[String(e["kind"])] = true
 		elif ty == "boss" and String(e.get("id", "")) != "":
 			bosses[String(e["id"])] = e.get("arena", Rect2(float(e.get("x", 0.0)) - 30.0, 0.0, 30.0, 17.0))
+	var epath := "res://scripts/bs_enemies.gd"
+	if not foes.is_empty() and ResourceLoader.exists(epath):
+		_warm_script(epath)
+		var E = _warm_scripts.get(epath)
+		var all: Dictionary = E._all() if E != null else {}
+		for k in foes.keys():
+			var spec = all.get(k, null)
+			if spec is Dictionary:
+				if (spec as Dictionary).has("script"):
+					_warm_script(String(spec["script"]))
+				squads = squads or String((spec as Dictionary).get("ai", "")) == "swoop"
+		if squads:
+			_warm_script("res://scripts/bs_foe_squad.gd")
 	var vpath := "res://scripts/bs_vehicles.gd"
 	if not rides.is_empty() and ResourceLoader.exists(vpath):
 		var V = load(vpath)

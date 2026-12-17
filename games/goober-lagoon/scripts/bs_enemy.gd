@@ -68,6 +68,8 @@ var _onscreen := true
 var _yaw := 0.0
 var _last_from: Node = null
 var _flash_on := false
+var _flash_cd := 0.0   # QA: at most ~4 hit flashes a second, so nothing stays white under 4-player fire
+static var _tint_mat: StandardMaterial3D
 var _swoop_v := Vector3.ZERO
 
 static var _flash_mat: StandardMaterial3D
@@ -217,7 +219,7 @@ func bs_hit(dmg: float, at: Vector3, hit_kind: String, from: Node) -> void:
 	awake = true
 	_last_from = from
 	hp -= dmg
-	_flash = 0.09
+	_hit_flash(0.09)
 	_wob = 1.0
 	var push := 1.0 if at.x < global_position.x else -1.0
 	if not bool(spec.get("heavy", false)) and anchor != "hang" and ai != "turret":
@@ -260,7 +262,17 @@ func die(from: Node = null, quiet: bool = false) -> void:
 	tw.tween_callback(queue_free)
 
 
+static var _bark_f := -100000      # physics frame of the last death bark
+static var _bark_at := Vector3.INF
+
+
 func bark(txt: String, at: Vector3) -> void:
+	# at most one death bark per ~1.5 s in the same stretch of screen (no smears of text)
+	var f := Engine.get_physics_frames()
+	if f - _bark_f < 90 and _bark_at != Vector3.INF and absf(at.x - _bark_at.x) < 14.0:
+		return
+	_bark_f = f
+	_bark_at = at
 	var fx = main.get("fx") if main else null
 	if fx != null and fx.has_method("text"):
 		fx.text(at, txt, Color("fff6c8"), 0.8)
@@ -923,7 +935,7 @@ func _land_and_fight() -> void:
 
 ## bs_foe_part callbacks (the lift part: balloon / umbrella / chute)
 func part_hit(_p: Node3D, _dmg: float, _at: Vector3, _k: String, from: Node) -> void:
-	_flash = 0.06
+	_hit_flash(0.06)
 	_last_from = from
 	awake = true
 
@@ -1206,12 +1218,35 @@ func _animate(dt: float) -> void:
 		var g := 1.0 + sin(t * 6.0) * 0.18 + _wob * 0.4
 		glow.scale = Vector3(g, g, g)
 	_flash -= dt
+	_flash_cd -= dt
 	var want_flash := _flash > 0.0
 	if want_flash != _flash_on:
 		_flash_on = want_flash
+		var fm := (_tint_material() if _is_big() else _flash_material()) if want_flash else _base_overlay
 		for mi in _meshes:
 			if is_instance_valid(mi):
-				(mi as MeshInstance3D).material_overlay = _flash_material() if want_flash else _base_overlay
+				(mi as MeshInstance3D).material_overlay = fm
+
+
+## A hit flash, capped at ~4 a second per foe.
+func _hit_flash(d: float) -> void:
+	if _flash_cd <= 0.0:
+		_flash = d
+		_flash_cd = 0.25
+
+
+## Big foes (mega blobs, tanks, airships, elites, lots of HP) get the boss-style tint, not white.
+func _is_big() -> bool:
+	return elite or max_hp >= 12.0 or bool(spec.get("heavy", false))
+
+
+static func _tint_material() -> StandardMaterial3D:
+	if _tint_mat == null:
+		_tint_mat = StandardMaterial3D.new()
+		_tint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_tint_mat.albedo_color = Color(1.0, 0.95, 0.8, 0.3)
+		_tint_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return _tint_mat
 
 
 static func _flash_material() -> StandardMaterial3D:

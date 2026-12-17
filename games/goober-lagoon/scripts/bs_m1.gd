@@ -247,7 +247,7 @@ func _fortress() -> void:
 	Kit.block(self, 390.0, 0.0, 6.0, 1.6, st, Color("a8a396"))
 	D.t_plat(self, 402.0, 2.4, 5.0, st)
 	_crate(400.0, 0.0, "heart")
-	Kit.label(self, "BARON'S BEACH FORTRESS", 330.0, 10.0, -4.9, Color("ff7a5a"))
+	Kit.label(self, "BARON'S BEACH FORTRESS", 330.0, 6.4, -4.9, Color("ff7a5a"))
 	Kit.label(self, "NO\nHEROES", 303.0, 8.5, 1.4, Color("ffd23f")).font_size = 56
 	Kit.label(self, "SOGSWORTH\nEXPRESS ->", 424.0, 6.0, -3.0, Color("5af0ff"))
 	var hb := D.batch()

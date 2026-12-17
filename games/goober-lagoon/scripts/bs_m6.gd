@@ -24,6 +24,12 @@ const LG := 14.0 / 36.0
 const END_X := 944.0
 
 ## [x0, x1, biome, backdrop kind, flash text, medium]
+## QA: the Core was a magenta/lime clash. A calmer plum backdrop and a darker green floor,
+## so lime slop, slop shots and pickups pop against it.
+const CORE_CALM := {"sky_top": Color("1a0a16"), "sky_bot": Color("4e2440"), "fog": Color("38182e"),
+	"sun": Color(1.0, 0.9, 0.94), "top": Color("5ea83c"), "plat_top": Color("74c24a"), "trim": Color("74c24a"),
+	"ground": Color("4a2a44"), "bg_near": Color("4a2e48"), "bg_mid": Color("3a2640"), "bg_far": Color("2c1e34")}
+
 const SECTIONS := [
 	[-40.0, 60.0, "core", "rocks", "THE RIFT!", "air"],
 	[60.0, 150.0, "beach", "hills", "SLOP BEACH?!", "air"],
@@ -85,7 +91,10 @@ static func sec_at(x: float) -> int:
 func build_steps() -> Array:
 	styles.clear()
 	for s in SECTIONS:
-		styles.append(Kit.style(String(s[2])))
+		var sty: Dictionary = Kit.style(String(s[2]))
+		if String(s[2]) == "core":
+			sty.merge(CORE_CALM, true)
+		styles.append(sty)
 	B = Core.begin()
 	var steps: Array = [func(): Kit.env(self, styles[0])]
 	for i in SECTIONS.size():
@@ -226,7 +235,7 @@ func _dec_launch_station() -> void:
 	Kit.label(self, "T-MINUS ...SOON", 372.0, 11.0, -6.0, Color("ffcf3a"))
 	# Station: hull ceiling, windows, floating decks
 	var ss: Dictionary = styles[5]
-	Kit.block(self, 420.0, 12.0, 80.0, 3.0, ss, ss["wall"])
+	Kit.fade_tag(Kit.block(self, 420.0, 12.0, 80.0, 3.0, ss, ss["wall"]))   # QA: it hid a hero at x 457
 	for x in [428.0, 492.0]:
 		Moon.box(B, Vector3(x, 6.0, -3.6), Vector3(6.0, 5.0, 0.3), Color("0a0a20"))
 		Moon.box(B, Vector3(x, 8.6, -3.4), Vector3(6.4, 0.25, 0.2), ss["trim"], Vector3.ZERO, true)
@@ -280,10 +289,10 @@ func _dec_moon() -> void:
 func _dec_core() -> void:
 	var sc: Dictionary = styles[7]
 	Core.rift(B, 584.0, 5.5, -3.2, 6.5)
-	Core.vein(B, 580.0, 1000.0, 0.6, -3.5, 0.6, 0.35)
+	Core.vein(B, 580.0, 1000.0, 0.6, -3.5, 0.6, 0.35, Color("2c5a22"))   # QA: dim (the pulse shader brightens x1.7), so it reads as background
 	Core.vein(B, 580.0, 1000.0, 8.0, -16.0, 2.0, 0.4, Core.FLESH.darkened(0.2))
 	for x in [604.0, 626.0, 662.0, 700.0, 736.0, 780.0, 820.0, 866.0, 910.0]:
-		Core.tendril(B, x, gy(x), -4.5 - fmod(x, 4.0), 6.0 + fmod(x, 5.0), 0.7 if int(x) % 2 == 0 else -0.7)
+		Core.tendril(B, x, gy(x), -4.5 - fmod(x, 4.0), 6.0 + fmod(x, 5.0), 0.7 if int(x) % 2 == 0 else -0.7, Color("3a6e2c"))
 	for e in [[620.0, 9.0, -14.0, 2.2], [690.0, 11.0, -18.0, 3.0], [748.0, 7.0, -10.0, 1.6], [812.0, 10.0, -16.0, 2.6], [872.0, 8.0, -12.0, 2.0]]:
 		Core.eye(B, e[0], e[1], e[2], e[3])
 	Core.bubbles(B, 580.0, 1000.0, 1.0, 16.0, -14.0, -3.0, 70, 66)
@@ -303,8 +312,8 @@ func _dec_core() -> void:
 
 func _dec_far() -> void:
 	Core.spires(B, -40.0, 60.0, -16.0, 5)
-	Core.spires(B, 618.0, 1000.0, -18.0, 6)
-	Core.spires(B, 640.0, 1000.0, -32.0, 7, Core.FLESH)
+	Core.spires(B, 618.0, 1000.0, -18.0, 6, Color("6a3a66"))
+	Core.spires(B, 640.0, 1000.0, -32.0, 7, Color("5a3a58"))   # desaturated plum, not hot pink
 	# a rift ring at every biome border, framing the action
 	for i in range(1, SECTIONS.size() - 1):
 		Core.rift(B, float(SECTIONS[i][0]), 6.0, -3.0, 7.0, Core.MAGENTA if i % 2 == 0 else Core.GOO)

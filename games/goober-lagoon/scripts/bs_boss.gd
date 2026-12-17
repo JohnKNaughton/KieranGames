@@ -39,6 +39,8 @@ var dmg_taken := 0.0
 var _flash_meshes: Array = []
 var _flash := 0.0
 var _flash_on := false
+var _flash_cd := 0.0          # hit pulses at most ~4 per second (4 heroes firing never wash it white)
+static var _pulse_mat: StandardMaterial3D
 var _tgt: Node3D = null
 var _tgt_t := 0.0
 var _built := false
@@ -174,7 +176,9 @@ func part_hit(p: Node3D, dmg: float, at: Vector3, _kind: String, _from: Node) ->
 		return
 	hp = maxf(0.0, hp - dmg)
 	dmg_taken += dmg
-	_flash = 0.07
+	if _flash_cd <= 0.0:
+		_flash = 0.06
+		_flash_cd = 0.25
 	_bar()
 	var want := 0
 	for i in phase_at.size():
@@ -241,19 +245,30 @@ func _physics_process(dt: float) -> void:
 		_update_harm()
 		_touch()
 	_flash -= dt
+	_flash_cd -= dt
 	var want := _flash > 0.0
 	if want != _flash_on:
 		_flash_on = want
 		for mi in _flash_meshes:
 			if is_instance_valid(mi):
-				(mi as MeshInstance3D).material_overlay = Enemy._flash_material() if want else null
+				(mi as MeshInstance3D).material_overlay = (_flash_material() if not dying else Enemy._flash_material()) if want else null
 	_clear_view(dt)
+
+
+## A hit pulse: a light warm tint over the boss (never solid white), so it keeps its colours.
+static func _flash_material() -> StandardMaterial3D:
+	if _pulse_mat == null:
+		_pulse_mat = StandardMaterial3D.new()
+		_pulse_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_pulse_mat.albedo_color = Color(1.0, 0.95, 0.8, 0.3)
+		_pulse_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return _pulse_mat
 
 
 ## CLARITY: a boss body mesh that sits in front of the play plane and blocks the
 ## camera's view of a living hero goes see-through (like Kit's occluder fade).
 ## Meshes over a part that is harmful RIGHT NOW (a telegraphed attack) stay solid.
-const VIEW_FADE := 0.7
+const VIEW_FADE := 0.45      # at most 45% see-through, and only while a hero is really hidden
 var _view_fade: Dictionary = {}   # instance_id -> current transparency
 
 func _clear_view(dt: float) -> void:
@@ -283,7 +298,9 @@ func _clear_view(dt: float) -> void:
 					if not (h is Node3D):
 						continue
 					var hpos := (h as Node3D).global_position
-					if bb.intersects_segment(cp, hpos + Vector3(0, 0.6, 0)) or bb.intersects_segment(cp, hpos + Vector3(0, 1.4, 0)):
+					# really hidden: both the hero's legs and head are behind the mesh's middle
+					var inner := bb.grow(-minf(bb.size.x, bb.size.y) * 0.12)
+					if inner.intersects_segment(cp, hpos + Vector3(0, 0.6, 0)) and inner.intersects_segment(cp, hpos + Vector3(0, 1.4, 0)):
 						blocks = true
 						break
 				if blocks:

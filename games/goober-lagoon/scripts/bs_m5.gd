@@ -161,7 +161,7 @@ func _part_b() -> void:
 	Kit.platform(self, 187.0, 6.8, 10.0, st)
 	Moon.train(B, 152.0, 3.4, -1.6, 10.0)
 	Moon.neon(self, B, "MONORAIL OF TOMORROW", 150.0, 9.8, -3.0, Moon.NEON_C, 0.0, false)
-	Moon.neon(self, B, "OUT OF ORDER", 186.0, 10.0, -3.0, Color("ff6a5a"), 0.0, false)
+	Moon.neon(self, B, "OUT OF ORDER", 186.0, 4.7, -3.0, Color("ff6a5a"), 0.0, false)
 	Moon.tower(B, 168.0, 0.0, -12.0, 14.0, Moon.PINK)
 	Moon.dome(B, 214.0, 0.0, -16.0, 8.0)
 	Moon.rocket_house(B, 236.0, 0.0, -7.0, 1.1, Moon.RED)
@@ -180,8 +180,8 @@ func _part_c() -> void:
 		Moon.box(B, Vector3(ax, 4.5, -2.6), Vector3(1.2, 9.0, 0.8), Moon.CHROME)
 		Moon.box(B, Vector3(ax, 9.2, -2.6), Vector3(4.0, 0.8, 0.8), Moon.CHROME)
 		Moon.box(B, Vector3(ax, 9.2, -2.15), Vector3(3.6, 0.2, 0.1), Moon.NEON_C, Vector3.ZERO, true)
-	Moon.neon(self, B, "AIRLOCK: GRAVITY ON", DOME_X0 + 4.0, 7.4, -2.4, Moon.NEON_C, 0.0, false)
-	Moon.neon(self, B, "AIRLOCK: GRAVITY OFF", DOME_X1 - 4.0, 7.4, -2.4, Moon.NEON_C, 0.0, false)
+	Moon.neon(self, B, "AIRLOCK: GRAVITY ON", DOME_X0 + 4.0, 6.0, -2.4, Moon.NEON_C, 0.0, false)
+	Moon.neon(self, B, "AIRLOCK: GRAVITY OFF", DOME_X1 - 4.0, 6.0, -2.4, Moon.NEON_C, 0.0, false)
 	# the glass dome wall seen from inside: chrome mullions + rings behind the action
 	var xm := DOME_X0 + 2.0
 	while xm < DOME_X1:
@@ -272,7 +272,7 @@ func _part_f() -> void:
 	Moon.flag(B, 868.0, 0.0, -3.0, Moon.NEON_C)
 	Kit.platform(self, 844.0, 4.0, 5.0, st)
 	Kit.platform(self, 858.0, 4.0, 5.0, st)
-	Kit.label(self, "THE BIG CRATER", 854.0, 12.5, -6.0, Color("ff7ad9"))
+	Kit.label(self, "THE BIG CRATER", 854.0, 7.2, -6.0, Color("ff7ad9"))
 	Kit.prop(self, "antenna", 884.0, 0.0, -2.5)
 	Moon.dome(B, 900.0, 0.0, -12.0, 8.0)
 
@@ -450,6 +450,7 @@ func _events_ef() -> void:
 		{"x": 822.0, "type": "checkpoint"},
 		{"x": 826.0, "type": "say", "who": "MISSION CONTROL", "text": "Seismic alert! Something BIG is wriggling under the crater... no wait. Under YOU."},
 		{"x": 870.0, "type": "boss", "id": "moon_worm", "arena": Rect2(836.0, 0.0, 34.0, 17.0)},
+		{"x": 869.95, "type": "call", "fn": _boss_focus},   # frame the crater floor above the boss HP bar
 		{"x": END_X, "type": "end"},
 	])
 
@@ -519,6 +520,14 @@ func _hiccup() -> void:
 var _lock_cap := -1.0e9
 var _cheese: Node3D
 var _hic := -1   # gravity-hiccup phase during the Main Street brawl (-1 = off)
+var _focus_id := -1
+
+
+## Big Moonie's arena, framed with ~4.5 m of moon below the crater floor (a 16:9 box), so
+## the worm and the heroes fight above the boss HP bar at the bottom of the screen.
+func _boss_focus() -> void:
+	if main != null and main.cam != null and main.cam.has_method("add_focus"):
+		_focus_id = main.cam.add_focus(Rect2(833.0, -4.5, 40.0, 22.5), 1.0)
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
@@ -532,6 +541,9 @@ func _physics_process(delta: float) -> void:
 		main.cam.cx = minf(main.cam.cx, _lock_cap)
 	else:
 		_lock_cap = -1.0e9
+	if _focus_id >= 0 and boss_done and main.cam != null and main.cam.has_method("remove_focus"):
+		main.cam.remove_focus(_focus_id)   # let the view roll on to the end
+		_focus_id = -1
 	_hiccup()
 	if _lock.is_empty():
 		return

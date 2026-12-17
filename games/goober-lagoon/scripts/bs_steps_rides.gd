@@ -59,10 +59,14 @@ static func run(t) -> void:
 		await t.start(2, "easy", 0)
 		await _real(t)
 		await _toys(t)
+		await t.start(2, "easy", 0)   # _toys walks the squad down the level: fresh run for the rest
 		await _mods(t)
 		await _snacks(t)
 		await _flair(t)
 		await _callin(t)
+		await _hud_rides(t)
+		await _box_covers_mesh(t)
+		await _spread(t)
 	var parent: Node = null
 	if main != null:
 		var ms = main.get("mission")
@@ -440,24 +444,58 @@ static func _ray_y(ms: Node, x: float, from_y: float, mask: int) -> float:
 	return float((hit["position"] as Vector3).y) if not hit.is_empty() else -1.0e9
 
 
-## A flat open patch near the squad for toy tests: solid floor across x±5 with no
-## level platforms (layer 2) overhead. Falls back to x0.
+## A flat open patch for toy tests, found by looking (never assumed from the squad's
+## start): solid flat floor across x±6 sampled every 0.5 m, no level platforms (layer 2)
+## overhead, and no crates / signs / props (any static body) in the box above the floor.
+## Searches outward from x0 both ways (up to ~90 m), then falls back to x0. The caller
+## frames the patch with the camera, so it needn't be near the squad.
 static func _open_x(ms: Node, x0: float, ref_y: float) -> float:
 	if not ms.is_inside_tree():
 		return x0
-	for k in 40:
-		var x := x0 + (k / 2) * (1.0 if k % 2 == 0 else -1.0)
-		var g0 := _ray_y(ms, x, ref_y + 14.0, 1)
-		var good := g0 > -1.0e8
-		for dx in [-6.0, -4.5, -3.0, -1.5, 0.0, 1.5, 3.0, 4.5, 6.0]:
-			var g1 := _ray_y(ms, x + dx, ref_y + 14.0, 1)
-			var g3 := _ray_y(ms, x + dx, ref_y + 14.0, 3)
-			if absf(g1 - g0) > 0.3 or absf(g3 - g1) > 0.2:
-				good = false
-				break
-		if good:
+	for k in 240:
+		var x := x0 + (k / 2) * 0.75 * (1.0 if k % 2 == 0 else -1.0)
+		if _patch_clear(ms, x, ref_y):
 			return x
 	return x0
+
+
+static func _patch_clear(ms: Node, x: float, ref_y: float) -> bool:
+	var g0 := _ray_y(ms, x, ref_y + 14.0, 1)
+	if g0 < -1.0e8:
+		return false
+	var dx := -6.5
+	while dx <= 6.51:
+		var g1 := _ray_y(ms, x + dx, ref_y + 14.0, 1)
+		var g3 := _ray_y(ms, x + dx, ref_y + 14.0, 3)
+		if absf(g1 - g0) > 0.3 or absf(g3 - g1) > 0.2:
+			return false
+		dx += 0.5
+	var box := BoxShape3D.new()
+	box.size = Vector3(13.0, 9.0, 3.0)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.transform = Transform3D(Basis(), Vector3(x, g0 + 0.25 + 4.5, 0))
+	q.collision_mask = 3
+	q.collide_with_areas = false
+	for h in ms.get_viewport().find_world_3d().direct_space_state.intersect_shape(q, 16):
+		var c = h.get("collider")
+		if c is StaticBody3D or c is RigidBody3D or c is AnimatableBody3D:
+			return false
+	return true
+
+
+## Rides are kept on screen: frame the patch at x with the camera (whatever the squad's
+## start) and stand the squad just left of it, out of the way.
+static func _frame_patch(t, ms: Node, x: float, gy: float) -> void:
+	var main: Node = t.main
+	var cam = main.get("cam")
+	if cam != null and cam.has_method("snap_lock"):
+		cam.snap_lock(x - 15.0, x + 15.0)
+	var squad: Array = main.get("players") if main.get("players") != null else []
+	for i in squad.size():
+		var hx := x - 11.0 - i * 0.7
+		t.put(i, Vector3(hx, _gy(ms, hx, gy) + 0.6, 0))
+	await t.wait_phys(30)
 
 
 ## The real solid floor under x (a down ray on layer 1; the mission's ground_y()
@@ -470,6 +508,114 @@ static func _gy(ms: Node, x: float, dflt: float) -> float:
 			return y
 	return g
 
+
+## Every ride's screen-clamp half-width (bs_vehicle._clamp_screen: box_size or the measured
+## mesh, whichever is wider) covers its own mesh sideways in both facings, so the mesh never
+## leaves the screen edge (the M5 moon buggy was cut off at the left).
+static func _box_covers_mesh(t) -> void:
+	var main: Node = t.main
+	var ms: Node = main.get("mission")
+	var p0: Node3D = t.player(0)
+	if ms == null or p0 == null or not main.has_method("screen_rect"):
+		return
+	# every ride, ridden and pushed into each screen edge: the clamp keeps the WHOLE mesh in
+	for kind in Vehicles.KINDS.keys():
+		var bad := ""
+		for side in [-1, 1]:
+			var sr: Rect2 = main.screen_rect()
+			var ex: float = minf(sr.position.x, sr.end.x) if side < 0 else maxf(sr.position.x, sr.end.x)
+			var pr := _ride(ms, String(kind), Vector3(ex, _gy(ms, ex - side * 3.0, p0.global_position.y) + 1.5, 0))
+			var v: Node3D = pr[0]
+			pr[1].inp = {"move": Vector2(side, 0)}
+			await t.wait_phys(40)
+			pr[1].inp = {}
+			await t.wait_phys(10)
+			var lo := 1.0e9
+			var hi := -1.0e9
+			for mi in v.find_children("*", "MeshInstance3D", true, false):
+				var m := mi as MeshInstance3D
+				if m.is_visible_in_tree() and m.mesh != null and not (m.get_parent() is Label3D):
+					var ab: AABB = m.global_transform * m.get_aabb()
+					lo = minf(lo, ab.position.x)
+					hi = maxf(hi, ab.end.x)
+			var r2: Rect2 = main.screen_rect()
+			var out := (minf(r2.position.x, r2.end.x) - lo) if side < 0 else (hi - maxf(r2.position.x, r2.end.x))
+			if out > 0.1:
+				bad += " %s edge %.2f m off" % ["left" if side < 0 else "right", out]
+			_drop(pr)
+			await t.wait_phys(3)
+		t.ok(bad == "", "box: %s stays fully on screen at both screen edges%s" % [kind, bad])
+
+
+## Same-kind rides dropped on one spot spread apart with a soft nudge (no stacking), never
+## launch each other upward, and a driven ride still rolls straight through a parked one.
+static func _spread(t) -> void:
+	var main: Node = t.main
+	var ms: Node = main.get("mission")
+	var p0: Node3D = t.player(0)
+	if ms == null or p0 == null:
+		return
+	var x: float = _open_x(ms, p0.global_position.x + 5.0, p0.global_position.y)
+	var gy := _gy(ms, x, p0.global_position.y)
+	await _frame_patch(t, ms, x, gy)
+	for kind in ["bubble_sub", "jet_pod", "moon_buggy"]:
+		var vs: Array = []
+		var n := 4 if kind == "bubble_sub" else 2
+		for i in n:
+			vs.append(Vehicles.spawn(kind, Vector3(x, gy + 0.3, 0), ms))
+		var y0: Array = []
+		await t.wait_phys(10)
+		for v in vs:
+			y0.append((v as Node3D).global_position.y)
+		var top := -1.0e9
+		for f in 150:
+			await t.wait_phys(1)
+			for v in vs:
+				top = maxf(top, (v as Node3D).global_position.y - gy)
+		var xs: Array = []
+		for v in vs:
+			xs.append((v as Node3D).global_position.x)
+		xs.sort()
+		var gap := 1.0e9
+		for i in xs.size() - 1:
+			gap = minf(gap, float(xs[i + 1]) - float(xs[i]))
+		var bw: float = (vs[0].box_size as Vector2).x
+		t.ok(gap > bw * 0.6, "spread: %d %s on one spot drift apart (closest %.2f m, box %.1f)" % [n, kind, gap, bw])
+		var cap: float = 4.0 if kind == "jet_pod" else float(vs[0].box_size.y) + 1.0
+		t.ok(top < cap, "spread: no %s is launched (highest +%.2f m)" % [kind, top])
+		if kind == "bubble_sub":
+			await t.shot("rides_spread_subs")
+		for v in vs:
+			v.queue_free()
+		await t.wait_phys(3)
+	# a driven buggy rolls through a parked one (soft nudge, not a wall)
+	var parked: Node3D = Vehicles.spawn("moon_buggy", Vector3(x + 2.0, gy + 0.3, 0), ms)
+	var pr := _ride(ms, "moon_buggy", Vector3(x - 4.0, gy + 0.5, 0))
+	await t.wait_phys(10)
+	pr[1].inp = {"move": Vector2(1, 0)}
+	var passed: bool = await t.wait_until(func(): return pr[0].global_position.x > parked.global_position.x + 1.0, 240)
+	pr[1].inp = {}
+	t.ok(passed, "spread: a driven buggy rolls past a parked one (x %.1f vs %.1f)" % [pr[0].global_position.x, parked.global_position.x])
+	_drop(pr)
+	parked.queue_free()
+	await t.wait_phys(3)
+	# underwater: an EMPTY sub settles to the bottom (not up into the HUD band), a ridden one holds depth
+	if ms.has_method("add_medium") and ms.get("media") is Array:
+		ms.add_medium("water", Rect2(x - 20.0, gy - 5.0, 40.0, 40.0))
+		var empty: Node3D = Vehicles.spawn("bubble_sub", Vector3(x + 3.0, gy + 7.0, 0), ms)
+		var rp := _ride(ms, "bubble_sub", Vector3(x - 3.0, gy + 5.0, 0))
+		await t.wait_phys(20)
+		var ry: float = rp[0].global_position.y
+		var hi := -1.0e9
+		for f in 480:
+			await t.wait_phys(1)
+			hi = maxf(hi, empty.global_position.y)
+		t.ok(empty.global_position.y < gy + 0.6 and hi < gy + 7.3, "spread: an empty sub settles to the seabed (y +%.2f, peak +%.2f)" % [empty.global_position.y - gy, hi - gy])
+		t.ok(absf(rp[0].global_position.y - ry) < 0.6, "spread: a ridden idle sub holds its depth (%.2f -> %.2f)" % [ry - gy, rp[0].global_position.y - gy])
+		_drop(rp)
+		empty.queue_free()
+		(ms.media as Array).pop_back()
+		await t.wait_phys(3)
 
 ## Rides vs the PLAYGROUND toys: springs bounce, heavy rides crunch crumblers, belts carry,
 ## jump-throughs are one-way (↓+✕ drops), updrafts lift, wind pushes, tippers don't trap.
@@ -484,6 +630,7 @@ static func _toys(t) -> void:
 	var x: float = _open_x(ms, p0.global_position.x + 5.0, p0.global_position.y)
 	var gy := _gy(ms, x, p0.global_position.y)
 	t.ok(true, "toys: test patch at x %.1f, floor %.2f (squad at %.1f, open %s)" % [x, gy, p0.global_position.x, x != p0.global_position.x + 5.0])
+	await _frame_patch(t, ms, x, gy)
 	# spring: the tank goes BOING, and can still drive away (no trap)
 	var sp: Node3D = Play.spring(ms, x, gy, 7.0, st)
 	var pr := _ride(ms, "slop_tank", Vector3(x, gy + 3.0, 0))
@@ -799,7 +946,8 @@ static func _flair(t) -> void:
 		_drop(pr)
 		await t.wait_phys(5)
 	# hop mech TA-DA after big air
-	var x3: float = p0.global_position.x + 5.0
+	var x3: float = _open_x(ms, p0.global_position.x + 5.0, p0.global_position.y)
+	await _frame_patch(t, ms, x3, _gy(ms, x3, p0.global_position.y))
 	var pr3 := _ride(ms, "hop_mech", Vector3(x3, _gy(ms, x3, p0.global_position.y) + 2.0, 0))
 	await t.wait_until(func(): return pr3[0].is_on_floor(), 120)
 	pr3[1].inp = {"jump_p": true, "jump": true}
@@ -811,6 +959,54 @@ static func _flair(t) -> void:
 	await t.wait_phys(2)
 	t.ok(landed and int(pr3[0].flourishes.get("tada", 0)) > 0, "flair: hop mech lands a big drop with TA-DA!")
 	_drop(pr3)
+	await t.wait_phys(5)
+
+
+## QA: with 4 heroes and rides, the ride HP bars + names stay clear of the skull pill and the
+## radio box; a downed hero's "BRB!" sits in the hearts row, not on the bomb count.
+static func _hud_rides(t) -> void:
+	var main: Node = t.main
+	await t.start(4, "easy", 0)
+	var hud = main.get("hud")
+	if hud == null or not hud.has_method("deaths_rect"):
+		t.ok(true, "hud rides: (no HUD in this build)")
+		return
+	var vs: Vector2 = hud.root.size if hud.get("root") != null else Vector2(1600, 900)
+	var rides: Array = []
+	var kinds := ["slop_tank", "bubble_sub", "jet_pod", "moon_buggy"]
+	for i in 4:
+		var p: Node3D = t.player(i)
+		if p == null:
+			continue
+		var v: Node3D = Vehicles.spawn(kinds[i], p.global_position + Vector3(0, 1.5, 0))
+		rides.append(v)
+	await t.wait_phys(10)
+	for i in rides.size():
+		rides[i].board(t.player(i))
+	await t.wait_phys(10)
+	var pill: Rect2 = hud.deaths_rect(vs)
+	var clear := true
+	for i in 4:
+		var pr: Rect2 = hud.panel_rect(i, vs)
+		var bar := Rect2(pr.position.x + 7, pr.end.y + 3, pr.size.x - 14, 28)
+		if bar.intersects(pill):
+			clear = false
+	t.ok(clear, "hud rides: the skull pill sits below every ride bar (pill y %.0f)" % pill.position.y)
+	if hud.has_method("bark_rect"):
+		t.ok(not hud.bark_rect(vs).intersects(pill), "hud rides: the radio box clears the pill")
+	var shell_n = t.main.get("shell")
+	var cards_n = shell_n.get("cards") if shell_n != null else null
+	if cards_n != null:
+		if cards_n.visible and str(cards_n.kind) == "mission_start":
+			await t.wait_phys(20)
+			t.ok(bool(cards_n.sign_up), "hud rides: the BIOSLOP SANDBOX sign is on screen, so the start banner is the short MISSION + GO! one")
+			await t.shot("rides_short_banner")
+		await t.wait_until(func(): return not cards_n.visible, 300)
+	await t.shot("rides_hud_bars")
+	for v in rides:
+		if is_instance_valid(v):
+			v.eject_all()
+			v.queue_free()
 	await t.wait_phys(5)
 
 

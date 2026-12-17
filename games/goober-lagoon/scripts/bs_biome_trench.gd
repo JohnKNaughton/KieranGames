@@ -30,7 +30,8 @@ static func glow_coral(b: Dictionary, gb: Dictionary, x: float, y: float, z: flo
 		var h := (1.2 + float((i * 7) % 3) * 0.5) * s
 		var r := deg_to_rad(a)
 		D.cyl(b, 0.07 * s, 0.16 * s, h, Vector3(x + sin(r) * h * 0.5, y + cos(r) * h * 0.5, z), ROCK_L.lerp(col, 0.25), Vector3(0, 0, -a), 6)
-		D.ball(gb, 0.2 * s, Vector3(x + sin(r) * h, y + cos(r) * h, z), col)
+		# small, dim bulbs (QA: big bright balls on the play plane read as bullets)
+		D.ball(gb, 0.11 * s, Vector3(x + sin(r) * h, y + cos(r) * h, z), col.darkened(0.45))
 
 
 static func kelp(b: Dictionary, x: float, y: float, z: float, h: float) -> void:
@@ -44,7 +45,7 @@ static func kelp(b: Dictionary, x: float, y: float, z: float, h: float) -> void:
 static func spire(b: Dictionary, gb: Dictionary, x: float, y: float, z: float, h: float, w: float = 2.0) -> void:
 	D.cyl(b, w * 0.2, w, h, Vector3(x, y + h * 0.5, z), ROCK.lerp(ROCK_L, 0.4), Vector3(0, 0, sin(x) * 4.0), 7)
 	for i in 3:
-		D.ball(gb, 0.18 * w, Vector3(x + cos(x + i) * w * 0.4, y + h * (0.3 + i * 0.2), z + w * 0.5), GLOW_A if i % 2 == 0 else GLOW_C)
+		D.ball(gb, 0.08 * w, Vector3(x + cos(x + i) * w * 0.4, y + h * (0.3 + i * 0.2), z + w * 0.5), (GLOW_A if i % 2 == 0 else GLOW_C).darkened(0.5))
 
 
 static func dock(b: Dictionary, gb: Dictionary, x0: float, x1: float, y: float) -> void:

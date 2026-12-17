@@ -56,6 +56,9 @@ const Toon = preload("res://scripts/toon.gd")
 const Roster = preload("res://scripts/bs_roster.gd")
 
 const INK := Color(0.10, 0.07, 0.13)
+const CELEB_DROP := 0.14   # win / cheer blaster drop (m), keeps it off the face
+const CELEB_FWD := 0.12    # ... and push out front
+const CELEB_DROP_X := {"sprout": 0.12}   # faces painted low on the body: drop further
 const STATES := ["idle", "run", "jump", "fall", "crouch", "shoot", "throw", "hurt", "die", "win", "ride", "swim", "float", "swing", "zip", "climb", "tumble", "bounce", "wallslide", "walljump", "cheer", "revive"]
 ## States where the blaster is stowed and both free arms show.
 const ARMS_FREE := ["swing", "climb", "tumble", "bounce"]
@@ -1118,6 +1121,15 @@ class HeroRig extends Node3D:
 		var b := tb.inverse() * want
 		gun.basis = b
 
+	## Win / cheer: the blaster sits lower and further out front, so in the 3/4 turn used by
+	## the podium and the complete screen it never crosses the face.
+	func _celebrate_gun() -> void:
+		var bz := _frame_of(self).basis.z.normalized()
+		var push := Vector3.DOWN * (CELEB_DROP + float(CELEB_DROP_X.get(hero_id, 0.0)))
+		if absf(bz.x) >= 0.3:
+			push += Vector3(signf(bz.x), 0, 0) * CELEB_FWD
+		gun.position = gun.position + _frame_of(torso).basis.inverse() * push
+
 	## Where the hands grip a bar / handle / chain (global; the top hand).
 	## swing, climb: between both hands; zip: the raised left hand.
 	func hand_top() -> Vector3:
@@ -1149,8 +1161,8 @@ class HeroRig extends Node3D:
 				cheer_ang = 1.4 - absf(sin(t * 9.0)) * 0.5
 				head.rotation.z = sin(t * 9.0) * 0.12
 			"zap":
-				# cane up, crackling lightning at the tip
-				cheer_ang = 1.3
+				# cane raised forward on a diagonal (clear of her face), lightning at the tip
+				cheer_ang = 0.75
 				zap.visible = sin(t * 40.0) > -0.3
 				zap.rotation = Vector3(t * 13.0, t * 9.0, t * 17.0)
 				zap.scale = Vector3.ONE * (0.8 + absf(sin(t * 31.0)) * 0.6)
@@ -1595,6 +1607,8 @@ class HeroRig extends Node3D:
 			gun.rotation = Vector3(-0.5, -turn * 0.75, 0.0)
 		else:
 			_aim_gun(ang + extra, ang)
+			if st in ["win", "cheer"] and gun.visible and not (st == "cheer" and flair_kind() == "bonk"):
+				_celebrate_gun()
 		if prop:
 			prop.rotation.y = t * prop_spd
 		# faces

@@ -54,6 +54,7 @@ var _toy: Node3D = null    # a toy we're heading for while stalled
 var _toy_t := 0
 var hangs := {}            # toy kind -> times we grabbed one (reports)
 var walljumps := 0
+var _goal_up := false       # PILLOW BRAWL: the goal is up on a ledge
 var _keys := ["left", "right", "up", "down", "fire", "jump", "bomb", "act", "lock"]
 
 
@@ -189,6 +190,13 @@ func think() -> Dictionary:
 		else:
 			want_x = clampf(pos.x + 3.0, lx0, lx1)
 			note = "arena wait"
+		var bg = _brawl_goal()
+		if bg is Vector2:
+			want_x = clampf((bg as Vector2).x, lx0, lx1)   # PILLOW BRAWL modes: the bomb / the hill
+			note = "brawl goal"
+			_goal_up = (bg as Vector2).y > pos.y + 1.5 and absf((bg as Vector2).x - pos.x) < 7.0
+		else:
+			_goal_up = false
 	# progress / stall (outside locks)
 	if pos.x > _best + 0.3 or pos.y > _best_y + 0.6:
 		_best = maxf(_best, pos.x)
@@ -219,6 +227,12 @@ func think() -> Dictionary:
 		if _climb != Vector2.INF:
 			want_x = _climb.x
 			note = "climb (stalled)"
+	if _goal_up and locked:
+		if _climb == Vector2.INF or _climb_t <= 0:
+			_plan_climb(pos, medium, true)
+		if _climb != Vector2.INF:
+			want_x = _climb.x
+			note = "brawl climb"
 	_climb_t -= 1
 	if _climb != Vector2.INF and pos.y > _climb.y - 0.3 and absf(pos.x - _climb.x) < 1.2:
 		_climb = Vector2.INF
@@ -537,6 +551,14 @@ func _g(n, k: String, dflt):
 func _foes(r: Rect2) -> Array:
 	var out: Array = []
 	var rr := r.grow(1.0)
+	if bool(main.get("brawl")):
+		# PILLOW BRAWL (ARENA): the other living heroes are the targets
+		for q in get_tree().get_nodes_in_group("bs_player"):
+			if q == p or not is_instance_valid(q) or not bool(_g(q, "alive", false)):
+				continue
+			var qb: Rect2 = q.bs_box()
+			if rr.intersects(qb):
+				out.append([q, qb])
 	for n in get_tree().get_nodes_in_group("bs_hittable"):
 		if not is_instance_valid(n):
 			continue
@@ -936,3 +958,13 @@ func _swing_fling(hb: Node, pos: Vector3) -> int:
 		if f.y < my_bp.y - 9.0:
 			break
 	return 0
+
+
+## PILLOW BRAWL (ARENA): where bs_brawl wants this bot (HOT POTATO chase/flee, the HILL), or null.
+func _brawl_goal():
+	if not bool(main.get("brawl")):
+		return null
+	var b = get_tree().get_first_node_in_group("bs_brawl")
+	if b == null or not b.has_method("bot_goal"):
+		return null
+	return b.bot_goal(p)

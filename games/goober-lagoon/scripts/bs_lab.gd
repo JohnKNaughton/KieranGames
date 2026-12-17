@@ -373,6 +373,7 @@ func _draw() -> void:
 	draw_set_transform_matrix(_xf)
 	draw_lab_bg(self, t, _bubbles)
 	_reset_xf()
+	_draw_parts()   # confetti behind the tiles, so it never covers their text (QA)
 	slime_text(self, Vector2(0, 92), "THE SLOP LAB", 76, DESIGN.x, t)
 	_reset_xf()
 	_draw_jar_counter()
@@ -389,11 +390,6 @@ func _draw() -> void:
 				load("res://scripts/bs_hats.gd").lab_draw(self)
 				_reset_xf()
 	_draw_anim()
-	for p in _parts:
-		draw_set_transform_matrix(_xf * Transform2D(float(p["rot"]), p["p"]))
-		var r := float(p["r"])
-		draw_rect(Rect2(-r, -r * 0.5, r * 2.0, r), Color(p["c"], clampf(float(p["life"]) * 2.0, 0.0, 1.0)))
-	_reset_xf()
 	var hint := "◀ ▶ ▲ ▼ browse     ✕ buy     ○ back" if (page == 0 or page == HATS_PAGE) and not on_tabs else "◀ ▶ page     ▼ unlocks     ○ back"
 	UI.draw_text(self, UI.font(), Vector2(0, 888), hint, 22, Color(1, 1, 1, 0.7), 5, HORIZONTAL_ALIGNMENT_CENTER, DESIGN.x)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -451,6 +447,25 @@ func _draw_unlocks() -> void:
 	_draw_teaser(Rect2(1110, 640, 460, 222))
 
 
+func _draw_parts() -> void:
+	for p in _parts:
+		draw_set_transform_matrix(_xf * Transform2D(float(p["rot"]), p["p"]))
+		var r := float(p["r"])
+		draw_rect(Rect2(-r, -r * 0.5, r * 2.0, r), Color(p["c"], clampf(float(p["life"]) * 2.0, 0.0, 1.0)))
+	_reset_xf()
+
+
+## `text` cut to fit `w` px at size `fs` (with "…"), so tile text never runs off its tile.
+static func fit_text(text: String, fs: int, w: float) -> String:
+	var f := UI.font()
+	if f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= w:
+		return text
+	var s := text
+	while s.length() > 1 and f.get_string_size(s + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+		s = s.substr(0, s.length() - 1)
+	return s.strip_edges() + "…"
+
+
 func _draw_card(c: int, r: int, it: Dictionary) -> void:
 	var id := str(it["id"])
 	var st := Meta.state(id)
@@ -471,11 +486,13 @@ func _draw_card(c: int, r: int, it: Dictionary) -> void:
 	UI.draw_rr(self, rect.grow(3), Color(0, 0, 0, 0.6), 14)
 	UI.draw_rr(self, rect, bg, 12)
 	if sel:
-		draw_rect(rect.grow(2), Color(GOLD, 0.85), false, 3)
+		draw_rect(rect.grow(3), GOLD, false, 5)   # a thick bright frame: reads on every tile colour
 	var name_col := Color.WHITE if st != "locked" else Color(1, 1, 1, 0.38)
 	var nm := str(it["name"])
-	var fs := 19 if UI.font().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x < rect.size.x - 16 else 15
-	UI.draw_text(self, UI.font(), rect.position + Vector2(10, 22), nm, fs, name_col, 4, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16)
+	var fs := 19
+	while fs > 15 and UI.font().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 20:
+		fs -= 1
+	UI.draw_text(self, UI.font(), rect.position + Vector2(10, 22), fit_text(nm, fs, rect.size.x - 20), fs, name_col, 4, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16)
 	var y2 := rect.position.y + 43
 	match st:
 		"owned":
@@ -493,7 +510,7 @@ func _draw_card(c: int, r: int, it: Dictionary) -> void:
 			var why := "needs " + str(Unlocks.get_item(str((it.get("req", []) as Array)[0])).get("name", "?")) if not (it.get("req", []) as Array).is_empty() and not Meta.reqs_met(id) and _missing_req(it) != "" else ""
 			if why == "" and not need.is_empty():
 				why = Unlocks.need_text(need)
-			UI.draw_text(self, UI.font(), Vector2(rect.position.x + 32, y2), why, 13, Color(1, 1, 1, 0.45), 3, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 38)
+			UI.draw_text(self, UI.font(), Vector2(rect.position.x + 32, y2), fit_text(why, 13, rect.size.x - 42), 13, Color(1, 1, 1, 0.45), 3, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 38)
 
 
 func _missing_req(it: Dictionary) -> String:

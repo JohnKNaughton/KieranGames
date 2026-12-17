@@ -367,7 +367,7 @@ func _draw() -> void:
 	var dy := 770.0
 	var lead := lead_slot()
 	var dcol: Color = SAVE.SLOT_COLORS[lead] if lead >= 0 else Color(1, 1, 1, 0.5)
-	var dr := Rect2(vs.x * 0.5 - 360, dy - 50, 720, 112)
+	var dr := Rect2(vs.x * 0.5 - 450, dy - 50, 900, 112)   # wide enough that the P1 hint clears "< ARCADE >"
 	UI.draw_backing(self, dr)
 	var txt := "EASY" if difficulty == "easy" else "ARCADE"
 	var tc := Color("5ed46a") if difficulty == "easy" else Color("ff5a5a")
@@ -435,7 +435,7 @@ func _draw_card(i: int, r: Rect2) -> void:
 
 ## The keyboard player's keys (BsInput device -1), shown on their lobby card.
 static func key_hint() -> String:
-	return "KEYBOARD: WASD/arrows move+aim, J fire, K/Space jump, L goo, I ride/talk, Shift aim in place, Esc/P pause"
+	return "WASD move · J fire · K jump · L goo · I ride · Shift aim · Esc/P pause"
 
 
 ## HATS: one "< HAT: Party Hat >" row on a card (bright + arrows when it's the active row).

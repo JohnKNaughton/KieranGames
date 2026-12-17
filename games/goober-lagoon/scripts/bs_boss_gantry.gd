@@ -37,6 +37,7 @@ var slam_x := 0.0
 var shadow: MeshInstance3D
 var _land_t := 0.0     # st when the slam claw hit the floor
 var _strike_alive := 0  # living heroes when the current strike began (spare-one cap)
+var _focus_id := -1      # camera focus: the whole crane (cab face included) above the boss bar
 
 
 func _init() -> void:
@@ -91,9 +92,14 @@ func _build() -> void:
 	claw = node(self)
 	claw.scale = Vector3.ONE * 1.6
 	var kb := GM.begin()
-	CM.box(kb, Vector3(1.6, 0.6, 1.2), STEEL, Vector3(0, 0.3, 0))
+	# dark gunmetal with a hazard stripe and an ink rim: it reads against the pale launch sky
+	CM.box(kb, Vector3(1.75, 0.75, 1.3), INK, Vector3(0, 0.3, 0))
+	CM.box(kb, Vector3(1.6, 0.6, 1.2), Color("3a3f4c"), Vector3(0, 0.3, 0.02))
+	CM.box(kb, Vector3(1.62, 0.18, 1.22), HAZ, Vector3(0, 0.3, 0.03))
 	for sx in [-1.0, 1.0]:
-		CM.box(kb, Vector3(0.3, 1.4, 0.6), STEEL.darkened(0.2), Vector3(sx * 0.7, -0.5, 0), Vector3(0, 0, sx * -15))
+		CM.box(kb, Vector3(0.42, 1.52, 0.7), INK, Vector3(sx * 0.7, -0.5, 0), Vector3(0, 0, sx * -15))
+		CM.box(kb, Vector3(0.3, 1.4, 0.6), Color("2c303a"), Vector3(sx * 0.7, -0.5, 0.06), Vector3(0, 0, sx * -15))
+		CM.box(kb, Vector3(0.32, 0.25, 0.62), HAZ, Vector3(sx * 0.82, -1.05, 0.08), Vector3(0, 0, sx * -15))
 	CM.ball(kb, 0.35, RED, Vector3(0, 0.7, 0.4))
 	bake(claw, kb)
 	cable = node(self)
@@ -125,6 +131,7 @@ func _think(dt: float) -> void:
 		"intro":
 			if st < 0.02:
 				say("CRANE-O-TRON 3000 ONLINE. HELLO. PREPARE TO BE TIDIED UP.")
+				_frame()
 		"fight":
 			_next()
 		"track":
@@ -319,6 +326,37 @@ func _on_part_broken(p: Node3D) -> void:
 func _death_start() -> void:
 	say("SHUTTING DOWN. IT WAS NICE TO TIDY YOU.")
 	shadow.visible = false
+	_unframe()
+
+
+## Frame the arena floor to the cab's beacon in a 16:9 box with ~3.5 m of deck below the
+## floor, so the googly-eyed cab stays on screen and the fight sits above the boss HP bar.
+func _frame() -> void:
+	if _focus_id >= 0 or main == null:
+		return
+	var cam = main.get("cam")
+	if cam == null or not cam.has_method("add_focus"):
+		return
+	var y0 := ground - 3.5
+	var y1 := ground + top + 5.0   # QA: headroom so the cab face clears the HUD panels
+	var h := y1 - y0
+	var w := maxf(arena.size.x + 3.0, h * 16.0 / 9.0)
+	var cxm := arena.position.x + arena.size.x * 0.5
+	_focus_id = cam.add_focus(Rect2(cxm - w * 0.5, y0, w, h), 1.0)
+
+
+func _unframe() -> void:
+	if _focus_id < 0 or main == null or not is_instance_valid(main):
+		_focus_id = -1
+		return
+	var cam = main.get("cam")
+	if cam != null and is_instance_valid(cam) and cam.has_method("remove_focus"):
+		cam.remove_focus(_focus_id)
+	_focus_id = -1
+
+
+func _exit_tree() -> void:
+	_unframe()
 
 
 func _animate(_dt: float) -> void:

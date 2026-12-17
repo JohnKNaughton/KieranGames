@@ -1,53 +1,78 @@
 extends Node
-## PILLOW BRAWL (ARENA): a friendly-fire party round for 2-4 heroes on one screen.
+## PILLOW BRAWL (ARENA): a party round for 1-4 humans (+ BOTS up to 4 heroes) on one screen.
 ##   var Brawl = load("res://scripts/bs_brawl.gd")
-##   Brawl.start(main, party, arena := 0) -> Node    (the title's "Pillow Brawl" row calls it after the lobby)
-## Rules: main.brawl = true makes heroes' shots and booms hit OTHER heroes (CORE: bs_bullets
-## _brawl_hit, main.explode). 3 hearts each (mod max_hp -2), EASY rules (no lives, no continue).
-## A KO = a pillow poof, +1 BONK to whoever hit you last (within BONK_MEMORY s); you pop back on a
-## spawn pad ~2 s later with the usual respawn invuln. A round is ROUND_T s or first to WIN bonks.
-## Weapon crates float down on pillow parachutes; a ride drops in now and then.
-## After a round: the scoreboard, then AGAIN (same arena) / NEW ARENA / BACK (to the title).
-## Heroes' HUD score = their bonks. Shots wear their shooter's slot colour (CORE, brawl only).
-## Hooks (main.emit_hook): "brawl_bonk" {by, target}, "brawl_end" {bonks, kos, winners, arena}
-## (slot -> int dictionaries) for AWARDS.
-## Tests: choose("again" | "new" | "back"), state ("build" | "intro" | "play" | "over"),
-##   bonks / kos (slot -> int), t_left, crates_dropped, rides_dropped, end_round().
+##   Brawl.start(main, party, arena := 0, setup := false, mode := "brawl", bots := 0) -> Node
+##     setup = true: the SETUP screen first (mode / arena / bots, then START) - the title uses it.
+## MODES (MODES[id] = name, win target, score word, hero-on-hero damage):
+##   brawl  PILLOW BRAWL: friendly fire (CORE: main.brawl; bs_bullets _brawl_hit, main.explode).
+##          A KO = pillow poof + 1 BONK to whoever hit you last (within BONK_MEMORY s).
+##   potato HOT POTATO: shots only shove (main.brawl_dmg = 0). One hero holds a ticking goo bomb
+##          (number over their head); touch someone to pass it. At 0 the holder pops and every
+##          other living hero scores 1.
+##   hill   KING OF THE SLOP HILL: friendly fire on; stand ALONE in the glowing zone to score 1 a
+##          second. The zone hops to the next of the arena's `hills` every HILL_EVERY s.
+## Every mode: 3 hearts (mod max_hp -2), EASY rules (no lives, no continue), ~2 s respawn on the
+## farthest pad, ROUND_T s or first to the mode's target. Weapon crates drop in; rides too (not in
+## potato). After a round: AWARDS' podium, then the scoreboard: AGAIN / NEW ARENA / MODE / BACK.
+## BOTS (BOTS' bs_bot.gd): empty slots filled on the setup screen; marked "BOT" over the head and on
+## the scoreboard. bot_goal(hero) tells a bot where to go in potato / hill.
+## Hooks (main.emit_hook): "brawl_bonk" {by, target}, "brawl_end" {bonks, kos, winners, arena, mode}.
+## Tests: begin(), choose("again" | "new" | "mode" | "back"), state ("setup" | "build" | "intro" |
+##   "play" | "awards" | "over"), bonks (= points) / kos (slot -> int), t_left, holder, fuse,
+##   hill_rect(), crates_dropped, rides_dropped, end_round(), bot_slots.
 
 const ARENA_PATH := "res://scripts/bs_arena.gd"
+const BOT_PATH := "res://scripts/bs_bot.gd"
+const LOBBY_PATH := "res://scripts/bs_lobby.gd"
 const UI := preload("res://scripts/ui_kit.gd")
 const PAUSE := preload("res://scripts/bs_pause.gd")
 const ROUND_T := 90.0
 const ARENA_X0 := -1.0          # = bs_arena.gd X0 / X1
 const ARENA_X1 := 31.0
-const WIN := 10
 const INTRO_T := 1.8
 const BONK_MEMORY := 5.0
 const CRATE_EVERY := 7.0
 const RIDE_FIRST := 22.0
 const RIDE_EVERY := 30.0
+const HILL_EVERY := 20.0
 const CRATE_ITEMS := ["heavy", "flame", "laser", "rocket", "spread", "goo", "heart"]
-const RIDES := ["slop_camel", "hop_mech", "slop_camel"]
+const RIDES := ["slop_camel", "hop_mech", "slop_camel", "hop_mech", "slop_camel"]
 const AWARDS_PATH := "res://scripts/bs_awards.gd"
-const MENU := [["again", "AGAIN!"], ["new", "NEW ARENA"], ["back", "BACK"]]
+const MODE_IDS := ["brawl", "potato", "hill"]
+const MODES := {
+	"brawl": {"name": "PILLOW BRAWL", "win": 10, "word": "BONKS", "dmg": 1.0, "tip": "Bonk your buddies!"},
+	"potato": {"name": "HOT POTATO", "win": 5, "word": "POINTS", "dmg": 0.0, "tip": "Touch someone to pass the goo bomb!"},
+	"hill": {"name": "KING OF THE SLOP HILL", "win": 30, "word": "POINTS", "dmg": 1.0, "tip": "Stand alone in the glowing zone!"},
+}
+const MENU := [["again", "AGAIN!"], ["new", "NEW ARENA"], ["mode", "MODE"], ["back", "BACK"]]
+const SETUP_ROWS := ["mode", "arena", "bots", "start", "back"]
 
 var main: Node = null
-var party: Array = []
+var party: Array = []          # everyone playing (humans + bots)
+var humans: Array = []         # the lobby's party
+var bot_slots: Array = []
+var bots := 0
+var mode := "brawl"
 var arena := 0
 var state := "build"
 var t_left := ROUND_T
-var bonks := {}
+var bonks := {}                # slot -> points (bonks in PILLOW BRAWL)
 var kos := {}
 var winners: Array = []
 var crates_dropped := 0
 var rides_dropped := 0
 var menu_sel := 0
+var setup_sel := 0
 var pads = null
 var podium: Control = null     # AWARDS' trophy podium while it's up (state "awards")
+var holder: Node = null        # HOT POTATO: who has the bomb
+var fuse := 0.0
+var pops := 0
 
 var _t := 0.0                  # round clock (s, counts while not paused)
 var _intro := 0.0
 var _over_t := 0.0
+var _setup_t := 0.0
 var _last_by := {}             # slot -> [hero, _t]
 var _crate_t := 3.0
 var _ride_t := RIDE_FIRST
@@ -56,19 +81,36 @@ var _rides: Array = []
 var _ui: CanvasLayer = null
 var _cv: Control = null
 var _ray := PhysicsRayQueryParameters3D.new()
+var _bomb: Node3D = null
+var _bomb_lbl: Label3D = null
+var _bomb_wait := 2.0
+var _pass_cd := 0.0
+var _hill_i := 0
+var _hill_t := HILL_EVERY
+var _hill_acc := {}
+var _hill: Node3D = null
+var _hill_mat: StandardMaterial3D = null
+var _hill_owner := -1          # slot scoring right now, -2 = contested, -1 = empty
 
 
-static func start(m: Node, p_party: Array, p_arena: int = 0) -> Node:
+static func start(m: Node, p_party: Array, p_arena: int = 0, setup: bool = false, p_mode: String = "brawl", p_bots: int = 0) -> Node:
 	var tree := m.get_tree()
 	for old in tree.get_nodes_in_group("bs_brawl"):
 		if old.has_method("_shutdown"):
 			old._shutdown()
 	var b = load("res://scripts/bs_brawl.gd").new()
 	b.main = m
-	b.party = p_party.duplicate(true)
+	b.humans = p_party.duplicate(true)
 	b.arena = p_arena
+	b.mode = p_mode if MODES.has(p_mode) else "brawl"
+	b.bots = clampi(p_bots, 0, 4 - p_party.size())
 	m.add_child(b)
-	b._load_arena()
+	if setup:
+		b.bots = 4 - p_party.size() if p_party.size() == 1 else 0
+		b.state = "setup"
+		b._setup_t = 0.0
+	else:
+		b.begin()
 	return b
 
 
@@ -90,6 +132,35 @@ func _ready() -> void:
 		main.hook.connect(_on_hook)
 
 
+static func arena_count() -> int:
+	return (load("res://scripts/bs_arena.gd").ARENAS as Array).size()
+
+
+## Build the party (humans + bots in the free slots) and the arena.
+func begin() -> void:
+	bots = clampi(bots, maxi(0, 2 - humans.size()), 4 - humans.size())
+	party = humans.duplicate(true)
+	bot_slots = []
+	var used := {}
+	for e in humans:
+		used[int(e.get("slot", 0))] = true
+	var roster: Array = load(LOBBY_PATH).load_roster() if ResourceLoader.exists(LOBBY_PATH) else []
+	var n := 0
+	for s in 4:
+		if n >= bots:
+			break
+		if used.has(s):
+			continue
+		var hid := ""
+		if not roster.is_empty():
+			hid = str((roster[(s * 3 + randi() % roster.size()) % roster.size()] as Dictionary).get("id", ""))
+		party.append({"slot": s, "device": 100 + s, "hero": hid, "color": main.SLOT_COLORS[s], "bot": true})
+		bot_slots.append(s)
+		n += 1
+	party.sort_custom(func(a, b): return int(a["slot"]) < int(b["slot"]))
+	_load_arena()
+
+
 func _load_arena() -> void:
 	state = "build"
 	_clear_drops()
@@ -104,6 +175,7 @@ func _load_arena() -> void:
 	main.set_meta("brawl_arena", arena)
 	main.start_run_script(party, "easy", ARENA_PATH)
 	main.brawl = true
+	main.brawl_dmg = float(MODES[mode]["dmg"])
 
 
 func _is_ours() -> bool:
@@ -121,7 +193,25 @@ func _on_begun(_idx: int = 0) -> void:
 		_shutdown()
 		return
 	main.brawl = true
+	main.brawl_dmg = float(MODES[mode]["dmg"])
+	_attach_bots()
 	_reset_round()
+
+
+func _attach_bots() -> void:
+	for p in main.players:
+		if not bot_slots.has(int(p.slot)):
+			continue
+		if p.get_node_or_null("Bot") == null and ResourceLoader.exists(BOT_PATH):
+			var bot = load(BOT_PATH).attach(main, p)
+			bot.use_rides = mode != "potato"
+		var tg = p.get("tag")
+		if tg is Label3D:
+			(tg as Label3D).text = "BOT\n▼"
+
+
+func is_bot(p: Node) -> bool:
+	return p != null and bot_slots.has(int(p.slot))
 
 
 ## Fresh round in the arena that's already built.
@@ -142,6 +232,16 @@ func _reset_round() -> void:
 	crates_dropped = 0
 	rides_dropped = 0
 	podium = null
+	holder = null
+	fuse = 0.0
+	pops = 0
+	_bomb_wait = 1.0
+	_pass_cd = 0.0
+	_hill_i = 0
+	_hill_t = HILL_EVERY
+	_hill_acc = {}
+	_hill_owner = -1
+	_mode_props()
 	if ResourceLoader.exists(AWARDS_PATH):
 		load(AWARDS_PATH).begin(main, party)   # AWARDS' stat tracker for this round
 	if main.cam != null and main.cam.has_method("snap_lock"):
@@ -181,14 +281,17 @@ func _physics_process(dt: float) -> void:
 	if main == null or not is_instance_valid(main):
 		queue_free()
 		return
+	if state == "setup":
+		_setup_t += dt
+		var sh = main.get("shell")
+		if _setup_t > 0.5 and sh != null and is_instance_valid(sh) and not (str(sh.get("state")) in ["run", "paused"]):
+			_shutdown()   # the shell left (e.g. quit from its pause menu): don't linger over the title
+		return
 	if state != "build" and not _is_ours():
 		_shutdown()
 		return
 	if state != "build" and main.cam != null and not bool(main.cam.locked):
 		main.cam.lock(ARENA_X0, ARENA_X1)   # the whole arena on one screen
-	if state == "awards":
-		main.paused = true
-		return
 	if state == "awards":
 		main.paused = true
 		return
@@ -209,30 +312,46 @@ func _physics_process(dt: float) -> void:
 	if t_left > 10.0 and t_left - dt <= 10.0:
 		main.play_sfx("sudden_death")   # AUDIO: the last-10-seconds sting
 	t_left = maxf(0.0, t_left - dt)
+	match mode:
+		"potato":
+			_potato_step(dt)
+		"hill":
+			_hill_step(dt)
 	for p in main.players:
 		p.score = int(bonks.get(int(p.slot), 0))
 	_crate_step(dt)
-	_ride_step(dt)
+	if mode != "potato":
+		_ride_step(dt)
 	var top := 0
 	for k in bonks:
 		top = maxi(top, int(bonks[k]))
-	if t_left <= 0.0 or top >= WIN:
+	if t_left <= 0.0 or top >= int(MODES[mode]["win"]):
 		end_round()
+
+
+func _devs() -> Array:
+	var devs: Array = []
+	for e in humans:
+		devs.append(int(e.get("device", -1)))
+	if devs.is_empty():
+		devs.append(-1)
+	return devs
 
 
 func _process(delta: float) -> void:
 	pads.poll(delta)
 	if _cv != null:
 		_cv.queue_redraw()
+	if state == "setup":
+		_setup_input()
+		return
 	if state != "over" or _over_t < 1.0:
 		return
-	var devs: Array = []
-	for e in party:
-		devs.append(int(e.get("device", -1)))
-	if pads.any_p("up", devs) != -99:
+	var devs := _devs()
+	if pads.any_p("left", devs) != -99 or pads.any_p("up", devs) != -99:
 		menu_sel = (menu_sel - 1 + MENU.size()) % MENU.size()
 		main.play_sfx("ui_move")
-	elif pads.any_p("down", devs) != -99:
+	elif pads.any_p("right", devs) != -99 or pads.any_p("down", devs) != -99:
 		menu_sel = (menu_sel + 1) % MENU.size()
 		main.play_sfx("ui_move")
 	elif pads.any_p("ok", devs) != -99:
@@ -240,13 +359,61 @@ func _process(delta: float) -> void:
 		choose(str(MENU[menu_sel][0]))
 
 
-## End the round now: freeze the arena and show the scoreboard.
+# ------------------------------------------------------------------ setup screen
+
+func _setup_input() -> void:
+	if _setup_t < 0.3:
+		return
+	var devs := _devs()
+	var row: String = SETUP_ROWS[setup_sel]
+	if pads.any_p("up", devs) != -99:
+		setup_sel = (setup_sel - 1 + SETUP_ROWS.size()) % SETUP_ROWS.size()
+		main.play_sfx("ui_move")
+	elif pads.any_p("down", devs) != -99:
+		setup_sel = (setup_sel + 1) % SETUP_ROWS.size()
+		main.play_sfx("ui_move")
+	elif pads.any_p("left", devs) != -99:
+		setup_change(row, -1)
+	elif pads.any_p("right", devs) != -99:
+		setup_change(row, 1)
+	elif pads.any_p("back", devs) != -99:
+		choose("back")
+	elif pads.any_p("ok", devs) != -99:
+		main.play_sfx("ui_ok")
+		if row == "start":
+			begin()
+		elif row == "back":
+			choose("back")
+		else:
+			setup_change(row, 1)
+
+
+## Setup screen: step a row's value (mode / arena / bots).
+func setup_change(row: String, d: int) -> void:
+	match row:
+		"mode":
+			mode = MODE_IDS[(MODE_IDS.find(mode) + d + MODE_IDS.size()) % MODE_IDS.size()]
+		"arena":
+			arena = (arena + d + arena_count()) % arena_count()
+		"bots":
+			var lo := maxi(0, 2 - humans.size())
+			var hi := 4 - humans.size()
+			bots = lo + (bots - lo + d + (hi - lo + 1)) % (hi - lo + 1) if hi >= lo else 0
+		_:
+			return
+	main.play_sfx("ui_move")
+
+
+# ------------------------------------------------------------------ round end
+
+## End the round now: freeze the arena and show the podium, then the scoreboard.
 func end_round() -> void:
 	if state == "over" or state == "awards":
 		return
 	state = "over"
 	_over_t = 0.0
 	menu_sel = 0
+	_drop_bomb()
 	var top := -1
 	for k in bonks:
 		top = maxi(top, int(bonks[k]))
@@ -256,7 +423,7 @@ func end_round() -> void:
 			winners.append(int(k))
 	main.paused = true
 	main.play_sfx("horn_end")
-	main.emit_hook("brawl_end", {"bonks": bonks.duplicate(), "kos": kos.duplicate(), "winners": winners.duplicate(), "arena": arena})
+	main.emit_hook("brawl_end", {"bonks": bonks.duplicate(), "kos": kos.duplicate(), "winners": winners.duplicate(), "arena": arena, "mode": mode})
 	_show_awards()
 
 
@@ -309,8 +476,12 @@ func choose(c: String) -> void:
 		"again":
 			_reset_round()
 		"new":
-			arena = (arena + 1) % 3
+			arena = (arena + 1) % arena_count()
 			_load_arena()
+		"mode":
+			state = "setup"
+			setup_sel = 0
+			_setup_t = 0.0
 		"back":
 			var sh = main.get("shell")
 			_shutdown()
@@ -327,9 +498,14 @@ func _shutdown() -> void:
 	_close_podium()
 	_clear_drops()
 	if main != null and is_instance_valid(main):
+		for p in main.players:
+			var bt = p.get_node_or_null("Bot") if is_instance_valid(p) else null
+			if bt != null:
+				bt.queue_free()   # (releases its fake keys)
 		main.brawl = false
+		main.brawl_dmg = 1.0
 		main.reset_mods()
-		if state == "over":
+		if state == "over" or state == "setup":
 			main.paused = false
 		if main.has_meta("brawl_arena"):
 			main.remove_meta("brawl_arena")
@@ -376,15 +552,18 @@ func _on_hook(nm: String, d: Dictionary) -> void:
 			main.play_sfx("pillow_poof", at)
 			var lb = _last_by.get(sl, null)
 			_last_by.erase(sl)
-			if lb is Array and is_instance_valid(lb[0]) and _t - float(lb[1]) <= BONK_MEMORY:
+			if mode != "potato" and lb is Array and is_instance_valid(lb[0]) and _t - float(lb[1]) <= BONK_MEMORY:
 				var att2: Node = lb[0]
 				var asl := int(att2.slot)
-				bonks[asl] = int(bonks.get(asl, 0)) + 1
-				att2.score = int(bonks[asl])
+				if mode == "brawl":
+					bonks[asl] = int(bonks.get(asl, 0)) + 1
+					att2.score = int(bonks[asl])
 				if main.fx != null:
-					main.fx.text((att2 as Node3D).global_position + Vector3(0, 2.6, 0), "BONK! +1", att2.color, 1.2)
+					main.fx.text((att2 as Node3D).global_position + Vector3(0, 2.6, 0), "BONK! +1" if mode == "brawl" else "BONK!", att2.color, 1.2)
 				main.play_sfx("bonk_point", (att2 as Node3D).global_position)
 				main.emit_hook("brawl_bonk", {"by": att2, "target": p})
+			if p == holder:
+				_drop_bomb()
 		"respawn":
 			_place(p, _best_pad(p))
 
@@ -405,6 +584,249 @@ func _best_pad(me: Node) -> Vector3:
 			best_d = dmin
 			best = pad
 	return best
+
+
+func _living() -> Array:
+	var out: Array = []
+	for q in main.players:
+		if q.alive:
+			out.append(q)
+	return out
+
+
+# ------------------------------------------------------------------ modes
+
+## Build the mode's props in the arena (the bomb, the hill zone).
+func _mode_props() -> void:
+	if _bomb != null and is_instance_valid(_bomb):
+		_bomb.queue_free()
+	_bomb = null
+	if _hill != null and is_instance_valid(_hill):
+		_hill.queue_free()
+	_hill = null
+	var ms = main.mission
+	if mode == "potato":
+		_bomb = Node3D.new()
+		_bomb.name = "PotatoBomb"
+		ms.add_child(_bomb)
+		var ball := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.38
+		sm.height = 0.76
+		ball.mesh = sm
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("3c9a2a")
+		mat.emission_enabled = true
+		mat.emission = Color("7dff4f")
+		mat.emission_energy_multiplier = 0.6
+		ball.material_override = mat
+		ball.name = "Ball"
+		_bomb.add_child(ball)
+		var cap := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.08
+		cm.bottom_radius = 0.1
+		cm.height = 0.35
+		cap.mesh = cm
+		cap.position = Vector3(0.18, 0.55, 0)
+		cap.rotation_degrees = Vector3(0, 0, -25)
+		var fm := StandardMaterial3D.new()
+		fm.albedo_color = Color("ffd23f")
+		fm.emission_enabled = true
+		fm.emission = Color("ffb03a")
+		cap.material_override = fm
+		_bomb.add_child(cap)
+		_bomb_lbl = Label3D.new()
+		_bomb_lbl.font_size = 120
+		_bomb_lbl.outline_size = 24
+		_bomb_lbl.pixel_size = 0.01
+		_bomb_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_bomb_lbl.no_depth_test = true
+		_bomb_lbl.render_priority = 6
+		_bomb_lbl.outline_render_priority = 5
+		_bomb_lbl.modulate = Color("fff3a0")
+		_bomb_lbl.outline_modulate = Color(0.1, 0.07, 0.13)
+		_bomb_lbl.position = Vector3(0, 3.0, 0)   # well above the P#/BOT tag
+		_bomb.add_child(_bomb_lbl)
+		_bomb.visible = false
+	elif mode == "hill":
+		_hill = Node3D.new()
+		_hill.name = "SlopHill"
+		ms.add_child(_hill)
+		var box := MeshInstance3D.new()
+		box.name = "Zone"
+		box.mesh = BoxMesh.new()
+		_hill_mat = StandardMaterial3D.new()
+		_hill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_hill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_hill_mat.albedo_color = Color(1.0, 0.85, 0.25, 0.28)
+		box.material_override = _hill_mat
+		box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_hill.add_child(box)
+		var lbl := Label3D.new()
+		lbl.name = "Label"
+		lbl.text = "HILL"
+		lbl.font_size = 90
+		lbl.outline_size = 20
+		lbl.pixel_size = 0.01
+		lbl.modulate = Color("fff3a0")
+		lbl.outline_modulate = Color(0.1, 0.07, 0.13)
+		lbl.no_depth_test = true
+		_hill.add_child(lbl)
+		_place_hill()
+
+
+func hill_rect() -> Rect2:
+	var hs: Array = main.mission.get("hills") if main.mission.get("hills") is Array else []
+	if hs.is_empty():
+		return Rect2(12, 0, 6, 3)
+	return hs[_hill_i % hs.size()]
+
+
+func _place_hill() -> void:
+	if _hill == null:
+		return
+	var r := hill_rect()
+	_hill.position = Vector3(r.get_center().x, r.get_center().y, 0)
+	var box: MeshInstance3D = _hill.get_node("Zone")
+	(box.mesh as BoxMesh).size = Vector3(r.size.x, r.size.y, 2.4)
+	(_hill.get_node("Label") as Label3D).position = Vector3(0, r.size.y * 0.5 + 0.6, 0)
+
+
+func _hill_step(dt: float) -> void:
+	_hill_t -= dt
+	if _hill_t <= 0.0:
+		_hill_t = HILL_EVERY
+		_hill_i += 1
+		_place_hill()
+		var r := hill_rect()
+		if main.fx != null:
+			main.fx.text(Vector3(r.get_center().x, r.end.y + 1.5, 1), "THE HILL MOVED!", Color("fff3a0"), 1.4)
+		main.play_sfx("alarm")
+	var zone := hill_rect().grow(0.2)
+	var inside: Array = []
+	for q in main.players:
+		if q.alive and zone.has_point((q.bs_box() as Rect2).get_center()):
+			inside.append(q)
+	var col := Color(1.0, 0.85, 0.25, 0.28)
+	if inside.size() == 1:
+		var q = inside[0]
+		var sl := int(q.slot)
+		_hill_acc[sl] = float(_hill_acc.get(sl, 0.0)) + dt
+		var before := int(bonks.get(sl, 0))
+		bonks[sl] = int(floor(float(_hill_acc[sl])))
+		if int(bonks[sl]) > before:
+			main.play_sfx("coin", (q as Node3D).global_position)
+		_hill_owner = sl
+		col = Color(q.color.r, q.color.g, q.color.b, 0.42)
+	elif inside.size() > 1:
+		_hill_owner = -2
+		col = Color(0.8, 0.8, 0.85, 0.3)
+	else:
+		_hill_owner = -1
+	if _hill_mat != null:
+		_hill_mat.albedo_color = col
+
+
+func _potato_step(dt: float) -> void:
+	if holder == null or not is_instance_valid(holder) or not holder.alive:
+		holder = null
+		if _bomb != null:
+			_bomb.visible = false
+		_bomb_wait -= dt
+		if _bomb_wait <= 0.0:
+			var alive := _living()
+			if alive.size() >= 2:
+				holder = alive[randi() % alive.size()]
+				fuse = randf_range(9.0, 14.0)
+				_pass_cd = 1.0
+				main.play_sfx("alarm")
+				if main.fx != null:
+					main.fx.text((holder as Node3D).global_position + Vector3(0, 3.4, 0), "HOT POTATO!", Color("7dff4f"), 1.4)
+		return
+	fuse -= dt
+	_pass_cd -= dt
+	if _pass_cd <= 0.0:
+		var hb: Rect2 = (holder.bs_box() as Rect2).grow(0.25)
+		for q in main.players:
+			if q == holder or not q.alive:
+				continue
+			if hb.intersects(q.bs_box()):
+				holder = q
+				_pass_cd = 0.8
+				main.play_sfx("pickup", (q as Node3D).global_position)
+				if main.fx != null:
+					main.fx.text((q as Node3D).global_position + Vector3(0, 3.4, 0), "PASS!", q.color, 0.9)
+				break
+	if _bomb != null:
+		_bomb.visible = true
+		_bomb.global_position = (holder as Node3D).global_position + Vector3(0.55 * float(holder.facing), 1.0, 0.75)   # in the hand
+		var k := 1.0 + 0.25 * absf(sin(_t * (4.0 + 10.0 / maxf(fuse, 0.6))))
+		(_bomb.get_node("Ball") as Node3D).scale = Vector3.ONE * k
+		_bomb_lbl.position = Vector3(-0.55 * float(holder.facing), 3.0, 0)   # centred over the holder, above the tag
+		_bomb_lbl.text = str(int(ceil(fuse)))
+		_bomb_lbl.modulate = Color("ff5a7a") if fuse < 3.0 else Color("fff3a0")
+	if fuse <= 0.0:
+		_pop()
+
+
+## HOT POTATO: the holder pops; everyone else alive scores 1.
+func _pop() -> void:
+	var h = holder
+	holder = null
+	_bomb_wait = 2.5
+	pops += 1
+	if _bomb != null:
+		_bomb.visible = false
+	var at: Vector3 = (h as Node3D).global_position + Vector3(0, 1.0, 0.5)
+	if main.fx != null:
+		main.fx.goo(at, 24, Color("7dff4f"))
+		main.fx.text(at + Vector3(0, 2.2, 0), "SPLAT!", Color("7dff4f"), 1.4)
+	main.play_sfx("boom_m", at)
+	for q in main.players:
+		if q != h and q.alive:
+			bonks[int(q.slot)] = int(bonks.get(int(q.slot), 0)) + 1
+	if h.alive:
+		h.invuln = 0.0
+		h.hp = 1
+		h.bs_hit(1.0, at, "potato", null)   # pops them (the "down" hook adds the KO)
+
+
+func _drop_bomb() -> void:
+	holder = null
+	if _bomb != null and is_instance_valid(_bomb):
+		_bomb.visible = false
+
+
+## BOTS: where a bot should head in this mode (Vector2), or null = just fight.
+func bot_goal(p: Node) -> Variant:
+	if state != "play" or main == null:
+		return null
+	match mode:
+		"potato":
+			if holder == null or not is_instance_valid(holder):
+				return null
+			var hp3: Vector3 = (holder as Node3D).global_position
+			if holder == p:
+				var best = null
+				var bd := 1e9
+				for q in main.players:
+					if q == p or not q.alive:
+						continue
+					var dd: float = (q as Node3D).global_position.distance_to(hp3)
+					if dd < bd:
+						bd = dd
+						best = q
+				return Vector2((best as Node3D).global_position.x, (best as Node3D).global_position.y) if best != null else null
+			var me: Vector3 = (p as Node3D).global_position
+			var away := 3.0 if hp3.x > 15.0 else 27.0
+			if absf(me.x - hp3.x) > 9.0:
+				return Vector2(me.x, me.y)
+			return Vector2(away, me.y)
+		"hill":
+			var r := hill_rect()
+			return r.get_center()
+	return null
 
 
 # ------------------------------------------------------------------ crates + rides
@@ -537,29 +959,38 @@ func _clear_drops() -> void:
 
 # ------------------------------------------------------------------ screen
 
+func _tag(sl: int) -> String:
+	return "BOT" if bot_slots.has(sl) else "P%d" % (sl + 1)
+
+
 func _draw_ui() -> void:
 	if main == null or not is_instance_valid(main) or state == "build" or state == "awards":
 		return
 	var vs := _cv.get_viewport_rect().size
 	var f := UI.font_title()
 	var cx := vs.x * 0.5
+	var md: Dictionary = MODES[mode]
+	if state == "setup":
+		_draw_setup(vs, f)
+		return
 	if state == "intro" or state == "play":
 		var secs := int(ceil(t_left))
 		var col := Color("fff3a0") if secs > 10 else Color("ff5a7a")
 		var by := vs.y - 104.0   # bottom centre: the arena's floor, never over the action
-		UI.draw_rr(_cv, Rect2(cx - 120, by, 240, 92), Color(0.06, 0.08, 0.2, 0.8), 18)
-		UI.draw_text(_cv, f, Vector2(cx - 120, by + 56), "%d:%02d" % [int(secs / 60.0), secs % 60], 58, col, 10, HORIZONTAL_ALIGNMENT_CENTER, 240)
-		UI.draw_text(_cv, f, Vector2(cx - 160, by + 84), "FIRST TO %d BONKS" % WIN, 22, Color(1, 1, 1, 0.9), 6, HORIZONTAL_ALIGNMENT_CENTER, 320)
+		UI.draw_rr(_cv, Rect2(cx - 170, by, 340, 92), Color(0.06, 0.08, 0.2, 0.8), 18)
+		UI.draw_text(_cv, f, Vector2(cx - 170, by + 56), "%d:%02d" % [int(secs / 60.0), secs % 60], 58, col, 10, HORIZONTAL_ALIGNMENT_CENTER, 340)
+		UI.draw_text(_cv, f, Vector2(cx - 170, by + 84), "FIRST TO %d %s" % [int(md["win"]), str(md["word"])], 22, Color(1, 1, 1, 0.9), 6, HORIZONTAL_ALIGNMENT_CENTER, 340)
 		if state == "play" and _t < 0.9:
-			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.45), "BONK!", 120, Color("ff7a5a"), 16, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.45), "GO!" if mode != "brawl" else "BONK!", 120, Color("ff7a5a"), 16, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 		if state == "intro":
 			var nm := str(main.mission.get("subtitle"))
-			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.42), "PILLOW BRAWL!", 96, Color("fff3a0"), 14, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
-			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.42 + 70), nm, 48, Color("9ad7f5"), 10, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.40), str(md["name"]) + "!", 88, Color("fff3a0"), 14, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.40 + 64), nm, 44, Color("9ad7f5"), 10, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.40 + 112), str(md["tip"]), 34, Color.WHITE, 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 		return
 	# scoreboard
 	_cv.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.02, 0.08, 0.55))
-	var w := 760.0
+	var w := 820.0
 	var rows: Array = []
 	for p in main.players:
 		rows.append(p)
@@ -572,7 +1003,8 @@ func _draw_ui() -> void:
 	var hcol := Color("fff3a0")
 	if winners.size() == 1:
 		var wp = _player_of(int(winners[0]))
-		head = "P%d WINS!" % (int(winners[0]) + 1)
+		var ws := int(winners[0])
+		head = ("BOT %d WINS!" % (ws + 1)) if bot_slots.has(ws) else ("%s WINS!" % _tag(ws))
 		if wp != null:
 			hcol = wp.color
 	elif winners.size() > 1 and int(bonks.get(int(winners[0]), 0)) > 0:
@@ -584,23 +1016,60 @@ func _draw_ui() -> void:
 		var sl := int(p.slot)
 		var rr := Rect2(r.position.x + 40, y, w - 80, 62)
 		UI.draw_rr(_cv, rr, Color(1, 1, 1, 0.07), 14)
-		UI.draw_rr(_cv, Rect2(rr.position.x + 10, rr.position.y + 10, 42, 42), p.color, 10)
-		UI.draw_text(_cv, f, Vector2(rr.position.x + 10, rr.position.y + 42), "P%d" % (sl + 1), 24, Color.WHITE, 6, HORIZONTAL_ALIGNMENT_CENTER, 42)
+		UI.draw_rr(_cv, Rect2(rr.position.x + 10, rr.position.y + 10, 58, 42), p.color, 10)
+		UI.draw_text(_cv, f, Vector2(rr.position.x + 10, rr.position.y + 42), _tag(sl), 22, Color.WHITE, 6, HORIZONTAL_ALIGNMENT_CENTER, 58)
 		var crown := " ★" if winners.has(sl) and int(bonks.get(sl, 0)) > 0 else ""
-		UI.draw_text(_cv, f, Vector2(rr.position.x + 70, rr.position.y + 44), "%d BONKS%s" % [int(bonks.get(sl, 0)), crown], 36, p.color.lightened(0.2), 8)
-		UI.draw_text(_cv, f, Vector2(rr.position.x + 360, rr.position.y + 42), "got bonked %d" % int(kos.get(sl, 0)), 26, Color(1, 1, 1, 0.75), 6, HORIZONTAL_ALIGNMENT_RIGHT, rr.size.x - 380)
+		UI.draw_text(_cv, f, Vector2(rr.position.x + 86, rr.position.y + 44), "%d %s%s" % [int(bonks.get(sl, 0)), str(md["word"]), crown], 36, p.color.lightened(0.2), 8)
+		UI.draw_text(_cv, f, Vector2(rr.position.x + 380, rr.position.y + 42), "got poofed %d" % int(kos.get(sl, 0)), 26, Color(1, 1, 1, 0.75), 6, HORIZONTAL_ALIGNMENT_RIGHT, rr.size.x - 400)
 		y += 74
-	var mx := r.position.x + 40
-	var mw := (w - 80) / MENU.size()
+	var mx := r.position.x + 30
+	var mw := (w - 60) / MENU.size()
 	for i in MENU.size():
-		var br := Rect2(mx + i * mw + 8, r.end.y - 92, mw - 16, 60)
+		var br := Rect2(mx + i * mw + 6, r.end.y - 92, mw - 12, 60)
 		var on := i == menu_sel
 		UI.draw_rr(_cv, br, Color("ffd23f") if on else Color(1, 1, 1, 0.1), 14)
-		UI.draw_text(_cv, f, Vector2(br.position.x, br.position.y + 42), str(MENU[i][1]), 30, Color(0.08, 0.05, 0.12) if on else Color.WHITE, 0 if on else 6, HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
+		UI.draw_text(_cv, f, Vector2(br.position.x, br.position.y + 42), str(MENU[i][1]), 28, Color(0.08, 0.05, 0.12) if on else Color.WHITE, 0 if on else 6, HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
 	if _over_t >= 1.0:
-		var gx := cx - 120.0
+		var gx := cx - 140.0
 		gx += UI.draw_glyph(_cv, "ok", Vector2(gx, r.end.y + 34), 34) + 8
-		UI.draw_text(_cv, f, Vector2(gx, r.end.y + 46), "choose   ↑↓ move", 26, Color.WHITE, 6)
+		UI.draw_text(_cv, f, Vector2(gx, r.end.y + 46), "choose   ←→ move", 26, Color.WHITE, 6)
+
+
+func _draw_setup(vs: Vector2, f: Font) -> void:
+	_cv.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.05, 0.06, 0.16, 1.0 if not _is_ours() else 0.8))
+	var cx := vs.x * 0.5
+	UI.draw_text(_cv, f, Vector2(0, 130), "PILLOW BRAWL", 96, Color("fff3a0"), 14, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	var w := 900.0
+	var x0 := cx - w * 0.5
+	var y := 200.0
+	var ar: Array = load(ARENA_PATH).ARENAS
+	for i in SETUP_ROWS.size():
+		var row: String = SETUP_ROWS[i]
+		var on := i == setup_sel
+		var rr := Rect2(x0, y, w, 82)
+		UI.draw_rr(_cv, rr, Color("ffd23f") if on else Color(1, 1, 1, 0.08), 18)
+		var tc := Color(0.08, 0.05, 0.12) if on else Color.WHITE
+		var ol := 0 if on else 6
+		match row:
+			"mode":
+				UI.draw_text(_cv, f, Vector2(x0 + 30, y + 54), "MODE", 30, tc, ol)
+				UI.draw_text(_cv, f, Vector2(x0 + 220, y + 50), "◀  %s  ▶" % str(MODES[mode]["name"]), 36, tc, ol, HORIZONTAL_ALIGNMENT_CENTER, w - 250)
+				UI.draw_text(_cv, f, Vector2(x0, y + 120), str(MODES[mode]["tip"]), 28, Color("9ad7f5"), 6, HORIZONTAL_ALIGNMENT_CENTER, w)
+				y += 50
+			"arena":
+				UI.draw_text(_cv, f, Vector2(x0 + 30, y + 54), "ARENA", 30, tc, ol)
+				UI.draw_text(_cv, f, Vector2(x0 + 220, y + 50), "◀  %s  ▶" % str(ar[arena][0]), 36, tc, ol, HORIZONTAL_ALIGNMENT_CENTER, w - 250)
+			"bots":
+				UI.draw_text(_cv, f, Vector2(x0 + 30, y + 54), "+ BOTS", 30, tc, ol)
+				UI.draw_text(_cv, f, Vector2(x0 + 220, y + 50), "◀  %d  ▶   (%d heroes)" % [bots, humans.size() + bots], 36, tc, ol, HORIZONTAL_ALIGNMENT_CENTER, w - 250)
+			"start":
+				UI.draw_text(_cv, f, Vector2(x0, y + 56), "START!", 44, tc, ol, HORIZONTAL_ALIGNMENT_CENTER, w)
+			"back":
+				UI.draw_text(_cv, f, Vector2(x0, y + 54), "BACK", 32, tc, ol, HORIZONTAL_ALIGNMENT_CENTER, w)
+		y += 98
+	var gx := cx - 230.0
+	gx += UI.draw_glyph(_cv, "ok", Vector2(gx, y + 20), 34) + 8
+	UI.draw_text(_cv, f, Vector2(gx, y + 32), "pick   ↑↓ row   ←→ change", 26, Color.WHITE, 6)
 
 
 func _player_of(sl: int) -> Node:
@@ -608,14 +1077,3 @@ func _player_of(sl: int) -> Node:
 		if int(p.slot) == sl:
 			return p
 	return null
-
-
-## The title calls this when only one player joined the brawl lobby.
-static func need_friends(host: Node) -> void:
-	var l := UI.label("PILLOW BRAWL needs 2+ players: grab a friend (a pad or the keyboard)!", 34, Color("fff3a0"), 8)
-	l.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.position = Vector2(-700, -150)
-	l.size = Vector2(1400, 60)
-	host.add_child(l)
-	host.get_tree().create_timer(3.5).timeout.connect(l.queue_free)

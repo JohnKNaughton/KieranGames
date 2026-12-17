@@ -249,7 +249,7 @@ func _ship() -> void:
 	Kit.barrel(self, 421.3, SHIP_Y)
 	Kit.label(self, "S.S. MIRACLE SLOP", 404.0, DECK_Y + 3.2, 2.2, Color("f4ead2"))
 	Kit.label(self, "AIR POCKET\n(SMELLS LIKE SLOP)", 362.0, SHIP_Y + 6.2, -3.8, Color("ffd23f")).font_size = 40
-	Kit.label(self, "CARGO HOLD", 430.0, SHIP_Y + 7.4, -3.8, Color("ff7a5a"))
+	Kit.label(self, "CARGO HOLD", 430.0, SHIP_Y + 5.6, -2.6, Color("ff7a5a"))
 
 
 func _drop() -> void:
@@ -466,7 +466,13 @@ func _grottos() -> void:
 	# under it: tall rides only collide with their lower 3.2 m), Glimmer's curtain room sits
 	# 3.8 up for the same reason (spare subs swim through the abyss).
 	D.t_grotto(self, "octavia", 354.0, SHIP_Y, "shaft", {"h": 5.6})
-	D.t_grotto(self, "glimmer", 604.0, -90.0, "curtain", {"h": 3.8})
+	var gl := D.t_grotto(self, "glimmer", 604.0, -90.0, "curtain", {"h": 3.8})
+	# QA: swimmers over Glimmer's roof vanished behind its front trim. Fade the house shell
+	# while a hero is up at roof height outside the room (inside the room it stays solid).
+	if gl != null:
+		var rf := RoofFade.new()
+		rf.g = gl
+		add_child(rf)
 
 
 func _cams() -> void:
@@ -669,3 +675,40 @@ func on_begin() -> void:
 		main.mods["enemy_hp"] = 1.5
 		main.mods["enemy_speed"] = 1.15
 		main.mods["enemy_fire_rate"] = 1.2
+
+
+## fades a grotto's house shell while a hero is near its roof but not inside the room
+class RoofFade extends Node:
+	var g: Node3D
+	var _geo: Array = []
+	var _a := 0.0
+
+	func _physics_process(delta: float) -> void:
+		if g == null or not is_instance_valid(g):
+			return
+		var room = g.get("room")
+		if not (room is Rect2):
+			return
+		var r: Rect2 = room
+		var main := get_tree().get_first_node_in_group("bs_main")
+		if main == null:
+			return
+		var near := false
+		var roof := Rect2(r.position.x - 1.2, r.end.y - 0.6, r.size.x + 2.4, 3.2)
+		for p in main.living_players():
+			var pp: Vector3 = (p as Node3D).global_position
+			var c := Vector2(pp.x, pp.y + 0.9)
+			if roof.has_point(c) and not r.has_point(c):
+				near = true
+		var want := 0.65 if near else 0.0
+		if is_equal_approx(want, _a) and (want == 0.0):
+			return
+		_a = move_toward(_a, want, delta * 3.0)
+		if _geo.is_empty():
+			var st := g.get_node_or_null("Static")
+			if st != null:
+				for gi in st.find_children("*", "GeometryInstance3D", true, false):
+					_geo.append(gi)
+		for gi in _geo:
+			if is_instance_valid(gi):
+				(gi as GeometryInstance3D).transparency = _a

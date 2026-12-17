@@ -550,7 +550,7 @@ class Podium:
 				model = H.build(str(p.get("hero", "")), p.get("color", Color.WHITE) if p.get("color") is Color else Color.WHITE)
 			if model != null:
 				model.position = Vector3(x, h, 0.1)
-				model.rotation.y = -0.25 * signf(x) if absf(x) > 0.1 else 0.0
+				model.rotation.y = 1.1   # a strong 3/4 turn: the raised blaster swings out to the side, clear of the face
 				root.add_child(model)
 			heroes[i] = model
 		overlay = Control.new()
@@ -689,9 +689,9 @@ class Podium:
 			for a in aw:
 				y += 40.0 * s
 				_trophy(ci, Vector2(cr.position.x + 30.0 * s, y - 12.0 * s), 15.0 * s)
-				UI.draw_text(ci, f, Vector2(cr.position.x + 52.0 * s, y), str(a["name"]), int(30 * s), GOLD, int(6 * s), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 60.0 * s)
+				UI.draw_text(ci, f, Vector2(cr.position.x + 60.0 * s, y), str(a["name"]), int(30 * s), GOLD, int(6 * s), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 68.0 * s)
 				y += 30.0 * s
-				UI.draw_text(ci, UI.font_regular(), Vector2(cr.position.x + 52.0 * s, y), str(a["blurb"]), int(20 * s), Color(1, 1, 1, 0.85), int(4 * s), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 60.0 * s)
+				UI.draw_text(ci, UI.font_regular(), Vector2(cr.position.x + 60.0 * s, y), str(a["blurb"]), int(20 * s), Color(1, 1, 1, 0.85), int(4 * s), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 68.0 * s)
 			y += 40.0 * s
 			UI.draw_text(ci, UI.font_regular(), Vector2(cr.position.x, y), str(lines[i]), int(21 * s), Color("9ad7f5"), int(4 * s), HORIZONTAL_ALIGNMENT_CENTER, cr.size.x)
 		for c in _conf:
