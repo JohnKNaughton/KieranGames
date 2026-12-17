@@ -91,8 +91,7 @@ static func run(t) -> void:
 	var main: Node = t.main
 	var real_path := SAVE.path
 	SAVE.path = "user://bioslop_inputtest.json"
-	if FileAccess.file_exists(SAVE.path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE.path))
+	SAVE.erase_files()   # file + .tmp + .bak (RIDES QA5: the save keeps a backup)
 	var meta_old := ""
 	if ResourceLoader.exists(META):
 		meta_old = load(META).path
@@ -140,8 +139,7 @@ static func run(t) -> void:
 		load(META).reset()
 		load(META).path = meta_old
 		load(META).reload_profile()
-	if FileAccess.file_exists(SAVE.path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE.path))
+	SAVE.erase_files()   # file + .tmp + .bak (RIDES QA5: the save keeps a backup)
 	SAVE.path = real_path
 
 

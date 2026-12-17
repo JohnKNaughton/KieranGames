@@ -410,6 +410,9 @@ func _held_step(delta: float) -> void:
 	crouching = false
 	_combat()
 	_touch_damage()
+	if not is_instance_valid(held_by):   # a touch hit can drop the hold (and kill) mid-step
+		held_by = null
+		return
 	var hp_name = held_by.get("hold_pose")
 	state = String(hp_name) if hp_name != null else "hang"
 	if _hurt_t > 0.0:

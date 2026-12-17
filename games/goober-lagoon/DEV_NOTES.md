@@ -92,6 +92,17 @@ Each brief is self-contained. Include:
 - Old Rudder can carry two extras at once: the veggie sidecar (veggie_rescue_sidecar.gd, one side) and an adopted cat on deck (cats_adopt.gd, visual only, no colliders).
 
 ## State on 2026-12-17 (overnight)
+- Shipped build 7 (commit 6157a1e). All suites green on the exact build: bs 2206/0, and the Goober suites have the same counts as before.
+  - What build 7 adds (QA round 4, fun and pacing; `scratchpad/qa4/QA_REPORT4.md`):
+    - The M6 Slop finale is on foot, after a spit-out from the mech.
+    - Bathysphere, Station Eye, Moonie and Munch are fairer.
+    - Mini-arenas get second batches for 3-4 heroes.
+    - The M2 Gulper chase is longer, and the M2 Drop spawns foes in view.
+    - The M3 climb and rocket ending have foes.
+    - A grotto visit holds the camera for at most 10 s (30 s while chatting).
+    - The cloche roof loop is fixed.
+    - The GO arrow points up and down.
+  - In dev, NOT in build 7: the bs_player `_held_step` null check after `_touch_damage` (a zip hero killed by a touch), and possibly BOTS' latest jet-pod and shaft-escape edits in bs_bot. These go into build 8.
 - Shipped build 6 (commit 9599590): all suites green on the exact build (bs 2181/0, core alone 165/0, Goober suites same counts as build 5).
   - What build 6 adds (QA round 3, `scratchpad/qa3/QA_REPORT3.md`):
     - Score pops and every world word avoid tags and the HUD band.

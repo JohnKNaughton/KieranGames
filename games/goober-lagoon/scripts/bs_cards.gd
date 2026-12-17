@@ -337,7 +337,7 @@ func _group_input() -> void:
 			var s := ""
 			for i in e["letters"]:
 				s += LETTERS[int(i)]
-			names.append(s)
+			names.append(SAVE.clean_name(s))   # "   " -> "???"
 		_end(names)
 
 
@@ -374,7 +374,7 @@ func entered_name() -> String:
 	var s := ""
 	for i in data.get("letters", []):
 		s += LETTERS[int(i)]
-	return s
+	return SAVE.clean_name(s)   # "   " -> "???"
 
 
 func _sfx(id: String) -> void:

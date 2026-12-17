@@ -23,25 +23,66 @@ static func defaults() -> Dictionary:
 	return {"version": 2, "unlocked": 1, "scores": [], "runs": [], "party": [], "diff": "easy"}
 
 
+## A JSON number (or numeric string) as an int; anything else (null, {}, [], "abc") is `def`.
+static func _int(v, def: int) -> int:
+	if v is int or v is float:
+		return int(v)
+	if v is String and (v as String).is_valid_float():
+		return int(float(v))
+	return def
+
+
+static func _float(v, def: float) -> float:
+	if v is int or v is float:
+		return float(v)
+	if v is String and (v as String).is_valid_float():
+		return float(v)
+	return def
+
+
+## A display string; null / objects / arrays become `def` (no "<null>" or "{...}" on the boards).
+static func _str(v, def: String) -> String:
+	if v is String or v is StringName or v is int or v is float or v is bool:
+		return str(v)
+	return def
+
+
+## Initials: blank ("   ") or junk becomes "???".
+static func clean_name(v) -> String:
+	var nm := _str(v, "").strip_edges().substr(0, 3)
+	return "???" if nm == "" else nm
+
+
+## The first readable save: the file, then a finished temp (a kill between the two renames),
+## then the backup.
+static func _read_raw():
+	for p in [path, path + ".tmp", path + ".bak"]:
+		if not FileAccess.file_exists(p):
+			continue
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			continue
+		var raw = JSON.parse_string(f.get_as_text())
+		f.close()
+		if raw is Dictionary:
+			return raw
+	return null
+
+
 static func load_data() -> Dictionary:
 	var d := defaults()
-	if not FileAccess.file_exists(path):
-		return d
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return d
-	var raw = JSON.parse_string(f.get_as_text())
-	f.close()
+	var raw = _read_raw()
 	if not (raw is Dictionary):
 		return d
 	var src: Dictionary = raw
-	d["unlocked"] = clampi(int(src.get("unlocked", 1)), 1, MISSIONS)
+	d["unlocked"] = clampi(_int(src.get("unlocked", 1), 1), 1, MISSIONS)
 	var sc: Array = []
 	if src.get("scores", []) is Array:
 		for e in src.get("scores", []):
 			if e is Dictionary:
-				sc.append({"name": str(e.get("name", "???")).substr(0, 3), "score": int(e.get("score", 0)),
-					"mission": int(e.get("mission", 1)), "diff": str(e.get("diff", "easy"))})
+				sc.append({"name": clean_name(e.get("name", "???")), "score": _int(e.get("score", 0), 0),
+					"mission": clampi(_int(e.get("mission", 1), 1), 1, MISSIONS),
+					"diff": "arcade" if _str(e.get("diff", "easy"), "easy") == "arcade" else "easy"})
 	sc.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["score"]) > int(b["score"]))
 	d["scores"] = sc.slice(0, TOP)
 	var runs: Array = []
@@ -52,24 +93,50 @@ static func load_data() -> Dictionary:
 	runs.sort_custom(_run_better)
 	d["runs"] = runs.slice(0, TOP_RUNS)
 	if src.get("party", []) is Array:
-		d["party"] = src.get("party", [])
-	d["diff"] = "arcade" if str(src.get("diff", "easy")) == "arcade" else "easy"
+		var keep: Array = []
+		for e in src.get("party", []):
+			if e is Dictionary:
+				keep.append({"slot": _int(e.get("slot", 0), 0), "hero": _str(e.get("hero", ""), "")})
+		d["party"] = keep
+	d["diff"] = "arcade" if _str(src.get("diff", "easy"), "easy") == "arcade" else "easy"
 	return d
 
 
+## Write the temp, move the old file to .bak, move the temp in. A hard kill at any point leaves
+## a readable file, temp or backup (load_data tries them in that order). If the swap fails
+## (Windows: a file held open), write in place like bs_grotto._save.
 static func save_data(d: Dictionary) -> bool:
+	var txt := JSON.stringify(d, "\t")
 	var tmp := path + ".tmp"
+	var bak := path + ".bak"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f == null:
+	if f != null:
+		f.store_string(txt)
+		f.close()
+		var dir := DirAccess.open(path.get_base_dir())
+		if dir != null:
+			var moved := true
+			if FileAccess.file_exists(path):
+				if FileAccess.file_exists(bak):
+					dir.remove(bak.get_file())
+				moved = dir.rename(path.get_file(), bak.get_file()) == OK
+			if moved and dir.rename(tmp.get_file(), path.get_file()) == OK:
+				return true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	var w := FileAccess.open(path, FileAccess.WRITE)
+	if w == null:
 		return false
-	f.store_string(JSON.stringify(d, "\t"))
-	f.close()
-	var dir := DirAccess.open(path.get_base_dir())
-	if dir == null:
-		return false
-	if FileAccess.file_exists(path):
-		dir.remove(path.get_file())
-	return dir.rename(tmp.get_file(), path.get_file()) == OK
+	w.store_string(txt)
+	w.close()
+	return true
+
+
+## Deletes the file, its temp and its backup (tests and resets: removing only `path` would let
+## load_data fall back to the .bak).
+static func erase_files() -> void:
+	for p in [path, path + ".tmp", path + ".bak"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 
 
 static func unlocked() -> int:
@@ -88,16 +155,16 @@ static func unlock(n_mission: int) -> void:
 static func _clean_run(e: Dictionary) -> Dictionary:
 	var names: Array = []
 	for n in (e.get("names", []) if e.get("names", []) is Array else []):
-		names.append(str(n).substr(0, 3))
+		names.append(clean_name(n))
 	var heroes: Array = []
 	for h in (e.get("heroes", []) if e.get("heroes", []) is Array else []):
-		heroes.append(str(h))
+		heroes.append(_str(h, ""))
 	var slots: Array = []
 	for sl in (e.get("slots", []) if e.get("slots", []) is Array else []):
-		slots.append(int(sl))
-	return {"names": names, "heroes": heroes, "slots": slots, "deaths": int(e.get("deaths", 0)),
-		"score": int(e.get("score", 0)), "time": float(e.get("time", 0.0)),
-		"diff": "arcade" if str(e.get("diff", "easy")) == "arcade" else "easy", "date": int(e.get("date", 0))}
+		slots.append(_int(sl, 0))
+	return {"names": names, "heroes": heroes, "slots": slots, "deaths": _int(e.get("deaths", 0), 0),
+		"score": _int(e.get("score", 0), 0), "time": _float(e.get("time", 0.0), 0.0),
+		"diff": "arcade" if _str(e.get("diff", "easy"), "easy") == "arcade" else "easy", "date": _int(e.get("date", 0), 0)}
 
 
 ## Sort order for best runs: fewest deaths, then higher score, then faster.
@@ -159,7 +226,7 @@ static func is_high(score: int) -> bool:
 static func add_score(nm: String, score: int, mission: int, diff: String) -> int:
 	var d := load_data()
 	var sc: Array = d["scores"]
-	var e := {"name": nm.substr(0, 3), "score": score, "mission": mission, "diff": diff}
+	var e := {"name": clean_name(nm), "score": score, "mission": mission, "diff": diff}
 	var at := sc.size()
 	for i in sc.size():
 		if score > int(sc[i]["score"]):

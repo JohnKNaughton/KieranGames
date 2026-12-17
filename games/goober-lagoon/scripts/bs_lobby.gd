@@ -19,6 +19,7 @@ const FALLBACK_ROSTER := [
 	{"id": "mop", "name": "Mop", "blurb": "Placeholder hero. Cleans up slop for a living."},
 ]
 const COUNTDOWN := 1.6
+const LOST_GRACE := 4.0   # s an unplugged pad keeps its slot (its pad, or any new pad, can reclaim it) before it's dropped
 
 var pads                      # bs_pause.gd Pads (set by the flow)
 var flow                      # bs_title.gd (for sounds), may be null
@@ -129,9 +130,37 @@ func joined() -> Array:
 	return out
 
 
+## P1 duties (difficulty, ...): the first joined slot whose pad is still here.
 func lead_slot() -> int:
 	var j := joined()
+	for i in j:
+		if not _is_lost(int(i)):
+			return int(i)
 	return -1 if j.is_empty() else int(j[0])
+
+
+## The slot's pad is unplugged right now.
+func _is_lost(i: int) -> bool:
+	return slots[i] != null and pads != null and not pads.connected(int(slots[i]["device"]))
+
+
+## Unplugged pads: a grace period, then the slot is dropped, so nobody can block the lobby
+## (start or back) with a dead pad.
+func _check_lost(delta: float) -> void:
+	var dropped := false
+	for i in 4:
+		if slots[i] == null:
+			continue
+		if _is_lost(i):
+			slots[i]["lost"] = float(slots[i].get("lost", 0.0)) + delta
+			if float(slots[i]["lost"]) > LOST_GRACE:
+				_drop(i)
+				dropped = true
+		else:
+			slots[i]["lost"] = 0.0
+	if dropped:
+		_layout()
+		start_t = COUNTDOWN if _all_ready() else -1.0
 
 
 func party() -> Array:
@@ -163,6 +192,15 @@ func slot_of_device(d: int) -> int:
 func join(d: int) -> int:
 	if slot_of_device(d) != -1:
 		return slot_of_device(d)
+	start_t = -1.0   # a new player mid-countdown: let them pick and ready first
+	# a pad that came back under a new id (or any pad) reclaims an unplugged slot first
+	for i in 4:
+		if slots[i] != null and _is_lost(i):
+			slots[i]["device"] = d
+			slots[i]["lost"] = 0.0
+			slots[i]["ready"] = false
+			_say("ui_ok")
+			return i
 	for i in 4:
 		if slots[i] == null:
 			var hi := 0
@@ -262,12 +300,21 @@ func _process(delta: float) -> void:
 				if m.has_method("pose"):
 					m.pose("win" if s["ready"] else "idle", _t, Vector2.RIGHT)
 	if pads != null:
+		_check_lost(delta)
 		_input_tick()
 	if start_t >= 0.0:
 		start_t -= delta
 		if start_t < 0.0:
 			_finish()
 	queue_redraw()
+
+
+## Nobody joined, or every joined pad is unplugged: any device may back out.
+func _all_lost() -> bool:
+	for i in joined():
+		if not _is_lost(int(i)):
+			return false
+	return true
 
 
 func _all_ready() -> bool:
@@ -288,7 +335,7 @@ func _input_tick() -> void:
 			if pads.p(di, "ok"):
 				pads.eat(di, "ok")
 				join(di)
-			elif pads.p(di, "back") and joined().is_empty():
+			elif pads.p(di, "back") and _all_lost():
 				pads.eat(di, "back")
 				_say("ui_back")
 				back.emit()
@@ -404,6 +451,9 @@ func _draw_card(i: int, r: Rect2) -> void:
 	draw_style_box(sb, r)
 	var f := UI.font_title()
 	UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 50), "P%d" % (i + 1), 44, col, 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	if s != null and _is_lost(i):
+		var la := 0.6 + 0.4 * sin(_t * 6.0)
+		UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 92), "PAD LOST!", 30, Color(Color("ff5a5a"), la), 8, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	if s == null:
 		var a := 0.55 + 0.45 * sin(_t * 5.0)   # all open slots pulse together (no uneven dimming)
 		UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 270), "PRESS ✕", 40, Color(1, 1, 1, a), 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)

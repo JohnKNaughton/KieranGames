@@ -63,8 +63,18 @@ func _ensure_pads() -> void:
 		_own_pads = true
 
 
+## Who may drive this screen: CORE's main.menu_devices() (the captured devices still
+## plugged in, else every connected pad + the keyboard), so an unplugged party pad can
+## never lock JARS EARNED or the mutator picker (QA5 L-2 / L-3).
+func _devs() -> Array:
+	var m = get_tree().get_first_node_in_group("bs_main") if is_inside_tree() else null
+	if m != null and is_instance_valid(m) and m.has_method("menu_devices"):
+		return m.menu_devices(devices)
+	return devices
+
+
 func _ok() -> bool:
-	return pads.any_p("ok", devices) != -99
+	return pads.any_p("ok", _devs()) != -99
 
 
 # ================================================================== JARS EARNED
@@ -225,14 +235,14 @@ func jar_mul() -> float:
 
 
 func _tick_picker(_delta: float) -> void:
-	if pads.any_p("back", devices) != -99:
+	if pads.any_p("back", _devs()) != -99:
 		_sfx("ui_back")
 		visible = false
 		mode = ""
 		finished.emit("picker", null)
 		return
 	var rows := rows_of(sel_col)
-	if pads.any_p("up", devices) != -99:
+	if pads.any_p("up", _devs()) != -99:
 		if on_start:
 			on_start = false
 			sel_row = maxi(0, rows_of(sel_col).size() - 1)
@@ -242,14 +252,14 @@ func _tick_picker(_delta: float) -> void:
 		else:
 			sel_row = maxi(0, sel_row - 1)
 		_sfx("ui_move")
-	elif pads.any_p("down", devices) != -99:
+	elif pads.any_p("down", _devs()) != -99:
 		if not on_start:
 			if sel_row >= rows.size() - 1:
 				on_start = true
 			else:
 				sel_row += 1
 		_sfx("ui_move")
-	elif (pads.any_p("left", devices) != -99 or pads.any_p("right", devices) != -99) and not on_start:
+	elif (pads.any_p("left", _devs()) != -99 or pads.any_p("right", _devs()) != -99) and not on_start:
 		var oc := 1 - sel_col
 		if not rows_of(oc).is_empty():
 			sel_col = oc

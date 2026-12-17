@@ -951,7 +951,10 @@ func _scratch_saves() -> void:
 	if ResourceLoader.exists(P_SAVE):
 		var S = load(P_SAVE)
 		S.path = "user://bioslop_%s.json" % tag
-		_saves.append(S.path)
+		# bs_save keeps .bak/.tmp and loads fall back to them: clear all three (a reused PID's
+		# leftovers too), or a deleted scratch save "comes back" from its .bak between bot runs
+		S.erase_files()
+		_saves.append_array([S.path, S.path + ".tmp", S.path + ".bak"])
 	if ResourceLoader.exists(P_META):
 		var M = load(P_META)
 		M.path = "user://bioslop_meta_%s.json" % tag
@@ -962,15 +965,19 @@ func _scratch_saves() -> void:
 		var H = load(P_HATS)
 		H.save_path = "user://bioslop_hats_%s.json" % tag
 		H.reload_save()
-		_saves.append_array([H.save_path, H.save_path + ".tmp"])
+		_saves.append_array([H.save_path, H.save_path + ".tmp", H.save_path + ".bak"])
 	if ResourceLoader.exists(P_GROTTO):
 		var G = load(P_GROTTO)
 		G.save_path = "user://bioslop_friends_%s.json" % tag
 		G.reload_save()
-		_saves.append_array([G.save_path, G.save_path + ".tmp"])
+		_saves.append_array([G.save_path, G.save_path + ".tmp", G.save_path + ".bak"])
 
 
 func _drop_saves() -> void:
+	if ResourceLoader.exists(P_SAVE):
+		var S = load(P_SAVE)
+		if str(S.path).contains("PLAYTEST_"):
+			S.erase_files()   # only ever our scratch file, never the real save
 	for f in _saves:
 		var p := str(f)
 		if FileAccess.file_exists(p):

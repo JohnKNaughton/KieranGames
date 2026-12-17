@@ -23,6 +23,7 @@ const PAUSE = preload("res://scripts/bs_pause.gd")
 const SLOT_COLORS := [Color("ff5a5a"), Color("4fa3ff"), Color("5ed46a"), Color("ffd23f")]
 const CARD := Vector2(290, 450)   # TV-readable text (QA3): wider + taller cards
 const AUTO_LOCK := 20.0
+const IDLE_TIMEOUT := 30.0   # nobody pressed anything: everyone's current pick locks in (like the dare card's TIMEOUT)
 const TAG_COL := {"bullet": Color("ffb03a"), "defence": Color("6ad0ff"), "coop": Color("ff7ad9"), "chaos": Color("b07aff"),
 	"grenade": Color("7dff4f"), "vehicle": Color("c0c0d0"), "move": Color("5ed4c0"), "captive": Color("ffd23f"),
 	"spicy": Color("ff3b3b"), "draft": Color("f4efe2"), "fusion": Color("ffd23f")}
@@ -285,6 +286,9 @@ func _step_vote(delta: float) -> void:
 		if _lock_t > AUTO_LOCK:
 			for v in voters:
 				v["locked"] = true
+	elif _st > IDLE_TIMEOUT:
+		for v in voters:
+			v["locked"] = true   # an idle couch: the highlighted snacks win, the run goes on
 	var all := true
 	for v in voters:
 		if not bool(v["locked"]):

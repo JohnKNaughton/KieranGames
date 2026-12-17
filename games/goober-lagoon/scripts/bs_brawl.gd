@@ -366,17 +366,29 @@ func _physics_process(dt: float) -> void:
 		end_round()
 
 
+## Who drives the setup screen / scoreboard: the humans' devices still present, else
+## (QA5 L-4/L-5: their pads unplugged) any plugged-in pad plus the keyboard (main.menu_devices).
 func _devs() -> Array:
 	var devs: Array = []
 	for e in humans:
 		devs.append(int(e.get("device", -1)))
 	if devs.is_empty():
 		devs.append(-1)
+	if main != null and is_instance_valid(main) and main.has_method("menu_devices"):
+		return main.menu_devices(devs)
 	return devs
 
 
 func _process(delta: float) -> void:
 	pads.poll(delta)
+	# the flow's pause menu is up (it lives on a lower layer): hide our screens and leave
+	# the input to it (QA5: the setup screen covered the menu and read the same keys)
+	var sh = main.get("shell") if main != null and is_instance_valid(main) else null
+	var flow_paused: bool = sh != null and is_instance_valid(sh) and str(sh.get("state")) == "paused"
+	if _ui != null:
+		_ui.visible = not flow_paused
+	if flow_paused:
+		return
 	if _cv != null and (state == "intro" or state == "play"):
 		var tvs := _cv.get_viewport_rect().size
 		timer_a = move_toward(timer_a, 0.3 if timer_blocked(timer_rect(tvs), tvs) else 1.0, 0.08)   # per frame: hitstop scales delta
@@ -1035,9 +1047,9 @@ func _crate_step(dt: float) -> void:
 			_drop_crate()
 	var keep: Array = []
 	for c in _crates:
+		if not is_instance_valid(c["n"]):
+			continue   # (a restart freed the arena under it: QA5 P-7a; never assign a freed one typed)
 		var n: Node3D = c["n"]
-		if not is_instance_valid(n):
-			continue
 		var pos := n.global_position
 		var nxt := pos + Vector3(0, -2.6 * dt, 0)
 		n.rotation.z = sin(_t * 2.0 + float(c["ph"])) * 0.15
@@ -1217,7 +1229,7 @@ func _draw_ui() -> void:
 		if state == "play" and _t < 0.9:
 			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.45), "GO!" if mode != "brawl" else "BONK!", 120, Color("ff7a5a"), 16, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 		if state == "intro":
-			var nm := str(main.mission.get("subtitle"))
+			var nm := str(main.mission.get("subtitle")) if main.mission != null and is_instance_valid(main.mission) else ""   # (QA5 P-7b: quit mid-intro)
 			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.40), str(md["name"]) + "!", 88, Color("fff3a0"), 14, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.40 + 64), nm, 44, Color("9ad7f5"), 10, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.40 + 112), str(md["tip"]), 34, Color.WHITE, 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)

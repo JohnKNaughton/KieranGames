@@ -305,6 +305,8 @@ func _on_lobby_done(p: Array, diff: String) -> void:
 		_new_run(0)
 		run_live = false
 		_set_state("run")
+		if ResourceLoader.exists(DARES_PATH):
+			load(DARES_PATH).reset(main)   # QA5 S-2: no campaign dare follows into the brawl
 		load("res://scripts/bs_brawl.gd").start(main, p, 0, true)
 		return
 	var meta = _meta()
@@ -397,7 +399,9 @@ func end_run(then: Callable, quit_world := false) -> void:
 	var meta = _meta()
 	var live := run_live
 	run_live = false
+	_run_serial += 1
 	_pending_draft = ""
+	_close_run_overlays()
 	var res := {}
 	if live and meta != null and main != null and is_instance_valid(main):
 		res = meta.end_run(main)
@@ -444,18 +448,47 @@ func open_draft(kind: String, then: Callable = Callable()) -> void:
 		then.call()
 
 
-func _on_mission_begun(_idx: int = 0) -> void:
-	# the MISSION START banner plays out first: the snack draft / dare card never open over it (QA)
-	var guard := 0
-	while run_live and cards != null and is_instance_valid(cards) and cards.visible and str(cards.kind) == "mission_start" and guard < 600:
+## Waits while the MISSION START banner or the pause menu is up (QA5 S-1: the draft / dare
+## must never open under or over the pause menu). Returns false if a run ended meanwhile.
+func _wait_overlays_clear() -> bool:
+	var live_id := _run_serial
+	while live_id == _run_serial:   # (a pause can last as long as it likes; end_run stops the wait)
+		var banner: bool = cards != null and is_instance_valid(cards) and cards.visible and str(cards.kind) == "mission_start"
+		var paused: bool = pause != null and is_instance_valid(pause) and pause.visible
+		if not banner and not paused:
+			break
 		await get_tree().process_frame
-		guard += 1
+	return live_id == _run_serial
+
+
+func _on_mission_begun(_idx: int = 0) -> void:
+	# the MISSION START banner (and any pause menu) clears first: the snack draft / dare card never open over it (QA)
+	if not await _wait_overlays_clear():
+		return
 	if _pending_draft != "" and run_live:
 		var k := _pending_draft
 		_pending_draft = ""
-		open_draft(k, offer_dare)   # DARES: the dare card right after the snack draft
+		var sid := _run_serial
+		open_draft(k, func() -> void:
+			if run_live and sid == _run_serial:
+				offer_dare())   # DARES: the dare card right after the snack draft (not if the run ended under it)
 	elif run_live:
 		offer_dare()
+
+
+var _run_serial := 0   # bumped when a run ends: stale waits for the draft / dare give up
+
+
+## Quit / game over / ending: close an open snack draft or dare card (they'd otherwise sit
+## over JARS EARNED and the title) and drop the live dare tracker (QA5 S-1 / S-2).
+func _close_run_overlays() -> void:
+	if draft != null and is_instance_valid(draft) and draft.has_method("_close"):
+		draft._close()
+	if dare_card != null and is_instance_valid(dare_card) and dare_card.has_method("_close"):
+		dare_card.set("accepted", false)
+		dare_card._close()
+	if main != null and is_instance_valid(main) and ResourceLoader.exists(DARES_PATH):
+		load(DARES_PATH).reset(main)
 
 
 ## DARES: one optional dare card per mission (bs_dares.gd votes, tracks and pays it).
@@ -466,6 +499,8 @@ func offer_dare() -> void:
 		return
 	if main.has_meta("bs_test") and not main.has_meta("bs_dares_test"):
 		return   # other suites' scripted runs don't stop for a vote (bs_steps_dares opts in)
+	if not await _wait_overlays_clear():
+		return
 	var card = load(DARES_PATH).offer(main, {"pads": pads})
 	if card == null:
 		return
@@ -516,6 +551,19 @@ func back_to_goober() -> void:
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
+## CORE (QA5): who may open / steer the pause menu: in PILLOW BRAWL the brawl's own humans,
+## else the party; either way through main.menu_devices, so with their pads unplugged any
+## present pad or the keyboard can still pause.
+func _pause_devices() -> Array:
+	var br = get_tree().get_first_node_in_group("bs_brawl")
+	if br != null and is_instance_valid(br) and br.has_method("_devs"):
+		return br._devs()
+	var devs := _party_devices()
+	if main != null and is_instance_valid(main) and main.has_method("menu_devices"):
+		return main.menu_devices(devs)
+	return devs
+
+
 func _party_devices() -> Array:
 	var out: Array = []
 	var src: Array = party
@@ -550,7 +598,7 @@ func _process(delta: float) -> void:
 				_set_state("title")
 		"run":
 			if not cards.visible or cards.kind == "mission_start":
-				var d: int = pads.any_p("pause", _party_devices())
+				var d: int = pads.any_p("pause", _pause_devices())
 				if d != -99:
 					_open_pause(d)
 	if screen.visible:
@@ -625,11 +673,14 @@ func _open_pause(device: int) -> void:
 	if main != null and "paused" in main:
 		main.paused = true
 	pause.snack_lines = PAUSE.owned_snacks(main)
-	var pdevs := _party_devices()
+	var pdevs := _pause_devices()
 	if not pdevs.has(-1):
 		pdevs.append(-1)   # the keyboard can always steer the pause menu (a pad may be unplugged)
 	pause.open(device, slot, pdevs)
 	pads.eat(device, "back")   # keyboard Esc is both pause and back: don't resume on the same press
+	for d2 in pads.cur.keys():   # CORE (QA5 P-1): a 2nd pause on the same frame doesn't close it again
+		pads.eat(int(d2), "pause")
+		pads.eat(int(d2), "back")
 	sfx("ui_ok")
 	_set_state("paused")
 
@@ -645,7 +696,13 @@ func _on_pause_chosen(id: String) -> void:
 		"restart":
 			cards.hide_card()
 			_set_state("run")
-			if main.has_method("restart_mission"):
+			var br = get_tree().get_first_node_in_group("bs_brawl")
+			if br != null and is_instance_valid(br) and br.has_method("choose"):
+				# CORE (QA5 S-3): in PILLOW BRAWL "restart" replays the round in place (the setup
+				# screen just resumes); never reload the stale campaign mission with no heroes
+				if str(br.get("state")) in ["intro", "play", "over"]:
+					br.choose("again")
+			elif main.has_method("restart_mission"):
 				main.restart_mission()
 			elif main.has_method("start_run"):
 				main.start_run(main.get("party") if main.get("party") is Array else party, str(main.get("difficulty")), int(main.get("mission_idx")))

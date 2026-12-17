@@ -95,11 +95,9 @@ static func run(t) -> void:
 	var main: Node = t.main
 	var real_path := SAVE.path
 	SAVE.path = "user://bioslop_shelltest.json"
-	if FileAccess.file_exists(SAVE.path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE.path))
+	SAVE.erase_files()
 	await _save_steps(t)
-	if FileAccess.file_exists(SAVE.path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE.path))
+	SAVE.erase_files()
 
 	# META's profile on a scratch file (fresh: no mutators, so no picker)
 	var meta_old := ""
@@ -384,8 +382,7 @@ static func run(t) -> void:
 		load(META).reset()
 		load(META).path = meta_old
 		load(META).reload_profile()
-	if FileAccess.file_exists(SAVE.path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE.path))
+	SAVE.erase_files()
 	SAVE.path = real_path
 
 
@@ -433,11 +430,50 @@ static func _save_steps(t) -> void:
 	SAVE.remember_party([{"slot": 0, "device": -1, "hero": "zip", "color": Color.RED}, {"slot": 2, "device": 3, "hero": "blorb"}], "arcade")
 	t.ok(SAVE.last_hero(0) == "zip" and SAVE.last_hero(2) == "blorb" and SAVE.last_hero(1) == "" and SAVE.last_diff() == "arcade", "save: last party round-trips")
 	t.ok(not FileAccess.file_exists(SAVE.path + ".tmp"), "save: no temp file left behind")
+	t.ok(FileAccess.file_exists(SAVE.path + ".bak"), "save: the previous file is kept as .bak")
 	var f := FileAccess.open(SAVE.path, FileAccess.WRITE)
 	f.store_string("{ this is not json")
 	f.close()
-	t.ok(SAVE.unlocked() == 1, "save: a broken file falls back to defaults")
+	t.ok(SAVE.unlocked() == 3, "save: a broken file falls back to the .bak")
+	# a hard kill between the two renames: no file, a finished .tmp and the .bak -> the newer .tmp wins
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE.path))
+	f = FileAccess.open(SAVE.path + ".tmp", FileAccess.WRITE)
+	f.store_string(JSON.stringify({"unlocked": 5}))
+	f.close()
+	t.ok(SAVE.unlocked() == 5, "save: a missing file falls back to a finished .tmp")
+	f = FileAccess.open(SAVE.path + ".tmp", FileAccess.WRITE)
+	f.store_string("{\"unlocked\": 6, \"sco")
+	f.close()
+	t.ok(SAVE.unlocked() == 3, "save: a half-written .tmp falls back to the .bak")
+	SAVE.unlock(4)
+	t.ok(FileAccess.file_exists(SAVE.path) and not FileAccess.file_exists(SAVE.path + ".tmp") and SAVE.unlocked() == 4, "save: the next save writes a clean file again")
+	SAVE.erase_files()
+	f = FileAccess.open(SAVE.path, FileAccess.WRITE)
+	f.store_string("{ this is not json")
+	f.close()
+	t.ok(SAVE.unlocked() == 1, "save: a broken file with no backup falls back to defaults")
+	SAVE.erase_files()
+	# P-6: nulls and nested objects where numbers/strings belong load as defaults, no script errors
+	f = FileAccess.open(SAVE.path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"unlocked": null, "diff": {"x": 1}, "party": [null, {"slot": {"a": 1}, "hero": [1]}, 7],
+		"scores": [null, {"name": null, "score": {"n": 1}, "mission": [], "diff": null}, {"name": "ok", "score": "40", "mission": 2}],
+		"runs": [{"names": [null, {"a": 1}], "heroes": null, "slots": [null], "deaths": null, "score": [], "time": {"t": 1}, "date": "x"}]}))
+	f.close()
+	var dd := SAVE.load_data()
+	t.ok(int(dd["unlocked"]) == 1 and str(dd["diff"]) == "easy", "save: null unlocked / object diff load as defaults")
+	t.ok(dd["party"].size() == 1 and int(dd["party"][0]["slot"]) == 0 and str(dd["party"][0]["hero"]) == "" and SAVE.last_hero(0) == "", "save: junk party entries are cleaned")
+	var sc2: Array = dd["scores"]
+	t.ok(sc2.size() == 2 and str(sc2[0]["name"]) == "ok" and int(sc2[0]["score"]) == 40 and str(sc2[1]["name"]) == "???" and int(sc2[1]["score"]) == 0, "save: junk score fields load as ??? / 0 (%s)" % str(sc2))
+	var r0: Dictionary = dd["runs"][0]
+	t.ok(r0["names"] == ["???", "???"] and r0["heroes"].is_empty() and int(r0["deaths"]) == 0 and float(r0["time"]) == 0.0, "save: junk run fields load as defaults (%s)" % str(r0))
+	SAVE.erase_files()
+	# P-8: blank initials never reach the boards
+	SAVE.add_score("   ", 500, 1, "easy")
+	SAVE.add_score("", 400, 1, "easy")
+	SAVE.add_run({"names": [" ", "AB "], "deaths": 1, "score": 1, "time": 1.0})
+	t.ok(str(SAVE.scores()[0]["name"]) == "???" and str(SAVE.scores()[1]["name"]) == "???", "save: blank initials become ???")
+	t.ok(SAVE.runs()[0]["names"] == ["???", "AB"], "save: blank run initials become ??? (%s)" % str(SAVE.runs()[0]["names"]))
+	SAVE.erase_files()
 	# best runs: fewest deaths, then score, then time; top 20; v1 files migrate
 	f = FileAccess.open(SAVE.path, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"unlocked": 2, "scores": [{"name": "OLD", "score": 50, "mission": 1, "diff": "easy"}]}))
@@ -454,7 +490,7 @@ static func _save_steps(t) -> void:
 	for i in 20:
 		SAVE.add_run({"names": ["Z%02d" % i], "deaths": 50 + i, "score": 0, "time": 1.0})
 	t.ok(SAVE.runs().size() == 20 and SAVE.run_rank(99, 0, 1.0) == -1 and SAVE.run_rank(3, 0, 1.0) == 1, "save: runs keep the top 20; run_rank places a new run")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE.path))
+	SAVE.erase_files()
 
 
 ## A finished run with 3 squad deaths: the HUD counter, the tally, group initials on two

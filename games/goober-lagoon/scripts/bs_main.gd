@@ -281,6 +281,53 @@ func quit_to_bioslop_title() -> void:
 		start_run([], "easy", 0)
 
 
+## CORE (QA5, no lockouts): who may drive a menu that captured `captured` devices when it
+## opened. Keeps the captured devices still present (keyboard -1 and virtual pads >= 100
+## always are; a pad while plugged in), plus party pads that came back under a NEW id (the
+## shell's on_joy moves the party's slot to the new id). If none of them is present: every
+## plugged-in pad plus the keyboard, so SOME present device can always drive the screen.
+## "Plugged in" asks the shell's Pads (tests simulate unplugging there), else Godot.
+func menu_devices(captured: Array) -> Array:
+	var out: Array = []
+	var lost := false
+	for d in captured:
+		var di := int(d)
+		if pad_present(di):
+			if not out.has(di):
+				out.append(di)
+		else:
+			lost = true
+	if lost:
+		for e in party:
+			var pd := int((e as Dictionary).get("device", -99)) if e is Dictionary else -99
+			if pd >= 0 and pd < 100 and pad_present(pd) and not out.has(pd):
+				out.append(pd)   # a party pad back under a new id
+	if out.is_empty():
+		out.append(-1)
+		for d in pads_plugged():
+			if not out.has(int(d)):
+				out.append(int(d))
+	return out
+
+
+## CORE: can device d press anything right now? (keyboard / virtual: always; a pad: plugged in)
+func pad_present(d: int) -> bool:
+	if d < 0 or d >= 100:
+		return true
+	var sp = shell.get("pads") if shell != null and is_instance_valid(shell) else null
+	if sp != null and sp.has_method("connected"):
+		return bool(sp.connected(d))
+	return Input.get_connected_joypads().has(d)
+
+
+## CORE: the pads plugged in right now (the shell's view, so tests can unplug them).
+func pads_plugged() -> Array:
+	var sp = shell.get("pads") if shell != null and is_instance_valid(shell) else null
+	if sp != null and sp.has_method("pads_in"):
+		return sp.pads_in()
+	return Array(Input.get_connected_joypads())
+
+
 ## Replay the current mission from its start (scores kept as they were when it began).
 func restart_mission() -> void:
 	var sc0: Dictionary = stats.get("score0", {})
