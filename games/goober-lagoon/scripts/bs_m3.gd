@@ -293,7 +293,9 @@ func _part_gantry() -> void:
 		Kit.platform(self, sp[0], sp[1], sp[2], st)
 	for rp in [[543.0, 13.1], [541.0, 15.2], [542.5, 17.3], [541.0, 19.4], [542.5, 21.5]]:
 		route.append([Vector2(rp[0], rp[1]), ""])
-	var lv2 := [[23.6, 533.0, 9.0], [25.7, 538.0, 9.0], [27.8, 530.0, 9.0], [29.9, 536.0, 10.0]]
+	# (build 9: the 29.9 deck ran out to x 546 under nothing but the pad's solid underside, a
+	# dead end the probe couldn't climb from: it now stops at 542, by the right-hand ladder)
+	var lv2 := [[23.6, 533.0, 9.0], [25.7, 538.0, 9.0], [27.8, 530.0, 9.0], [29.9, 536.0, 6.0]]
 	var foot := [[541.6, 539.0], [539.5, 538.7], [538.7, 537.0], [537.0, 536.4]]
 	for i in lv2.size():
 		var L2: Array = lv2[i]
@@ -554,7 +556,7 @@ func _part_climb_events() -> void:
 	Y.append({"y": 31.0, "ev": {"type": "checkpoint", "x": G0}})
 	Y.append({"y": 32.0, "ev": {"type": "call", "fn": func(): _board("T-MINUS 60")}})
 	# (LEVELS-A fairness pass: the upper turret nest shot climbers stuck mid-zigzag; a jet goon pair instead)
-	Y.append({"y": 38.0, "ev": {"type": "wave", "foes": _crowd("jet_goon", [530.0, 545.0], 36.0, 0.0, 1.4) + _crowd("goon_grunt", [538.0], 29.9, 0.5)}})
+	Y.append({"y": 38.0, "ev": {"type": "wave", "foes": _crowd("jet_goon", [530.0, 540.0], 36.0, 0.0, 1.4) + _crowd("goon_grunt", [538.0], 29.9, 0.5)}})
 	Y.append({"y": 44.0, "ev": {"type": "say", "who": "SLOP BARON", "text": "Stop climbing my tower! It's MY tower! I climbed it FIRST!"}})
 	Y.append({"y": 46.0, "ev": {"type": "wave", "foes": _crowd("jet_goon", [536.0, 544.0], 44.0, 0.0, 1.0)}})
 	Y.append({"y": 47.0, "ev": {"type": "call", "fn": func(): _board("T-MINUS 30")}})
@@ -916,6 +918,16 @@ func _part_set_pieces() -> void:
 	# an extra right-hand foothold on the gantry zig-zag (29.9 -> 31.7 -> 33.5) where the
 	# bots kept stalling at x 539: you can now also go straight up on the right
 	Kit.platform(self, 537.2, 31.7, 3.0, st)
+	# (build 9) the right-hand column was still missing 35.3 (33.5 -> 37.1 is 3.6 m, too high),
+	# and at the bottom 2.6 -> 6.8 -> 11.0 (4.2 m rises): bots kept stalling there. Fill both
+	# so the right side is a plain ladder too (every rise 1.8-2.1 m)
+	Kit.platform(self, 537.8, 35.3, 2.0, st)
+	Kit.platform(self, 541.0, 4.7, 2.5, st)
+	Kit.platform(self, 541.0, 8.9, 2.5, st)
+	# (build 26) the column under the launch pad (x 542.5-548, y 30-41.3) was an empty pocket
+	# with nothing to stand on and the pad's solid underside above: fill it as the pad's
+	# support so nobody can get wedged there (the ladder up is just to the left)
+	Kit.block(self, 542.5, 30.0, G1 - 542.5, TOP - 1.2 - 30.0, st)
 	# a soft haze between the busy slab skyline and the gantry tower: the climb reads calmer
 	_gantry_haze()
 	# the shootable FUEL (SLOPPY) tanks stood right in the heroes' plane and swallowed them

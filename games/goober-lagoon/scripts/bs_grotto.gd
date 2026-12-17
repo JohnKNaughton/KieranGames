@@ -56,6 +56,13 @@ const Toon = preload("res://scripts/toon.gd")
 const GM = preload("res://scripts/gfx_mesh.gd")
 const Kit = preload("res://scripts/bs_kit.gd")
 const NPCS = preload("res://scripts/bs_grotto_npcs.gd")
+const Art = preload("res://scripts/bs_art.gd")
+
+## Outside looks per friend (visual only). "deco": the cover reads as a piece of the Sogsworth
+## deco hall it hangs in (marble panels, brass trim, rivets) instead of a flat rock box.
+const LOOKS := {"upperton": "deco"}
+const MARBLE := Color("efe6d2")
+const BRASS := Color("e0b040")
 
 const SAVE_PATH := "user://bioslop_friends.json"
 const INK := Color(0.10, 0.07, 0.13)
@@ -478,6 +485,10 @@ static func place(m: Node3D, id: String, x: float, y: float, entrance: String = 
 	if biome in ["station", "launch"]:
 		shell = (st["wall"] as Color).darkened(0.15)
 	var trim: Color = st["top"]
+	var look := str(opts.get("look", LOOKS.get(fid, "")))
+	if look == "deco":
+		shell = MARBLE.darkened(0.1)
+		trim = BRASS
 	var warm: Color = Color("eab27c").lerp(st["wall"], 0.2)
 	var wood := Color("c8884a")
 	var vis := Node3D.new()      # plain meshes: baked at the end
@@ -610,9 +621,13 @@ static func place(m: Node3D, id: String, x: float, y: float, entrance: String = 
 	g.npc = npc
 	# the front cover (fades while a hero is inside) + its outside hints
 	var cov := Rect2(x0, fy, W, ROOM_H)
-	g.veil = _veil(g, cov, shell)
+	g.veil = _veil(g, cov, shell, look != "deco")
 	if entrance == "shaft":
-		g.veil2 = _veil(g, Rect2(x0 - T, y + 3.4, 2.0 + 2.0 * T, fy - 0.5 - (y + 3.4)), shell)
+		g.veil2 = _veil(g, Rect2(x0 - T, y + 3.4, 2.0 + 2.0 * T, fy - 0.5 - (y + 3.4)), shell, look != "deco")
+	if look == "deco":
+		_deco_face(g.veil, cov.size, shell, Vector2(W * 0.18, 0.35), 0)
+		if g.veil2 != null:
+			_deco_face(g.veil2, Vector2(2.0 + 2.0 * T, fy - 0.5 - (y + 3.4)), shell, Vector2(99, 99), 1)
 		g.cover_rect2 = Rect2(x0 - T, y + 1.0, 2.0 + 2.0 * T, fy - y)
 	# a round window glowing warm on the cover (something cosy is in there)
 	var w1 := NPCS.glow(g.veil, 0.4, Color("ffcf7a"), Vector3(W * 0.18, 0.35, 0.32), 1.8)
@@ -678,7 +693,7 @@ static func _hatch(g: Node3D, hx0: float, hx1: float, fy: float, shell: Color) -
 	g.hatch_sign = l
 
 
-static func _veil(g: Node3D, r: Rect2, c: Color) -> MeshInstance3D:
+static func _veil(g: Node3D, r: Rect2, c: Color, boulders: bool = true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(r.size.x, r.size.y, 0.25)
@@ -692,11 +707,67 @@ static func _veil(g: Node3D, r: Rect2, c: Color) -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g.add_child(mi)
 	# a few darker boulders / panels on it so it reads as solid stuff
-	for i in 3:
+	for i in (3 if boulders else 0):
 		var b := Toon.ball(mi, 0.45 + 0.15 * float(i % 2), c.darkened(0.2), Vector3((float(i + 1) / 3.0 - 0.5) * r.size.x * 0.8, (0.25 if i % 2 == 0 else -0.22) * r.size.y, 0.12), Vector3(1.4, 0.8, 0.15), false)
 		b.material_override = mat.duplicate()
 		(b.material_override as StandardMaterial3D).albedo_color = c.darkened(0.2)
 	return mi
+
+
+## Deco-hall dressing on a cover's front face (ART's kit: inset marble panels with brass frames,
+## a brass frieze + base band, rivets, a little nameless brass plaque). Children of the cover
+## so they fade with it; each gets its OWN material (the fade writes alpha into it).
+## `win`: the round window's centre in cover-local XY (panels leave it room).
+static func _deco_face(v: MeshInstance3D, sz: Vector2, wall: Color, win: Vector2, seed_v: int) -> void:
+	if v == null:
+		return
+	var b := Art.begin()
+	var z := 0.125
+	var hx := sz.x * 0.5
+	var hy := sz.y * 0.5
+	# frieze + base band
+	Art.rect(b, -hx, hy - 0.32, hx, hy - 0.08, z + 0.01, BRASS)
+	Art.rect(b, -hx, hy - 0.4, hx, hy - 0.34, z + 0.01, BRASS.darkened(0.35))
+	Art.rect(b, -hx, -hy + 0.06, hx, -hy + 0.26, z + 0.01, BRASS.darkened(0.15))
+	# a row of deco chevrons in the frieze
+	var cx := -hx + 0.5
+	while cx < hx - 0.3:
+		Art.poly(b, PackedVector2Array([Vector2(cx - 0.16, hy - 0.28), Vector2(cx, hy - 0.12), Vector2(cx + 0.16, hy - 0.28)]), z + 0.02, BRASS.darkened(0.3))
+		cx += 0.7
+	# inset panels: columns ~1.6 m wide, rows split by a rail; skip the window's panel
+	var cols := maxi(1, int(round(sz.x / 1.7)))
+	var rows := 2 if sz.y > 2.6 else 1
+	var y_top := hy - 0.55
+	var y_bot := -hy + 0.4
+	var cw := (sz.x - 0.4) / float(cols)
+	var rh := (y_top - y_bot) / float(rows)
+	for c in cols:
+		for r in rows:
+			var a := -hx + 0.2 + c * cw + 0.12
+			var e := a + cw - 0.24
+			var p0 := y_bot + r * rh + 0.1
+			var p1 := p0 + rh - 0.2
+			if win.x > a - 0.45 and win.x < e + 0.45 and win.y > p0 - 0.45 and win.y < p1 + 0.45:
+				# the window's panel: a brass frame plate behind the porthole instead
+				Art.rect(b, win.x - 0.62, win.y - 0.62, win.x + 0.62, win.y + 0.62, z + 0.01, wall.darkened(0.22))
+				continue
+			Art.inset_panel(b, a, p0, e, p1, z, wall, BRASS)
+			var mx := (a + e) * 0.5
+			var my := (p0 + p1) * 0.5
+			var rr := minf(0.28, (p1 - p0) * 0.25)
+			Art.poly(b, PackedVector2Array([Vector2(mx, my + rr), Vector2(mx + rr * 1.3, my), Vector2(mx, my - rr), Vector2(mx - rr * 1.3, my)]), z + 0.03, BRASS.darkened(0.1))
+	# rivets down both edges and a brass plaque (no name: a secret is a secret)
+	var ry := -hy + 0.5
+	while ry < hy - 0.5:
+		Art.bolt(b, -hx + 0.1, ry, z + 0.02, 0.045, BRASS.darkened(0.2))
+		Art.bolt(b, hx - 0.1, ry, z + 0.02, 0.045, BRASS.darkened(0.2))
+		ry += 0.6
+	if sz.x > 3.0:
+		Art.bevel_box(b, Vector3(hx * 0.45, -hy + 0.55, z + 0.03), Vector3(1.0, 0.3, 0.05), BRASS, BRASS.darkened(0.25), 0.02, 0.0)
+	var mi := Art.out(v, b, false, "DecoFace")
+	var m := (Art.mat(false) as StandardMaterial3D).duplicate() as StandardMaterial3D
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 # ================================================================ runtime nodes

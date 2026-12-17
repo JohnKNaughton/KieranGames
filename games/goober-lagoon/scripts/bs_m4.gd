@@ -495,7 +495,9 @@ func _breach() -> void:
 
 ## Roofs (anti-softlock): the corridors are closed boxes; a hero who ends up on top of a
 ## ceiling (a respawn drop from the screen top, a big jet) is put back on the floor below.
-const ROOFS := [[-20.0, 206.0, 9.0], [206.0, 290.0, 16.5], [290.0, 438.0, 12.0], [438.0, 648.0, 22.0], [648.0, 760.0, 13.0], [760.0, 840.0, 16.0]]
+## (build 9: [284, 290, 9.6] = the top of the breach exit ceiling + the escape step, where a
+## jetting hero could end up stranded above the garden door)
+const ROOFS := [[-20.0, 206.0, 9.0], [206.0, 290.0, 16.5], [284.0, 290.0, 9.6], [290.0, 438.0, 12.0], [438.0, 648.0, 22.0], [648.0, 760.0, 13.0], [760.0, 840.0, 16.0]]
 
 
 func _roof_guard() -> void:

@@ -142,6 +142,7 @@ func think() -> Dictionary:
 	_jump_cd -= 1
 	_act_cd -= 1
 	_ban_t -= 1
+	_stuck_xt -= 1
 	_bomb_cd -= 1
 	var r: Rect2 = main.screen_rect()
 	var pos: Vector3 = p.global_position
@@ -579,6 +580,10 @@ func _ride(o: Dictionary, r: Rect2, pos: Vector3, foes: Array, tgt, locked: bool
 		_act_cd = 30
 		_ban = v
 		_ban_t = 1000000
+		# remember WHERE it got stuck: any ride parked here is stuck the same way (QA M2 x428:
+		# four bots swapped between two stuck subs, hop out of one, straight into the other)
+		_stuck_x = vp.x
+		_stuck_xt = 1200
 		stall = 0
 		note = "hop out (ride stuck)"
 	_act(o)
@@ -738,16 +743,37 @@ func _plan_climb(pos: Vector3, medium: String, up_bias: bool) -> void:
 		if not h.is_empty():
 			var y := (h["position"] as Vector3).y
 			_pt.position = Vector3(pos.x + x, y + 1.0, 0)
-			if sp.intersect_point(_pt, 1).is_empty():
+			if sp.intersect_point(_pt, 1).is_empty() and not _overhang(sp, pos.x + x, pos.y + 0.45, y - 0.15):
 				var s := (y - pos.y) * (3.0 if up_bias else 1.0) + x * (0.15 if up_bias else 0.6) - absf(x) * 0.1
 				if not up_bias and x < -1.0:
 					s -= 6.0
+				if y - pos.y > jh - 0.3:
+					s -= 4.0   # a full-height jump barely makes it (QA b9 M3 39.4 -> 41.7): take the lower step first
 				if s > bs:
 					bs = s
 					best = Vector2(pos.x + x, y)
 		x += 0.75
 	_climb = best
 	_climb_t = 150
+
+
+var _up_ray := PhysicsRayQueryParameters3D.new()
+
+
+## A solid underside between our level and that ledge top in that column (QA b9 M3 (540.4, 39.2):
+## the launch deck's solid run overhead; jumping at it just bonks). Air under the hit = a real
+## overhang; stacked terrain boxes (solid under the hit too) don't count.
+func _overhang(sp: PhysicsDirectSpaceState3D, cx: float, y0: float, y1: float) -> bool:
+	if y1 <= y0 + 0.3:
+		return false
+	_up_ray.collision_mask = 1
+	_up_ray.from = Vector3(cx, y0, 0)
+	_up_ray.to = Vector3(cx, y1, 0)
+	var h := sp.intersect_ray(_up_ray)
+	if h.is_empty():
+		return false
+	_pt.position = (h["position"] as Vector3) + Vector3(0, -0.3, 0)
+	return sp.intersect_point(_pt, 1).is_empty()
 
 
 func _side_quest(pos: Vector3, r: Rect2, locked: bool):
@@ -761,6 +787,8 @@ func _side_quest(pos: Vector3, r: Rect2, locked: bool):
 				continue
 			if v == _ban and _ban_t > 0:
 				continue
+			if _stuck_xt > 0 and absf((v as Node3D).global_position.x - _stuck_x) < 10.0:
+				continue   # a ride just failed right here: walk on for a while (re-board cooldown)
 			if bool(main.get("brawl")) and v.get("occupants") is Array and not (v.get("occupants") as Array).is_empty():
 				continue   # PILLOW BRAWL: never queue up behind a rival's ride (1v1 fetch stall)
 			var vp: Vector3 = (v as Node3D).global_position
@@ -832,6 +860,8 @@ var _blocked_n := 0
 var _kite_shoot := false
 var _ban: Node = null       # a ride we gave up on
 var _ban_t := 0
+var _stuck_x := 0.0      # where our last ride got stuck ...
+var _stuck_xt := 0       # ... and for how long rides near there are off the menu
 
 
 ## Enemy bullets about to hit (0.45 s look-ahead): "jump" | "crouch" | "".

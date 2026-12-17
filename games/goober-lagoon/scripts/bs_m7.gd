@@ -318,8 +318,8 @@ func _decor_far() -> void:
 	for i in 10:
 		var jx := 352.0 + i * 11.0
 		var c2: Color = JELLO if i % 2 == 0 else JELLO_G
-		Moon.box(B, Vector3(jx, 2.0 + float(i % 3), -6.5 - float(i % 2) * 2.0), Vector3(3.0, 4.0 + float(i % 3) * 2.0, 3.0), c2)
-		Moon.box(B, Vector3(jx, 4.1 + float(i % 3) * 2.0, -6.5 - float(i % 2) * 2.0), Vector3(0.9, 0.4, 0.9), SAUCE)
+		# ART: moulded jellos on plates (were plain cubes); same spots and sizes, decor only
+		Art_.into(B["d"], Art_.jello(jx, 0.0, -6.5 - float(i % 2) * 2.0, 3.0, 4.0 + float(i % 3) * 2.0, c2, SAUCE))
 	# lunch rush: the big serving hatch
 	Moon.box(B, Vector3(548.0, 15.0, -8.0), Vector3(140.0, 1.0, 3.0), STEEL)
 	for hx in [480.0, 520.0, 560.0, 600.0]:
@@ -571,6 +571,8 @@ func _physics_process(delta: float) -> void:
 
 
 # ------------------------------------------------------------------ ART (visual only)
+
+const Art_ = preload("res://scripts/bs_art.gd")
 
 ## set-dressing vignettes behind the play plane on this mission's Kit.ground runs
 func _art_dress() -> void:

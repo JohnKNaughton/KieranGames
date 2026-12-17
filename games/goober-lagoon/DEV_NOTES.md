@@ -92,7 +92,11 @@ Each brief is self-contained. Include:
 - Old Rudder can carry two extras at once: the veggie sidecar (veggie_rescue_sidecar.gd, one side) and an adopted cat on deck (cats_adopt.gd, visual only, no colliders).
 
 ## State on 2026-12-17 (overnight)
-- Shipped build 9: all suites green on the exact build.
+- Shipped build 10: every suite green on the first run, on an idle machine.
+  - Results: bs 2558/0, core alone 165/0, story 1735/0, side 1373/0, reset_dialog 292/0, plus the rest.
+  - Stress: 2.57 ms per frame, so build 9's 2× frame time was machine load.
+  - Adds ART round 3, GROTTO's Upperton deco, LEVELS-A's M3 gantry steps, the filled M3 pocket under the pad and the M4 roof guard, plus BOTS' re-board cooldown and climb planner fixes.
+- Shipped build 9 (commit 7727d8b): all suites green on the exact build.
   - Results: bs 2558/0, core alone 165/0, reset_dialog 292/0.
   - story 1735/0 and side 1373/0, both on a re-run alone. In the parallel run, story's boat-flip and cats-perf checks and side's cats steps failed or timed out under machine load. side's cats steps flaked once more on the first re-run, with no non-bs file changed since build 8.
   - What build 9 adds:

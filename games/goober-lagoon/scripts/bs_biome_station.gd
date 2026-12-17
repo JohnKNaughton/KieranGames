@@ -327,6 +327,13 @@ static func hull_bits(m: Node3D, x0: float, x1: float, y: float) -> void:
 			2:
 				Toon.cyl(m, 0.9, 0.9, 0.6, PANEL, Vector3(x, y + 0.3, -2.2), Vector3.ZERO, false, 12)
 			3:
-				Toon.box(m, Vector3(0.6, 0.6, 0.6), HAZ, Vector3(x, y + 0.3, -2.0), Vector3(0, 45, 0), false)
+				# ART: a little hazard-striped supply case (was a plain yellow cube)
+				var Art = load("res://scripts/bs_art.gd")
+				var hb = Art.begin()
+				Art.bevel_box(hb, Vector3(x, y + 0.3, -2.0), Vector3(0.9, 0.6, 0.6), PANEL_D, PANEL_D.darkened(0.15), 0.05, 0.2)
+				Art.hazard(hb, x - 0.42, y + 0.36, x + 0.42, y + 0.5, -1.69, HAZ, INK, 0.12)
+				Art.bolt(hb, x - 0.32, y + 0.15, -1.69, 0.04, PANEL)
+				Art.bolt(hb, x + 0.32, y + 0.15, -1.69, 0.04, PANEL)
+				Art.out(m, hb, true, "CaseLook")
 		x += 7.0 + float(i % 3) * 2.0
 		i += 1
