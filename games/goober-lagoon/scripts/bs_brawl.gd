@@ -42,8 +42,30 @@ const MODE_IDS := ["brawl", "potato", "hill"]
 const MODES := {
 	"brawl": {"name": "PILLOW BRAWL", "win": 10, "word": "BONKS", "dmg": 1.0, "tip": "Bonk your buddies!"},
 	"potato": {"name": "HOT POTATO", "win": 5, "word": "POINTS", "dmg": 0.0, "tip": "Touch someone to pass the goo bomb!"},
-	"hill": {"name": "KING OF THE SLOP HILL", "win": 30, "word": "POINTS", "dmg": 1.0, "tip": "Stand alone in the glowing zone!"},
+	"hill": {"name": "KING OF THE SLOP HILL", "win": 15, "word": "POINTS", "dmg": 1.0, "tip": "Stand alone in the glowing zone!"},
 }
+const HILL_RATE := 1.0   # points a second, standing alone in the zone (first to 15 / 13 / 12: rounds of ~50-90 s)
+const HILL_GLOW := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform vec4 col : source_color = vec4(1.0, 0.85, 0.25, 1.0);
+void fragment() {
+	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float s = step(0.5, fract((wp.x + wp.z) * 0.9 - TIME * 1.6));
+	ALBEDO = mix(col.rgb * 0.75, min(col.rgb * 1.5 + vec3(0.15), vec3(1.4)), s);
+}
+"""
+const HILL_BEAM := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
+uniform vec4 col : source_color = vec4(1.0, 0.85, 0.25, 1.0);
+void fragment() {
+	float up = 1.0 - UV.y;
+	float edge = smoothstep(0.0, 0.08, UV.x) * smoothstep(1.0, 0.92, UV.x);
+	ALBEDO = col.rgb * 1.2;
+	ALPHA = (0.1 + 0.32 * (1.0 - up)) * edge;
+}
+"""
 const MENU := [["again", "AGAIN!"], ["new", "NEW ARENA"], ["mode", "MODE"], ["back", "BACK"]]
 const SETUP_ROWS := ["mode", "arena", "bots", "start", "back"]
 
@@ -89,7 +111,10 @@ var _hill_i := 0
 var _hill_t := HILL_EVERY
 var _hill_acc := {}
 var _hill: Node3D = null
-var _hill_mat: StandardMaterial3D = null
+var _hill_mat: ShaderMaterial = null    # pad + posts + flag pole (glow, marching stripes)
+var _hill_beam: ShaderMaterial = null   # the soft light column behind the zone
+var _base_y := {}              # KING OF THE SLOP HILL bots: slot -> the y they last stood on
+var _flee := {}                # HOT POTATO bots: slot -> [goal Vector2, re-pick at _t]
 var _hill_owner := -1          # slot scoring right now, -2 = contested, -1 = empty
 
 
@@ -207,7 +232,7 @@ func _attach_bots() -> void:
 			bot.use_rides = mode != "potato"
 		var tg = p.get("tag")
 		if tg is Label3D:
-			(tg as Label3D).text = "BOT\n▼"
+			(tg as Label3D).text = "BOT %d\n▼" % (int(p.slot) + 1)   # which slot (bs_tags fans them out)
 
 
 func is_bot(p: Node) -> bool:
@@ -245,7 +270,7 @@ func _reset_round() -> void:
 	if ResourceLoader.exists(AWARDS_PATH):
 		load(AWARDS_PATH).begin(main, party)   # AWARDS' stat tracker for this round
 	if main.cam != null and main.cam.has_method("snap_lock"):
-		main.cam.snap_lock(ARENA_X0, ARENA_X1)   # before placing: heroes are kept on screen
+		main.cam.snap_lock(ax0(), ax1())   # before placing: heroes are kept on screen
 	var ms = main.mission
 	var pl: Array = (ms.get("pads") as Array) if ms.get("pads") is Array else [ms.spawn]
 	var order := [0, 1, 4, 5, 2, 3, 6]
@@ -291,7 +316,7 @@ func _physics_process(dt: float) -> void:
 		_shutdown()
 		return
 	if state != "build" and main.cam != null and not bool(main.cam.locked):
-		main.cam.lock(ARENA_X0, ARENA_X1)   # the whole arena on one screen
+		main.cam.lock(ax0(), ax1())   # the whole arena on one screen
 	if state == "awards":
 		main.paused = true
 		return
@@ -325,7 +350,7 @@ func _physics_process(dt: float) -> void:
 	var top := 0
 	for k in bonks:
 		top = maxi(top, int(bonks[k]))
-	if t_left <= 0.0 or top >= int(MODES[mode]["win"]):
+	if t_left <= 0.0 or top >= win_target():
 		end_round()
 
 
@@ -650,30 +675,55 @@ func _mode_props() -> void:
 		_bomb.add_child(_bomb_lbl)
 		_bomb.visible = false
 	elif mode == "hill":
+		# a glowing pad with marching stripes, two light posts and a soft light column behind,
+		# all tinted to whoever holds it; a "HILL" flag up top, above the tag row
 		_hill = Node3D.new()
 		_hill.name = "SlopHill"
 		ms.add_child(_hill)
-		var box := MeshInstance3D.new()
-		box.name = "Zone"
-		box.mesh = BoxMesh.new()
-		_hill_mat = StandardMaterial3D.new()
-		_hill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_hill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_hill_mat.albedo_color = Color(1.0, 0.85, 0.25, 0.28)
-		box.material_override = _hill_mat
-		box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_hill.add_child(box)
+		var sh := Shader.new()
+		sh.code = HILL_GLOW
+		_hill_mat = ShaderMaterial.new()
+		_hill_mat.shader = sh
+		var sh2 := Shader.new()
+		sh2.code = HILL_BEAM
+		_hill_beam = ShaderMaterial.new()
+		_hill_beam.shader = sh2
+		for nm in ["Pad", "PostL", "PostR", "Pole"]:
+			var mi := MeshInstance3D.new()
+			mi.name = nm
+			mi.mesh = BoxMesh.new()
+			mi.material_override = _hill_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_hill.add_child(mi)
+		var beam := MeshInstance3D.new()
+		beam.name = "Beam"
+		beam.mesh = QuadMesh.new()
+		beam.material_override = _hill_beam
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_hill.add_child(beam)
 		var lbl := Label3D.new()
 		lbl.name = "Label"
 		lbl.text = "HILL"
-		lbl.font_size = 90
-		lbl.outline_size = 20
+		lbl.font_size = 80
+		lbl.outline_size = 18
 		lbl.pixel_size = 0.01
 		lbl.modulate = Color("fff3a0")
 		lbl.outline_modulate = Color(0.1, 0.07, 0.13)
 		lbl.no_depth_test = true
+		lbl.render_priority = 3
+		lbl.outline_render_priority = 2
 		_hill.add_child(lbl)
+		_set_hill_col(Color(1.0, 0.85, 0.25))
 		_place_hill()
+
+
+func _set_hill_col(c: Color) -> void:
+	if _hill_mat != null:
+		_hill_mat.set_shader_parameter("col", c)
+	if _hill_beam != null:
+		_hill_beam.set_shader_parameter("col", c)
+	if _hill != null and _hill.get_node_or_null("Label") != null:
+		(_hill.get_node("Label") as Label3D).modulate = c.lightened(0.35)
 
 
 func hill_rect() -> Rect2:
@@ -687,10 +737,24 @@ func _place_hill() -> void:
 	if _hill == null:
 		return
 	var r := hill_rect()
-	_hill.position = Vector3(r.get_center().x, r.get_center().y, 0)
-	var box: MeshInstance3D = _hill.get_node("Zone")
-	(box.mesh as BoxMesh).size = Vector3(r.size.x, r.size.y, 2.4)
-	(_hill.get_node("Label") as Label3D).position = Vector3(0, r.size.y * 0.5 + 0.6, 0)
+	var w := r.size.x
+	var h := r.size.y
+	_hill.position = Vector3(r.get_center().x, r.position.y, 0)   # origin = the floor, mid-zone
+	var parts := {
+		"Pad": [Vector3(w, 0.14, 2.2), Vector3(0, 0.07, 0)],
+		"PostL": [Vector3(0.16, h, 0.16), Vector3(-w * 0.5, h * 0.5, 0.9)],
+		"PostR": [Vector3(0.16, h, 0.16), Vector3(w * 0.5, h * 0.5, 0.9)],
+		"Pole": [Vector3(0.1, h + 1.6, 0.1), Vector3(-w * 0.5, (h + 1.6) * 0.5, -0.9)],
+	}
+	for nm in parts.keys():
+		var mi: MeshInstance3D = _hill.get_node(nm)
+		(mi.mesh as BoxMesh).size = parts[nm][0]
+		mi.position = parts[nm][1]
+	var beam: MeshInstance3D = _hill.get_node("Beam")
+	(beam.mesh as QuadMesh).size = Vector2(w, h)
+	beam.position = Vector3(0, h * 0.5, -1.0)
+	# the flag sits above the zone AND above the heroes' tag row (feet + 2.55 +- 0.5)
+	(_hill.get_node("Label") as Label3D).position = Vector3(-w * 0.5 + 0.9, h + 1.2, -0.9)
 
 
 func _hill_step(dt: float) -> void:
@@ -708,24 +772,23 @@ func _hill_step(dt: float) -> void:
 	for q in main.players:
 		if q.alive and zone.has_point((q.bs_box() as Rect2).get_center()):
 			inside.append(q)
-	var col := Color(1.0, 0.85, 0.25, 0.28)
+	var col := Color(1.0, 0.85, 0.25)
 	if inside.size() == 1:
 		var q = inside[0]
 		var sl := int(q.slot)
-		_hill_acc[sl] = float(_hill_acc.get(sl, 0.0)) + dt
+		_hill_acc[sl] = float(_hill_acc.get(sl, 0.0)) + dt * HILL_RATE
 		var before := int(bonks.get(sl, 0))
 		bonks[sl] = int(floor(float(_hill_acc[sl])))
 		if int(bonks[sl]) > before:
 			main.play_sfx("coin", (q as Node3D).global_position)
 		_hill_owner = sl
-		col = Color(q.color.r, q.color.g, q.color.b, 0.42)
+		col = Color(q.color.r, q.color.g, q.color.b)
 	elif inside.size() > 1:
 		_hill_owner = -2
-		col = Color(0.8, 0.8, 0.85, 0.3)
+		col = Color(0.85, 0.85, 0.9)
 	else:
 		_hill_owner = -1
-	if _hill_mat != null:
-		_hill_mat.albedo_color = col
+	_set_hill_col(col)
 
 
 func _potato_step(dt: float) -> void:
@@ -818,15 +881,77 @@ func bot_goal(p: Node) -> Variant:
 						bd = dd
 						best = q
 				return Vector2((best as Node3D).global_position.x, (best as Node3D).global_position.y) if best != null else null
-			var me: Vector3 = (p as Node3D).global_position
-			var away := 3.0 if hp3.x > 15.0 else 27.0
-			if absf(me.x - hp3.x) > 9.0:
-				return Vector2(me.x, me.y)
-			return Vector2(away, me.y)
+			return _flee_goal(p, hp3)
 		"hill":
 			var r := hill_rect()
+			var me2: Vector3 = (p as Node3D).global_position
+			var sl2 := int(p.slot)
+			if (p as CharacterBody3D).is_on_floor() or not _base_y.has(sl2):
+				_base_y[sl2] = me2.y   # where it last stood: a jump off the floor still counts as the floor
+			var routes = main.mission.get("hill_routes")
+			if me2.y < r.position.y - 0.6 and routes is Array and _hill_i % maxi(1, (routes as Array).size()) < (routes as Array).size():
+				var rt: Array = (routes as Array)[_hill_i % (routes as Array).size()]
+				if not rt.is_empty():
+					var bx := float(rt[0])
+					for x in rt:
+						if absf(float(x) - me2.x) < absf(bx - me2.x):
+							bx = float(x)
+					if absf(bx - me2.x) > 0.8 and float(_base_y[sl2]) < r.position.y - 2.6:
+						return Vector2(bx, me2.y)   # a raised hill: the step / spring first
 			return r.get_center()
 	return null
+
+
+## HOT POTATO, not holding: run to a spawn pad far from the bomb, pick a new one when
+## there (or when the holder closes in), so bots keep dodging instead of hugging a wall.
+func _flee_goal(p: Node, hp3: Vector3) -> Variant:
+	var me: Vector3 = (p as Node3D).global_position
+	var sl := int(p.slot)
+	var cur = _flee.get(sl, null)
+	var now := _t
+	var redo: bool = cur == null or now >= float(cur[1])
+	if not redo:
+		var g: Vector2 = cur[0]
+		if absf(g.x - me.x) < 1.0 and absf(g.y - me.y) < 1.5:
+			redo = true   # got there: keep moving
+		elif Vector2(hp3.x, hp3.y).distance_to(g) < 4.0:
+			redo = true   # the bomb is heading there
+	if redo:
+		var pl: Array = main.mission.get("pads") if main.mission.get("pads") is Array else []
+		var best := Vector2(me.x, me.y)
+		var bs := -1e9
+		for pd in pl:
+			var v := Vector2((pd as Vector3).x, (pd as Vector3).y)
+			if absf(v.x - me.x) < 1.0 and absf(v.y - me.y) < 1.5:
+				continue
+			var sc: float = v.distance_to(Vector2(hp3.x, hp3.y)) - 0.35 * v.distance_to(Vector2(me.x, me.y)) + randf_range(0.0, 4.0)
+			if sc > bs:
+				bs = sc
+				best = v
+		cur = [best, now + randf_range(2.5, 4.5)]
+		_flee[sl] = cur
+	return cur[0]
+
+
+## Points to win this round: HOT POTATO and KING OF THE SLOP HILL scale with the crowd.
+func win_target() -> int:
+	var w := int(MODES[mode]["win"])
+	if mode == "potato" and main != null:
+		w = clampi(main.players.size() + 1, 3, w)          # 2 heroes: 3, 3: 4, 4: 5
+	elif mode == "hill" and main != null:
+		w = int(w - maxi(0, main.players.size() - 2) * 1.5)   # 2 heroes: 15, 3: 13, 4: 12 (more pile-ups)
+	return w
+
+
+## The arena's walls (the camera lock): MOON BOUNCE is narrower than the rest.
+func ax0() -> float:
+	var ms = main.get("mission") if main != null else null
+	return float(ms.get("ax0")) if ms != null and is_instance_valid(ms) and ms.get("ax0") != null else ARENA_X0
+
+
+func ax1() -> float:
+	var ms = main.get("mission") if main != null else null
+	return float(ms.get("ax1")) if ms != null and is_instance_valid(ms) and ms.get("ax1") != null else ARENA_X1
 
 
 # ------------------------------------------------------------------ crates + rides
@@ -960,7 +1085,7 @@ func _clear_drops() -> void:
 # ------------------------------------------------------------------ screen
 
 func _tag(sl: int) -> String:
-	return "BOT" if bot_slots.has(sl) else "P%d" % (sl + 1)
+	return ("BOT %d" % (sl + 1)) if bot_slots.has(sl) else "P%d" % (sl + 1)
 
 
 func _draw_ui() -> void:
@@ -979,7 +1104,7 @@ func _draw_ui() -> void:
 		var by := vs.y - 104.0   # bottom centre: the arena's floor, never over the action
 		UI.draw_rr(_cv, Rect2(cx - 170, by, 340, 92), Color(0.06, 0.08, 0.2, 0.8), 18)
 		UI.draw_text(_cv, f, Vector2(cx - 170, by + 56), "%d:%02d" % [int(secs / 60.0), secs % 60], 58, col, 10, HORIZONTAL_ALIGNMENT_CENTER, 340)
-		UI.draw_text(_cv, f, Vector2(cx - 170, by + 84), "FIRST TO %d %s" % [int(md["win"]), str(md["word"])], 22, Color(1, 1, 1, 0.9), 6, HORIZONTAL_ALIGNMENT_CENTER, 340)
+		UI.draw_text(_cv, f, Vector2(cx - 170, by + 84), "FIRST TO %d %s" % [win_target(), str(md["word"])], 22, Color(1, 1, 1, 0.9), 6, HORIZONTAL_ALIGNMENT_CENTER, 340)
 		if state == "play" and _t < 0.9:
 			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.45), "GO!" if mode != "brawl" else "BONK!", 120, Color("ff7a5a"), 16, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 		if state == "intro":
@@ -1004,7 +1129,7 @@ func _draw_ui() -> void:
 	if winners.size() == 1:
 		var wp = _player_of(int(winners[0]))
 		var ws := int(winners[0])
-		head = ("BOT %d WINS!" % (ws + 1)) if bot_slots.has(ws) else ("%s WINS!" % _tag(ws))
+		head = "%s WINS!" % _tag(ws)
 		if wp != null:
 			hcol = wp.color
 	elif winners.size() > 1 and int(bonks.get(int(winners[0]), 0)) > 0:
@@ -1016,10 +1141,10 @@ func _draw_ui() -> void:
 		var sl := int(p.slot)
 		var rr := Rect2(r.position.x + 40, y, w - 80, 62)
 		UI.draw_rr(_cv, rr, Color(1, 1, 1, 0.07), 14)
-		UI.draw_rr(_cv, Rect2(rr.position.x + 10, rr.position.y + 10, 58, 42), p.color, 10)
-		UI.draw_text(_cv, f, Vector2(rr.position.x + 10, rr.position.y + 42), _tag(sl), 22, Color.WHITE, 6, HORIZONTAL_ALIGNMENT_CENTER, 58)
+		UI.draw_rr(_cv, Rect2(rr.position.x + 10, rr.position.y + 10, 86, 42), p.color, 10)
+		UI.draw_text(_cv, f, Vector2(rr.position.x + 10, rr.position.y + 42), _tag(sl), 22, Color.WHITE, 6, HORIZONTAL_ALIGNMENT_CENTER, 86)
 		var crown := " ★" if winners.has(sl) and int(bonks.get(sl, 0)) > 0 else ""
-		UI.draw_text(_cv, f, Vector2(rr.position.x + 86, rr.position.y + 44), "%d %s%s" % [int(bonks.get(sl, 0)), str(md["word"]), crown], 36, p.color.lightened(0.2), 8)
+		UI.draw_text(_cv, f, Vector2(rr.position.x + 112, rr.position.y + 44), "%d %s%s" % [int(bonks.get(sl, 0)), str(md["word"]), crown], 36, p.color.lightened(0.2), 8)
 		UI.draw_text(_cv, f, Vector2(rr.position.x + 380, rr.position.y + 42), "got poofed %d" % int(kos.get(sl, 0)), 26, Color(1, 1, 1, 0.75), 6, HORIZONTAL_ALIGNMENT_RIGHT, rr.size.x - 400)
 		y += 74
 	var mx := r.position.x + 30

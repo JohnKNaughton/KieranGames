@@ -301,9 +301,16 @@ func _part_eva() -> void:
 	BS.earth(self, Vector3(560.0, -78.0, -100.0), 92.0)
 	var kinds := ["rock", "rock", "panel", "rock", "duck", "rock", "wrench", "rock", "crate", "rock", "rock", "panel"]
 	for i in kinds.size():
-		var zz := -6.0 - float((i * 7) % 5) * 4.0 if i % 4 != 3 else 3.5
-		var d := BS.debris(self, 470.0 + i * 15.0, 8.0 + float((i * 3) % 8), zz, 1.0 + float(i % 3) * 0.6, kinds[i])
+		# a few small rocks drift in FRONT of the play plane (parallax); they stay small and
+		# fade when they cross a hero. Flat panels / crates always drift behind (QA2: a big
+		# foreground panel hid a whole jet pod)
+		var front: bool = i % 4 == 3 and kinds[i] == "rock"
+		var zz := 3.5 if front else -6.0 - float((i * 7) % 5) * 4.0
+		var sc := 0.8 if front else 1.0 + float(i % 3) * 0.6
+		var d := BS.debris(self, 470.0 + i * 15.0, 8.0 + float((i * 3) % 8), zz, sc, kinds[i])
 		d.set("vel", Vector3(-1.5 - float(i % 3), 0, 0))
+		if front:
+			d.add_to_group("bs_cam_fade")
 		_debris.append(d)
 	Kit.label(self, "WATCH THE PAINT", 500.0, 4.6, -1.8, Color("ffcf3a"))
 	# floating supply crates (up in the air, so the auto-scroll never pins anyone)
@@ -393,10 +400,11 @@ func _part_events() -> void:
 	E.append({"x": 420.0, "type": "lock", "w": 34.0, "until": "clear"})
 	E.append({"x": 420.0, "type": "say", "who": "SLOP BARON", "text": "My prize-winning slop salad! Toss them, salad! TOSS THEM!"})
 	E.append({"x": 420.0, "type": "wave", "foes": [
-		{"kind": "mega_blob", "x": 414.0, "y": 3.2, "delay": 0.5},
-		{"kind": "goo_eye", "x": 404.0, "y": 9.0, "delay": 1.0}, {"kind": "goo_eye", "x": 412.0, "y": 9.5, "delay": 2.0},
-		{"kind": "slop_blob", "x": 410.0, "y": 3.2, "delay": 5.0}, {"kind": "slop_blob", "x": 413.0, "y": 3.2, "delay": 5.4},
-		{"kind": "laser_drone", "x": 410.0, "y": 8.0, "delay": 7.0},
+		# (QA2: the arena used to sit empty for seconds; the whole salad now lands within ~3 s)
+		{"kind": "mega_blob", "x": 414.0, "y": 3.2, "delay": 0.0},
+		{"kind": "goo_eye", "x": 404.0, "y": 9.0, "delay": 0.3}, {"kind": "goo_eye", "x": 412.0, "y": 9.5, "delay": 0.8},
+		{"kind": "slop_blob", "x": 410.0, "y": 3.2, "delay": 2.0}, {"kind": "slop_blob", "x": 413.0, "y": 3.2, "delay": 2.4},
+		{"kind": "laser_drone", "x": 410.0, "y": 8.0, "delay": 3.0},
 	]})
 	E.append({"x": 432.0, "type": "checkpoint"})
 	# EVA
@@ -425,10 +433,10 @@ func _part_events() -> void:
 	E.append({"x": 744.0, "type": "lock", "w": 34.0, "until": "clear"})
 	E.append({"x": 744.0, "type": "say", "who": "SLOP BARON", "text": "Look at that view! Soon it'll ALL be slop! Lovely, lovely slop!"})
 	E.append({"x": 744.0, "type": "wave", "foes": [
-		{"kind": "goon_bazooka", "x": 740.0, "y": 3.2, "delay": 0.5, "opts": NE},
-		{"kind": "laser_drone", "x": 730.0, "y": 10.0, "delay": 1.0, "opts": NE}, {"kind": "laser_drone", "x": 722.0, "y": 11.0, "delay": 1.6, "opts": NE},
-		{"kind": "airlock_blob", "x": 738.0, "y": 3.2, "delay": 5.0, "opts": NE},
-		{"kind": "goo_eye", "x": 726.0, "y": 9.0, "delay": 7.0, "opts": NE}, {"kind": "goo_eye", "x": 736.0, "y": 9.0, "delay": 7.5, "opts": NE},
+		{"kind": "goon_bazooka", "x": 740.0, "y": 3.2, "delay": 0.0, "opts": NE},
+		{"kind": "laser_drone", "x": 730.0, "y": 10.0, "delay": 0.3, "opts": NE}, {"kind": "laser_drone", "x": 722.0, "y": 11.0, "delay": 0.7, "opts": NE},
+		{"kind": "airlock_blob", "x": 738.0, "y": 3.2, "delay": 2.0, "opts": NE},
+		{"kind": "goo_eye", "x": 726.0, "y": 9.0, "delay": 2.8, "opts": NE}, {"kind": "goo_eye", "x": 736.0, "y": 9.0, "delay": 3.2, "opts": NE},
 	]})
 	E.append({"x": 754.0, "type": "checkpoint"})
 	E.append({"x": 790.0, "type": "say", "who": "THE SLOP", "text": "we see you... we see EVERYTHING... hee hee hee"})

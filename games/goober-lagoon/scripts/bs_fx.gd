@@ -169,32 +169,106 @@ func splash(at: Vector3) -> void:
 
 
 func text(at: Vector3, s: String, col: Color = Color.WHITE, size: float = 1.0) -> void:
-	# no pile-ups: the same word near the same spot within 0.3 s is skipped (4 heroes
+	# no pile-ups: the same word near the same spot within 0.5 s is skipped (4 heroes
 	# bonking one boss = one BONK!), and "+N" score texts nearby merge into one "+sum"
 	var is_pts := s.begins_with("+") and s.substr(1).is_valid_int()
 	for o in texts:
-		if float(o["life"]) <= 0.0 or float(o["age"]) > 0.3:
+		if float(o["life"]) <= 0.0 or float(o["age"]) > 0.5:
 			continue
 		var ol: Label3D = o["l"]
-		if Vector2(ol.position.x - at.x, float(o["y0"]) - at.y - 0.0).length() > 1.6:
+		if Vector2(ol.position.x - at.x, float(o["y0"]) - at.y).length() > 2.0:
 			continue
 		if ol.text == s and not is_pts:
 			return
-		if is_pts and ol.text.begins_with("+") and ol.text.substr(1).is_valid_int():
+		if is_pts and float(o["age"]) <= 0.3 and ol.text.begins_with("+") and ol.text.substr(1).is_valid_int():
 			ol.text = "+%d" % (int(ol.text.substr(1)) + int(s.substr(1)))
 			o["age"] = 0.0
 			return
 	var t: Dictionary = texts[_ti]
 	_ti = (_ti + 1) % CAP_TEXT
 	var l: Label3D = t["l"]
+	l.visible = false   # (not its own obstacle while it's placed)
+	t["life"] = 0.0
+	var pos := _place_text(at, s, 0.012 * size)
 	l.text = s
 	l.modulate = col
-	l.position = at + Vector3(0, 0, 1.0)
+	l.position = pos
 	l.pixel_size = 0.012 * size
 	l.visible = true
 	t["age"] = 0.0
 	t["life"] = 1.0
 	t["y0"] = l.position.y
+
+
+## A popup's box (centre x/y, size) in metres: 64 px glyphs, ~0.7 em wide (bold caps, a bit nearer the camera).
+static func _text_box(c: Vector3, s: String, px: float) -> Rect2:
+	var h := 64.0 * px * 1.05
+	var w := maxf(1.0, float(s.length())) * 64.0 * px * 0.7 + 0.3
+	return Rect2(c.x - w * 0.5, c.y - h * 0.5, w, h)
+
+
+## One shared layout for world popups: steer clear of the live popups and the heroes'
+## P-tags / rider tags (stack above them, then below), and keep the whole rise inside the
+## HUD-safe play band (under the panels, over the boss bar, off the screen edges).
+func _place_text(at: Vector3, s: String, px: float) -> Vector3:
+	var base := at + Vector3(0, 0, 1.0)
+	var obst: Array = []
+	for o in texts:
+		if float(o["life"]) > 0.0 and (o["l"] as Label3D).visible:
+			var ol: Label3D = o["l"]
+			obst.append(_text_box(ol.position, ol.text, ol.pixel_size))
+	if main != null:
+		var ps = main.get("players")
+		if ps is Array:
+			for p in ps:
+				if is_instance_valid(p):
+					var tg = p.get("tag")
+					if tg is Label3D and (tg as Label3D).is_visible_in_tree():
+						var tp: Vector3 = (tg as Label3D).global_position
+						obst.append(Rect2(tp.x - 0.5, tp.y - 0.5, 1.0, 1.0))
+		var tags = main.get("tags")
+		if tags is Node:
+			for tl in (tags as Node).get_children():
+				if tl is Label3D and (tl as Label3D).visible:
+					var rp: Vector3 = (tl as Label3D).global_position
+					obst.append(Rect2(rp.x - 0.45, rp.y - 0.5, 0.9, 1.0))
+	var bx := _text_box(base, s, px)
+	var step := bx.size.y * 1.05
+	var best := _clamp_text(base, bx)
+	for k in 9:
+		var dy := 0.0
+		if k > 0:
+			dy = step * float((k + 1) / 2) * (1.0 if k % 2 == 1 else -1.0)   # up, down, 2 up, 2 down...
+		var c := _clamp_text(base + Vector3(0, dy, 0), bx)
+		var r := _text_box(c, s, px)
+		var hit := false
+		for ob in obst:
+			if r.intersects(ob as Rect2):
+				hit = true
+				break
+		if not hit:
+			return c
+		if k == 0:
+			best = c
+	return best
+
+
+func _clamp_text(c: Vector3, bx: Rect2) -> Vector3:
+	var cam = main.get("cam") if main != null else null
+	if cam == null or not cam.has_method("screen_rect"):
+		return c
+	var sr: Rect2 = cam.screen_rect()
+	if sr.size.x < 2.0:
+		return c
+	var sx := 40.0 / 1600.0 * sr.size.x   # ~40 px from the edges
+	var x0 := sr.position.x + sx + bx.size.x * 0.5
+	var x1 := sr.end.x - sx - bx.size.x * 0.5
+	var top := sr.end.y - sr.size.y * 0.19 - bx.size.y * 0.5 - 1.6   # under the panels after its 1.6 m rise
+	var bot := sr.position.y + sr.size.y * 0.15 + bx.size.y * 0.5
+	var out := c
+	out.x = clampf(c.x, x0, x1) if x0 <= x1 else sr.get_center().x
+	out.y = clampf(c.y, bot, top) if bot <= top else c.y
+	return out
 
 
 func _physics_process(delta: float) -> void:

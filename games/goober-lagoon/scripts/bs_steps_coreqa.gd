@@ -76,7 +76,7 @@ static func run(t) -> void:
 		xs.append((ps[i].tag as Label3D).global_position.x)
 	var spread := true
 	for i in 3:
-		if float(xs[i + 1]) - float(xs[i]) < 0.8:
+		if float(xs[i + 1]) - float(xs[i]) < 0.55:   # "P1" is ~0.58 m wide, laid out with a 0.16 m gap
 			spread = false
 	t.ok(spread and int(main.tags.fanned) == 4, "tags: 4 overlapping heroes fan their tags out in order (%s)" % str(xs))
 	await t.shot("coreqa_b_tags")
@@ -151,10 +151,15 @@ static func run(t) -> void:
 	var band: float = main.tags._band_y()
 	var clear_band := true
 	for l in _all_tags(main):
-		if (l as Label3D).global_position.y + 0.5 > band:
+		if (l as Label3D).global_position.y + 0.5 > band + 0.01:
 			clear_band = false
-	t.ok(clear_band and int(main.tags.flipped) == 4, "tags: high up, the row flips under the heroes, out of the HUD band (band y %.1f, %s)" % [band, _tag_xs(main)])
-	t.ok(str((main.tags.get_child(0) as Label3D).text).begins_with("▲"), "tags: flipped tags point up at their hero")
+	var low_sub: float = (subs[0] as Node3D).global_position.y
+	var over_feet := true
+	for l in _all_tags(main):
+		if (l as Label3D).global_position.y < low_sub:
+			over_feet = false
+	t.ok(clear_band and int(main.tags.flipped) == 0 and over_feet, "tags: high up, the rider row clamps just under the HUD band, never under the rides (band y %.1f, %s)" % [band, _tag_xs(main)])
+	t.ok(str((main.tags.get_child(0) as Label3D).text).begins_with("P"), "tags: clamped rider tags still point down at their ride")
 	var blocked: bool = main.hud.bark_blocked()
 	t.ok(blocked, "bark: the radio box fades over the ride bodies / tags under it (bark up %s, screen %s, top sub %s)" % [str(not main.hud.bark.is_empty()), str(main.screen_rect()), str((subs[3] as Node3D).global_position)])
 	await t.wait_phys(30)
@@ -180,6 +185,16 @@ static func run(t) -> void:
 			ps[i].enter_vehicle(mech)
 		await t.wait_phys(20)
 		t.ok(int(main.tags.ride_tags) == 4 and _tags_clear(main), "tags: 4 in one Mega Mech, a clear row of 4 (%s)" % _tag_xs(main))
+		var mfeet: float = (mech as Node3D).global_position.y
+		var mb = mech.get("box_size")
+		var mtop: float = mfeet + (float((mb as Vector2).y) if mb is Vector2 else 3.0)
+		var mband: float = main.tags._band_y()
+		var mrow_ok := true
+		for l in _all_tags(main):
+			var ly: float = (l as Label3D).global_position.y
+			if ly < mfeet + 1.0 or ly + 0.5 > mband + 0.01 or (ly < mtop and mtop + 1.2 < mband):
+				mrow_ok = false
+		t.ok(mrow_ok, "tags: the Mega Mech's rider row sits over the mech (or just under the HUD band), never at its feet (feet %.1f, top %.1f, band %.1f, %s)" % [mfeet, mtop, mband, _tag_xs(main)])
 		await t.shot("coreqa_c3_mech")
 		for i in 4:
 			if ps[i].in_vehicle != null:
@@ -204,6 +219,19 @@ static func run(t) -> void:
 		if ps[i].in_vehicle != null:
 			ps[i].exit_vehicle(false)
 	await t.wait_phys(5)
+	# heroes alone (no ride) high under the HUD band: their row flips under their feet
+	var band_h: float = main.tags._band_y()
+	var cx: float = (main.screen_rect() as Rect2).get_center().x
+	for i in 4:
+		(ps[i] as Node3D).global_position = Vector3(cx - 1.5 + i * 1.0, band_h - 2.3, 0)
+		ps[i].velocity = Vector3.ZERO
+	await t.wait_phys(1)
+	var all_up := true
+	for i in 4:
+		var tl: Label3D = ps[i].tag
+		if not str(tl.text).begins_with("▲") or tl.global_position.y > (ps[i] as Node3D).global_position.y:
+			all_up = false
+	t.ok(int(main.tags.flipped) == 4 and all_up and _tags_clear(main), "tags: heroes up under the HUD band flip their tags under their feet, pointing up (%s)" % _tag_xs(main))
 	# solo: no tag, but the ring
 	await t.start(1, "easy", 0)
 	await t.wait_phys(20)
@@ -248,7 +276,8 @@ static func _tags_clear(main) -> bool:
 		for j in range(i + 1, tg.size()):
 			var a: Vector3 = (tg[i] as Label3D).global_position
 			var b: Vector3 = (tg[j] as Label3D).global_position
-			if absf(a.x - b.x) < 0.8 and absf(a.y - b.y) < 0.9:   # a 2-line tag is ~0.9 m tall
+			var wab: float = (float(main.tags._w(tg[i])) + float(main.tags._w(tg[j]))) * 0.5
+			if absf(a.x - b.x) < wab - 0.02 and absf(a.y - b.y) < 0.9:   # a 2-line tag is ~0.9 m tall
 				return false
 	return true
 

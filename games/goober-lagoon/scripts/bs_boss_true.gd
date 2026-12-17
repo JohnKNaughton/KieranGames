@@ -130,6 +130,7 @@ func _init() -> void:
 	boss_name = "MADAME MUNCH"
 	name = "MADAME MUNCH"     # hits report a real name (bs_player._hit_name), not "@Node3D@..."
 	base_hp = 620.0
+	solo_k = 0.65   # QA: solo took 88 s like a squad of 4; a lone hero gets a shorter lunch
 	phase_at = [0.75, 0.5, 0.25]
 	intro_time = 7.4
 

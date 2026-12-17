@@ -45,6 +45,7 @@ var medium := "air"
 var rider_shoots := false
 
 ## tuning (subclasses set these in _setup)
+const VIS_BACK := 0.9   # the ride's model (and its riders) sit this far behind the z = 0 play plane
 var box_size := Vector2(3.0, 2.0)       # hit box w,h (bottom-centre at origin)
 var view_hw := -1.0   # half-width of the whole mesh (either facing) for the screen clamp; -1 = measure once
 var seat_pos: Array = []                # Vector3 local, x toward facing
@@ -110,6 +111,7 @@ func _ready() -> void:
 	add_to_group("bs_hittable")
 	flip = Node3D.new()
 	flip.name = "Flip"
+	flip.position.z = -VIS_BACK   # drawn a little behind the play plane: heroes on foot show in front
 	add_child(flip)
 	body = Node3D.new()
 	body.name = "Body"
@@ -768,7 +770,7 @@ func _place_riders() -> void:
 			continue
 		var n3 := p as Node3D
 		if n3 != null:
-			n3.global_position = seat_world(i)
+			n3.global_position = seat_world(i) + Vector3(0, 0, -VIS_BACK)   # riders sit IN the ride (bs_player resets z on exit)
 		if "velocity" in p:
 			p.velocity = velocity
 		if "facing" in p:

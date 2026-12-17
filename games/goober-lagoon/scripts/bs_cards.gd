@@ -566,7 +566,7 @@ func _draw_continue(vs: Vector2) -> void:
 
 
 func _draw_name(vs: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.05, 0.03, 0.12, 0.95))
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.05, 0.03, 0.12, 1.0))   # solid: no world text bleeds through
 	var slot := int(data.get("slot", 0))
 	var col: Color = SAVE.SLOT_COLORS[slot % 4]
 	slime_text(Vector2(0, 200), "NEW HIGH SCORE!", 100, vs.x, Color("ffd23f"))
@@ -595,7 +595,7 @@ func _draw_scores(vs: Vector2) -> void:
 
 ## The top-10 table (also used by the title's High Scores page).
 static func draw_scores_table(ci: CanvasItem, vs: Vector2, rows: Array, rank: int, tt: float) -> void:
-	ci.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.06, 0.03, 0.12, 0.96))
+	ci.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.06, 0.03, 0.12, 1.0))   # solid: no world text bleeds through
 	var f := UI.font_title()
 	UI.draw_text(ci, f, Vector2(0, 120), "HIGH SCORES", 92, SLIME, 18, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	var cols := [vs.x * 0.5 - 420, vs.x * 0.5 - 300, vs.x * 0.5 - 60, vs.x * 0.5 + 200, vs.x * 0.5 + 330]
@@ -706,7 +706,7 @@ static func time_text(sec: float) -> String:
 
 ## BEST RUNS OF ALL TIME (fewest squad deaths first). Also used by the title's High Scores.
 static func draw_runs_table(ci: CanvasItem, vs: Vector2, rows: Array, rank: int, tt: float) -> void:
-	ci.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.06, 0.03, 0.12, 0.96))
+	ci.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.06, 0.03, 0.12, 1.0))   # solid: no world text bleeds through
 	var f := UI.font_title()
 	UI.draw_text(ci, f, Vector2(0, 74), "BEST RUNS OF ALL TIME", 64, SLIME, 14, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	UI.draw_text(ci, UI.font(), Vector2(0, 112), "by total squad deaths - fewest first (whole game, Mission 1 to 6)", 24, Color(1, 1, 1, 0.75), 5, HORIZONTAL_ALIGNMENT_CENTER, vs.x)

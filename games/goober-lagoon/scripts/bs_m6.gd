@@ -19,6 +19,7 @@ extends "res://scripts/bs_mission.gd"
 const Core = preload("res://scripts/bs_biome_core.gd")
 const Moon = preload("res://scripts/bs_biome_moon.gd")
 const Play = preload("res://scripts/bs_play.gd")
+const Toon = preload("res://scripts/toon.gd")
 const LG := 14.0 / 36.0
 
 const END_X := 944.0
@@ -235,7 +236,15 @@ func _dec_launch_station() -> void:
 	Kit.label(self, "T-MINUS ...SOON", 372.0, 11.0, -6.0, Color("ffcf3a"))
 	# Station: hull ceiling, windows, floating decks
 	var ss: Dictionary = styles[5]
-	Kit.fade_tag(Kit.block(self, 420.0, 12.0, 80.0, 3.0, ss, ss["wall"]))   # QA: it hid a hero at x 457
+	# QA: the hull ceiling read as a blank pale slab across the screen: dark hull plating with a row
+	# of lit portholes and a hazard trim underneath, so it reads as the station's roof
+	var hull: StaticBody3D = Kit.block(self, 420.0, 12.0, 80.0, 3.0, ss, Color("343a56"))
+	Kit.fade_tag(hull)   # it hid a hero at x 457
+	Toon.box(hull, Vector3(80.0, 0.22, 2.7), Color("ffcf3a"), Vector3(460.0, 12.11, 0), Vector3.ZERO, false)
+	for k in 20:
+		var px := 422.0 + k * 4.0
+		Toon.box(hull, Vector3(0.06, 2.4, 0.04), Color("242840"), Vector3(px + 2.0, 13.4, 1.32), Vector3.ZERO, false)
+		Toon.box(hull, Vector3(1.1, 0.7, 0.05), Color("9ad8ff"), Vector3(px, 13.5, 1.33), Vector3.ZERO, false)
 	for x in [428.0, 492.0]:
 		Moon.box(B, Vector3(x, 6.0, -3.6), Vector3(6.0, 5.0, 0.3), Color("0a0a20"))
 		Moon.box(B, Vector3(x, 8.6, -3.4), Vector3(6.4, 0.25, 0.2), ss["trim"], Vector3.ZERO, true)
@@ -307,7 +316,7 @@ func _dec_core() -> void:
 	Kit.barrel(self, 616.0, 0.0)
 	Kit.barrel(self, 744.0, 0.0)
 	Kit.barrel(self, 880.0, 0.0)
-	Kit.label(self, "THE HEART OF THE SLOP", 918.0, 14.0, -8.0, Core.GOO)
+	Kit.label(self, "THE HEART OF THE SLOP", 902.0, 9.8, -8.0, Core.GOO)   # QA: down out of the HUD band, left of the boss
 
 
 func _dec_far() -> void:

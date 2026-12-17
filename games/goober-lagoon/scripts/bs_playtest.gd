@@ -121,6 +121,12 @@ var _voted := {}                # dare card instance id -> true
 var _saves: Array = []          # scratch save files to delete at the end
 var m_results: Array = []       # fullrun per mission "M1 CLEAR 210s c0"
 var _cur_mi := 0
+# ---- PILLOW BRAWL matrix (--brawl --arena=N --bmode=brawl|potato|hill --humans=H --fill=B)
+var brawl_on := false
+var b_arena := 0
+var b_mode := "brawl"
+var b_humans := 1
+var b_fill := 3
 var rescue_cap := 6             # rescues per mission before ABORT (fullrun: 25)
 
 
@@ -179,6 +185,16 @@ func _ready() -> void:
 		elif s == "--fullrun":
 			fullrun = true
 			party_on = true
+		elif s == "--brawl":
+			brawl_on = true
+		elif s.begins_with("--arena="):
+			b_arena = int(s.substr(8))
+		elif s.begins_with("--bmode="):
+			b_mode = s.substr(8)
+		elif s.begins_with("--humans="):
+			b_humans = clampi(int(s.substr(9)), 0, 4)
+		elif s.begins_with("--fill="):
+			b_fill = clampi(int(s.substr(7)), 0, 4)
 		elif s.begins_with("--seed="):
 			seed_v = int(s.substr(7))
 	if seed_v >= 0:
@@ -227,6 +243,9 @@ func _run() -> void:
 		_roll_looks(party)
 	if fullrun:
 		await _fullrun(party)
+		return
+	if brawl_on:
+		await _brawl_run()
 		return
 	BsInput.clear_fake()
 	var b0 := Time.get_ticks_msec()
@@ -1305,6 +1324,275 @@ func _finish_full(at_title: bool) -> void:
 	_drop_saves()
 	get_tree().quit(0 if res == "COMPLETE" else 1)
 
+
+
+# ===================================================================== PILLOW BRAWL matrix
+
+var br_rounds: Array = []      # one line per round
+var br_issues: Array = []
+var br_flow: Array = []
+var br_idle: Array = []
+var br_hill_seen := {}         # hill index -> true
+var br_hill_used := {}         # hill index -> frames someone stood in it
+var br_back := "-"
+var br_heroes := 0
+var br_out := 0
+var br_orphan := 0
+var br_nobomb_max := 0.0
+
+
+func _br_issue(s: String) -> void:
+	if br_issues.has(s):
+		return
+	br_issues.append(s)
+	say("BRAWL ISSUE: " + s)
+
+
+func _br_mgr():
+	for n in get_tree().get_nodes_in_group("bs_brawl"):
+		if is_instance_valid(n) and not (n as Node).is_queued_for_deletion():
+			return n
+	return null
+
+
+func _br_inside(q) -> bool:
+	var g: Vector3 = (q as Node3D).global_position
+	return g.x > -1.5 and g.x < 31.5 and g.y > -6.0 and g.y < 40.0
+
+
+func _br_frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+		frames += 1
+
+
+func _br_press(b, k: String) -> void:
+	for d in b._devs():
+		b.pads.press(int(d), k, 2)
+	await _br_frames(5)
+
+
+func _brawl_run() -> void:
+	var Brawl = load("res://scripts/bs_brawl.gd")
+	var sh = _shell()
+	var humans: Array = []
+	for i in b_humans:
+		humans.append({"slot": i, "device": 100 + i, "hero": "", "color": main.SLOT_COLORS[i]})
+	if sh != null:
+		sh.screen.visible = false
+		sh._set_state("run")
+	BsInput.clear_fake()
+	say("BRAWL arena=%d mode=%s humans=%d fill=%d" % [b_arena, b_mode, b_humans, b_fill])
+	var b = Brawl.start(main, humans, b_arena, false, b_mode, b_fill)
+	main.hitstop_enabled = false
+	_last_us = Time.get_ticks_usec()
+	var plan := ["again", "mode", "back"]
+	for r in 3:
+		b = _br_mgr()
+		if b == null:
+			_br_issue("round %d: no brawl manager" % (r + 1))
+			break
+		var ok: bool = await _br_round(b, r + 1)
+		if not ok:
+			break
+		await _br_choose(b, plan[r])
+	await _br_frames(10)
+	if br_flow.has("back"):
+		var no_mgr := _br_mgr() == null
+		var good: bool = no_mgr and not bool(main.brawl) and float(main.brawl_dmg) == 1.0 and (main.mods as Dictionary).is_empty() and not bool(main.paused)
+		var shs := str(sh.state) if sh != null else "-"
+		br_back = "ok" if good and (sh == null or shs == "title") else "BAD(mgr gone %s brawl %s dmg %s mods %s paused %s shell %s)" % [str(no_mgr), str(main.brawl), str(main.brawl_dmg), str(main.mods), str(main.paused), shs]
+		if br_back != "ok":
+			_br_issue("BACK didn't restore campaign rules: " + br_back)
+	_br_finish()
+
+
+## One round: wait for play, attach bots to the "human" slots, watch it to the end, close the podium.
+func _br_round(b, r: int) -> bool:
+	var n := 0
+	while not (b.state in ["intro", "play"]):
+		await _br_frames(1)
+		n += 1
+		if not is_instance_valid(b) or n > 1500:
+			_br_issue("round %d never started (state %s)" % [r, str(b.state) if is_instance_valid(b) else "freed"])
+			return false
+	for p in main.players:
+		if is_instance_valid(p) and p.get_node_or_null("Bot") == null:
+			var bt = Bot.attach(main, p)
+			bt.use_rides = b_mode != "potato"
+	var want := maxi(2, b_humans + b_fill)
+	br_heroes = main.players.size()
+	if main.players.size() != want:
+		_br_issue("round %d: %d heroes, wanted %d" % [r, main.players.size(), want])
+	var t0 := frames
+	var last := {}
+	var still := {}
+	var orphan_run := 0
+	var nobomb := 0.0
+	var out_slots := {}
+	while true:
+		await _br_frames(1)
+		if not is_instance_valid(b):
+			_br_issue("round %d: manager freed mid-round" % r)
+			return false
+		_perf()
+		var st := str(b.state)
+		if st in ["awards", "over"]:
+			break
+		if frames - t0 > int((b.ROUND_T + 40.0) * 60.0):
+			_br_issue("round %d didn't end by itself (t_left %.1f, state %s, paused %s)" % [r, float(b.t_left), st, str(main.paused)])
+			b.end_round()
+			continue
+		if st != "play":
+			continue
+		var living := 0
+		for q in main.players:
+			if is_instance_valid(q) and q.alive:
+				living += 1
+		if b_mode == "potato":
+			var bomb = b._bomb
+			var hv: bool = b.holder != null and is_instance_valid(b.holder)
+			if bomb != null and is_instance_valid(bomb) and bomb.visible and not hv:
+				orphan_run += 1
+				if orphan_run == 30:
+					br_orphan += 1
+					_br_issue("potato: bomb visible with no holder (arena %d, round %d, t %.0f)" % [b_arena, r, float(b._t)])
+			else:
+				orphan_run = 0
+			if b.holder != null and not is_instance_valid(b.holder):
+				_br_issue("potato: holder freed but still referenced (round %d)" % r)
+			if not hv and living >= 2:
+				nobomb += 1.0 / 60.0
+				br_nobomb_max = maxf(br_nobomb_max, nobomb)
+				if absf(nobomb - 6.0) < 0.01:
+					_br_issue("potato: no bomb in play for 6 s with %d heroes up (round %d)" % [living, r])
+			else:
+				nobomb = 0.0
+		if b_mode == "hill":
+			var hs: Array = main.mission.get("hills") if main.mission.get("hills") is Array else []
+			var hi := int(b._hill_i) % maxi(1, hs.size())
+			br_hill_seen[hi] = true
+			var zone: Rect2 = b.hill_rect().grow(0.2)
+			for q in main.players:
+				if is_instance_valid(q) and q.alive and zone.has_point((q.bs_box() as Rect2).get_center()):
+					br_hill_used[hi] = int(br_hill_used.get(hi, 0)) + 1
+					break
+		if frames % 60 == 0:
+			for q in main.players:
+				if not is_instance_valid(q) or not q.alive:
+					continue
+				var sl := int(q.slot)
+				var g: Vector3 = (q as Node3D).global_position
+				if not _br_inside(q):
+					br_out += 1
+					if not out_slots.has(sl):
+						out_slots[sl] = true
+						_br_issue("P%d outside the arena at %s (arena %d, round %d)" % [sl + 1, _v(g), b_arena, r])
+				if last.has(sl) and (last[sl] as Vector3).distance_to(g) < 0.3 and q.in_vehicle == null:
+					still[sl] = int(still.get(sl, 0)) + 1
+					if int(still[sl]) == 10:
+						var why := ""
+						if b_mode == "hill" and b.hill_rect().grow(0.3).has_point((q.bs_box() as Rect2).get_center()):
+							why = " (on the hill)"
+						elif b_mode == "potato" and q != b.holder:
+							why = " (potato: waiting away from the bomb)"
+						br_idle.append("R%d P%d %s%s" % [r, sl + 1, _v(g), why])
+						say("IDLE 10 s: P%d at %s%s" % [sl + 1, _v(g), why])
+				else:
+					still[sl] = 0
+				last[sl] = g
+	var by := "timer" if float(b.t_left) <= 0.01 else "target"
+	var sc: Array = []
+	for k in b.bonks:
+		sc.append(int(b.bonks[k]))
+	sc.sort()
+	sc.reverse()
+	var line := "R%d %s %.0fs scores=%s kos=%s pops=%d crates=%d rides=%d" % [r, by, float(b._t), str(sc), str(b.kos.values()), int(b.pops), int(b.crates_dropped), int(b.rides_dropped)]
+	br_rounds.append({"by": by, "t": float(b._t), "sc": sc, "line": line})
+	say("ROUND " + line)
+	# podium -> scoreboard
+	var k2 := 0
+	while str(b.state) == "awards" and k2 < 60 * 40:
+		await _br_frames(10)
+		k2 += 10
+		for d in b._devs():
+			b.pads.press(int(d), "ok", 2)
+	if str(b.state) != "over":
+		_br_issue("round %d: podium didn't hand over to the scoreboard (state %s)" % [r, str(b.state)])
+		return false
+	if not bool(main.paused):
+		_br_issue("round %d: scoreboard up but the arena isn't frozen" % r)
+	br_flow.append("podium")
+	return true
+
+
+## Scoreboard: AGAIN (✕) / MODE (↓↓ ✕, then START on the setup screen) / BACK (↓↓↓ ✕).
+func _br_choose(b, c: String) -> void:
+	var n := 0
+	while float(b._over_t) < 1.1 and n < 300:
+		await _br_frames(1)
+		n += 1
+	var downs := {"again": 0, "new": 1, "mode": 2, "back": 3}
+	for i in int(downs[c]):
+		await _br_press(b, "down")
+	await _br_press(b, "ok")
+	br_flow.append(c)
+	if c == "mode":
+		if str(b.state) != "setup":
+			_br_issue("MODE didn't open the setup screen (state %s)" % str(b.state))
+			return
+		await _br_frames(30)
+		for i in 3:
+			await _br_press(b, "down")
+		await _br_press(b, "ok")
+		if not (str(b.state) in ["build", "intro", "play"]):
+			_br_issue("setup START didn't start a round (state %s, row %d)" % [str(b.state), int(b.setup_sel)])
+		elif str(b.mode) != b_mode or int(b.arena) != b_arena:
+			_br_issue("setup START changed mode/arena (%s/%d)" % [str(b.mode), int(b.arena)])
+	elif c == "again":
+		await _br_frames(5)
+		if not (str(b.state) in ["build", "intro", "play"]):
+			_br_issue("AGAIN didn't start a round (state %s)" % str(b.state))
+
+
+func _br_finish() -> void:
+	var ends: Array = []
+	var lens: Array = []
+	var spread: Array = []
+	for rr in br_rounds:
+		ends.append(rr["by"])
+		lens.append("%.0f" % float(rr["t"]))
+		var sc: Array = rr["sc"]
+		spread.append("%d-%d" % [int(sc[0]), int(sc[sc.size() - 1])] if not sc.is_empty() else "-")
+	for rr in br_rounds:
+		print("---- " + str(rr["line"]))
+	print("---- idle 10 s+: %s" % ", ".join(br_idle))
+	if b_mode == "hill":
+		var hu: Array = []
+		for h in br_hill_seen:
+			hu.append("hill%d:%.0fs" % [int(h), int(br_hill_used.get(h, 0)) / 60.0])
+		print("---- hill time occupied (anyone inside, any count): %s" % ", ".join(hu))
+	print("---- frame spikes > 50 ms: %s" % ", ".join(spikes))
+	if _err.errors > 0:
+		print("---- %d engine/script errors:" % _err.errors)
+		var ks: Array = _err.seen.keys()
+		for i in mini(ks.size(), 12):
+			print("     %dx %s" % [int(_err.seen[ks[i]]), ks[i]])
+	var hills := "-"
+	if b_mode == "hill":
+		var used := 0
+		for h in br_hill_seen:
+			if int(br_hill_used.get(h, 0)) > 0:
+				used += 1
+		hills = "%d/%d" % [used, br_hill_seen.size()]
+	var avg := phys_sum / maxf(1.0, float(phys_n))
+	var res := "OK" if br_issues.is_empty() and _err.errors == 0 else "ISSUES"
+	print("==== BS BRAWL RESULT ==== arena=%d mode=%s humans=%d fill=%d heroes=%d result=%s rounds=%d ends=%s lens=%s scores=%s out=%d orphan=%d nobomb_max=%.1fs hills=%s idle=%d flow=%s back=%s frame_avg=%.2fms frame_max=%.1fms spikes=%d errors=%d issues=%s wall=%.0fs" % [
+		b_arena, b_mode, b_humans, b_fill, br_heroes, res, br_rounds.size(), ",".join(ends), ",".join(lens),
+		"|".join(br_rounds.map(func(rr): return ",".join((rr["sc"] as Array).map(func(v): return str(v))))), br_out, br_orphan, br_nobomb_max, hills, br_idle.size(),
+		">".join(br_flow), br_back, avg, phys_max, spikes_n, _err.errors, " | ".join(br_issues) if not br_issues.is_empty() else "-", (Time.get_ticks_msec() - _t_wall0) / 1000.0])
+	_drop_saves()
+	get_tree().quit(0 if res == "OK" else 1)
 
 func _exit_tree() -> void:
 	_drop_saves()

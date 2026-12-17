@@ -381,7 +381,8 @@ func _atrium() -> void:
 		D.ball(gb, 0.9, Vector3(716.0 + sx, SY + 1.4, -2.6), Color("9be33c") * 0.8, Vector3(1.5, 0.5, 1.5))
 	D.out(self, b, true, "Atrium")
 	D.glow_out(self, gb, 2.2)
-	D.neon(self, "GRAND ATRIUM", 716.0, SY + h - 2.0, -3.7, Color("ffd23f"), 110)
+	# (below the hero panels at the atrium zoom; in front of the founder's hat, which wears it like a sash)
+	D.neon(self, "GRAND ATRIUM", 716.0, SY + 10.2, -1.6, Color("ffd23f"), 80)
 	Kit.label(self, "OUR FOUNDER\n(VERY HUMBLE)", 716.0, SY + 2.4, -1.4, Color("f4ead2")).font_size = 34
 	D.whale(self, 664.0, 770.0, SY + 8.0, -24.0)
 	D.fish_school(self, 700.0, SY + 10.0, -12.0, 7, 30.0, Color("ff7ad9"))
@@ -460,7 +461,7 @@ func _ballast_hall() -> void:
 		D.ball(gb, 0.5, Vector3(x, SY + 12.5, -2.0), Color("ff5a5a"))
 	D.out(self, b, true, "Ballast")
 	D.glow_out(self, gb, 2.4)
-	D.neon(self, "BALLAST HALL", 960.0, SY + 13.0, -3.6, Color("ff5a5a"), 110)
+	D.neon(self, "BALLAST HALL", 960.0, SY + 9.0, -3.6, Color("ff5a5a"), 110)   # (under the panels, pill and bark box)
 	D.neon(self, "EXIT", 1004.0, SY + 5.0, -3.6, Color("7dff4f"), 80)
 
 
@@ -550,7 +551,7 @@ func _toys_city() -> void:
 		D.chandelier(b, gb, cx, SY + 14.0, -0.9)
 	D.t_plat(self, 727.5, SY + 8.2, 5.5, s)
 	# CHANDELIER CROWN secret: fling up off the middle chandelier
-	D.t_secret(self, "chandelier crown", 720.5, SY + 12.6, s, "life")
+	D.t_secret(self, "chandelier crown", 720.5, SY + 9.4, s, "life")   # (below the hero panels and clear of both swing arcs: 0.56 m at full swing)
 	# shaft of brass for the elevator
 	D.box(b, Vector3(0.2, 7.6, 0.2), Vector3(697.3, SY + 3.8, -0.9), D.BRASS_D)
 	D.box(b, Vector3(0.2, 7.6, 0.2), Vector3(700.7, SY + 3.8, -0.9), D.BRASS_D)

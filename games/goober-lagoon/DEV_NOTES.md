@@ -91,6 +91,18 @@ Each brief is self-contained. Include:
 - The sea chart is ONE chart that grows to fit every cell in `Game.island_names` (no North/South sheets any more; `MapView`/`MapPane`/`MapTop` in ui_widgets.gd). Stick pointer with hover names, △ "Find me", edge arrows. Other systems add chart icons via the group `"chart_marker"` + `chart_markers()` (see the comment at the top of MapView); the old `draw_chart(ci, o, cell)` hooks still work.
 - Old Rudder can carry two extras at once: the veggie sidecar (veggie_rescue_sidecar.gd, one side) and an adopted cat on deck (cats_adopt.gd, visual only, no colliders).
 
+## State on 2026-12-17 (overnight)
+- Shipped build 4 to the playtest folder and KieranGames `main` (commit d000205).
+  - BIOSLOP: full bs_test 2162/0 on the exact build.
+  - Goober suites: all green on build 3. Build 4 changed only 3 bs_ files since then.
+- What build 4 adds:
+  - Pillow Brawl round 2: modes, arenas and bots.
+  - A clarity pass from a fresh-eyes QA report (`scratchpad/qa/QA_REPORT.md`, 37 items, nearly all fixed).
+  - A camera framing pass, with the HUD-safe bands set in bs_camera.gd.
+  - Script prewarm under the mission card.
+  - Ride separation.
+- The single SIGSEGV seen in 45+ bot runs was not reproduced in 60 retries. It happened while about 25 Godot processes were running, and no crash handler output was printed.
+
 ## State at the end of 2026-12-16
 - Shipped to the playtest folder and KieranGames `main` (commit 32fa912). Every suite passed on that exact build:
 

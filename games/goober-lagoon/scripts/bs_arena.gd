@@ -6,6 +6,9 @@ extends "res://scripts/bs_mission.gd"
 ##   drop_x0 / drop_x1 / drop_y: where crates and rides fall in
 ## The camera is locked to X0..X1 (the whole arena on screen).
 ##   hills: Array[Rect2]   KING OF THE SLOP HILL spots (bs_brawl cycles through them)
+##   hill_routes: Array    per hill, ground-level x's to head for first when the hill is up high
+##                         (a spring, a step); bs_brawl.bot_goal walks bots there, then up
+##   ax0 / ax1             this arena's walls = the camera lock (MOON BOUNCE is narrower)
 ## Gimmicks: RING STATION has a ZERO-G band (medium "space") above the deck; SUNKEN BALLROOM
 ## floods: the water rises to ~4.5 m and drains again (FLOOD_PERIOD s, `flood_y` = its top).
 
@@ -27,6 +30,9 @@ var drop_x0 := 3.0
 var drop_x1 := 27.0
 var drop_y := 15.0
 var hills: Array = []
+var hill_routes: Array = []
+var ax0 := X0
+var ax1 := X1
 var st: Dictionary
 const FLOOD_PERIOD := 22.0
 const FLOOD_LOW := -0.6
@@ -63,8 +69,8 @@ func build_steps() -> Array:
 
 
 func _walls() -> void:
-	Kit.wall(self, X0 - 1.0, -4.0, 1.2, 26.0, st)
-	Kit.wall(self, X1 - 0.2, -4.0, 1.2, 26.0, st)
+	Kit.wall(self, ax0 - 1.0, -4.0, 1.2, 26.0, st)
+	Kit.wall(self, ax1 - 0.2, -4.0, 1.2, 26.0, st)
 
 
 func _build_arena() -> void:
@@ -75,18 +81,26 @@ func _build_arena() -> void:
 			Kit.platform(self, 3.5, 3.6, 5.0, st)
 			Kit.platform(self, 21.5, 3.6, 5.0, st)
 			Kit.platform(self, 11.5, 6.8, 7.0, st)
+			Kit.block(self, 9.0, 0.0, 1.6, 1.5, st)    # steps up to the side ledges (a jump is ~2.5 m)
+			Kit.block(self, 19.4, 0.0, 1.6, 1.5, st)
+			hill_routes = [[], [9.8], [20.2]]
 			Play.spring(self, 1.5, 0.0, 9.0, st)
 			Play.spring(self, 28.5, 0.0, 9.0, st)
 			Play.swing_bar(self, 15.0, 12.6, 2.6, st)
 			Kit.prop(self, "palm", 2.0, 0.0, -3.0)
 			Kit.prop(self, "palm", 27.0, 0.0, -3.2, 1.2)
 			Kit.prop(self, "rock", 15.0, 0.0, -2.8)
-			pads = [Vector3(3, 0, 0), Vector3(27, 0, 0), Vector3(6, 3.6, 0), Vector3(24, 3.6, 0), Vector3(15, 6.8, 0), Vector3(10, 0, 0), Vector3(20, 0, 0)]
+			pads = [Vector3(3, 0, 0), Vector3(27, 0, 0), Vector3(6, 3.6, 0), Vector3(24, 3.6, 0), Vector3(15, 6.8, 0), Vector3(12.5, 0, 0), Vector3(17.5, 0, 0)]   # clear of the steps
 		1:
 			# BUBBLE ROOFTOPS: two roofs over a bubbly gap (a goo net, never a pit), a lift in the gap
 			Kit.ground(self, X0 - 2.0, 11.0, 0.0, st)
 			Kit.ground(self, 19.0, X1 + 2.0, 0.0, st)
-			hills = [Rect2(1.0, 0.0, 6.0, 3.0), Rect2(12.0, 9.0, 6.0, 3.0), Rect2(23.0, 0.0, 6.0, 3.0)]
+			# hills: the roof between the roofs (springs at both gap edges) and one on each roof
+			# near the gap, so the other side can always pile in (no far-corner camping)
+			hills = [Rect2(5.5, 0.0, 5.0, 3.0), Rect2(12.0, 8.2, 6.0, 3.0), Rect2(19.5, 0.0, 5.0, 3.0)]
+			hill_routes = [[], [9.8, 20.2], []]
+			Play.spring(self, 9.8, 0.0, 10.5, st)
+			Play.spring(self, 20.2, 0.0, 10.5, st)
 			Kit.ground(self, 11.0, 19.0, -3.0, st)
 			Play.bounce_goo(self, 11.0, 19.0, -3.0, st, 6.5)
 			Play.riser(self, 13.0, 0.5, 4.0, st, 5.0, 4.0)
@@ -94,10 +108,10 @@ func _build_arena() -> void:
 			Play.mushroom(self, 25.0, 0.0, st, 6.0)
 			Kit.platform(self, 1.0, 6.0, 4.0, st)
 			Kit.platform(self, 25.0, 6.0, 4.0, st)
-			Kit.platform(self, 12.0, 9.0, 6.0, st)
-			Kit.prop(self, "lamp", 9.0, 0.0, -2.2)
-			Kit.prop(self, "lamp", 21.0, 0.0, -2.2)
-			pads = [Vector3(2, 0, 0), Vector3(28, 0, 0), Vector3(3, 6, 0), Vector3(27, 6, 0), Vector3(15, 9, 0), Vector3(8, 0, 0), Vector3(22, 0, 0)]
+			Kit.platform(self, 12.0, 8.2, 6.0, st)
+			Kit.prop(self, "lamp", 7.0, 0.0, -2.2)
+			Kit.prop(self, "lamp", 23.0, 0.0, -2.2)
+			pads = [Vector3(2, 0, 0), Vector3(28, 0, 0), Vector3(3, 6, 0), Vector3(27, 6, 0), Vector3(15, 8.2, 0), Vector3(7, 0, 0), Vector3(23, 0, 0)]
 		3:
 			# RING STATION: a deck with two decks above it; the upper half is a ZERO-G band
 			Kit.ground(self, X0 - 2.0, X1 + 2.0, 0.0, st)
@@ -114,6 +128,7 @@ func _build_arena() -> void:
 			Kit.prop(self, "pipe", 27.0, 0.0, -2.6)
 			pads = [Vector3(2, 0, 0), Vector3(28, 0, 0), Vector3(5, 4, 0), Vector3(24, 4, 0), Vector3(9, 10, 0), Vector3(10, 0, 0), Vector3(20, 0, 0)]
 			hills = [Rect2(12.0, 4.0, 6.0, 3.0), Rect2(1.0, 0.0, 6.0, 3.0), Rect2(23.0, 0.0, 6.0, 3.0)]
+			hill_routes = [[15.0], [], []]   # the middle deck: the spring under it
 		4:
 			# SUNKEN BALLROOM: a dance floor with a stage and balconies; the flood comes and goes
 			Kit.ground(self, X0 - 2.0, X1 + 2.0, 0.0, st)
@@ -123,6 +138,8 @@ func _build_arena() -> void:
 			Kit.platform(self, 11.5, 7.0, 7.0, st)
 			Play.mushroom(self, 7.5, 0.0, st, 5.5)
 			Play.mushroom(self, 22.5, 0.0, st, 5.5)
+			Play.spring(self, 10.2, 0.0, 9.5, st)    # up to the chandelier deck (the stage-top hill)
+			Play.spring(self, 19.8, 0.0, 9.5, st)
 			Kit.prop(self, "column", 4.0, 0.0, -2.8)
 			Kit.prop(self, "column", 26.0, 0.0, -2.8)
 			Kit.prop(self, "coral", 15.0, 1.2, -2.4)
@@ -131,19 +148,29 @@ func _build_arena() -> void:
 			_set_flood(FLOOD_LOW)
 			pads = [Vector3(2, 0, 0), Vector3(28, 0, 0), Vector3(3, 5.5, 0), Vector3(26, 5.5, 0), Vector3(15, 7, 0), Vector3(13, 1.2, 0), Vector3(17, 1.2, 0)]
 			hills = [Rect2(11.0, 1.2, 8.0, 3.0), Rect2(11.5, 7.0, 7.0, 3.0), Rect2(1.0, 5.5, 5.0, 3.0)]
+			hill_routes = [[], [10.2, 19.8], [7.5]]   # the deck: a spring by the stage; the left balcony: the mushroom
 		_:
-			# MOON BOUNCE: low gravity, two seesaws, high ledges, a fan in the middle
+			# MOON BOUNCE: low gravity, two seesaws, high ledges, a fan by each wall. Narrower
+			# than the others (walls at 3 / 27): low gravity spreads fights out on a wide screen.
+			ax0 = 3.0
+			ax1 = 27.0
+			drop_x0 = 6.0
+			drop_x1 = 24.0
 			Kit.ground(self, X0 - 2.0, X1 + 2.0, 0.0, st)
 			Kit.zone(self, "lowgrav", Rect2(X0 - 2.0, -6.0, X1 - X0 + 4.0, 40.0))
-			Play.tipper(self, 5.0, 3.2, 6.0, st)
-			Play.tipper(self, 19.0, 3.2, 6.0, st)
-			Kit.platform(self, 1.0, 8.0, 4.0, st)
-			Kit.platform(self, 25.0, 8.0, 4.0, st)
-			Play.updraft(self, 14.0, 0.0, 2.0, 9.0, st)
-			Kit.prop(self, "antenna", 3.0, 0.0, -3.0)
-			Kit.prop(self, "rock", 26.0, 0.0, -2.6)
-			pads = [Vector3(2, 0, 0), Vector3(28, 0, 0), Vector3(3, 8, 0), Vector3(27, 8, 0), Vector3(10, 0, 0), Vector3(20, 0, 0)]
-			hills = [Rect2(12.0, 0.0, 6.0, 3.0), Rect2(1.0, 8.0, 4.0, 3.0), Rect2(25.0, 8.0, 4.0, 3.0)]
+			Play.tipper(self, 6.0, 3.2, 5.0, st)
+			Play.tipper(self, 19.0, 3.2, 5.0, st)
+			Kit.platform(self, 3.0, 8.0, 4.0, st)
+			Kit.platform(self, 23.0, 8.0, 4.0, st)
+			Kit.platform(self, 8.0, 5.8, 2.5, st)     # steps: seesaw -> step -> ledge
+			Kit.platform(self, 19.5, 5.8, 2.5, st)
+			Play.updraft(self, 3.3, 0.0, 1.5, 7.6, st)    # fans by the walls, up to the high ledges
+			Play.updraft(self, 25.2, 0.0, 1.5, 7.6, st)   # (the middle stays clear for the floor hill)
+			Kit.prop(self, "antenna", 5.0, 0.0, -3.0)
+			Kit.prop(self, "rock", 24.0, 0.0, -2.6)
+			pads = [Vector3(5, 0, 0), Vector3(25, 0, 0), Vector3(5, 8, 0), Vector3(25, 8, 0), Vector3(10, 0, 0), Vector3(20, 0, 0), Vector3(15, 0, 0)]
+			hills = [Rect2(12.0, 0.0, 6.0, 3.0), Rect2(3.0, 8.0, 4.0, 3.0), Rect2(23.0, 8.0, 4.0, 3.0)]
+			hill_routes = [[], [8.5], [21.5]]
 	if hills.is_empty():
 		hills = [Rect2(12.0, 0.0, 6.0, 3.0), Rect2(3.5, 3.6, 5.0, 3.0), Rect2(21.5, 3.6, 5.0, 3.0)]
 	spawn = pads[0] + Vector3(0, 0.5, 0)
@@ -151,7 +178,7 @@ func _build_arena() -> void:
 
 func on_begin() -> void:
 	if main != null and main.cam != null:
-		main.cam.lock(X0, X1)
+		main.cam.lock(ax0, ax1)
 		main.cam.floor_y = 3.0
 	# one fixed screen, heroes always on the play plane: platforms and toys never fade out
 	# (the camera's occluder fade made MOON BOUNCE's seesaws look like see-through placeholders)

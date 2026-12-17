@@ -175,7 +175,7 @@ static func hangar_dressing(m: Node3D, x0: float, x1: float, y: float, h: float,
 		x += rng.randf_range(7.0, 13.0)
 	# the big sign with a goofy logo: a grinning rocket
 	var sx := x0 + 14.0
-	var sy := y + h * 0.72
+	var sy := y + h * 0.43   # (low enough to read under the hero panels)
 	Toon.box(m, Vector3(15.0, 4.4, 0.3), INKY, Vector3(sx, sy, -4.45), Vector3.ZERO, true)
 	Toon.box(m, Vector3(14.4, 3.8, 0.1), Color("f4f0e8"), Vector3(sx, sy, -4.28), Vector3.ZERO, false)
 	var lg := rocket(m, sx - 5.2, sy - 1.6, 3.4, RED, -4.1, 0.55)

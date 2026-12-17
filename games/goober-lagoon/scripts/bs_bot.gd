@@ -55,6 +55,7 @@ var _toy_t := 0
 var hangs := {}            # toy kind -> times we grabbed one (reports)
 var walljumps := 0
 var _goal_up := false       # PILLOW BRAWL: the goal is up on a ledge
+var _goal_walk := false     # PILLOW BRAWL: heading for the goal (no planting to turn and shoot)
 var _keys := ["left", "right", "up", "down", "fire", "jump", "bomb", "act", "lock"]
 
 
@@ -195,8 +196,12 @@ func think() -> Dictionary:
 			want_x = clampf((bg as Vector2).x, lx0, lx1)   # PILLOW BRAWL modes: the bomb / the hill
 			note = "brawl goal"
 			_goal_up = (bg as Vector2).y > pos.y + 1.5 and absf((bg as Vector2).x - pos.x) < 7.0
+			_goal_walk = absf(want_x - pos.x) > 0.5 or _goal_up
 		else:
 			_goal_up = false
+			_goal_walk = false
+	else:
+		_goal_walk = false
 	# progress / stall (outside locks)
 	if pos.x > _best + 0.3 or pos.y > _best_y + 0.6:
 		_best = maxf(_best, pos.x)
@@ -276,6 +281,8 @@ func think() -> Dictionary:
 		var a := _snap8(d, on_g)
 		if blocked and _blocked_n > 40 and locked:
 			pass   # walking to it: no turning-in-place
+		elif _goal_walk and mvx != 0.0 and (signf(a.x) != mvx or a.y > 0.5):
+			a = Vector2(mvx, 0)   # on the way to the hill / away from the bomb: shoot ahead, keep walking
 		elif _kite_shoot and locked:
 			a = Vector2(signf(d.x), 1).normalized() if absf(d.x) > 1.0 else Vector2(0, 1)
 			lock = true

@@ -29,7 +29,7 @@ const KINDS := {
 		"blurb": "Four friends, one enormous robot.",
 		"controls": "stick: stomp along | X: jump | SQUARE: chest cannon | CIRCLE: missile volley | seats 2-4: shoulder/back turrets (stick aims, SQUARE fires)"},
 	"slop_camel": {"name": "Slop Camel", "biome": "any", "seats": 1,
-		"blurb": "A robot ostrich. Nobody knows why it's called a camel.",
+		"blurb": "A robot camel. Two humps, one seat, zero manners.",
 		"controls": "stick: sprint | X: jump, X again in the air: flap double-jump | SQUARE: your own gun (aim with stick) | CIRCLE: peck dash"},
 }
 

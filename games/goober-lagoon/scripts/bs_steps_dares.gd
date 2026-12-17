@@ -197,6 +197,12 @@ static func _checks(t) -> void:
 	t.player(1).global_position.x = 160.0
 	main.player_down.emit(p0)
 	t.ok(trk.status == "failed", "span dare: going down inside the tsunami span fails it")
+	# the resolved chip shows its result for a few seconds, then fades away (QA2)
+	var tg: Control = trk.get("_tag")
+	await t.wait_phys(60)
+	var shown: bool = tg != null and tg.visible and tg.modulate.a > 0.9
+	await t.wait_phys(int(60 * (trk.CHIP_HOLD + 0.8)))
+	t.ok(shown and tg != null and not tg.visible, "a failed dare's chip shows, then fades ~%.0f s later (shown %s, visible now %s)" % [trk.CHIP_HOLD, str(shown), str(tg.visible if tg != null else null)])
 	p0.global_position.x = 6.0
 	t.player(1).global_position.x = 6.0
 	# boss time / boss safe

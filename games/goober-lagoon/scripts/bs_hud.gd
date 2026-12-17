@@ -122,6 +122,33 @@ func flash(text: String, color: Color = Color("ffd23f")) -> void:
 	flashes.append({"text": text, "color": color, "t": 0.0})
 
 
+## [lines, font size] so a centre flash fits width w: 96 px if it fits, shrinking to 64,
+## else split near the middle (at " + " or a space) onto two lines (shrinking again if needed).
+static func flash_fit(text: String, w: float) -> Array:
+	var f := UI.font_title()
+	for fs in [96, 84, 72, 64]:
+		if f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= w:
+			return [[text], fs]
+	var cut := -1
+	var best := 1.0e9
+	var sep := "+" if text.contains(" + ") else " "   # prefer breaking between mutators
+	for i in text.length():
+		if text[i] == sep and absf(i - text.length() * 0.5) < best:
+			best = absf(i - text.length() * 0.5)
+			cut = i
+	var parts: Array = [text]
+	if cut > 0:
+		parts = [text.substr(0, cut).strip_edges(), text.substr(cut).strip_edges()]
+	for fs in [84, 72, 64, 56, 48, 40]:
+		var ok := true
+		for ln in parts:
+			if f.get_string_size(str(ln), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+				ok = false
+		if ok:
+			return [parts, fs]
+	return [parts, 36]
+
+
 ## True while a full-screen card (MISSION START, COMPLETE, ...) or a snack draft / dare vote is up:
 ## the big centre words wait their turn.
 func flash_held() -> bool:
@@ -266,7 +293,13 @@ func _draw_all() -> void:
 		var sc := 1.0 + maxf(0.0, 0.4 - k) * 2.0
 		var a := clampf((1.3 - k) * 3.0, 0.0, 1.0)
 		root.draw_set_transform(Vector2(vs.x * 0.5, vs.y * 0.4) * (1.0 - sc), 0.0, Vector2(sc, sc))
-		UI.draw_text(root, UI.font_title(), Vector2(0, vs.y * 0.4), str(fl["text"]), 96, Color(fl["color"], a), 16, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+		# long flashes (stacked mutators) shrink, then break onto two lines: never off screen
+		var fit := flash_fit(str(fl["text"]), vs.x - 80.0)
+		var lines: Array = fit[0]
+		var fs: int = fit[1]
+		var y0 := vs.y * 0.4 - (lines.size() - 1) * fs * 0.55
+		for li in lines.size():
+			UI.draw_text(root, UI.font_title(), Vector2(0, y0 + li * fs * 1.1), str(lines[li]), fs, Color(fl["color"], a), 16 if fs >= 72 else 12, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 		root.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -463,10 +496,11 @@ func _draw_bark(vs: Vector2) -> void:
 	var text := str(bark["text"])
 	var who := str(bark.get("who", ""))
 	var k := float(bark["t"])
-	var a := bark_a
-	var r := bark_rect(vs)
+	# fades in at its own spot under the panels , never sliding over them
 	var slide := clampf(k * 6.0, 0.0, 1.0)
-	r.position.y -= (1.0 - slide) * (r.end.y + 10.0)
+	var a := bark_a * slide
+	var r := bark_rect(vs)
+	r.position.y += (1.0 - slide) * 12.0   # rises 12 px into place from below
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.05, 0.06, 0.17, 0.72 * a)
 	sb.border_color = Color(UI.INK, 0.85 * a)

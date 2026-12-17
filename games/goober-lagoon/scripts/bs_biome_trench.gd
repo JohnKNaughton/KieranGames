@@ -100,7 +100,23 @@ static func ship_hull(b: Dictionary, gb: Dictionary, x0: float, x1: float, y0: f
 	D.cyl(b, 1.2, 1.4, 5.0, Vector3(x1 - 24.0, y1 + 4.0, -2.5), Color("c8323a"))     # funnel with a fez band
 	D.cyl(b, 1.45, 1.45, 0.6, Vector3(x1 - 24.0, y1 + 5.5, -2.5), Color("1a1a22"))
 	# bow and stern caps
-	D.prism(b, Vector3(10.0, y1 - y0 + 3.0, 7.0), Vector3(x1 + 4.0, (y0 + y1) * 0.5 + 0.5, -1.3), hull, Vector3(0, 0, -90))
+	# (the bow sits BEHIND the play plane: QA2 found the old full-depth wedge covering heroes on
+	# the sea floor, and it read as a flat placeholder, so it got plating, portholes and a name)
+	var by := (y0 + y1) * 0.5 + 0.5
+	D.prism(b, Vector3(10.0, y1 - y0 + 3.0, 2.4), Vector3(x1 + 4.0, by, -4.2), hull.darkened(0.1), Vector3(0, 0, -90))
+	D.prism(b, Vector3(1.2, y1 - y0 + 1.6, 2.5), Vector3(x1 + 3.6, by, -4.15), RUST, Vector3(0, 0, -90))   # keel stripe
+	for k in 3:   # plating seams (vertical straps, shorter toward the tip)
+		var sx := x1 + 0.5 + k * 3.0
+		var sh := 10.0 * (x1 + 10.25 - sx) / 12.5 * 0.8   # (the wedge narrows toward its tip)
+		D.box(b, Vector3(0.25, sh, 0.12), Vector3(sx, by, -2.92), RUST)
+	for k in 2:   # portholes
+		var px := x1 + 1.8 + k * 3.0
+		D.ring(b, 0.4, 0.6, Vector3(px, by + 1.6 - k * 0.4, -2.88), Color("b07a2a"))
+		D.ball(gb, 0.4, Vector3(px, by + 1.6 - k * 0.4, -2.95), Color("3fd0ff") * 0.7, Vector3(1, 1, 0.2))
+	# a little anchor hanging off the bow (ring + shank + arms)
+	D.ring(b, 0.25, 0.4, Vector3(x1 + 2.0, by - 1.6, -2.85), Color("4a4a52"))
+	D.box(b, Vector3(0.22, 1.8, 0.15), Vector3(x1 + 2.0, by - 2.7, -2.85), Color("4a4a52"))
+	D.box(b, Vector3(1.4, 0.22, 0.15), Vector3(x1 + 2.0, by - 3.5, -2.85), Color("4a4a52"), Vector3(0, 0, 0))
 	# hazard lamps strung along the hold
 	var lx := x0 + 5.0
 	while lx < x1:

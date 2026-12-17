@@ -243,7 +243,7 @@ static func _coop(t) -> void:
 			if (p as Node3D).global_position.y >= m.TOP - 0.6 and (p as Node3D).global_position.x >= m.DECK_X0 - 0.5:
 				on_deck += 1
 		t.ok(on_deck == 2, "co-op: both heroes scooped onto the rocket deck (%d)" % on_deck)
-		await t.wait_until(func(): return float(m.ride_t) > 16.0, 60 * 20)
+		await t.wait_until(func(): return float(m.ride_t) > 9.0, 60 * 20)   # (after liftoff at 6.6)
 		t.ok(float(m.get("_fall_v")) > 0.0, "co-op: the rocket lifts off")
 		m.ride_t = maxf(float(m.ride_t), 35.0)
 		var cleared: bool = await t.wait_until(func(): return t.main.state != "playing", 60 * 20)
@@ -430,7 +430,7 @@ static func _mission(t, idx: int) -> void:
 		waited += 10
 		# (no pictures wanted: skip the middle of the rocket ride once it has lifted off;
 		# keeps the whole step file inside the runner's 6-minute budget)
-		if not t.shooting and m.get("ride") == true and float(m.ride_t) > 16.0 and float(m.ride_t) < 35.0:
+		if not t.shooting and m.get("ride") == true and float(m.ride_t) > 9.0 and float(m.ride_t) < 35.0:
 			m.ride_t = 35.0
 		if t.shooting and waited % 600 == 0 and waited <= 2400:
 			await t.shot("lb_%s_ride_%02d" % [tag, waited / 600])

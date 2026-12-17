@@ -57,8 +57,9 @@ static func run(t) -> void:
 			for q in main.players:
 				if q.get_node_or_null("Bot") != null:
 					nb += 1
-					tags = tags and str((q.get("tag") as Label3D).text).begins_with("BOT")
-			t.ok(main.players.size() == 4 and nb == 3 and tags, "1 player + 3 BOTs, tagged BOT (%d heroes, %d bots)" % [main.players.size(), nb])
+					tags = tags and str((q.get("tag") as Label3D).text).begins_with("BOT %d" % (int(q.slot) + 1))
+			t.ok(main.players.size() == 4 and nb == 3 and tags, "1 player + 3 BOTs, tagged BOT 2 / BOT 3 / BOT 4 by slot (%d heroes, %d bots)" % [main.players.size(), nb])
+			t.ok(str(bs._tag(1)) == "BOT 2", "scoreboard names a BOT by slot (%s)" % str(bs._tag(1)))
 			t.ok(main.players[0].get_node_or_null("Bot") == null and str((main.players[0].get("tag") as Label3D).text).begins_with("P1"), "the human keeps the P1 tag, no bot on them")
 			await t.wait_until(func(): return bs.state == "play", 300)
 			await t.wait_phys(90)
@@ -104,9 +105,9 @@ static func run(t) -> void:
 	var p3 = main.players[2]
 	for q in main.players:
 		q.invuln = 0.0
-	# P1 shoots P2 on the floor
-	p1.global_position = Vector3(8, 0.3, 0)
-	p2.global_position = Vector3(13, 0.3, 0)
+	# P1 shoots P2 on the floor (between PILLOW FORT's two steps)
+	p1.global_position = Vector3(11.5, 0.3, 0)
+	p2.global_position = Vector3(16.5, 0.3, 0)
 	p3.global_position = Vector3(26, 0.3, 0)
 	main.players[3].global_position = Vector3(2, 0.3, 0)
 	p1.facing = 1
@@ -130,8 +131,8 @@ static func run(t) -> void:
 	# KO: last hit gives the bonk
 	await t.wait_until(func(): return p2.invuln <= 0.0, 200)
 	p2.hp = 1
-	p1.global_position = Vector3(8, 0.3, 0)
-	p2.global_position = Vector3(12, 0.3, 0)
+	p1.global_position = Vector3(11.5, 0.3, 0)
+	p2.global_position = Vector3(15.5, 0.3, 0)
 	p1.facing = 1
 	t.hold(0, "fire", true)
 	await t.wait_until(func(): return not p2.alive, 90)
@@ -188,6 +189,7 @@ static func run(t) -> void:
 	b = Brawl.start(main, _party(main, 2), 0, false, "potato")
 	t.ok(await _wait_round(t, b), "potato: round builds")
 	t.ok(float(main.brawl_dmg) == 0.0, "potato: shots don't hurt (brawl_dmg 0)")
+	t.ok(int(b.win_target()) == 3, "potato: 2 heroes play to 3 points (%d)" % int(b.win_target()))
 	await t.wait_until(func(): return b.state == "play", 300)
 	var got: bool = await t.wait_until(func(): return b.holder != null, 200)
 	t.ok(got and b.fuse > 8.0 and b.fuse <= 14.0, "potato: someone gets the goo bomb (fuse %.1f)" % b.fuse)
@@ -240,6 +242,11 @@ static func run(t) -> void:
 	k2.global_position = Vector3(hr.get_center().x + 9.0 if hr.get_center().x < 15.0 else hr.get_center().x - 9.0, 0.3, 0)
 	await t.wait_phys(60 * 3 + 20)
 	t.ok(int(b.bonks.get(0, 0)) >= 2 and int(b.bonks.get(1, 0)) == 0, "hill: alone in the zone scores ~1/s (%s)" % str(b.bonks))
+	var hcol: Color = b._hill_mat.get_shader_parameter("col")
+	t.ok(hcol.is_equal_approx(Color(k1.color.r, k1.color.g, k1.color.b)), "hill: the glowing pad takes the holder's colour (%s vs %s)" % [str(hcol), str(k1.color)])
+	var hl: Label3D = b._hill.get_node("Label")
+	t.ok(hl.global_position.y > k1.global_position.y + 2.55 + 0.9, "hill: the HILL flag sits above the tag row (flag %.1f, hero %.1f)" % [hl.global_position.y, k1.global_position.y])
+	t.ok(int(b.win_target()) == 15, "hill: first to 15 (%d)" % int(b.win_target()))
 	await t.shot("arena_r_hill")
 	var before := int(b.bonks.get(0, 0))
 	k2.global_position = k1.global_position + Vector3(1.0, 0, 0)

@@ -301,6 +301,9 @@ func _toys() -> void:
 	Play.spring(self, 797.0, 7.5, 6.5 * LG, st)
 	Play.secret(self, 806.0, 17.2, st, "gem")
 	Play.zipline(self, Vector2(809.0, 9.4), Vector2(833.0, 1.8), st)
+	# QA: a buggy (or a SUPER spring) off the observatory roof flew up under the HUD panels:
+	# the view widens over the dome so the floaty arc stays in the play band
+	Kit.cam_zone(self, Rect2(764.0, -2.0, 68.0, 30.0), 1.35)
 
 
 func _grottos() -> void:
@@ -407,7 +410,7 @@ func _events_cd() -> void:
 		{"x": 391.0, "type": "vehicle", "kind": "moon_buggy", "y": 0.0},
 		{"x": 397.0, "type": "vehicle", "kind": "moon_buggy", "y": 0.0},
 		{"x": 383.5, "type": "vehicle", "kind": "slop_camel", "y": 0.0},   # seat for a 4th hero
-		{"x": 394.0, "type": "say", "who": "MISSION CONTROL", "text": "MOON BUGGY! Six wheels, three seats, zero seatbelts. TRIANGLE to hop in! Spare robot ostrich for whoever is left over."},
+		{"x": 394.0, "type": "say", "who": "MISSION CONTROL", "text": "MOON BUGGY! Six wheels, three seats, zero seatbelts. TRIANGLE to hop in! Spare robot camel for whoever is left over."},
 		{"x": 426.0, "type": "crate", "item": "heart", "y": 0.0},
 		_w(420.0, [_f("mini_ufo", 432.0, 10.0), _f("mini_ufo", 436.0, 8.0, 0.8), _f("crater_worm", 442.0, null, 0.4)]),
 		_w(452.0, [_f("moon_hopper", 462.0), _f("moon_hopper", 468.0, null, 0.4), _f("mini_ufo", 472.0, 11.0, 1.0)]),

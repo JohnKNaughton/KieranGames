@@ -67,6 +67,7 @@ static func run(t) -> void:
 		await _hud_rides(t)
 		await _box_covers_mesh(t)
 		await _spread(t)
+		await _in_front(t)
 	var parent: Node = null
 	if main != null:
 		var ms = main.get("mission")
@@ -616,6 +617,42 @@ static func _spread(t) -> void:
 		empty.queue_free()
 		(ms.media as Array).pop_back()
 		await t.wait_phys(3)
+
+## Rides draw a little behind the play plane, so heroes on foot beside a big ride show in
+## FRONT of it (not swallowed); riders sit in the ride and get z 0 back when they hop off.
+static func _in_front(t) -> void:
+	var main: Node = t.main
+	var ms: Node = main.get("mission")
+	await t.start(4, "easy", 0)
+	ms = main.get("mission")
+	var p0: Node3D = t.player(0)
+	if ms == null or p0 == null:
+		return
+	var x: float = _open_x(ms, p0.global_position.x + 5.0, p0.global_position.y)
+	var gy := _gy(ms, x, p0.global_position.y)
+	await _frame_patch(t, ms, x, gy)
+	var mech: Node3D = Vehicles.spawn("hop_mech", Vector3(x - 3.0, gy + 0.3, 0), ms)
+	var tank: Node3D = Vehicles.spawn("slop_tank", Vector3(x + 3.5, gy + 0.3, 0), ms)
+	var camel: Node3D = Vehicles.spawn("slop_camel", Vector3(x + 8.5, gy + 0.3, 0), ms)
+	await t.wait_phys(20)
+	t.put(2, Vector3(x - 3.0, gy + 0.6, 0))
+	t.put(3, Vector3(x + 3.5, gy + 0.6, 0))
+	await t.wait_phys(20)
+	var fl: Node3D = mech.get("flip")
+	t.ok(fl != null and fl.global_position.z < t.player(2).global_position.z - 0.5, "front: the hop mech model sits behind a hero on foot (z %.2f vs %.2f)" % [fl.global_position.z if fl else 0.0, t.player(2).global_position.z])
+	await t.shot("rides_heroes_in_front")
+	# ride + hop off: in the ride at its depth, back on the play plane after
+	var p1 = t.player(1)
+	p1.enter_vehicle(tank)
+	await t.wait_phys(5)
+	var rz: float = p1.global_position.z
+	p1.exit_vehicle(false)
+	await t.wait_phys(10)
+	t.ok(rz < -0.5 and absf(p1.global_position.z) < 0.01, "front: a rider sits in the ride (z %.2f) and is back on z 0 after hopping off (%.2f)" % [rz, p1.global_position.z])
+	for v in [mech, tank, camel]:
+		if is_instance_valid(v):
+			v.queue_free()
+	await t.wait_phys(3)
 
 ## Rides vs the PLAYGROUND toys: springs bounce, heavy rides crunch crumblers, belts carry,
 ## jump-throughs are one-way (↓+✕ drops), updrafts lift, wind pushes, tippers don't trap.

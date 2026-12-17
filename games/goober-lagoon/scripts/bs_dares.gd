@@ -273,6 +273,8 @@ var _apart := 0.0            # together / leader: seconds out of line
 var _pops := {}              # slot -> foes popped (share_kills)
 var _turns := {}             # slot -> took a turn on the ride (ride_turns)
 var _flash := 0.0
+var done_t := 0.0     # seconds since the dare was won / failed (the chip fades after CHIP_HOLD)
+const CHIP_HOLD := 4.0
 var _hooked := false
 var _layer: CanvasLayer
 var _tag: Control
@@ -356,6 +358,7 @@ func fail(reason: String) -> void:
 	status = "failed"
 	why = reason
 	_flash = 1.0
+	done_t = 0.0
 	_results.append(_record(false))
 	_sfx("dare_fail")
 	if main != null and main.get("hud") != null and main.hud.has_method("flash"):
@@ -368,6 +371,7 @@ func win() -> void:
 	status = "won"
 	why = ""
 	_flash = 1.0
+	done_t = 0.0
 	_results.append(_record(true))
 	if main != null:
 		_sfx("dare_win")
@@ -509,8 +513,13 @@ func _lead_x() -> float:
 func _physics_process(delta: float) -> void:
 	_t += delta
 	_flash = maxf(0.0, _flash - delta * 1.5)
+	if status == "won" or status == "failed":
+		done_t += delta
 	if _tag != null:
-		_tag.visible = status != "" and main != null and str(main.get("state")) in ["playing", "paused"]
+		# a resolved dare shows its result for CHIP_HOLD s, then the chip fades away (QA2)
+		var fade := 1.0 if status == "live" else clampf(1.0 - (done_t - CHIP_HOLD) / 0.6, 0.0, 1.0)
+		_tag.modulate.a = fade
+		_tag.visible = status != "" and fade > 0.0 and main != null and str(main.get("state")) in ["playing", "paused"]
 		_tag.queue_redraw()
 	if status != "live" or main == null or str(main.get("state")) != "playing" or bool(main.get("paused")):
 		return
@@ -618,6 +627,8 @@ func _draw_tag() -> void:
 	var st_s: String = {"live": "IN PROGRESS", "won": "DONE! +%d LAB GOO" % int(dare.get("jars", 0)), "failed": "FAILED"}.get(status, "")
 	if status == "failed" and why != "":
 		st_s = "FAILED: " + why
+		if main != null and main.players.size() == 1:
+			st_s = st_s.replace("someone", "you").replace("nobody was", "you weren't")
 	var col: Color = {"live": Color("ffd23f"), "won": Color("9bff3a"), "failed": Color("ff8a8a")}.get(status, Color.WHITE)
 	var w := maxf(f.get_string_size("DARE: " + name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, f.get_string_size(st_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x) + 92.0
 	var pop := 1.0 + _flash * 0.15

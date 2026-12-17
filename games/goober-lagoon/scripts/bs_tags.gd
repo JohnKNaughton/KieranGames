@@ -5,9 +5,9 @@ extends Node3D
 ##  - Rides: heroes inside hide their own tag, so the ride gets a row of rider tags ("P1 P3")
 ##    over its roof, one label per rider in that rider's colour. Co-op only, like the P-tags.
 
-const GAP := 0.9           # m between fanned tags ("P1" ~0.55 m, "BOT" ~0.85 m wide)
-const TAG_W := 0.9         # a tag label's box ("P1 / ▼", "BOT / ▼"), metres
-const TAG_H := 1.0
+const GAP := 0.9           # m between a ride's rider tags (then fanned with everything else)
+const TAG_H := 1.0         # a tag label's box height ("P1 / ▼"), metres
+const PAD := 0.16          # space between fanned tags
 const TAG_Y := 2.55        # = bs_player tag height
 
 var main: Node = null
@@ -36,14 +36,15 @@ func _process(_dt: float) -> void:
 			(tg as Label3D).position = Vector3(0, TAG_Y, 0)
 			if (tg as Label3D).visible and (p as Node3D).is_visible_in_tree():
 				var g: Vector3 = (p as Node3D).global_position
-				items.append([tg, g.x, g.y + TAG_Y, g.z, g.y])
+				items.append([tg, g.x, g.y + TAG_Y, g.z, g.y, _w(tg as Label3D), false])
 	_rides(items)
 	_fan(items)
 
 
 ## Overlapping tags (heroes AND ride rows together: 4 subs side by side) spread into one row.
-## Each label is a TAG_W x TAG_H box; clusters keep merging (against ALL clusters, laid out)
-## until no two boxes overlap, so tags at different heights can't smear either.
+## Each label is a box (its own width: "P1" is narrow, "BOT 2" wide, x TAG_H); clusters keep
+## merging (against ALL clusters, laid out) until no two boxes overlap.
+## Item: [Label3D, want x, want y, z, feet y, width, is rider tag]
 func _fan(items: Array) -> void:
 	if items.is_empty():
 		return
@@ -52,7 +53,7 @@ func _fan(items: Array) -> void:
 	for it in items:
 		clusters.append([it])
 	for _pass in 12:
-		var lay: Array = []   # per cluster: [x0, x1, y]
+		var lay: Array = []   # per cluster: [left, right, y, xs]
 		for c in clusters:
 			lay.append(_row(c))
 		var merged := false
@@ -60,8 +61,7 @@ func _fan(items: Array) -> void:
 			for j in range(i + 1, clusters.size()):
 				var a: Array = lay[i]
 				var b: Array = lay[j]
-				var xo: bool = float(a[0]) - TAG_W * 0.5 < float(b[1]) + TAG_W * 0.5 - 0.01 and float(b[0]) - TAG_W * 0.5 < float(a[1]) + TAG_W * 0.5 - 0.01
-				if xo and absf(float(a[2]) - float(b[2])) < TAG_H:
+				if float(a[0]) < float(b[1]) - 0.01 and float(b[0]) < float(a[1]) - 0.01 and absf(float(a[2]) - float(b[2])) < TAG_H:
 					(clusters[i] as Array).append_array(clusters[j])
 					clusters.remove_at(j)
 					merged = true
@@ -77,21 +77,59 @@ func _fan(items: Array) -> void:
 		(c as Array).sort_custom(func(a, b): return float(a[1]) < float(b[1]))
 		var r: Array = _row(c)
 		var y := float(r[2])
-		var flip := y + TAG_H * 0.5 > band
-		if flip:
-			var low := 1e9
-			for q in c:
-				low = minf(low, float(q[4]))
-			y = low - 0.75   # the HUD covers the space above them: the row goes under their feet
+		var riders := false
+		for q in c:
+			riders = riders or bool(q[6])
+		var flip := false
+		if y + TAG_H * 0.5 > band:
+			if riders:
+				y = band - TAG_H * 0.5   # a ride's row stays over the ride, just under the HUD band
+			else:
+				flip = true
+				var low := 1e9
+				for q in c:
+					low = minf(low, float(q[4]))
+				y = low - 0.75   # the HUD covers the space above them: the row goes under their feet
+		var xs: Array = r[3]
 		for i in n:
 			var q: Array = c[i]
 			var lb: Label3D = q[0]
 			_flip_text(lb, flip)
-			if n > 1 or flip:
-				lb.global_position = Vector3(float(r[0]) + GAP * float(i), y, float(q[3]))
+			if n > 1 or y != float(q[2]):
+				lb.global_position = Vector3(float(xs[i]), y, float(q[3]))
 				fanned += 1 if n > 1 else 0
 			if flip:
 				flipped += 1
+
+
+## A cluster laid out as one row, centred on the mean x, at the top y:
+## [left edge, right edge, y, centre x of each label].
+func _row(c: Array) -> Array:
+	var n := c.size()
+	var mx := 0.0
+	var top := -1e9
+	var tw := 0.0
+	for q in c:
+		mx += float(q[1])
+		top = maxf(top, float(q[2]))
+		tw += float(q[5])
+	mx /= float(n)
+	tw += PAD * float(n - 1)
+	var x := mx - tw * 0.5
+	var xs: Array = []
+	for q in c:
+		xs.append(x + float(q[5]) * 0.5)
+		x += float(q[5]) + PAD
+	return [mx - tw * 0.5, mx + tw * 0.5, top, xs]
+
+
+## A tag's width on the play plane (font 44 x pixel 0.01: ~0.22 m a character + outline).
+func _w(lb: Label3D) -> float:
+	var t := lb.text
+	var first := t.get_slice("\n", 0)
+	if first == "▲":
+		first = t.get_slice("\n", 1)
+	return 0.14 + 0.22 * float(first.length())
 
 
 ## World y of the HUD's top band bottom (bs_hud.top_band): tag rows stay under it.
@@ -126,19 +164,6 @@ func _flip_text(lb: Label3D, flip: bool) -> void:
 	lb.text = ("▲\n" + up.get_slice("\n", 0)) if flip else up
 
 
-## A cluster laid out as one row: [first x, last x, y] (centred on the mean x, at the top y).
-func _row(c: Array) -> Array:
-	var n := c.size()
-	var mx := 0.0
-	var top := -1e9
-	for q in c:
-		mx += float(q[1])
-		top = maxf(top, float(q[2]))
-	mx /= float(n)
-	var x0 := mx - GAP * float(n - 1) * 0.5
-	return [x0, x0 + GAP * float(n - 1), top]
-
-
 ## Rides: a row of rider tags over the roof (heroes inside hide their own tag).
 func _rides(items: Array) -> void:
 	var used := 0
@@ -170,7 +195,7 @@ func _rides(items: Array) -> void:
 				var at := Vector3(x0 + GAP * float(i), top + 0.7, 0.0)
 				lb.global_position = at
 				lb.visible = true
-				items.append([lb, at.x, at.y, 0.0, vg.y])
+				items.append([lb, at.x, at.y, 0.0, vg.y, _w(lb), true])
 	ride_tags = used
 	for j in range(used, _pool.size()):
 		(_pool[j] as Label3D).visible = false

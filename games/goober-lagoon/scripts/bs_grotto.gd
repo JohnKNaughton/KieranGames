@@ -605,12 +605,15 @@ static func _hatch(g: Node3D, hx0: float, hx1: float, fy: float, shell: Color) -
 	cs.shape = sh
 	cs.position = Vector3((hx0 + hx1) * 0.5, fy - 0.25, -0.3)
 	b.add_child(cs)
+	# QA: hinged along the BACK edge, so the open lid drops against the back wall and never
+	# stands between the camera and a hero (swinging up/down in x, its 4.6 m depth hid them)
 	var hinge := Node3D.new()
-	hinge.position = Vector3(hx1, fy, 0)
+	hinge.position = Vector3(hx1, fy, -2.4)
 	g.add_child(hinge)
-	Toon.box(hinge, Vector3(hx1 - hx0, 0.5, 4.6), shell, Vector3(-(hx1 - hx0) * 0.5, -0.25, -0.1))
-	Toon.box(hinge, Vector3(hx1 - hx0, 0.08, 4.6), Color("a86a3a"), Vector3(-(hx1 - hx0) * 0.5, 0.04, -0.1), Vector3.ZERO, false)
-	Toon.box(hinge, Vector3(0.1, 0.1, 0.9), Color("ffcf5a"), Vector3(-(hx1 - hx0) + 0.25, 0.1, 0.4), Vector3.ZERO, false)
+	Kit.fade_tag(hinge)
+	Toon.box(hinge, Vector3(hx1 - hx0, 0.5, 4.6), shell, Vector3(-(hx1 - hx0) * 0.5, -0.25, 2.3))
+	Toon.box(hinge, Vector3(hx1 - hx0, 0.08, 4.6), Color("a86a3a"), Vector3(-(hx1 - hx0) * 0.5, 0.04, 2.3), Vector3.ZERO, false)
+	Toon.box(hinge, Vector3(0.1, 0.1, 0.9), Color("ffcf5a"), Vector3(-(hx1 - hx0) + 0.25, 0.1, 2.8), Vector3.ZERO, false)
 	var l := Label3D.new()
 	l.text = "EXIT\n▼"
 	l.font_size = 40
@@ -1047,8 +1050,18 @@ class GrottoNode extends Node3D:
 			hatch_open = maxf(0.0, hatch_open - delta)
 		var open := hatch_open > 0.0
 		hatch_body.collision_layer = 0 if open else 1
+		if open:
+			# QA: a swimming hero (M6 trench room) floats, so the open trapdoor pulls everyone over it down
+			for p in ps:
+				var hp: Vector3 = (p as Node3D).global_position
+				if hp.x > hatch_rect.position.x - 0.1 and hp.x < hatch_rect.end.x + 0.1 and room.grow(0.3).has_point(Vector2(hp.x, hp.y + 0.8)):
+					var pb := p as CharacterBody3D
+					if pb != null:
+						pb.velocity.y = minf(pb.velocity.y, 0.0)
+					(p as Node3D).global_position.y -= 4.0 * delta
 		if hatch_lid != null:
-			hatch_lid.rotation.z = lerp_angle(hatch_lid.rotation.z, -1.5 if open else 0.0, minf(1.0, delta * 14.0))
+			# QA: drops down against the back wall (swinging up in x, the 4.6 m deep lid stood in the room and hid heroes)
+			hatch_lid.rotation.x = lerp_angle(hatch_lid.rotation.x, 1.5 if open else 0.0, minf(1.0, delta * 14.0))
 
 	## Ask CORE's camera to frame the room while a hero is inside.
 	func _camera(inside: bool, delta: float) -> void:

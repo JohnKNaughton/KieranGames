@@ -209,7 +209,7 @@ static func run(t) -> void:
 	var mcfg := {"mutators": ["turbo", "moon", "bighead", "explode", "confetti", "bonk", "rain", "balloon", "pinata"], "loadouts": ["load_heavy", "load_bombs", "load_camel"], "slop_plus": true}
 	Meta.begin_run(main, mcfg)
 	await t.start(2, "easy", 0)
-	t.ok(is_equal_approx(float(main.mod("game_speed", 1.0)), 1.3) and is_equal_approx(float(main.mod("gravity", 1.0)), 0.4) and is_equal_approx(float(main.mod("head_scale", 1.0)), 2.2), "meta: turbo / moon / big head write mods")
+	t.ok(is_equal_approx(float(main.mod("game_speed", 1.0)), 1.3) and is_equal_approx(float(main.mod("gravity", 1.0)), 0.4) and is_equal_approx(float(main.mod("head_scale", 1.0)), 1.8), "meta: turbo / moon / big head write mods")
 	t.ok(is_equal_approx(float(main.mod("enemy_hp", 1.0)), 1.5) and is_equal_approx(float(main.mod("elite_chance", 0.0)), 0.25), "meta: SLOP+ writes enemy_hp + elite_chance")
 	t.ok(int(main.mod("bombs", 0)) == 5 and is_equal_approx(float(main.mod("dmg", 1.0)), 2.0), "meta: Pocket Goo adds bombs; other mods untouched")
 	var p0: Node = t.player(0)

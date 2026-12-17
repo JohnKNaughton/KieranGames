@@ -38,6 +38,7 @@ var boss_started := false
 var ride := false
 var ride_t := 0.0
 var _ride_beats: Array = []
+const LIFTOFF_T := 6.6        # rocket ride: liftoff after a 5-second countdown
 var _beat_i := 0
 var _env_t := 0.0
 var _big_count: Label3D
@@ -199,7 +200,8 @@ func _part_hangar() -> void:
 	for x in [146.0, 147.3, 196.0]:
 		Kit.prop(self, "barrel", x, 2.5, -1.6)
 	BL.fuel_tank(self, 214.0, 1.5)
-	Kit.label(self, "PLEASE DO NOT RIDE THE BELTS", 152.0, 12.4, -4.4, Color("ff8a2a"))
+	# (two lines, beside the HANGAR 7 sign and under the hero panels)
+	Kit.label(self, "PLEASE DO NOT\nRIDE THE BELTS", 155.0, 8.6, -4.4, Color("ff8a2a")).font_size = 56
 	Kit.label(self, "CARGO: SLOP (VERY)", 226.0, 8.0, -4.4, Color("eef0f4"))
 
 
@@ -691,22 +693,20 @@ func _start_ride() -> void:
 	ride = true
 	ride_t = 0.0
 	_beat_i = 0
+	# (QA2: trimmed from ~41 s to ~16 s: a 5-second countdown, then a short busy climb)
 	_ride_beats = [
 		[0.2, func(): main.say("ALL ABOARD! Hop onto the rocket's escape deck, quick!", "LAUNCH CONTROL")],
-		[3.0, func(): _yoink()],
-		[3.05, func(): _seal_deck()],
-		[3.1, func(): _count("10")], [4.1, func(): _count("9")], [5.1, func(): _count("8")], [6.1, func(): _count("7")],
-		[6.3, func(): main.say("Nooo! That's MY rocket! I paid for the paint!", "SLOP BARON")],
-		[7.1, func(): _count("6")], [8.1, func(): _count("5")], [9.1, func(): _count("4")], [10.1, func(): _count("3")],
-		[11.1, func(): _count("2")], [12.1, func(): _count("1")],
-		[13.1, func(): _liftoff()],
-		[15.0, func(): main.say("WHEEEEEE!", "THE SLOP")],
-		[17.0, func(): _ride_wave(["jet_goon", "jet_goon"])],
-		[22.0, func(): _ride_wave(["jet_goon", "jet_goon", "jet_goon"])],
-		[26.0, func(): main.say("Leaving the sky now. Please keep your arms inside the hero.", "LAUNCH CONTROL")],
-		[29.0, func(): _ride_wave(["jet_goon", "jet_goon"])],
-		[36.0, func(): main.say("Next stop: the Orbital Slop Station. Docking... ish.", "LAUNCH CONTROL")],
-		[41.0, func(): _ride_end()],
+		[2.5, func(): _yoink()],
+		[2.55, func(): _seal_deck()],
+		[2.6, func(): _count("5")],
+		[2.8, func(): main.say("Nooo! That's MY rocket! I paid for the paint!", "SLOP BARON")],
+		[3.4, func(): _count("4")], [4.2, func(): _count("3")], [5.0, func(): _count("2")], [5.8, func(): _count("1")],
+		[LIFTOFF_T, func(): _liftoff()],
+		[7.6, func(): main.say("WHEEEEEE!", "THE SLOP")],
+		[7.8, func(): _ride_wave(["jet_goon", "jet_goon"])],
+		[10.2, func(): _ride_wave(["jet_goon", "jet_goon", "jet_goon"])],
+		[12.0, func(): main.say("Next stop: the Orbital Slop Station. Docking... ish.", "LAUNCH CONTROL")],
+		[16.0, func(): _ride_end()],
 	]
 	if main.cam != null:
 		main.cam.set_mode("x", 0.0)
@@ -774,10 +774,10 @@ func _ride_step(delta: float) -> void:
 			return
 	if ride_t > 3.1:
 		_ride_net()
-	if ride_t < 13.1:
+	if ride_t < LIFTOFF_T:
 		return
 	# rumble + exhaust while climbing
-	var k := ride_t - 13.1
+	var k := ride_t - LIFTOFF_T
 	_fall_v = minf(_fall_v + delta * 9.0, 38.0)
 	pad_root.call("shift", Vector3(0, -_fall_v * delta, 0))
 	if _big_count != null and k > 2.5:
@@ -794,12 +794,12 @@ func _ride_step(delta: float) -> void:
 			if n.position.y < TOP - 16.0 and k < 18.0:
 				n.call("shift", Vector3(0, 60.0, 0))
 		elif n.has_meta("star"):
-			n.visible = k > 10.0
+			n.visible = k > 5.0
 	_env_t += delta
 	if _env_t > 0.4:
 		_env_t = 0.0
-		var f := clampf(k / 9.0, 0.0, 1.0)
-		var f2 := clampf((k - 9.0) / 12.0, 0.0, 1.0)
+		var f := clampf(k / 4.0, 0.0, 1.0)
+		var f2 := clampf((k - 4.0) / 5.0, 0.0, 1.0)
 		var s2 := st.duplicate()
 		var space := Kit.style("station")
 		var high := {"sky_top": Color("1a4ab0"), "sky_bot": Color("5aa0ff"), "fog": Color("6a9ae0")}

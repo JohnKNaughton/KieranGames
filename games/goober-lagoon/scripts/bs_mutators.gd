@@ -24,7 +24,7 @@ const MUTATORS := {
 
 ## [key, value, "mul" | "add"]
 const MOD_FX := {
-	"bighead": [["head_scale", 2.2, "mul"]],
+	"bighead": [["head_scale", 1.8, "mul"]],   # 1.8: a big silly head that still shows the hero under it
 	"tiny": [["hero_scale", 0.6, "mul"]],
 	"moon": [["gravity", 0.4, "mul"]],
 	"turbo": [["game_speed", 1.3, "mul"]],

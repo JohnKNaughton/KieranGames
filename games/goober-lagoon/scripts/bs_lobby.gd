@@ -403,7 +403,7 @@ func _draw_card(i: int, r: Rect2) -> void:
 	var f := UI.font_title()
 	UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 50), "P%d" % (i + 1), 44, col, 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	if s == null:
-		var a := 0.55 + 0.45 * sin(_t * 5.0 + i)
+		var a := 0.55 + 0.45 * sin(_t * 5.0)   # all open slots pulse together (no uneven dimming)
 		UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 270), "PRESS ✕", 40, Color(1, 1, 1, a), 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 318), "TO JOIN", 40, Color(1, 1, 1, a), 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		return

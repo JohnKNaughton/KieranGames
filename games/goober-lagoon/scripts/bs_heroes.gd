@@ -1301,8 +1301,24 @@ class HeroRig extends Node3D:
 	## Big Head mutator: grows (or shrinks) the head + face around the neck.
 	## 1.0 = normal; 1.6-2.0 reads well. Survives every pose.
 	func set_head_scale(f: float) -> void:
-		if head != null:
-			head.scale = Vector3.ONE * clampf(f, 0.3, 3.0)
+		if head == null:
+			return
+		if _neck_y < -1.0e8:
+			_neck_y = head.position.y
+			# how far the head mesh hangs below the neck pivot (helmet rims, collars, chins)
+			_head_below = 0.0
+			for n in head.find_children("*", "MeshInstance3D", true, false):
+				var m := n as MeshInstance3D
+				if m.mesh != null:
+					var lo := (m.transform * m.get_aabb()).position.y if m.get_parent() == head else 0.0
+					_head_below = maxf(_head_below, -lo)
+		var k := clampf(f, 0.3, 3.0)
+		head.scale = Vector3.ONE * k
+		# grow UP from the neck, not down over the body: lift by the extra overhang
+		head.position.y = _neck_y + _head_below * maxf(0.0, k - 1.0)
+
+	var _neck_y := -1.0e9
+	var _head_below := 0.0
 
 	func head_scale() -> float:
 		return head.scale.x if head != null else 1.0

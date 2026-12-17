@@ -40,6 +40,7 @@ var _flash_meshes: Array = []
 var _flash := 0.0
 var _flash_on := false
 var _flash_cd := 0.0          # hit pulses at most ~4 per second (4 heroes firing never wash it white)
+var solo_k := 1.0          # extra HP scale for a solo hero (a boss whose length is set by its windows, not DPS)
 static var _pulse_mat: StandardMaterial3D
 var _tgt: Node3D = null
 var _tgt_t := 0.0
@@ -121,6 +122,8 @@ func _start() -> void:
 	if main and main.has_method("living_players"):
 		np = maxi(1, (main.living_players() as Array).size())
 	var k := 1.0 + 0.6 * float(np - 1)
+	if np == 1:
+		k *= solo_k
 	if main and str(main.get("difficulty")) == "easy":
 		k *= 0.85
 	max_hp = base_hp * k
@@ -299,7 +302,9 @@ func _clear_view(dt: float) -> void:
 						continue
 					var hpos := (h as Node3D).global_position
 					# really hidden: both the hero's legs and head are behind the mesh's middle
-					var inner := bb.grow(-minf(bb.size.x, bb.size.y) * 0.12)
+					# (shrink x/y only: a thin mesh shrunk in z went negative and flooded the log)
+					var sh := minf(bb.size.x, bb.size.y) * 0.12
+					var inner := AABB(bb.position + Vector3(sh, sh, 0), Vector3(bb.size.x - sh * 2.0, bb.size.y - sh * 2.0, bb.size.z)).abs()
 					if inner.intersects_segment(cp, hpos + Vector3(0, 0.6, 0)) and inner.intersects_segment(cp, hpos + Vector3(0, 1.4, 0)):
 						blocks = true
 						break
