@@ -55,6 +55,7 @@ var _toy_t := 0
 var hangs := {}            # toy kind -> times we grabbed one (reports)
 var walljumps := 0
 var _goal_up := false       # PILLOW BRAWL: the goal is up on a ledge
+var _was_down := false      # respawn seen: reset progress tracking
 var _goal_walk := false     # PILLOW BRAWL: heading for the goal (no planting to turn and shoot)
 var _keys := ["left", "right", "up", "down", "fire", "jump", "bomb", "act", "lock"]
 
@@ -124,7 +125,20 @@ func think() -> Dictionary:
 	if not bool(p.get("alive")) or bool(p.get("out")):
 		_prev_jump = false
 		note = "down"
+		_was_down = true
 		return o
+	var pos0: Vector3 = p.global_position
+	if _was_down or pos0.x < _best - 8.0 or pos0.y < _best_y - 6.0:
+		# back from a respawn (or put back by a continue / teleport): progress counts from here.
+		# A stale best x/y (e.g. from before dying further on, or from standing up on a sign)
+		# made the bot "stalled" on open ground, so it climbed back to ledges / zips behind it
+		# (M7 1-bot arcade x~230 loop).
+		_was_down = false
+		_best = pos0.x
+		_best_y = pos0.y
+		stall = 0
+		_climb = Vector2.INF
+		_toy = null
 	_jump_cd -= 1
 	_act_cd -= 1
 	_ban_t -= 1
@@ -479,7 +493,19 @@ func _ride(o: Dictionary, r: Rect2, pos: Vector3, foes: Array, tgt, locked: bool
 		return o
 	var want_x := vp.x + 12.0
 	if locked:
-		want_x = clampf((tgt[1] as Rect2).get_center().x - 8.0, float(main.cam.get("lock_x0")) + 3.0, float(main.cam.get("lock_x1")) - 3.0) if tgt != null else vp.x
+		var rx0 := float(main.cam.get("lock_x0")) + 3.0
+		var rx1 := float(main.cam.get("lock_x1")) - 3.0
+		want_x = vp.x
+		if tgt != null:
+			# stand off 8 m on the open side (always "left of it" pinned rides to the wall right
+			# over a hero it could no longer hit: PILLOW BRAWL 1v1 stalls)
+			var rtc := (tgt[1] as Rect2).get_center().x
+			var rside := -1.0 if rtc > vp.x else 1.0
+			if rtc + rside * 8.0 < rx0:
+				rside = 1.0
+			elif rtc + rside * 8.0 > rx1:
+				rside = -1.0
+			want_x = clampf(rtc + rside * 8.0, rx0, rx1)
 	want_x = minf(want_x, r.end.x - 3.0)
 	var mvx := 0.0
 	if absf(want_x - vp.x) > 0.6:
@@ -588,11 +614,15 @@ func _pick(foes: Array, pos: Vector3):
 	var best = null
 	var bd := INF
 	var me := Vector2(pos.x, pos.y + 1.0)
+	var brawl := bool(main.get("brawl"))
+	var chase := _brawl_chase() if brawl else -1
 	for f in foes:
 		var c: Vector2 = (f[1] as Rect2).get_center()
 		var d := me.distance_to(c)
-		if c.x < me.x:
+		if c.x < me.x and not brawl:
 			d *= 1.4      # prefer what's ahead
+		if chase >= 0 and (f[0] as Node).is_in_group("bs_player") and int(_g(f[0], "slot", -9)) == chase:
+			d *= 0.25     # KING OF THE SLOP HILL: bonk whoever is running away with it
 		if d < bd:
 			bd = d
 			best = f
@@ -712,6 +742,8 @@ func _side_quest(pos: Vector3, r: Rect2, locked: bool):
 				continue
 			if v == _ban and _ban_t > 0:
 				continue
+			if bool(main.get("brawl")) and v.get("occupants") is Array and not (v.get("occupants") as Array).is_empty():
+				continue   # PILLOW BRAWL: never queue up behind a rival's ride (1v1 fetch stall)
 			var vp: Vector3 = (v as Node3D).global_position
 			var d := absf(vp.x - pos.x)
 			if d < 14.0 and absf(vp.y - pos.y) < 3.0 and r.has_point(Vector2(vp.x, vp.y + 0.5)):
@@ -719,6 +751,12 @@ func _side_quest(pos: Vector3, r: Rect2, locked: bool):
 				if V.nearest_boardable(p) == v and _act_cd <= 0:
 					_act_cd = 20
 					_want_act = true
+				_fetch_n = _fetch_n + 1 if v == _fetch_v else 0
+				_fetch_v = v
+				if _fetch_n > 360:
+					_ban = v   # 6 s chasing one ride without getting on: give up on it for a while
+					_ban_t = 900
+					_fetch_n = 0
 				return vp.x
 	for c in get_tree().get_nodes_in_group("bs_captive"):
 		if not is_instance_valid(c) or not bool(_g(c, "alive", false)):
@@ -740,6 +778,8 @@ func _side_quest(pos: Vector3, r: Rect2, locked: bool):
 
 
 var _want_act := false
+var _fetch_v: Node = null      # the ride we're walking to (fetch timeout)
+var _fetch_n := 0
 var _lock_n := 0
 var _swim_n := 0
 var _kite := 0
@@ -965,6 +1005,32 @@ func _swing_fling(hb: Node, pos: Vector3) -> int:
 		if f.y < my_bp.y - 9.0:
 			break
 	return 0
+
+
+## KING OF THE SLOP HILL: the slot to go after, or -1: the leader once they are 3+ points clear
+## of EVERYONE (a lone bot on the hill otherwise ran away 12-0-0-0).
+func _brawl_chase() -> int:
+	var b = get_tree().get_first_node_in_group("bs_brawl")
+	if b == null or str(b.get("mode")) != "hill" or str(b.get("state")) != "play":
+		return -1
+	var bk = b.get("bonks")
+	if not (bk is Dictionary) or (bk as Dictionary).size() < 2:
+		return -1
+	var me := int(p.get("slot"))
+	var top := -1
+	var top_v := -1
+	var second := -1
+	for k in bk:
+		var v := int(bk[k])
+		if v > top_v:
+			second = top_v
+			top_v = v
+			top = int(k)
+		elif v > second:
+			second = v
+	if top < 0 or top == me or top_v - second < 3:
+		return -1   # a close race: let it play out (rounds still reach the target)
+	return top     # someone is running away with it: everybody goes after them
 
 
 ## PILLOW BRAWL (ARENA): where bs_brawl wants this bot (HOT POTATO chase/flee, the HILL), or null.

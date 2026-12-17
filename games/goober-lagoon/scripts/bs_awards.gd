@@ -677,29 +677,38 @@ class Podium:
 			var p: Dictionary = players[i]
 			var col: Color = p.get("color", Color.WHITE) if p.get("color") is Color else Color.WHITE
 			var aw: Array = awards[i]
-			var ch := (84.0 + 74.0 * float(aw.size()) + 40.0) * s
+			var ch := (84.0 + 78.0 * float(aw.size()) + 44.0) * s
 			var cx := size.x * (float(by_x.find(i)) + 0.5) / float(n) if n > 2 else clampf(_col_x(i), cw * 0.5 + 6.0, size.x - cw * 0.5 - 6.0)
 			var cr := Rect2(cx - cw * 0.5 * sc, size.y - ch - 26.0 * s, cw * sc, ch)
 			UI.draw_rr(ci, cr.grow(4.0 * s), Color(0, 0, 0, 0.6 * pop), 18.0 * s)
 			UI.draw_rr(ci, cr, Color(0.08, 0.07, 0.17, 0.95 * pop), 16.0 * s)
 			UI.draw_rr(ci, Rect2(cr.position, Vector2(cr.size.x, 8.0 * s)), col, 4.0 * s)
 			var y := cr.position.y + 44.0 * s
-			UI.draw_text(ci, f, Vector2(cr.position.x, y), "P%d  %s" % [int(p.get("slot", i)) + 1, _hero_name(str(p.get("hero", "")))], int(30 * s), col, int(6 * s), HORIZONTAL_ALIGNMENT_CENTER, cr.size.x)
+			UI.draw_text(ci, f, Vector2(cr.position.x, y), "%s  %s" % [str(p.get("tag", "P%d" % (int(p.get("slot", i)) + 1))), _hero_name(str(p.get("hero", "")))], int(30 * s), col, int(6 * s), HORIZONTAL_ALIGNMENT_CENTER, cr.size.x)
 			y += 16.0 * s
 			for a in aw:
 				y += 40.0 * s
 				_trophy(ci, Vector2(cr.position.x + 30.0 * s, y - 12.0 * s), 15.0 * s)
 				UI.draw_text(ci, f, Vector2(cr.position.x + 60.0 * s, y), str(a["name"]), int(30 * s), GOLD, int(6 * s), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 68.0 * s)
-				y += 30.0 * s
-				UI.draw_text(ci, UI.font_regular(), Vector2(cr.position.x + 60.0 * s, y), str(a["blurb"]), int(20 * s), Color(1, 1, 1, 0.85), int(4 * s), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 68.0 * s)
-			y += 40.0 * s
-			UI.draw_text(ci, UI.font_regular(), Vector2(cr.position.x, y), str(lines[i]), int(21 * s), Color("9ad7f5"), int(4 * s), HORIZONTAL_ALIGNMENT_CENTER, cr.size.x)
+				y += 32.0 * s
+				var bw := cr.size.x - 68.0 * s
+				UI.draw_text(ci, UI.font_regular(), Vector2(cr.position.x + 60.0 * s, y), str(a["blurb"]), _fit(str(a["blurb"]), int(24 * s), bw, int(19 * s)), Color(1, 1, 1, 0.9), int(4 * s), HORIZONTAL_ALIGNMENT_LEFT, bw)
+				y += 2.0 * s
+			y += 42.0 * s
+			UI.draw_text(ci, UI.font_regular(), Vector2(cr.position.x, y), str(lines[i]), _fit(str(lines[i]), int(24 * s), cr.size.x - 16.0 * s, int(19 * s)), Color("9ad7f5"), int(4 * s), HORIZONTAL_ALIGNMENT_CENTER, cr.size.x)
 		for c in _conf:
 			var rr := float(c["r"]) * s
 			ci.draw_rect(Rect2((c["p"] as Vector2) - Vector2(rr, rr * 0.5), Vector2(rr * 2.0, rr)), Color(c["c"], clampf(float(c["life"]) * 2.0, 0.0, 1.0)))
 		if can_close():
 			var a2 := 0.6 + 0.4 * sin(t * 5.0)
-			UI.draw_text(ci, f, Vector2(0, 44 * s), "✕ / ENTER: CONTINUE", int(24 * s), Color(1, 1, 1, a2), int(6 * s), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 28.0 * s)
+			UI.draw_text(ci, f, Vector2(0, 44 * s), "✕ / ENTER: CONTINUE", int(27 * s), Color(1, 1, 1, a2), int(6 * s), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 28.0 * s)
+
+	## biggest size from fs down to lo at which text fits width w (regular font)
+	func _fit(text: String, fs: int, w: float, lo: int) -> int:
+		var k := fs
+		while k > lo and UI.font_regular().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, k).x > w:
+			k -= 1
+		return k
 
 	func _trophy(ci: CanvasItem, c: Vector2, r: float) -> void:
 		var ink := Color(0.1, 0.07, 0.13)

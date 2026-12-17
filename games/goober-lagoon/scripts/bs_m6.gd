@@ -245,6 +245,11 @@ func _dec_launch_station() -> void:
 		var px := 422.0 + k * 4.0
 		Toon.box(hull, Vector3(0.06, 2.4, 0.04), Color("242840"), Vector3(px + 2.0, 13.4, 1.32), Vector3.ZERO, false)
 		Toon.box(hull, Vector3(1.1, 0.7, 0.05), Color("9ad8ff"), Vector3(px, 13.5, 1.33), Vector3.ZERO, false)
+	# QA3: the hull still covered heroes floating up under it (its front face sat 1.3 m before the
+	# play plane). Its LOOK now sits behind the heroes (z -2.9..-0.3); the solid ceiling stays put.
+	for ch in hull.get_children():
+		if ch is MeshInstance3D:
+			(ch as MeshInstance3D).position.z -= 1.62
 	for x in [428.0, 492.0]:
 		Moon.box(B, Vector3(x, 6.0, -3.6), Vector3(6.0, 5.0, 0.3), Color("0a0a20"))
 		Moon.box(B, Vector3(x, 8.6, -3.4), Vector3(6.4, 0.25, 0.2), ss["trim"], Vector3.ZERO, true)

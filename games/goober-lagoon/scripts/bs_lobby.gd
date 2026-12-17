@@ -373,9 +373,11 @@ func _draw() -> void:
 	var tc := Color("5ed46a") if difficulty == "easy" else Color("ff5a5a")
 	UI.draw_text(self, f, Vector2(dr.position.x, dy + 4), "< %s >" % txt, 50, tc, 12, HORIZONTAL_ALIGNMENT_CENTER, dr.size.x)
 	var sub := "5 hearts each, pop back in forever" if difficulty == "easy" else "1 hit = out!  3 lives, then CONTINUE?"
-	UI.draw_text(self, UI.font(), Vector2(dr.position.x, dy + 44), sub, 22, Color(1, 1, 1, 0.9), 6, HORIZONTAL_ALIGNMENT_CENTER, dr.size.x)
+	UI.draw_text(self, UI.font(), Vector2(dr.position.x, dy + 46), sub, 26, Color(1, 1, 1, 0.9), 6, HORIZONTAL_ALIGNMENT_CENTER, dr.size.x)
 	if lead >= 0:
-		UI.draw_text(self, UI.font(), Vector2(dr.position.x + 20, dy - 18), ("P%d: ▼ on the hero row" if _hats_s != null else "P%d: up/down") % (lead + 1), 20, dcol, 5)
+		# who changes the difficulty, and how (WRITING_NEEDED: the user may reword this)
+		var hint := ("P%d: ▼ to change" if _hats_s != null else "P%d: ▲▼ to change") % (lead + 1)
+		UI.draw_text(self, UI.font(), Vector2(dr.position.x + 18, dy - 16), hint, 24, dcol, 6)
 	# footer
 	var foot := "✕ / Enter: join, ready    ◀ ▶: hero    ▲: hat & skin    ○ / Esc: back" if _hats_s != null else "✕ / Enter: join, ready    ◀ ▶: hero    ○ / Esc: back"
 	if start_t >= 0.0:
@@ -424,7 +426,7 @@ func _draw_card(i: int, r: Rect2) -> void:
 		var blurb := str(h.get("blurb", ""))
 		if int(s["device"]) == -1:
 			blurb = key_hint()   # a laptop-keyboard player: show the keys instead
-		_wrap(blurb, Rect2(r.position.x + 16, r.position.y + 432, r.size.x - 32, 60), 19)
+		_wrap(blurb, Rect2(r.position.x + 14, r.position.y + 430, r.size.x - 28, 76), 22)
 	var br := Rect2(r.position.x + 24, r.end.y - 58, r.size.x - 48, 46)
 	if s["ready"]:
 		UI.draw_rr(self, br, col, 20)
@@ -451,14 +453,16 @@ func _pick_row(r: Rect2, y: float, label: String, value: String, on: bool, col: 
 
 func _wrap(text: String, r: Rect2, fs: int) -> void:
 	var f := UI.font_regular()
-	var words := text.split(" ")
+	# key lists ("J fire · K jump · ...") wrap between items, never inside one
+	var sep := " · " if text.contains(" · ") else " "
+	var words := text.split(sep)
 	var line := ""
 	var y := r.position.y + fs
 	for w in words:
-		var tryl := (line + " " + w).strip_edges()
+		var tryl := (line + sep + w) if line != "" else w
 		if f.get_string_size(tryl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > r.size.x and line != "":
 			UI.draw_text(self, f, Vector2(r.position.x, y), line, fs, Color(1, 1, 1, 0.85), 4, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-			y += fs + 4
+			y += fs + 3
 			line = w
 		else:
 			line = tryl

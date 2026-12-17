@@ -226,7 +226,11 @@ func _part_fuel() -> void:
 	Kit.barrel(self, 356.0, 0.5)
 	Kit.platform(self, 281.0, 5.0, 5.0, st)
 	Kit.crate(self, 283.0, 5.0, "flame")
-	Kit.label(self, "FUEL FARM\nno slop-smoking", 268.5, 11.6, -4.6, Color("ffcf3a"))
+	# (QA3: on a dark board in the play band, right of the Wobbles shed; it used to sit under the
+	# hero panels, and lower down the shed hid it)
+	var ff := Kit.label(self, "FUEL FARM\nno slop-smoking", 291.0, 7.8, -3.0, Color("ffe04a"))
+	ff.font_size = 52
+	BL.Toon.box(self, Vector3(5.6, 1.9, 0.2), BL.INKY, Vector3(291.0, 7.8, -3.25), Vector3.ZERO, false)
 	BL.stripes(self, 326.0, 360.0, 0.5)
 	BL.yard(self, 296.0, 360.0, 0.5, 9)
 
@@ -268,7 +272,12 @@ func _part_gantry() -> void:
 	Kit.wall(self, G1, 0.5, 2.5, TOP - 3.5, st)
 	board = Kit.label(self, "T-MINUS 120", (G0 + G1) * 0.5, 15.0, -2.8, Color("ff5a5a"))
 	board.font_size = 140
-	Kit.label(self, "GANTRY 1: GOING UP!", 520.0, 6.0, -3.0, Color("ffcf3a"))
+	# (QA3: on a dark board with a yellow trim, so it reads against the pale sky + haze)
+	var gl := Kit.label(self, "GANTRY 1: GOING UP!", 520.0, 6.0, -3.0, Color("ffe04a"))
+	gl.outline_size = 26
+	BL.Toon.box(self, Vector3(10.8, 1.5, 0.2), BL.INKY, Vector3(520.0, 6.0, -3.25), Vector3.ZERO, false)
+	BL.Toon.box(self, Vector3(11.0, 0.12, 0.12), Color("ffcf3a"), Vector3(520.0, 6.8, -3.2), Vector3.ZERO, false)
+	BL.Toon.box(self, Vector3(11.0, 0.12, 0.12), Color("ffcf3a"), Vector3(520.0, 5.2, -3.2), Vector3.ZERO, false)
 	# route: from the tarmac under the tower, then platform by platform
 	route.append([Vector2(537.0, 0.5), ""])
 	var lv := [[2.6, 536.0, 9.0], [4.7, 530.0, 9.0], [6.8, 536.0, 9.0], [8.9, 530.0, 9.0], [11.0, 536.0, 10.0]]
@@ -321,7 +330,8 @@ func _part_top() -> void:
 	# the rocket itself stays put (it's what you ride); the deck in front is its escape ring
 	var r := BL.rocket(self, ROCKET_X, -6.0, 96.0, Color("c94a3a"), -9.0, 6.0)
 	r.name = "BigRocket"
-	var lr := Kit.label(self, "HOPEFUL 9", ROCKET_X, TOP + 10.5, -2.8, Color("2a2a34"))
+	# (above the porthole, below the bark box; the countdown digits sit just over it)
+	var lr := Kit.label(self, "HOPEFUL 9", ROCKET_X, TOP + 5.9, -2.8, Color("2a2a34"))
 	lr.font_size = 110
 	lr.outline_modulate = Color("eef0f4")
 	Kit.ground(self, DECK_X0, DECK_X1, TOP, st, 1.2)
@@ -338,7 +348,7 @@ func _part_top() -> void:
 	rng.seed = 33
 	for i in 26:
 		var c := BL.mover(sky_root)
-		c.position = Vector3(ROCKET_X + rng.randf_range(-34.0, 34.0), TOP + rng.randf_range(-10.0, 40.0), rng.randf_range(-30.0, -6.0) if i % 4 != 0 else rng.randf_range(3.0, 6.0))
+		c.position = Vector3(ROCKET_X + rng.randf_range(-34.0, 34.0), TOP + rng.randf_range(-10.0, 40.0), rng.randf_range(-30.0, -6.0) if i % 4 != 0 else rng.randf_range(-5.0, -3.6))   # (QA3: all behind the squad)
 		var s := rng.randf_range(1.2, 3.0)
 		for k in 3:
 			var b := Toon_ball_on(c, s * (1.0 - k * 0.2), Color(1, 1, 1), Vector3(k * s * 0.9 - s, rng.randf_range(-0.3, 0.3), 0))

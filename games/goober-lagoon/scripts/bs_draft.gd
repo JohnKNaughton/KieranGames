@@ -21,7 +21,7 @@ const Snacks = preload("res://scripts/bs_snacks.gd")
 const UI = preload("res://scripts/ui_kit.gd")
 const PAUSE = preload("res://scripts/bs_pause.gd")
 const SLOT_COLORS := [Color("ff5a5a"), Color("4fa3ff"), Color("5ed46a"), Color("ffd23f")]
-const CARD := Vector2(250, 400)
+const CARD := Vector2(290, 450)   # TV-readable text (QA3): wider + taller cards
 const AUTO_LOCK := 20.0
 const TAG_COL := {"bullet": Color("ffb03a"), "defence": Color("6ad0ff"), "coop": Color("ff7ad9"), "chaos": Color("b07aff"),
 	"grenade": Color("7dff4f"), "vehicle": Color("c0c0d0"), "move": Color("5ed4c0"), "captive": Color("ffd23f"),
@@ -403,7 +403,7 @@ func _draw_all() -> void:
 	UI.draw_text(c, f, Vector2(0, ty), title, 64, Color(Color("9bff3a"), a), 14, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var sub := "Everyone votes!  ◀ ▶ choose   ✕ lock in   ○ change your mind" if voters.size() > 1 else "◀ ▶ choose   ✕ eat it!"
-	UI.draw_text(c, fr, Vector2(0, ty + 34.0), sub, 21, Color(1, 1, 1, 0.8 * a), 5, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	UI.draw_text(c, fr, Vector2(0, ty + 36.0), sub, 24, Color(1, 1, 1, 0.8 * a), 5, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	var n := _tiles()
 	for i in n:
 		var r := _card_rect(i, n, vs)
@@ -470,7 +470,7 @@ func _draw_card(id: String, r: Rect2, a: float, hot: bool) -> void:
 	var fr := UI.font()
 	# rarity ribbon
 	var rib := "FUSION!" if fusion else rar.to_upper()
-	UI.draw_text(c, f, Vector2(inner.position.x, inner.position.y + 26.0 * sc), rib, int(20 * sc), Color(rc.lightened(0.3), a), 5, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x)
+	UI.draw_text(c, f, Vector2(inner.position.x, inner.position.y + 26.0 * sc), rib, int(22 * sc), Color(rc.lightened(0.3), a), 5, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x)
 	# icon on a plate
 	var ic := Vector2(inner.get_center().x, inner.position.y + 104.0 * sc)
 	var wob := sin(_t * 2.5 + r.position.x) * 3.0
@@ -480,30 +480,30 @@ func _draw_card(id: String, r: Rect2, a: float, hot: bool) -> void:
 	Snacks.draw_icon(c, id, ic + Vector2(0, wob), 44.0 * sc, a)
 	# name
 	var y := inner.position.y + 186.0 * sc
-	y = _wrap(String(s.get("name", id)), Vector2(inner.position.x + 8.0, y), inner.size.x - 16.0, int(26 * sc), Color(1, 1, 1, a), f, 2, 6)
+	y = _wrap(String(s.get("name", id)), Vector2(inner.position.x + 8.0, y), inner.size.x - 16.0, int(30 * sc), Color(1, 1, 1, a), f, 2, 6)
 	# joke + effect
 	y += 4.0 * sc
-	y = _wrap(String(s.get("joke", "")), Vector2(inner.position.x + 10.0, y), inner.size.x - 20.0, int(17 * sc), Color(1, 0.85, 0.6, a), fr, 2, 3)
+	y = _wrap(String(s.get("joke", "")), Vector2(inner.position.x + 10.0, y), inner.size.x - 20.0, int(21 * sc), Color(1, 0.85, 0.6, a), fr, 2, 3)
 	y += 6.0 * sc
-	_wrap(String(s.get("fx", "")), Vector2(inner.position.x + 10.0, y), inner.size.x - 20.0, int(18 * sc), Color(0.75, 1.0, 0.75, a), fr, 3, 3)
+	_wrap(String(s.get("fx", "")), Vector2(inner.position.x + 10.0, y), inner.size.x - 20.0, int(22 * sc), Color(0.75, 1.0, 0.75, a), fr, 3, 3)
 	# tag chips
 	var tags: Array = s.get("tags", [])
 	var tx := inner.position.x + 8.0
-	var tyy := inner.end.y - 26.0 * sc
+	var tyy := inner.end.y - 30.0 * sc
 	for t in tags:
-		var tw := fr.get_string_size(String(t), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * sc)).x + 12.0
+		var tw := fr.get_string_size(String(t), HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * sc)).x + 12.0
 		if tx + tw > inner.end.x - 4.0:
 			break
 		var tc: Color = TAG_COL.get(String(t), Color.WHITE)
-		UI.draw_rr(c, Rect2(tx, tyy, tw, 19.0 * sc), Color(tc, 0.85 * a), 8)
-		c.draw_string(fr, Vector2(tx + 6.0, tyy + 14.5 * sc), String(t), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * sc), Color(0.08, 0.05, 0.12, a))
+		UI.draw_rr(c, Rect2(tx, tyy, tw, 23.0 * sc), Color(tc, 0.85 * a), 8)
+		c.draw_string(fr, Vector2(tx + 6.0, tyy + 17.5 * sc), String(t), HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * sc), Color(0.08, 0.05, 0.12, a))
 		tx += tw + 5.0
 	if bool(s.get("coop", false)):
-		UI.draw_text(c, f, Vector2(inner.end.x - 64.0 * sc, inner.position.y + 26.0 * sc), "CO-OP", int(14 * sc), Color(Color("ff7ad9"), a), 4)
+		UI.draw_text(c, f, Vector2(inner.end.x - 72.0 * sc, inner.position.y + 26.0 * sc), "CO-OP", int(17 * sc), Color(Color("ff7ad9"), a), 4)
 	# owned count
 	var have := Snacks.count_of(_owned(), id)
 	if have > 0:
-		UI.draw_text(c, f, Vector2(inner.position.x + 10.0, inner.position.y + 26.0 * sc), "x%d" % (have + 1), int(18 * sc), Color(1, 1, 1, a), 4)
+		UI.draw_text(c, f, Vector2(inner.position.x + 10.0, inner.position.y + 26.0 * sc), "x%d" % (have + 1), int(21 * sc), Color(1, 1, 1, a), 4)
 
 
 func _draw_reroll(r: Rect2, a: float) -> void:
@@ -517,7 +517,7 @@ func _draw_reroll(r: Rect2, a: float) -> void:
 		var ang := _t * 2.0 + TAU * k / 3.0
 		c.draw_arc(ctr, 34.0 * sc, ang, ang + 1.6, 12, Color(Color("9bff3a"), a), 7.0 * sc)
 	UI.draw_text(c, UI.font_title(), Vector2(rr.position.x, rr.end.y - 46.0 * sc), "REROLL", int(26 * sc), Color(1, 1, 1, a), 6, HORIZONTAL_ALIGNMENT_CENTER, rr.size.x)
-	UI.draw_text(c, UI.font(), Vector2(rr.position.x, rr.end.y - 18.0 * sc), "%d left" % rerolls, int(17 * sc), Color(1, 1, 1, 0.8 * a), 4, HORIZONTAL_ALIGNMENT_CENTER, rr.size.x)
+	UI.draw_text(c, UI.font(), Vector2(rr.position.x, rr.end.y - 18.0 * sc), "%d left" % rerolls, int(20 * sc), Color(1, 1, 1, 0.8 * a), 4, HORIZONTAL_ALIGNMENT_CENTER, rr.size.x)
 
 
 func _draw_cursors(i: int, r: Rect2) -> void:
@@ -543,7 +543,7 @@ func _draw_cursors(i: int, r: Rect2) -> void:
 		var br := Rect2(x, y + bob, w, 34.0)
 		UI.draw_rr(c, br.grow(3.0), Color(0.08, 0.05, 0.12), 12)
 		UI.draw_rr(c, br, col if lk else col.darkened(0.45), 10)
-		UI.draw_text(c, f, Vector2(x, y + 25.0 + bob), ("✓P%d" if lk else "P%d") % (int(v["slot"]) + 1), 20, Color.WHITE, 5, HORIZONTAL_ALIGNMENT_CENTER, w)
+		UI.draw_text(c, f, Vector2(x, y + 25.0 + bob), ("✓P%d" if lk else "P%d") % (int(v["slot"]) + 1), 23, Color.WHITE, 5, HORIZONTAL_ALIGNMENT_CENTER, w)
 
 
 func _draw_wheel(vs: Vector2) -> void:

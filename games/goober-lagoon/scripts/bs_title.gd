@@ -1009,7 +1009,7 @@ func _draw_screen() -> void:
 			UI.draw_text(screen, UI.font_title(), Vector2(vs.x * 0.5 - w * 0.5 + 18 + bob, y), ">", fs, Color(SLIME, ma), 10)
 			UI.draw_text(screen, UI.font_title(), Vector2(vs.x * 0.5 + w * 0.5 - 50 - bob, y), "<", fs, Color(SLIME, ma), 10)
 		UI.draw_text(screen, UI.font_title(), Vector2(0, y), txt, fs, Color(Color("ffd23f") if on else Color.WHITE, ma), 10, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
-	UI.draw_text(screen, UI.font(), Vector2(0, vs.y - 24), "✕ / Enter  choose", 24, Color(1, 1, 1, 0.55 * ma), 5, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	UI.draw_text(screen, UI.font(), Vector2(0, vs.y - 24), "✕ / Enter  choose", 26, Color(1, 1, 1, 0.55 * ma), 5, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 
 
 ## Goo Jar count (META) in the title's top-right corner.
@@ -1048,6 +1048,8 @@ func _draw_bg(vs: Vector2) -> void:
 		var x := fmod(k * 137.0 + 50.0, vs.x) + sin(_t * 0.8 + k) * 18.0
 		var y := vs.y + 40.0 - fmod(_t * (24.0 + (k % 6) * 9.0) + k * 77.0, vs.y + 120.0)
 		var r := 6.0 + (k % 5) * 6.0
+		if state in ["title", "select"] and absf(x - vs.x * 0.5) < 330.0 + r and y > 450.0:
+			continue   # keep the bubbles off the menu words
 		screen.draw_arc(Vector2(x, y), r, 0, TAU, 20, Color(SLIME, 0.16), 3.0)
 		screen.draw_circle(Vector2(x - r * 0.35, y - r * 0.35), r * 0.2, Color(1, 1, 1, 0.18))
 	# goo pool along the bottom
@@ -1142,8 +1144,9 @@ func _drips(i: int, gp: Vector2, w: float, fs: int, dark: bool) -> void:
 		# the drop that lets go and falls
 		if u > 0.75:
 			var k := (u - 0.75) / 0.25
-			var dp := tip + Vector2(0, k * k * fs * 1.6)
-			var a := 1.0 - k
+			# a short drop that fades out above the menu (QA3: drops used to fall onto the menu words)
+			var dp := tip + Vector2(0, k * k * fs * 0.35)
+			var a := (1.0 - k) * (1.0 - k)
 			screen.draw_circle(dp, bulb * 0.9 + o, Color(col, a))
 
 
@@ -1155,6 +1158,8 @@ func _splats(c: Vector2, k: float) -> void:
 		var sp := 380.0 + (n % 3) * 160.0
 		var p := c + Vector2(cos(ang) * 1.7, sin(ang) * 0.8) * sp * k + Vector2(0, 600.0 * k * k)
 		var r := (18.0 + (n % 4) * 7.0) * (1.0 - k)
+		if absf(p.x - c.x) < 330.0 and p.y > 470.0:
+			continue   # never splat over the menu words
 		screen.draw_circle(p, r + 4.0, SLIME_DK)
 		screen.draw_circle(p, r, SLIME)
 

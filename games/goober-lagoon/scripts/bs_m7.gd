@@ -156,7 +156,7 @@ func _part_a() -> void:
 
 func _part_b() -> void:
 	# the counter run (1.8 m step up) with conveyor belts on top
-	Kit.label(self, "THE KITCHEN", 110.0, 8.6, -4.0, SOUP)
+	Kit.label(self, "THE KITCHEN", 110.0, 5.8, -4.0, SOUP)   # QA3: under the skull pill
 	Play.conveyor(self, 120.0, 4.2, 10.0, st, 2.5)
 	Play.conveyor(self, 133.0, 5.8, 9.0, st, -2.0)
 	# boiling pots: stand on the rim and the steam lifts you to the shelf
@@ -178,7 +178,7 @@ func _part_b() -> void:
 		Play.swing_bar(self, sx, 7.4, 3.3, st)
 		Moon.cyl(B, Vector3(sx, 9.4, -0.6), 0.18, 0.18, 4.0, STEEL, Vector3.ZERO, false, 8)
 		Moon.ball(B, Vector3(sx, 11.6, -0.6), 0.9, STEEL, Vector3(1, 0.45, 1))
-	Kit.label(self, "SOUP OF THE DAY: YES", 209.0, 10.4, -3.0, SOUP)
+	Kit.label(self, "SOUP OF THE DAY: YES", 209.0, 4.2, -3.0, SOUP)   # QA3: under the panels
 
 
 func _part_c() -> void:
@@ -220,8 +220,8 @@ func _fork(x: float, y: float) -> void:
 
 func _part_e() -> void:
 	Kit.zone(self, "space", Rect2(RUSH_X0, -100.0, RUSH_X1 - RUSH_X0, 300.0))
-	Moon.neon(self, B, "LUNCH RUSH", 488.0, 9.0, -6.0, SAUCE, 0.0, true)
-	Kit.label(self, "jet pods: one per diner", 488.0, 7.5, -5.9, Color("dcd0ff"))
+	Moon.neon(self, B, "LUNCH RUSH", 488.0, 6.6, -6.0, SAUCE, 0.0, true)   # QA3: under the bark box
+	Kit.label(self, "jet pods: one per diner", 488.0, 5.1, -5.9, Color("dcd0ff"))
 	# the pod rack
 	Moon.box(B, Vector3(488.0, 0.4, -2.6), Vector3(14.0, 0.8, 1.2), STEEL)
 	for i in 4:
@@ -500,7 +500,7 @@ func _events_gh() -> void:
 		_say(826.0, "SLOP BARON", "I would like to speak to the MANAGER! ...She IS the manager? Oh no. Oh no no no."),
 		{"x": 830.0, "type": "checkpoint"},
 		{"x": 834.0, "type": "crate", "item": "heavy", "y": 0.0},
-		{"x": 836.0, "type": "cam", "zoom": 1.6, "x0": ARENA.position.x - 22.0, "x1": END_X + 40.0},
+		{"x": 836.0, "type": "cam", "zoom": 1.2, "x0": ARENA.position.x - 22.0, "x1": END_X + 40.0},   # QA3: was 1.6 (heroes ~50 px)
 		{"x": ARENA.end.x, "type": "boss", "id": "true", "arena": ARENA},
 		{"x": ARENA.end.x - 0.05, "type": "call", "fn": _boss_focus},   # with the boss lock (the locked view ends at exactly end.x)
 		_say(ARENA.end.x + 0.5, "MISSION CONTROL", "GOLD STARS FOR EVERYONE! Squad... you just saved the universe's lunch break."),
@@ -513,9 +513,9 @@ var _focus_id := -1
 
 func _boss_focus() -> void:
 	if main != null and main.cam != null and main.cam.has_method("add_focus"):
-		# 7 m spare on both sides (heroes can stand behind her at the right wall) and ~4 m over
-		# her hat so it clears the HUD panels
-		_focus_id = main.cam.add_focus(Rect2(ARENA.position.x - 7.0, ARENA.position.y - 1.0, ARENA.size.x + 14.0, ARENA.size.y + 4.0), 1.0)
+		# QA3: tighter (was 50 x 22 m, heroes ~50 px): 2 m spare on both sides, her hat just
+		# under the HUD panels
+		_focus_id = main.cam.add_focus(Rect2(ARENA.position.x + 1.0, ARENA.position.y - 1.5, ARENA.size.x - 2.0, ARENA.size.y + 1.5), 1.0)   # the lock still shows the whole 36 m; her hairnet clears the panels
 
 
 ## LUNCH RUSH on/off: night-sky look in, and on the way out every Jet Pod goes back on the rack.

@@ -391,7 +391,7 @@ func _draw() -> void:
 				_reset_xf()
 	_draw_anim()
 	var hint := "◀ ▶ ▲ ▼ browse     ✕ buy     ○ back" if (page == 0 or page == HATS_PAGE) and not on_tabs else "◀ ▶ page     ▼ unlocks     ○ back"
-	UI.draw_text(self, UI.font(), Vector2(0, 888), hint, 22, Color(1, 1, 1, 0.7), 5, HORIZONTAL_ALIGNMENT_CENTER, DESIGN.x)
+	UI.draw_text(self, UI.font(), Vector2(0, 888), hint, 26, Color(1, 1, 1, 0.7), 5, HORIZONTAL_ALIGNMENT_CENTER, DESIGN.x)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -405,7 +405,7 @@ func _draw_jar_counter() -> void:
 	draw_jar(self, c, 74, SLIME, 0.55 + sin(t * 2.0) * 0.08, sin(t * 1.7) * 0.06, _xf)
 	_reset_xf()
 	UI.draw_text(self, UI.font_title(), Vector2(1392, 86), str(j), 52, GOLD, 10)
-	UI.draw_text(self, UI.font(), Vector2(1394, 112), "GOO JARS", 18, Color(1, 1, 1, 0.75), 4)
+	UI.draw_text(self, UI.font(), Vector2(1394, 112), "GOO JARS", 22, Color(1, 1, 1, 0.75), 4)
 
 
 func _draw_tabs() -> void:
@@ -421,7 +421,7 @@ func _draw_tabs() -> void:
 		UI.draw_text(self, UI.font_title(), Vector2(x, 162), txt, 30, GOLD if on else Color(1, 1, 1, 0.7), 6, HORIZONTAL_ALIGNMENT_CENTER, w)
 		x += w + 26.0
 	var fd := Meta.feats_done().size()
-	UI.draw_text(self, UI.font(), Vector2(36, 164), "FEATS %d/%d" % [fd, Feats.FEATS.size()], 22, Color(1, 1, 1, 0.75), 5)
+	UI.draw_text(self, UI.font(), Vector2(36, 164), "FEATS %d/%d" % [fd, Feats.FEATS.size()], 24, Color(1, 1, 1, 0.75), 5)
 
 
 func _draw_unlocks() -> void:
@@ -435,14 +435,14 @@ func _draw_unlocks() -> void:
 		for it in its:
 			if Meta.is_unlocked(str(it["id"])):
 				owned += 1
-		UI.draw_text(self, UI.font_title(), Vector2(hx, 217), "%s %d/%d" % [str(Unlocks.CATS[c][1]), owned, its.size()], 21, cc.lightened(0.3), 5, HORIZONTAL_ALIGNMENT_CENTER, COL_W)
+		UI.draw_text(self, UI.font_title(), Vector2(hx, 217), "%s %d/%d" % [str(Unlocks.CATS[c][1]), owned, its.size()], 23, cc.lightened(0.3), 5, HORIZONTAL_ALIGNMENT_CENTER, COL_W)
 		var sc := int(scroll[c])
 		if sc > 0:
-			UI.draw_text(self, UI.font(), Vector2(hx, 240), "▲", 16, Color(1, 1, 1, 0.6), 3, HORIZONTAL_ALIGNMENT_CENTER, COL_W)
+			UI.draw_text(self, UI.font(), Vector2(hx, 240), "▲", 20, Color(1, 1, 1, 0.6), 3, HORIZONTAL_ALIGNMENT_CENTER, COL_W)
 		for r in range(sc, mini(its.size(), sc + ROWS_VIS)):
 			_draw_card(c, r, its[r])
 		if sc + ROWS_VIS < its.size():
-			UI.draw_text(self, UI.font(), Vector2(hx, ROW_Y + ROWS_VIS * ROW_H + 6), "▼ %d more" % (its.size() - sc - ROWS_VIS), 16, Color(1, 1, 1, 0.6), 3, HORIZONTAL_ALIGNMENT_CENTER, COL_W)
+			UI.draw_text(self, UI.font(), Vector2(hx, ROW_Y + ROWS_VIS * ROW_H + 6), "▼ %d more" % (its.size() - sc - ROWS_VIS), 20, Color(1, 1, 1, 0.6), 3, HORIZONTAL_ALIGNMENT_CENTER, COL_W)
 	_draw_detail()
 	_draw_teaser(Rect2(1110, 640, 460, 222))
 
@@ -456,6 +456,14 @@ func _draw_parts() -> void:
 
 
 ## `text` cut to fit `w` px at size `fs` (with "…"), so tile text never runs off its tile.
+## The biggest font size from fs down to min_fs at which text fits width w.
+static func fit_fs(f: Font, text: String, fs: int, w: float, min_fs: int) -> int:
+	var k := fs
+	while k > min_fs and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, k).x > w:
+		k -= 1
+	return k
+
+
 static func fit_text(text: String, fs: int, w: float) -> String:
 	var f := UI.font()
 	if f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= w:
@@ -489,28 +497,28 @@ func _draw_card(c: int, r: int, it: Dictionary) -> void:
 		draw_rect(rect.grow(3), GOLD, false, 5)   # a thick bright frame: reads on every tile colour
 	var name_col := Color.WHITE if st != "locked" else Color(1, 1, 1, 0.38)
 	var nm := str(it["name"])
-	var fs := 19
-	while fs > 15 and UI.font().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 20:
+	var fs := 22
+	while fs > 18 and UI.font().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 20:
 		fs -= 1
-	UI.draw_text(self, UI.font(), rect.position + Vector2(10, 22), fit_text(nm, fs, rect.size.x - 20), fs, name_col, 4, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16)
-	var y2 := rect.position.y + 43
+	UI.draw_text(self, UI.font(), rect.position + Vector2(10, 23), fit_text(nm, fs, rect.size.x - 20), fs, name_col, 4, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16)
+	var y2 := rect.position.y + 47
 	match st:
 		"owned":
-			UI.draw_text(self, UI.font_title(), Vector2(rect.position.x + 10, y2), "✔ OWNED", 17, SLIME, 4)
+			UI.draw_text(self, UI.font_title(), Vector2(rect.position.x + 10, y2), "✔ OWNED", 20, SLIME, 4)
 		"buyable", "poor":
 			var cost := int(it.get("cost", 0))
 			draw_jar(self, Vector2(rect.position.x + 20, y2 - 6), 20, SLIME if st == "buyable" else Color(0.5, 0.5, 0.5), 0.7, 0.0, _xf)
 			_reset_xf()
-			UI.draw_text(self, UI.font_title(), Vector2(rect.position.x + 34, y2), str(cost), 19, GOLD if st == "buyable" else Color(1, 0.5, 0.5), 4)
+			UI.draw_text(self, UI.font_title(), Vector2(rect.position.x + 34, y2), str(cost), 22, GOLD if st == "buyable" else Color(1, 0.5, 0.5), 4)
 			if st == "buyable" and not Meta.is_seen(id):
-				UI.draw_text(self, UI.font_title(), Vector2(rect.end.x - 56, y2), "NEW!", 16, Color("ff4fb0").lerp(Color.WHITE, 0.5 + sin(t * 9.0) * 0.5), 4)
+				UI.draw_text(self, UI.font_title(), Vector2(rect.end.x - 62, y2), "NEW!", 19, Color("ff4fb0").lerp(Color.WHITE, 0.5 + sin(t * 9.0) * 0.5), 4)
 		"locked":
 			_draw_lock(Vector2(rect.position.x + 18, y2 - 7), 9)
 			var need: Dictionary = it.get("need", {})
 			var why := "needs " + str(Unlocks.get_item(str((it.get("req", []) as Array)[0])).get("name", "?")) if not (it.get("req", []) as Array).is_empty() and not Meta.reqs_met(id) and _missing_req(it) != "" else ""
 			if why == "" and not need.is_empty():
 				why = Unlocks.need_text(need)
-			UI.draw_text(self, UI.font(), Vector2(rect.position.x + 32, y2), fit_text(why, 13, rect.size.x - 42), 13, Color(1, 1, 1, 0.45), 3, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 38)
+			UI.draw_text(self, UI.font(), Vector2(rect.position.x + 32, y2), fit_text(why, 17, rect.size.x - 40), 17, Color(1, 1, 1, 0.6), 3, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 38)
 
 
 func _missing_req(it: Dictionary) -> String:
@@ -535,15 +543,15 @@ func _draw_detail() -> void:
 		return
 	var cc: Color = Unlocks.CAT_COL[str(it["cat"])]
 	UI.draw_rr(self, Rect2(r.position, Vector2(r.size.x, 10)), cc, 5)
-	UI.draw_text(self, UI.font(), r.position + Vector2(22, 44), Unlocks.cat_label(str(it["cat"])) + "  ·  TIER " + str(int(it.get("tier", 1))), 18, cc.lightened(0.3), 4)
+	UI.draw_text(self, UI.font(), r.position + Vector2(22, 44), Unlocks.cat_label(str(it["cat"])) + "  ·  TIER " + str(int(it.get("tier", 1))), 22, cc.lightened(0.3), 4)
 	var y := r.position.y + 90
 	for ln in wrap_lines(str(it["name"]).to_upper(), 36, r.size.x - 44, UI.font_title()):
 		UI.draw_text(self, UI.font_title(), Vector2(r.position.x + 22, y), ln, 36, Color.WHITE, 8)
 		y += 40
 	y += 6
-	for ln in wrap_lines(str(it["blurb"]), 21, r.size.x - 44):
-		UI.draw_text(self, UI.font(), Vector2(r.position.x + 22, y), ln, 21, Color(1, 1, 1, 0.88), 4)
-		y += 27
+	for ln in wrap_lines(str(it["blurb"]), 24, r.size.x - 44):
+		UI.draw_text(self, UI.font(), Vector2(r.position.x + 22, y), ln, 24, Color(1, 1, 1, 0.9), 4)
+		y += 30
 	# snack pack contents (when UPGRADES' catalog is in)
 	if str(it["cat"]) == "snack":
 		var pm := Meta.pack_map()
@@ -555,9 +563,9 @@ func _draw_detail() -> void:
 				var se = S.get_s(str(sid)) if S != null and S.has_method("get_s") else {}
 				names.append(str(se.get("name", sid)) if se is Dictionary else str(sid))
 			y += 6
-			for ln in wrap_lines("Snacks: " + ", ".join(names), 17, r.size.x - 44):
-				UI.draw_text(self, UI.font(), Vector2(r.position.x + 22, y), ln, 17, Color("ffcf8a"), 3)
-				y += 22
+			for ln in wrap_lines("Snacks: " + ", ".join(names), 21, r.size.x - 44):
+				UI.draw_text(self, UI.font(), Vector2(r.position.x + 22, y), ln, 21, Color("ffcf8a"), 4)
+				y += 26
 	var st := Meta.state(id)
 	var by := r.end.y - 34
 	match st:
@@ -571,7 +579,7 @@ func _draw_detail() -> void:
 			UI.draw_text(self, UI.font_title(), Vector2(br.position.x, by - 2), "✕  BUY  %d" % int(it.get("cost", 0)), 34, GOLD, 8, HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
 		"poor":
 			UI.draw_text(self, UI.font_title(), Vector2(r.position.x, by - 6), "%d JARS" % int(it.get("cost", 0)), 32, Color(1, 0.55, 0.55), 8, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-			UI.draw_text(self, UI.font(), Vector2(r.position.x, by + 20), "need %d more" % (int(it.get("cost", 0)) - Meta.jars()), 19, Color(1, 1, 1, 0.65), 4, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+			UI.draw_text(self, UI.font(), Vector2(r.position.x, by + 20), "need %d more" % (int(it.get("cost", 0)) - Meta.jars()), 22, Color(1, 1, 1, 0.7), 4, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		"locked":
 			var lines: Array = []
 			for rq in it.get("req", []):
@@ -584,7 +592,7 @@ func _draw_detail() -> void:
 			_draw_lock(Vector2(r.position.x + 36, yy - 30), 14)
 			UI.draw_text(self, UI.font_title(), Vector2(r.position.x + 58, yy - 22), "LOCKED" if int(it.get("cost", 0)) > 0 else "GIFT (free when earned)", 22, Color(1, 1, 1, 0.6), 4)
 			for ln in lines:
-				UI.draw_text(self, UI.font(), Vector2(r.position.x + 30, yy + 6), "• " + str(ln), 19, Color("ffcf8a"), 4, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 50)
+				UI.draw_text(self, UI.font(), Vector2(r.position.x + 30, yy + 6), "• " + str(ln), 22, Color("ffcf8a"), 4, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 50)
 				yy += 26
 
 
@@ -621,12 +629,12 @@ func _draw_teaser(r: Rect2) -> void:
 		UI.draw_text(self, UI.font_title(), Vector2(tx, r.position.y + 42), "THE TRUE", 28, Color("ff4f7a"), 8)
 		UI.draw_text(self, UI.font_title(), Vector2(tx, r.position.y + 72), "FINALE", 28, Color("ff4f7a"), 8)
 		UI.draw_text(self, UI.font(), Vector2(tx, r.position.y + 102), "AWAITS...", 22, Color(1, 1, 1, 0.85), 5)
-		UI.draw_text(self, UI.font(), Vector2(tx, r.position.y + 128), "Beat Mission 6", 17, Color(1, 1, 1, 0.65), 4)
-		UI.draw_text(self, UI.font(), Vector2(tx, r.position.y + 148), "and keep going.", 17, Color(1, 1, 1, 0.65), 4)
+		UI.draw_text(self, UI.font(), Vector2(tx, r.position.y + 128), "Beat Mission 6", 20, Color(1, 1, 1, 0.65), 4)
+		UI.draw_text(self, UI.font(), Vector2(tx, r.position.y + 148), "and keep going.", 20, Color(1, 1, 1, 0.65), 4)
 	else:
 		UI.draw_text(self, UI.font_title(), Vector2(tx, r.position.y + 62), "? ? ?", 44, Color(0.75, 0.9, 0.2, 0.8 + sin(t * 3.0) * 0.2), 8)
-		UI.draw_text(self, UI.font(), Vector2(tx, r.position.y + 98), "Beat the game", 20, Color(1, 1, 1, 0.75), 4)
-		UI.draw_text(self, UI.font(), Vector2(tx, r.position.y + 122), "3 times...", 20, Color(1, 1, 1, 0.75), 4)
+		UI.draw_text(self, UI.font(), Vector2(tx, r.position.y + 98), "Beat the game", 22, Color(1, 1, 1, 0.75), 4)
+		UI.draw_text(self, UI.font(), Vector2(tx, r.position.y + 122), "3 times...", 22, Color(1, 1, 1, 0.75), 4)
 	for i in 3:
 		var pc := Vector2(tx + 16 + i * 44, r.position.y + 190)
 		draw_circle(pc, 17, Color(0, 0, 0, 0.8))
@@ -635,7 +643,7 @@ func _draw_teaser(r: Rect2) -> void:
 			UI.draw_text(self, UI.font_title(), pc + Vector2(-9, 8), "✔", 20, Color(0.05, 0.05, 0.05), 0)
 		else:
 			draw_arc(pc, 14, 0, TAU, 16, Color(1, 1, 1, 0.35), 2)
-	UI.draw_text(self, UI.font(), Vector2(tx + 140, r.position.y + 197), "CLEARS %d" % cl, 17, Color(1, 1, 1, 0.7), 4)
+	UI.draw_text(self, UI.font(), Vector2(tx + 140, r.position.y + 197), "CLEARS %d" % cl, 20, Color(1, 1, 1, 0.7), 4)
 
 
 func _draw_feats() -> void:
@@ -656,11 +664,12 @@ func _draw_feats() -> void:
 			UI.draw_text(self, UI.font_title(), bc + Vector2(-10, 9), "★", 22, Color("7a4a00"), 0)
 		else:
 			draw_arc(bc, 15, 0, TAU, 16, Color(1, 1, 1, 0.3), 2)
-		UI.draw_text(self, UI.font_title(), r.position + Vector2(58, 25), str(f["name"]), 20, Color.WHITE if done else Color(1, 1, 1, 0.8), 4)
+		UI.draw_text(self, UI.font_title(), r.position + Vector2(58, 25), str(f["name"]), 23, Color.WHITE if done else Color(1, 1, 1, 0.8), 4)
 		var g := str(f.get("gift", ""))
 		var reward := "+%d" % int(f["jars"]) + ("  +" + str(Unlocks.get_item(g).get("name", "")) if g != "" else "")
-		UI.draw_text(self, UI.font_title(), Vector2(r.end.x - 312, r.position.y + 25), reward, 17, GOLD if not done else Color(GOLD, 0.6), 4, HORIZONTAL_ALIGNMENT_RIGHT, 300)
-		UI.draw_text(self, UI.font(), r.position + Vector2(58, 47), str(f["blurb"]), 15, Color(1, 1, 1, 0.62), 3, HORIZONTAL_ALIGNMENT_LEFT, w - 70)
+		UI.draw_text(self, UI.font_title(), Vector2(r.end.x - 312, r.position.y + 25), reward, 20, GOLD if not done else Color(GOLD, 0.6), 4, HORIZONTAL_ALIGNMENT_RIGHT, 300)
+		var bfs := fit_fs(UI.font(), str(f["blurb"]), 19, w - 70, 15)
+		UI.draw_text(self, UI.font(), r.position + Vector2(58, 48), str(f["blurb"]), bfs, Color(1, 1, 1, 0.75), 3, HORIZONTAL_ALIGNMENT_LEFT, w - 70)
 
 
 func _draw_stats() -> void:
@@ -678,18 +687,18 @@ func _draw_stats() -> void:
 		UI.draw_rr(self, r.grow(3), Color(0, 0, 0, 0.6), 18)
 		UI.draw_rr(self, r, Color(0.08, 0.1, 0.18, 0.95), 16)
 		UI.draw_text(self, UI.font_title(), Vector2(cx, cy + 74), str(tiles[i][1]), 54, GOLD, 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-		UI.draw_text(self, UI.font(), Vector2(cx, cy + 110), str(tiles[i][0]), 20, Color(1, 1, 1, 0.75), 4, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		UI.draw_text(self, UI.font(), Vector2(cx, cy + 110), str(tiles[i][0]), 23, Color(1, 1, 1, 0.8), 4, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	var my := 690.0
 	var sp := Meta.slop_plus_unlocked()
 	var tf := Meta.true_finale_unlocked()
 	UI.draw_rr(self, Rect2(60, my, 730, 150), Color(0.1, 0.2, 0.08, 0.95) if sp else Color(0.06, 0.06, 0.1, 0.9), 18)
 	slime_text(self, Vector2(60, my + 64), "SLOP+", 50, 730, t, SLIME if sp else Color(0.5, 0.5, 0.55))
 	_reset_xf()
-	UI.draw_text(self, UI.font(), Vector2(60, my + 112), "UNLOCKED: toggle it at run start for elite foes + bonus jars" if sp else "Beat the game once to unlock the remix", 20, Color(1, 1, 1, 0.8), 4, HORIZONTAL_ALIGNMENT_CENTER, 730)
+	UI.draw_text(self, UI.font(), Vector2(60, my + 112), "UNLOCKED: toggle it at run start for elite foes + bonus jars" if sp else "Beat the game once to unlock the remix", 22, Color(1, 1, 1, 0.8), 4, HORIZONTAL_ALIGNMENT_CENTER, 730)
 	UI.draw_rr(self, Rect2(810, my, 730, 150), Color(0.2, 0.03, 0.08, 0.95) if tf else Color(0.06, 0.06, 0.1, 0.9), 18)
 	slime_text(self, Vector2(810, my + 64), "TRUE FINALE" if tf else "? ? ?", 50, 730, t, Color("ff4f7a") if tf else Color(0.5, 0.5, 0.55))
 	_reset_xf()
-	UI.draw_text(self, UI.font(), Vector2(810, my + 112), "Beat Mission 6 and the story continues..." if tf else "Beat the game 3 times  (%d/3)" % mini(Meta.clears(), 3), 20, Color(1, 1, 1, 0.8), 4, HORIZONTAL_ALIGNMENT_CENTER, 730)
+	UI.draw_text(self, UI.font(), Vector2(810, my + 112), "Beat Mission 6 and the story continues..." if tf else "Beat the game 3 times  (%d/3)" % mini(Meta.clears(), 3), 22, Color(1, 1, 1, 0.8), 4, HORIZONTAL_ALIGNMENT_CENTER, 730)
 
 
 ## The goo pour: a big jar tips over the bought card, goo streams in, the card fills, UNLOCKED! slams.

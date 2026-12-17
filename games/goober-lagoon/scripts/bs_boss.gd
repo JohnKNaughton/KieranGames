@@ -282,6 +282,25 @@ func _clear_view(dt: float) -> void:
 		return
 	var cp := cam.global_position
 	var heroes: Array = main.living_players()
+	# QA3: what to keep in view: [legs, middle, head] per hero; a rider's body is its RIDE
+	# (a sub inside the Gulper never counted), so riders use the ride's box
+	var looks: Array = []
+	var seen_rides := {}
+	for h in heroes:
+		if not (h is Node3D):
+			continue
+		var rv = h.get("in_vehicle")
+		if rv != null and is_instance_valid(rv) and (rv as Object).has_method("bs_box"):
+			if seen_rides.has((rv as Object).get_instance_id()):
+				continue
+			seen_rides[(rv as Object).get_instance_id()] = true
+			var vb: Rect2 = rv.bs_box()
+			var vz: float = (rv as Node3D).global_position.z
+			var vx := vb.get_center().x
+			looks.append([Vector3(vx, vb.position.y + vb.size.y * 0.25, vz), Vector3(vx, vb.get_center().y, vz), Vector3(vx, vb.position.y + vb.size.y * 0.75, vz)])
+		else:
+			var hp0 := (h as Node3D).global_position
+			looks.append([hp0 + Vector3(0, 0.6, 0), hp0 + Vector3(0, 0.95, 0), hp0 + Vector3(0, 1.4, 0)])
 	var hot: Array = []
 	if not dying:
 		for p in parts:
@@ -297,15 +316,12 @@ func _clear_view(dt: float) -> void:
 			var bb: AABB = g.global_transform * g.get_aabb()
 			if bb.end.z > 0.3:
 				var blocks := false
-				for h in heroes:
-					if not (h is Node3D):
-						continue
-					var hpos := (h as Node3D).global_position
-					# really hidden: both the hero's legs and head are behind the mesh's middle
-					# (shrink x/y only: a thin mesh shrunk in z went negative and flooded the log)
-					var sh := minf(bb.size.x, bb.size.y) * 0.12
-					var inner := AABB(bb.position + Vector3(sh, sh, 0), Vector3(bb.size.x - sh * 2.0, bb.size.y - sh * 2.0, bb.size.z)).abs()
-					if inner.intersects_segment(cp, hpos + Vector3(0, 0.6, 0)) and inner.intersects_segment(cp, hpos + Vector3(0, 1.4, 0)):
+				# really hidden: the hero's middle, or both legs and head, behind the mesh's middle
+				# (shrink x/y only: a thin mesh shrunk in z went negative and flooded the log)
+				var sh := minf(bb.size.x, bb.size.y) * 0.12
+				var inner := AABB(bb.position + Vector3(sh, sh, 0), Vector3(bb.size.x - sh * 2.0, bb.size.y - sh * 2.0, bb.size.z)).abs()
+				for lk in looks:
+					if inner.intersects_segment(cp, lk[1]) or (inner.intersects_segment(cp, lk[0]) and inner.intersects_segment(cp, lk[2])):
 						blocks = true
 						break
 				if blocks:

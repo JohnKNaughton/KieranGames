@@ -86,6 +86,9 @@ func _physics_process(delta: float) -> void:
 	if main == null:
 		return
 	var r: Rect2 = main.screen_rect()
+	# QA3 (LEVELS-C): a pickup popping up stops short of the HUD band (it'd hide under the panels)
+	if not landed and r.size.x > 0.0 and global_position.y + 1.6 > r.end.y - r.size.y * 0.19 and vel.y > 0.0:
+		vel.y = 0.0
 	if global_position.x < r.position.x - 3.0 or global_position.y < r.position.y - 6.0:
 		queue_free()
 		return

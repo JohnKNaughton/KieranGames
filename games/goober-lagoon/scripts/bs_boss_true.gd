@@ -129,8 +129,8 @@ func _init() -> void:
 	harm_states = {"glove_a": ["slam_hit"], "ladle": ["slam_hit"], "glove_b": ["crumble_hit"], "spoon": ["spoon"]}
 	boss_name = "MADAME MUNCH"
 	name = "MADAME MUNCH"     # hits report a real name (bs_player._hit_name), not "@Node3D@..."
-	base_hp = 620.0
-	solo_k = 0.65   # QA: solo took 88 s like a squad of 4; a lone hero gets a shorter lunch
+	base_hp = 570.0   # QA3: 4 heroes took 86 s at 620, now ~57 s (solo 60 s)
+	solo_k = 0.81     # solo keeps QA2's ~340 HP on easy
 	phase_at = [0.75, 0.5, 0.25]
 	intro_time = 7.4
 

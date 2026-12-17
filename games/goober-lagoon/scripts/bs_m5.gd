@@ -198,7 +198,7 @@ func _part_c() -> void:
 	Moon.golf(B, 309.0, 0.6, -2.4, 0.6)
 	Moon.flag(B, 325.0, 0.6, -1.0, Moon.RED)
 	Moon.rocket_house(B, 316.0, 0.0, -7.0, 0.9, Moon.PINK)
-	Moon.neon(self, B, "COSMO PUTT-PUTT", 300.0, 7.8, -6.0, Moon.NEON_Y, 0.0, false)
+	Moon.neon(self, B, "COSMO PUTT-PUTT", 300.0, 5.6, -6.0, Moon.NEON_Y, 0.0, false)   # QA3: under the panels
 	Moon.neon(self, B, "HOLE 9: THE BLACK HOLE", 320.0, 3.4, -2.6, Moon.NEON_P)
 	Moon.neon(self, B, "NO SWIMMING IN THE SLOP", 291.0, 2.2, -2.4, Color("7dff4f"))
 	Kit.prop(self, "palm", 278.0, 0.0, -3.4)
@@ -526,11 +526,11 @@ var _hic := -1   # gravity-hiccup phase during the Main Street brawl (-1 = off)
 var _focus_id := -1
 
 
-## Big Moonie's arena, framed with ~4.5 m of moon below the crater floor (a 16:9 box), so
+## Big Moonie's arena, framed with ~3 m of moon below the crater floor (a 16:9 box, the arena's width), so
 ## the worm and the heroes fight above the boss HP bar at the bottom of the screen.
 func _boss_focus() -> void:
 	if main != null and main.cam != null and main.cam.has_method("add_focus"):
-		_focus_id = main.cam.add_focus(Rect2(833.0, -4.5, 40.0, 22.5), 1.0)
+		_focus_id = main.cam.add_focus(Rect2(837.5, -2.5, 31.0, 16.0), 1.0)   # QA3: tighter (was 40 x 22.5, heroes ~70 px): the lock still shows the 34 m arena edge to edge
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)

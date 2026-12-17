@@ -207,8 +207,9 @@ func _beach_decor() -> void:
 	BB.palms(self, [-8.0, 6.0, 17.0, 33.0, 52.0, 70.0, 79.0, 101.0, 120.0, 135.0, 152.0, 168.0, 196.0, 222.0, 248.0, 276.0], 0.0, -3.0)
 	Kit.label(self, "SLOP BEACH", 14.0, 7.5, -6.0, Color("ffd23f"))
 	Kit.label(self, "NO SLOP\nBEYOND THIS POINT", 37.0, 4.3, -1.0, Color("ffffff")).font_size = 40
-	Kit.prop(self, "sign_post", 60.0, 0.0, -1.6)
-	Kit.label(self, "SWIMMING\nCANCELLED", 60.0, 2.0, -1.5, Color("ff7a5a")).font_size = 36
+	# QA3 (LEVELS-C): a short post, so the words sit under the heroes' tag row, not in it
+	Kit.prop(self, "sign_post", 60.0, -0.9, -1.6)
+	Kit.label(self, "SWIMMING\nCANCELLED", 60.0, 1.1, -1.5, Color("ff7a5a")).font_size = 36
 
 
 func _bunkers() -> void:
@@ -313,7 +314,7 @@ func _sog_backdrop() -> void:
 func _promenade() -> void:
 	Kit.ground(self, TUBE_X1, 600.0, SY, stc)
 	D.hall(self, TUBE_X1, 600.0, SY, 10.0)
-	D.neon(self, "SOGSWORTH", 530.0, SY + 8.4, -3.6, Color("5af0ff"), 110)
+	D.neon(self, "SOGSWORTH", 536.0, SY + 5.4, -3.6, Color("5af0ff"), 90)   # (under the panels, bark box and the balcony rail; between the light tubes)
 	D.neon(self, "SLURP-O-MAT", 556.0, SY + 6.2, -3.6, Color("ff7ad9"))
 	D.neon(self, "GLUG & SONS", 578.0, SY + 6.2, -3.6, Color("ffd23f"))
 	D.neon(self, "BARNACLE BANK", 596.0, SY + 8.0, -3.6, Color("7dff4f"), 72)
@@ -349,7 +350,7 @@ func _flooded() -> void:
 		BT.glow_coral(b, gb, x, SY - 3.0, -2.6, 1.0, BT.GLOW_A if int(x) % 2 == 0 else BT.GLOW_B)
 	D.out(self, b, true, "FloodCoral")
 	D.glow_out(self, gb, 2.0)
-	D.neon(self, "THE SOGGY BISCUIT", 622.0, SY + 7.6, -3.6, Color("ffb03a"), 72)
+	D.neon(self, "THE SOGGY BISCUIT", 622.0, SY + 4.2, -3.6, Color("ffb03a"), 72)   # (under the panels, seen from the sunken floor)
 	D.neon(self, "FLOODED - SORRY!", 650.0, SY + 5.6, -3.6, Color("ff5a5a"), 56)
 	D.fish_school(self, 632.0, SY + 2.0, -1.8, 6, 30.0, Color("ffd23f"))
 	D.leak(self, 604.0, SY + 9.0, SY, -2.4)

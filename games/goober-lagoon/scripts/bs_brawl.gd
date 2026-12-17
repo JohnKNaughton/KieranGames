@@ -44,6 +44,17 @@ const MODES := {
 	"potato": {"name": "HOT POTATO", "win": 5, "word": "POINTS", "dmg": 0.0, "tip": "Touch someone to pass the goo bomb!"},
 	"hill": {"name": "KING OF THE SLOP HILL", "win": 15, "word": "POINTS", "dmg": 1.0, "tip": "Stand alone in the glowing zone!"},
 }
+const HOT_RING := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+instance uniform float flash = 0.0;
+void fragment() {
+	float r = length(UV * 2.0 - 1.0);
+	float a = smoothstep(0.45, 0.58, r) * (1.0 - smoothstep(0.88, 1.0, r));
+	ALBEDO = mix(vec3(1.0, 0.25, 0.1), vec3(1.0, 0.95, 0.5), flash) * 1.3;
+	ALPHA = a * (0.8 + 0.2 * flash);
+}
+"""
 const HILL_RATE := 1.0   # points a second, standing alone in the zone (first to 15 / 13 / 12: rounds of ~50-90 s)
 const HILL_GLOW := """
 shader_type spatial;
@@ -111,8 +122,9 @@ var _hill_i := 0
 var _hill_t := HILL_EVERY
 var _hill_acc := {}
 var _hill: Node3D = null
-var _hill_mat: ShaderMaterial = null    # pad + posts + flag pole (glow, marching stripes)
+var _hill_mat: ShaderMaterial = null    # pad + posts (glow, marching stripes)
 var _hill_beam: ShaderMaterial = null   # the soft light column behind the zone
+var timer_a := 1.0             # the round timer's fade (down while a hero is behind it)
 var _base_y := {}              # KING OF THE SLOP HILL bots: slot -> the y they last stood on
 var _flee := {}                # HOT POTATO bots: slot -> [goal Vector2, re-pick at _t]
 var _hill_owner := -1          # slot scoring right now, -2 = contested, -1 = empty
@@ -365,6 +377,9 @@ func _devs() -> Array:
 
 func _process(delta: float) -> void:
 	pads.poll(delta)
+	if _cv != null and (state == "intro" or state == "play"):
+		var tvs := _cv.get_viewport_rect().size
+		timer_a = move_toward(timer_a, 0.3 if timer_blocked(timer_rect(tvs), tvs) else 1.0, 0.08)   # per frame: hitstop scales delta
 	if _cv != null:
 		_cv.queue_redraw()
 	if state == "setup":
@@ -439,6 +454,8 @@ func end_round() -> void:
 	_over_t = 0.0
 	menu_sel = 0
 	_drop_bomb()
+	if mode == "potato":
+		_potato_tags()   # the holder's tag back to plain
 	var top := -1
 	for k in bonks:
 		top = maxi(top, int(bonks[k]))
@@ -473,6 +490,7 @@ func _show_awards() -> void:
 		r["bonks"] = int(bonks.get(sl, 0))
 		r["kos"] = int(kos.get(sl, 0))
 		r["score"] = int(bonks.get(sl, 0))
+		r["tag"] = _tag(sl)   # "BOT 2" on the podium card, like the head tags and scoreboard
 		out.append(r)
 	state = "awards"
 	podium = A.show(self, {"mode": "brawl", "players": out}, pads, _awards_done)
@@ -673,10 +691,26 @@ func _mode_props() -> void:
 		_bomb_lbl.outline_modulate = Color(0.1, 0.07, 0.13)
 		_bomb_lbl.position = Vector3(0, 3.0, 0)   # well above the P#/BOT tag
 		_bomb.add_child(_bomb_lbl)
+		_bomb_lbl.visible = false   # QA3 C8: the fuse count lives in the holder's own tag now
+		# a big flashing hot ring on the floor under the holder (top_level: it stays on the floor)
+		var hr := MeshInstance3D.new()
+		hr.name = "HotRing"
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(3.6, 2.2)
+		hr.mesh = pm
+		var rsh := Shader.new()
+		rsh.code = HOT_RING
+		var rm := ShaderMaterial.new()
+		rm.shader = rsh
+		rm.render_priority = 2
+		hr.material_override = rm
+		hr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hr.top_level = true
+		_bomb.add_child(hr)
 		_bomb.visible = false
 	elif mode == "hill":
 		# a glowing pad with marching stripes, two light posts and a soft light column behind,
-		# all tinted to whoever holds it; a "HILL" flag up top, above the tag row
+		# all tinted to whoever holds it; a small "HILL" on the pad's front edge
 		_hill = Node3D.new()
 		_hill.name = "SlopHill"
 		ms.add_child(_hill)
@@ -688,7 +722,7 @@ func _mode_props() -> void:
 		sh2.code = HILL_BEAM
 		_hill_beam = ShaderMaterial.new()
 		_hill_beam.shader = sh2
-		for nm in ["Pad", "PostL", "PostR", "Pole"]:
+		for nm in ["Pad", "PostL", "PostR"]:
 			var mi := MeshInstance3D.new()
 			mi.name = nm
 			mi.mesh = BoxMesh.new()
@@ -704,9 +738,9 @@ func _mode_props() -> void:
 		var lbl := Label3D.new()
 		lbl.name = "Label"
 		lbl.text = "HILL"
-		lbl.font_size = 80
-		lbl.outline_size = 18
-		lbl.pixel_size = 0.01
+		lbl.font_size = 64
+		lbl.outline_size = 16
+		lbl.pixel_size = 0.0085
 		lbl.modulate = Color("fff3a0")
 		lbl.outline_modulate = Color(0.1, 0.07, 0.13)
 		lbl.no_depth_test = true
@@ -744,7 +778,6 @@ func _place_hill() -> void:
 		"Pad": [Vector3(w, 0.14, 2.2), Vector3(0, 0.07, 0)],
 		"PostL": [Vector3(0.16, h, 0.16), Vector3(-w * 0.5, h * 0.5, 0.9)],
 		"PostR": [Vector3(0.16, h, 0.16), Vector3(w * 0.5, h * 0.5, 0.9)],
-		"Pole": [Vector3(0.1, h + 1.6, 0.1), Vector3(-w * 0.5, (h + 1.6) * 0.5, -0.9)],
 	}
 	for nm in parts.keys():
 		var mi: MeshInstance3D = _hill.get_node(nm)
@@ -753,8 +786,9 @@ func _place_hill() -> void:
 	var beam: MeshInstance3D = _hill.get_node("Beam")
 	(beam.mesh as QuadMesh).size = Vector2(w, h)
 	beam.position = Vector3(0, h * 0.5, -1.0)
-	# the flag sits above the zone AND above the heroes' tag row (feet + 2.55 +- 0.5)
-	(_hill.get_node("Label") as Label3D).position = Vector3(-w * 0.5 + 0.9, h + 1.2, -0.9)
+	# the "HILL" word sits on the pad's front edge, just under the floor line: under every
+	# hero's feet, so it never meets the tag row or hit words (QA3 C6)
+	(_hill.get_node("Label") as Label3D).position = Vector3(0, -0.28, 1.2)
 
 
 func _hill_step(dt: float) -> void:
@@ -791,7 +825,33 @@ func _hill_step(dt: float) -> void:
 	_set_hill_col(col)
 
 
+## HOT POTATO: 0..1, blinking faster as the fuse runs down.
+func _hot_flash() -> float:
+	return 0.5 + 0.5 * sin(_t * (6.0 + 14.0 / maxf(fuse, 0.6)))
+
+
+## HOT POTATO: the holder's head tag carries the fuse ("BOT 2 ●4") and flashes hot;
+## everyone else's tag is back to plain.
+func _potato_tags() -> void:
+	for q in main.players:
+		var tg = q.get("tag")
+		if not (tg is Label3D):
+			continue
+		var lb: Label3D = tg
+		var sl := int(q.slot)
+		var want := "%s\n▼" % _tag(sl)
+		if q == holder and holder != null and state == "play":
+			want = "%s ●%d\n▼" % [_tag(sl), int(ceil(fuse))]
+			lb.modulate = Color(q.color).lerp(Color("ff3a2a") if fuse < 3.0 else Color("fff3a0"), _hot_flash())
+		else:
+			lb.modulate = (q.color as Color).lightened(0.15)
+		var up: String = str(lb.get_meta("tag_up")) if lb.has_meta("tag_up") else lb.text
+		if up != want:
+			lb.text = want   # bs_tags picks the new text up (and flips it under the feet if needed)
+
+
 func _potato_step(dt: float) -> void:
+	_potato_tags()
 	if holder == null or not is_instance_valid(holder) or not holder.alive:
 		holder = null
 		if _bomb != null:
@@ -829,6 +889,11 @@ func _potato_step(dt: float) -> void:
 		_bomb_lbl.position = Vector3(-0.55 * float(holder.facing), 3.0, 0)   # centred over the holder, above the tag
 		_bomb_lbl.text = str(int(ceil(fuse)))
 		_bomb_lbl.modulate = Color("ff5a7a") if fuse < 3.0 else Color("fff3a0")
+		var hr: MeshInstance3D = _bomb.get_node("HotRing")
+		var rg = holder.get("ring")
+		var gp: Vector3 = (rg as Node3D).global_position if rg is Node3D and (rg as Node3D).visible else (holder as Node3D).global_position + Vector3(0, 0.05, 0)
+		hr.global_position = gp + Vector3(0, 0.01, 0)
+		hr.set_instance_shader_parameter("flash", _hot_flash())
 	if fuse <= 0.0:
 		_pop()
 
@@ -938,6 +1003,8 @@ func win_target() -> int:
 	var w := int(MODES[mode]["win"])
 	if mode == "potato" and main != null:
 		w = clampi(main.players.size() + 1, 3, w)          # 2 heroes: 3, 3: 4, 4: 5
+	elif mode == "brawl" and main != null:
+		w = clampi(w - (4 - main.players.size()) * 2, 6, w)   # 2 heroes: 6, 3: 8, 4: 10 (a 1-on-1 trades ~1 bonk / 6 s)
 	elif mode == "hill" and main != null:
 		w = int(w - maxi(0, main.players.size() - 2) * 1.5)   # 2 heroes: 15, 3: 13, 4: 12 (more pile-ups)
 	return w
@@ -1088,6 +1155,31 @@ func _tag(sl: int) -> String:
 	return ("BOT %d" % (sl + 1)) if bot_slots.has(sl) else "P%d" % (sl + 1)
 
 
+## The round timer box: bottom centre, in the arena's floor strip.
+func timer_rect(vs: Vector2) -> Rect2:
+	return Rect2(vs.x * 0.5 - 130, vs.y - 80.0, 260, 72)
+
+
+## Is a hero (feet to head) on screen behind the timer box?
+func timer_blocked(tr: Rect2, vs: Vector2) -> bool:
+	var cam := _cv.get_viewport().get_camera_3d() if _cv != null else null
+	if cam == null or main == null:
+		return false
+	var rv := _cv.get_viewport().get_visible_rect().size
+	var sc := vs / rv if rv.x > 0.0 and rv.y > 0.0 else Vector2.ONE
+	var zone := tr.grow(10.0)
+	for q in main.players:
+		if not is_instance_valid(q) or not q.alive:
+			continue
+		var b: Rect2 = q.bs_box()
+		var a := cam.unproject_position(Vector3(b.position.x, b.position.y, 0)) * sc
+		var c := cam.unproject_position(Vector3(b.end.x, b.end.y, 0)) * sc
+		var sr := Rect2(Vector2(minf(a.x, c.x), minf(a.y, c.y)), (c - a).abs())
+		if sr.intersects(zone):
+			return true
+	return false
+
+
 func _draw_ui() -> void:
 	if main == null or not is_instance_valid(main) or state == "build" or state == "awards":
 		return
@@ -1101,10 +1193,27 @@ func _draw_ui() -> void:
 	if state == "intro" or state == "play":
 		var secs := int(ceil(t_left))
 		var col := Color("fff3a0") if secs > 10 else Color("ff5a7a")
-		var by := vs.y - 104.0   # bottom centre: the arena's floor, never over the action
-		UI.draw_rr(_cv, Rect2(cx - 170, by, 340, 92), Color(0.06, 0.08, 0.2, 0.8), 18)
-		UI.draw_text(_cv, f, Vector2(cx - 170, by + 56), "%d:%02d" % [int(secs / 60.0), secs % 60], 58, col, 10, HORIZONTAL_ALIGNMENT_CENTER, 340)
-		UI.draw_text(_cv, f, Vector2(cx - 170, by + 84), "FIRST TO %d %s" % [win_target(), str(md["word"])], 22, Color(1, 1, 1, 0.9), 6, HORIZONTAL_ALIGNMENT_CENTER, 340)
+		# bottom centre, in the arena's floor strip; fades right down while a hero (or a
+		# ride) is behind it, e.g. in BUBBLE ROOFTOPS' alley
+		var tr := timer_rect(vs)   # (timer_a fades in _process: headless runs never draw)
+		var by := tr.position.y
+		UI.draw_rr(_cv, tr, Color(0.06, 0.08, 0.2, 0.8 * timer_a), 16)
+		UI.draw_text(_cv, f, Vector2(tr.position.x, by + 44), "%d:%02d" % [int(secs / 60.0), secs % 60], 46, Color(col, timer_a), 9, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
+		UI.draw_text(_cv, f, Vector2(tr.position.x, by + 65), "FIRST TO %d %s" % [win_target(), str(md["word"])], 18, Color(1, 1, 1, 0.9 * timer_a), 5, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
+		if state == "play" and mode == "potato" and holder != null and is_instance_valid(holder) and main.hud != null and main.hud.has_method("panel_rect"):
+			# the holder's HUD panel: a flashing hot frame and a "GOO BOMB" tab on its bottom edge
+			var pr: Rect2 = main.hud.panel_rect(int(holder.slot), vs)
+			var fl := _hot_flash()
+			var hc := Color("ff3a2a").lerp(Color("fff3a0"), fl)
+			var sb := StyleBoxFlat.new()
+			sb.draw_center = false
+			sb.border_color = hc
+			sb.set_border_width_all(7)
+			sb.set_corner_radius_all(24)
+			_cv.draw_style_box(sb, pr.grow(5.0))
+			var tab := Rect2(pr.get_center().x - 78, pr.end.y - 6, 156, 32)
+			UI.draw_rr(_cv, tab, hc, 12)
+			UI.draw_text(_cv, f, Vector2(tab.position.x, tab.position.y + 24), "GOO BOMB! %d" % int(ceil(fuse)), 20, Color(0.1, 0.05, 0.1), 0, HORIZONTAL_ALIGNMENT_CENTER, tab.size.x)
 		if state == "play" and _t < 0.9:
 			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.45), "GO!" if mode != "brawl" else "BONK!", 120, Color("ff7a5a"), 16, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 		if state == "intro":

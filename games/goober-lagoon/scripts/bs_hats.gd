@@ -534,11 +534,17 @@ static func lab_draw(lab) -> void:
 			# same thick gold frame as the Slop Lab tiles (bs_lab), with its little bob
 			lab.draw_rect(r.grow(4.5 + sin(t * 7.0)), Color("ffd23f"), false, 5)
 		var tag := "HAT" if is_hat(id) else "SKIN"
-		UI.draw_text(lab, f, r.position + Vector2(14, 28), str(item(id)["name"]), 22, Color.WHITE if own else Color(1, 1, 1, 0.7), 5)
+		var nfs := 24
+		while nfs > 18 and f.get_string_size(str(item(id)["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x > r.size.x - 26:
+			nfs -= 1
+		UI.draw_text(lab, f, r.position + Vector2(14, 29), str(item(id)["name"]), nfs, Color.WHITE if own else Color(1, 1, 1, 0.7), 5)
 		var sub := "OWNED" if own else (how_text(id) if cost(id) == 0 else "%d JARS" % cost(id))
 		var sc := Color("9bff3a") if own else (Color("ffd23f") if buyable else Color(1, 1, 1, 0.55))
 		var st := "%s · %s" % [tag, sub]
-		UI.draw_text(lab, f, r.position + Vector2(14, 56), st, 17 if st.length() <= 26 else 14, sc, 4)
+		var sfs := 20
+		while sfs > 14 and f.get_string_size(st, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x > r.size.x - 26:
+			sfs -= 1
+		UI.draw_text(lab, f, r.position + Vector2(14, 57), st, sfs, sc, 4)
 	# detail panel
 	var id2 := str(items[clampi(sel, 0, items.size() - 1)])
 	var pr := Rect2(1010, 214, 554, 604)
@@ -548,10 +554,10 @@ static func lab_draw(lab) -> void:
 		lab.draw_texture_rect(tex, Rect2(pr.position + Vector2(77, 8), Vector2(400, 400)), false)
 	var own2 := is_unlocked(id2)
 	UI.draw_text(lab, ft, Vector2(pr.position.x, pr.position.y + 452), str(item(id2)["name"]).to_upper(), 40, Color("ffd23f") if own2 else Color.WHITE, 9, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x)
-	UI.draw_text(lab, f, Vector2(pr.position.x, pr.position.y + 490), str(item(id2).get("blurb", "Swap your hero's colours.")), 20, Color(1, 1, 1, 0.85), 5, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x)
+	UI.draw_text(lab, f, Vector2(pr.position.x, pr.position.y + 490), str(item(id2).get("blurb", "Swap your hero's colours.")), 23, Color(1, 1, 1, 0.9), 5, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x)
 	var line := "OWNED! Pick it in the lobby (▲ ▼ to the HAT / SKIN row)." if own2 else ("✕ buy for %d GOO JARS" % cost(id2) if cost(id2) > 0 else "How: " + how_text(id2))
-	UI.draw_text(lab, f, Vector2(pr.position.x, pr.position.y + 540), line, 22, Color("9bff3a") if own2 or can_buy(id2) else Color(1, 1, 1, 0.75), 5, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x)
-	UI.draw_text(lab, f, Vector2(36, 200), "HATS %d/%d   SKINS %d/%d" % [unlocked_hats().size() - 1, HATS.size() - 1, unlocked_skins().size(), SKINS.size()], 20, Color(1, 1, 1, 0.75), 5)
+	UI.draw_text(lab, f, Vector2(pr.position.x, pr.position.y + 542), line, 25, Color("9bff3a") if own2 or can_buy(id2) else Color(1, 1, 1, 0.75), 5, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x)
+	UI.draw_text(lab, f, Vector2(36, 200), "HATS %d/%d   SKINS %d/%d" % [unlocked_hats().size() - 1, HATS.size() - 1, unlocked_skins().size(), SKINS.size()], 24, Color(1, 1, 1, 0.8), 5)
 
 
 ## A little 3D stage (lives under the lab) with a hero modelling the selected hat or skin.

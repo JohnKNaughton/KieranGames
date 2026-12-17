@@ -92,6 +92,20 @@ Each brief is self-contained. Include:
 - Old Rudder can carry two extras at once: the veggie sidecar (veggie_rescue_sidecar.gd, one side) and an adopted cat on deck (cats_adopt.gd, visual only, no colliders).
 
 ## State on 2026-12-17 (overnight)
+- Shipped build 5 (commit b12b231): all suites green on the exact build.
+  - story 1735/0, side 1373/0, coop 64/0, ux 56/0, spout 26/0, photo 26/0, pikpik 58/0, reset_dialog 292/0; engine and audio 0 failed.
+  - bs 2172/0; core alone 165/0.
+  - What build 5 adds:
+    - Brawl balance: bots walk to goals, the hill targets scale, there are hill routes, and potato bots no longer freeze.
+    - A robot Slop Camel.
+    - Shared world-popup layout (bs_fx.text).
+    - QA round 2 clarity fixes for M1–M6.
+    - The M6 grotto trapdoor softlock is fixed.
+- Ship gotchas:
+  - Dev has no `.uid` files. The stage `--import` makes new random ones for changed scripts, so revert `.uid` diffs in KieranGames.
+  - PowerShell `Set-Content -Encoding utf8` adds a BOM to project.godot. Restore it from git, or write it without a BOM.
+  - Don't commit BIOSLOP.md or BIOSLOP_QUESTIONS.md to KieranGames; they're dev-only.
+- "meta: Pocket Goo" failed twice in one agent's loaded full run, but passed alone, after arena, and in the full stage5 run. It's probably flaky under load; watch for it.
 - Shipped build 4 to the playtest folder and KieranGames `main` (commit d000205).
   - BIOSLOP: full bs_test 2162/0 on the exact build.
   - Goober suites: all green on build 3. Build 4 changed only 3 bs_ files since then.

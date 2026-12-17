@@ -275,6 +275,8 @@ var _turns := {}             # slot -> took a turn on the ride (ride_turns)
 var _flash := 0.0
 var done_t := 0.0     # seconds since the dare was won / failed (the chip fades after CHIP_HOLD)
 const CHIP_HOLD := 4.0
+var compact := false   # chip drawn as just its icon (a boss bar is up)
+var chip_rect := Rect2()   # last drawn chip (tests)
 var _hooked := false
 var _layer: CanvasLayer
 var _tag: Control
@@ -630,18 +632,26 @@ func _draw_tag() -> void:
 		if main != null and main.players.size() == 1:
 			st_s = st_s.replace("someone", "you").replace("nobody was", "you weren't")
 	var col: Color = {"live": Color("ffd23f"), "won": Color("9bff3a"), "failed": Color("ff8a8a")}.get(status, Color.WHITE)
-	var w := maxf(f.get_string_size("DARE: " + name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, f.get_string_size(st_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x) + 92.0
+	var w := maxf(f.get_string_size("DARE: " + name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, f.get_string_size(st_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x) + 92.0
 	var pop := 1.0 + _flash * 0.15
-	var r := Rect2(Vector2(18.0, vs.y - 96.0), Vector2(w, 78.0) * pop)
+	# while a boss bar is up the chip shrinks to just its card icon, left of the bar (QA3 C4:
+	# the full chip covered the bar's left end)
+	compact = main != null and main.get("hud") != null and main.hud.has_method("boss_visible") and bool(main.hud.boss_visible())
+	if compact:
+		w = 64.0
+	var r := Rect2(Vector2(18.0, vs.y - 96.0), Vector2(w, 78.0) * (1.0 if compact else pop))
 	UI.draw_rr(c, r.grow(4.0), Color(0.06, 0.04, 0.1, 0.9), 18)
 	UI.draw_rr(c, r, Color(0.16, 0.1, 0.24, 0.92), 15)
 	# the little card icon
 	var ic := Rect2(r.position + Vector2(12.0, 12.0), Vector2(40.0, 54.0))
 	UI.draw_rr(c, ic, col, 8)
 	UI.draw_text(c, f, ic.position + Vector2(0.0, 40.0), "!" if status == "live" else ("✓" if status == "won" else "✗"), 32, Color(0.1, 0.06, 0.14), 0, HORIZONTAL_ALIGNMENT_CENTER, ic.size.x)
+	chip_rect = r.grow(4.0)
+	if compact:
+		return
 	UI.draw_text(c, f, r.position + Vector2(64.0, 34.0), "DARE: " + name_s, 26, Color.WHITE, 6)
 	var bob := sin(_t * 4.0) * 1.5 if status == "live" else 0.0
-	UI.draw_text(c, f, r.position + Vector2(64.0, 62.0 + bob), st_s, 18, col, 5)
+	UI.draw_text(c, f, r.position + Vector2(64.0, 63.0 + bob), st_s, 21, col, 5)
 	if status == "failed":
 		# crossed out
 		var y := r.position.y + 25.0
@@ -891,7 +901,7 @@ class Card extends CanvasLayer:
 			var br := Rect2(x, y + bob, w, 34.0)
 			UIk.draw_rr(_ctl, br.grow(3.0), Color(0.08, 0.05, 0.12), 12)
 			UIk.draw_rr(_ctl, br, col if lk else col.darkened(0.45), 10)
-			UIk.draw_text(_ctl, f, Vector2(x, y + 25.0 + bob), ("✓P%d" if lk else "P%d") % (int(v["slot"]) + 1), 20, Color.WHITE, 5, HORIZONTAL_ALIGNMENT_CENTER, w)
+			UIk.draw_text(_ctl, f, Vector2(x, y + 25.0 + bob), ("✓P%d" if lk else "P%d") % (int(v["slot"]) + 1), 23, Color.WHITE, 5, HORIZONTAL_ALIGNMENT_CENTER, w)
 
 	func _wrap(text: String, at: Vector2, width: float, fs: int, col: Color, f: Font) -> void:
 		var words := text.split(" ")

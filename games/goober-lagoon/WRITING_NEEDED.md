@@ -36,3 +36,5 @@ BIOSLOP (the co-op run-and-gun, added 2026-12-16; placeholders, rewrite freely):
 - scripts/bs_awards.gd (CATALOG, FALLBACKS, podium header) | The end-of-run trophy names and one-line blurbs (24 trophies + 4 "nobody left out" ones), and the header `TROPHY TIME!` / `PILLOW BRAWL TROPHIES!`. The names are quirky placeholders, so rename freely | e.g. `Professional Napper` / `Most naps taken mid-battle.`
 
 - BIOSLOP / RIDES (2026-12-17): the Slop Camel is a real robot camel now, so its ride blurb in `scripts/bs_vehicles.gd` changed from "A robot ostrich. Nobody knows why it's called a camel." to a placeholder: "A robot camel. Two humps, one seat, zero manners." Rewrite it if you like. M5's radio line now says "Spare robot camel for whoever is left over."
+
+- BIOSLOP / lobby difficulty hint (2026-12-17): the line in the EASY/ARCADE box tells the lead player how to switch difficulty. Placeholder now: "P1: ▼ to change" (or "P1: ▲▼ to change" when hats are off). It used to say "P1: ▼ on the hero row", which QA found cryptic. Reword it in your voice if you like; keep it short (it sits in the box's top-left corner).

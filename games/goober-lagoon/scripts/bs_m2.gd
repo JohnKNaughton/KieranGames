@@ -197,7 +197,7 @@ func _trench_a() -> void:
 	D.glow_out(self, gb, 2.2)
 	D.fish_school(self, 90.0, -4.0, -6.0, 6, 26.0, Color("ffb04a"))
 	D.fish_school(self, 170.0, -2.0, -10.0, 5, 30.0, Color("5af0ff"))
-	Kit.label(self, "THE ABYSS TRENCH\n(NO LIFEGUARD ON DUTY)", 120.0, 0.0, -8.0, Color("4fffd0")).font_size = 56
+	Kit.label(self, "THE ABYSS TRENCH\n(NO LIFEGUARD ON DUTY)", 120.0, -5.0, -8.0, Color("4fffd0")).font_size = 56   # (under the panels + bark box)
 
 
 func _trench_b() -> void:

@@ -1445,6 +1445,12 @@ func _br_round(b, r: int) -> bool:
 			continue
 		if st != "play":
 			continue
+		if T() >= trace.x and T() <= trace.y and frames % 30 == 0:
+			var parts: Array = []
+			for q in main.players:
+				var bt = q.get_node_or_null("Bot")
+				parts.append("P%d %s hp%d %s f%d [%s]" % [int(q.slot) + 1, _v((q as Node3D).global_position), int(q.hp), "up" if q.alive else "DOWN", int(q.facing), str(bt.note) if bt != null else "-"])
+			say("  trace t%.1f bonks %s bullets %d | %s" % [float(b._t), str(b.bonks), main.bullets.count(), " | ".join(parts)])
 		var living := 0
 		for q in main.players:
 			if is_instance_valid(q) and q.alive:

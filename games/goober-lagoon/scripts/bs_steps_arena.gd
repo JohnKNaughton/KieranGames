@@ -60,6 +60,7 @@ static func run(t) -> void:
 					tags = tags and str((q.get("tag") as Label3D).text).begins_with("BOT %d" % (int(q.slot) + 1))
 			t.ok(main.players.size() == 4 and nb == 3 and tags, "1 player + 3 BOTs, tagged BOT 2 / BOT 3 / BOT 4 by slot (%d heroes, %d bots)" % [main.players.size(), nb])
 			t.ok(str(bs._tag(1)) == "BOT 2", "scoreboard names a BOT by slot (%s)" % str(bs._tag(1)))
+			t.ok(int(bs.win_target()) == 10, "brawl: 4 heroes play to 10 (%d)" % int(bs.win_target()))
 			t.ok(main.players[0].get_node_or_null("Bot") == null and str((main.players[0].get("tag") as Label3D).text).begins_with("P1"), "the human keeps the P1 tag, no bot on them")
 			await t.wait_until(func(): return bs.state == "play", 300)
 			await t.wait_phys(90)
@@ -89,6 +90,7 @@ static func run(t) -> void:
 			b0.begin()
 			await _wait_round(t, b0)
 			t.ok(str(sh.state) == "run" and main.players.size() == 2, "title flow: brawl running with 2 heroes (state %s)" % str(sh.state))
+			t.ok(b0.mode == "brawl" and int(b0.win_target()) == 6, "brawl: 2 heroes play to 6 bonks (%d)" % int(b0.win_target()))
 			b0._shutdown()
 			await t.wait_phys(2)
 
@@ -201,6 +203,11 @@ static func run(t) -> void:
 	await t.shot("arena_p_potato")
 	var bomb = b.get("_bomb")
 	t.ok(bomb != null and (bomb as Node3D).visible and absf((bomb as Node3D).global_position.x - h0.global_position.x) < 0.8, "potato: the bomb rides on the holder")
+	var htxt := str((h0.tag as Label3D).text)
+	var otxt := str((other.tag as Label3D).text)
+	t.ok(htxt.contains("●") and not otxt.contains("●"), "potato: the holder's tag carries the fuse (%s / %s)" % [htxt.replace("\n", " "), otxt.replace("\n", " ")])
+	var hot: Node3D = (bomb as Node).get_node_or_null("HotRing")
+	t.ok(hot != null and hot.is_visible_in_tree() and absf(hot.global_position.x - h0.global_position.x) < 0.3 and hot.global_position.y < h0.global_position.y + 0.3, "potato: a hot ring flashes on the floor under the holder")
 	# shots shove, never hurt
 	other.invuln = 0.0
 	h0.invuln = 0.0
@@ -245,7 +252,12 @@ static func run(t) -> void:
 	var hcol: Color = b._hill_mat.get_shader_parameter("col")
 	t.ok(hcol.is_equal_approx(Color(k1.color.r, k1.color.g, k1.color.b)), "hill: the glowing pad takes the holder's colour (%s vs %s)" % [str(hcol), str(k1.color)])
 	var hl: Label3D = b._hill.get_node("Label")
-	t.ok(hl.global_position.y > k1.global_position.y + 2.55 + 0.9, "hill: the HILL flag sits above the tag row (flag %.1f, hero %.1f)" % [hl.global_position.y, k1.global_position.y])
+	t.ok(hl.global_position.y < hr.position.y, "hill: the HILL word sits on the pad's front edge, under every hero's feet and tag (word %.1f, floor %.1f)" % [hl.global_position.y, hr.position.y])
+	# QA3 C5: the round timer fades while a hero is behind it
+	var cam3d: Camera3D = main.get_viewport().get_camera_3d()
+	var ksp: Vector2 = cam3d.unproject_position(k1.global_position + Vector3(0, 0.8, 0))
+	var vs3: Vector2 = main.get_viewport().get_visible_rect().size
+	t.ok(b.timer_blocked(Rect2(ksp - Vector2(30, 30), Vector2(60, 60)), vs3) and not b.timer_blocked(Rect2(4, vs3.y - 8, 6, 6), vs3), "timer: a hero behind the timer box fades it, an empty corner doesn't")
 	t.ok(int(b.win_target()) == 15, "hill: first to 15 (%d)" % int(b.win_target()))
 	await t.shot("arena_r_hill")
 	var before := int(b.bonks.get(0, 0))
@@ -272,7 +284,7 @@ static func run(t) -> void:
 		var frames := 0
 		var outside := 0
 		var maxtop := 0
-		while b.state != "over" and b.state != "awards" and frames < 60 * 100:
+		while b.state != "over" and b.state != "awards" and frames < 60 * 130:   # 90 s + hitstop (wall-clock: ~15-20 frames a hit headless)
 			await t.wait_phys(1)
 			frames += 1
 			if frames % 60 == 0 and b.state == "play":
@@ -381,6 +393,22 @@ static func run(t) -> void:
 		await t.wait_until(func(): return b.state == "play", 300)
 		await t.wait_phys(60 * 4)
 		await t.shot("arena_g_arena%d" % ai)
+		if ai == 1:
+			# QA3 C5: a hero down in BUBBLE ROOFTOPS' alley, right behind the timer box: it fades
+			var ah = main.players[0]
+			await t.wait_until(func(): return ah.alive, 300)
+			ah.invuln = 6.0   # (the BOTs are bonking away meanwhile)
+			var amin := 1.0
+			for f2 in 24:   # held there (the goo net bounces; the camera drifts with the other heroes)
+				ah.global_position = Vector3(15.0, -2.6, 0)
+				ah.velocity = Vector3.ZERO
+				await t.wait_phys(1)
+				amin = minf(amin, float(b.timer_a))
+			# (headless runs use a square 1600x1600 root with a 16:9 camera, so the alley isn't
+			# behind the bottom strip there: the pixel check only means something in a window)
+			var headless := DisplayServer.get_name() == "headless"
+			t.ok(headless or amin < 0.5, "timer: fades while a hero is down in the Rooftops alley behind it (lowest a %.2f, hero alive %s at %s)" % [amin, str(ah.alive), str(ah.global_position)])
+			await t.shot("arena_g1b_alley_timer")
 	# BACK: campaign rules again
 	b.end_round()
 	b.choose("back")

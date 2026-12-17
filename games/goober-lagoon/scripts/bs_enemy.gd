@@ -392,6 +392,8 @@ func _physics_process(dt: float) -> void:
 		vel.y -= GRAV * _grav_k() * dt
 		vel.y = maxf(vel.y, -2.2 if chute else -30.0)
 	_move(dt)
+	if not grav_on and anchor != "hang" and ai != "airship" and sr.size.x > 0.0:
+		_under_hud(sr, dt)
 	if contact:
 		_touch()
 	if _onscreen:
@@ -440,6 +442,19 @@ func _spread(dt: float) -> void:
 				push += sgn * (want - absf(d))
 	if push != 0.0:
 		_sep = clampf(push, -1.0, 1.0) * minf(1.0, 9.0 * dt)
+
+
+## QA3: an active flyer (gull, jet goon, ufo) on screen keeps out of the top HUD band, where the
+## panels would hide it: it eases down under the band. Fully above the screen (arriving) it's left alone.
+func _under_hud(sr: Rect2, dt: float) -> void:
+	var b := bs_box()
+	if b.size.y <= 0.0 or b.position.y > sr.end.y or b.end.x < sr.position.x or b.position.x > sr.end.x:
+		return
+	var top := sr.end.y - sr.size.y * 0.19
+	if b.end.y > top:
+		global_position.y -= minf(b.end.y - top, 14.0 * dt)
+		if vel.y > 0.0:
+			vel.y = 0.0
 
 
 func _screen() -> Rect2:

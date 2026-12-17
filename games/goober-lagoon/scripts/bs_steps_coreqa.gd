@@ -219,13 +219,33 @@ static func run(t) -> void:
 		if ps[i].in_vehicle != null:
 			ps[i].exit_vehicle(false)
 	await t.wait_phys(5)
+	# score pops (QA3 C1): the whole rise stays in the HUD-safe band, off the panels and edges
+	var hud = main.hud
+	var hvs: Vector2 = hud.root.size
+	var pops_ok := true
+	var pop_bad := ""
+	for p0 in [Vector2(4, 4), Vector2(hvs.x - 4, 30), Vector2(hvs.x * 0.5, hvs.y - 2), Vector2(120, 90), Vector2(hvs.x - 200, 100)]:
+		var sp: Vector2 = hud.pop_spot(p0, "+250", hvs)
+		var box := Rect2(sp.x - 50, sp.y - 70.0 - 30.0, 100, 100)   # the text over its whole rise
+		var hit := box.position.x < 40.0 or box.end.x > hvs.x - 40.0 or box.position.y < float(hud.top_band(hvs)) or sp.y > hvs.y - 30.0
+		for sl in 4:
+			if box.intersects(hud.panel_rect(sl, hvs)):
+				hit = true
+		if hit:
+			pops_ok = false
+			pop_bad += "%s->%s " % [str(p0), str(sp)]
+	t.ok(pops_ok, "pops: score pops start inside the HUD-safe band, clear of panels and edges (%s)" % pop_bad)
+	hud.pop_score(Vector2(hvs.x - 6, 20), 250, Color("9ad7f5"))
+	hud.pop_score(Vector2(6, hvs.y * 0.5), 150, Color("fff3a0"))
+	await t.wait_phys(8)
+	await t.shot("coreqa_f_pops")
 	# heroes alone (no ride) high under the HUD band: their row flips under their feet
 	var band_h: float = main.tags._band_y()
 	var cx: float = (main.screen_rect() as Rect2).get_center().x
 	for i in 4:
 		(ps[i] as Node3D).global_position = Vector3(cx - 1.5 + i * 1.0, band_h - 2.3, 0)
 		ps[i].velocity = Vector3.ZERO
-	await t.wait_phys(1)
+	await t.wait_phys(2)   # (bs_tags lays out in _process, after this physics frame)
 	var all_up := true
 	for i in 4:
 		var tl: Label3D = ps[i].tag

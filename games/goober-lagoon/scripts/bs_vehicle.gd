@@ -435,7 +435,14 @@ func _cue_tick(dt: float) -> void:
 							break
 	_cue.visible = _cue_on
 	if _cue_on:
-		_cue.position.y = box_size.y + 0.9 + sin(_t * 5.0) * 0.15
+		# QA3 (LEVELS-C): with riders aboard, their tag row sits over the roof ("△ HP4P IN"), so the
+		# cue drops under the ride instead
+		var has_rider := false
+		for o in occupants:
+			if o != null and is_instance_valid(o):
+				has_rider = true
+				break
+		_cue.position.y = (-0.7 if has_rider else box_size.y + 0.9) + sin(_t * 5.0) * 0.15
 
 
 ## Rolling over slop: crush foes we touch; their touch nibbles our hp.

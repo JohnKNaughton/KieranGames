@@ -203,6 +203,18 @@ static func _checks(t) -> void:
 	var shown: bool = tg != null and tg.visible and tg.modulate.a > 0.9
 	await t.wait_phys(int(60 * (trk.CHIP_HOLD + 0.8)))
 	t.ok(shown and tg != null and not tg.visible, "a failed dare's chip shows, then fades ~%.0f s later (shown %s, visible now %s)" % [trk.CHIP_HOLD, str(shown), str(tg.visible if tg != null else null)])
+	# a boss bar is up: the live chip shrinks to its icon, clear of the bar's left end (QA3 C4)
+	trk = _begin(t, "g_no_bombs")
+	main.hud.boss_bar("TEST BOSS", 1.0)
+	await t.wait_phys(30)
+	var tg2: Control = trk.get("_tag")
+	var vs2: Vector2 = tg2.get_viewport_rect().size
+	var bar_l: float = vs2.x * 0.5 - minf(980.0, vs2.x - 200.0) * 0.5 - 16.0
+	t.ok(bool(trk.compact) and float(trk.chip_rect.end.x) < bar_l, "boss bar up: the dare chip shrinks to its icon, left of the bar (chip to %.0f, bar from %.0f)" % [float(trk.chip_rect.end.x), bar_l])
+	await t.shot("dares_chip_boss")
+	main.hud.boss_bar("", 0.0)
+	await t.wait_phys(5)
+	t.ok(not bool(trk.compact), "boss bar gone: the full chip is back")
 	p0.global_position.x = 6.0
 	t.player(1).global_position.x = 6.0
 	# boss time / boss safe

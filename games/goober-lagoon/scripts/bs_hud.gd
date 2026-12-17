@@ -179,6 +179,22 @@ func pop_score(world_pos, pts: int, color: Color = Color.WHITE) -> void:
 			o["text"] = "+%d" % int(o["pts"])
 			o["t"] = minf(float(o["t"]), 0.1)
 			return
+	# QA3 (LEVELS-C): a new pop steps sideways off world popups (BONK!, barks) and P-tags
+	var fxn = main.get("fx") if main != null else null
+	if fxn != null and fxn.has_method("screen_boxes"):
+		var boxes: Array = fxn.screen_boxes(get_viewport().get_camera_3d())
+		var sp0 := sp
+		for k in 7:
+			var c := sp0 + Vector2(90.0 * float((k + 1) / 2) * (1.0 if k % 2 == 1 else -1.0), 0.0)
+			var me := Rect2(c - Vector2(45, 20), Vector2(90, 40))
+			var hit := false
+			for bx in boxes:
+				if me.intersects(bx as Rect2):
+					hit = true
+					break
+			if not hit:
+				sp = c
+				break
 	if pops.size() >= 40:
 		pops.pop_front()
 	pops.append({"pos": sp, "text": "+%d" % pts, "pts": pts, "color": color, "t": 0.0})
@@ -358,7 +374,9 @@ func _draw_panel(p: Node, vs: Vector2) -> void:
 		else:
 			root.draw_circle(fc + Vector2(sx, -6), 8, Color.WHITE)
 			root.draw_circle(fc + Vector2(sx + 2, -5), 4, UI.INK)
-	UI.draw_text(root, UI.font_title(), fc + Vector2(-40, 44), "P%d" % (slot + 1), 22, col, 6)
+	var htag = p.get("tag")
+	var ptag := "BOT %d" % (slot + 1) if htag is Label3D and str((htag as Label3D).text).contains("BOT") else "P%d" % (slot + 1)   # PILLOW BRAWL's BOT fills match their head tag
+	UI.draw_text(root, UI.font_title(), fc + Vector2(-40, 44), ptag, 22 if ptag.length() < 4 else 17, col, 6)
 	# name + score
 	var nm := str(h.get("name", hid)).to_upper()
 	var tx := r.position.x + 104
@@ -468,10 +486,24 @@ func _head(c: Vector2, col: Color) -> void:
 	root.draw_circle(c + Vector2(3, -2), 2.5, UI.INK)
 
 
+## CORE: a score pop's start spot, clamped so its whole 70 px rise stays in the HUD-safe
+## play band: under the panels / ride bars / death pill / bark, over the boss bar, and
+## 40 px (+ half the text) off the edges. The same rule as bs_fx.text's world popups.
+func pop_spot(p0: Vector2, text: String, vs: Vector2) -> Vector2:
+	var top := top_band(vs) + 34.0 + 70.0   # its glyphs (~30 px over the baseline) clear the band at the top of the rise
+	var bot := vs.y - (110.0 if boss_t > 0.0 and boss_name != "" else 30.0)
+	var hw := 12.0 + 10.0 * float(text.length())
+	var o := p0
+	o.x = clampf(o.x, 40.0 + hw, vs.x - 40.0 - hw) if vs.x > 80.0 + hw * 2.0 else vs.x * 0.5
+	o.y = clampf(o.y, top, bot) if top <= bot else o.y
+	return o
+
+
 func _draw_pops() -> void:
+	var vs := root.size
 	for p in pops:
 		var k := float(p["t"])
-		var pos: Vector2 = p["pos"] + Vector2(0, -70.0 * k)
+		var pos: Vector2 = pop_spot(p["pos"], str(p["text"]), vs) + Vector2(0, -70.0 * k)
 		var sc := 1.0 + maxf(0.0, 0.15 - k) * 4.0
 		var a := clampf((1.0 - k) * 3.0, 0.0, 1.0)
 		root.draw_set_transform(pos * (1.0 - sc), 0.0, Vector2(sc, sc))

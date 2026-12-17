@@ -554,7 +554,10 @@ static func fuel_pylon(m: Node3D, x: float, y0: float, y1: float) -> void:
 		Toon.box(m, Vector3(1.06, 0.5, 1.06), ORANGE, Vector3(x, y, -1.6), Vector3.ZERO, false)
 		y += 2.0
 	Toon.cyl(m, 0.25, 0.25, y1 - y0, Color("c9cdd4"), Vector3(x + 0.8, (y0 + y1) * 0.5, -1.9), Vector3.ZERO, false, 8)
-	var l := Kit.label(m, "FUEL LINE\n(zip responsibly)", x, y1 + 2.2, -1.8, YELLOW)
+	# (low on the mast, on a dark plate: up top it sat under the hero panels / bark box, and
+	# halfway up the zip's platform crate covered it)
+	var l := Kit.label(m, "FUEL LINE\n(zip responsibly)", x - 2.4, y0 + 1.9, -0.9, YELLOW)   # (left of the mast: a chain hangs just right of it)
+	Toon.box(m, Vector3(5.2, 1.3, 0.1), INKY, Vector3(x - 2.4, y0 + 1.9, -1.05), Vector3.ZERO, false)
 	l.font_size = 40
 
 

@@ -198,6 +198,7 @@ func text(at: Vector3, s: String, col: Color = Color.WHITE, size: float = 1.0) -
 	t["age"] = 0.0
 	t["life"] = 1.0
 	t["y0"] = l.position.y
+	t["lift"] = 0.0
 
 
 ## A popup's box (centre x/y, size) in metres: 64 px glyphs, ~0.7 em wide (bold caps, a bit nearer the camera).
@@ -212,26 +213,11 @@ static func _text_box(c: Vector3, s: String, px: float) -> Rect2:
 ## HUD-safe play band (under the panels, over the boss bar, off the screen edges).
 func _place_text(at: Vector3, s: String, px: float) -> Vector3:
 	var base := at + Vector3(0, 0, 1.0)
-	var obst: Array = []
+	var obst: Array = _tag_boxes()
 	for o in texts:
 		if float(o["life"]) > 0.0 and (o["l"] as Label3D).visible:
 			var ol: Label3D = o["l"]
 			obst.append(_text_box(ol.position, ol.text, ol.pixel_size))
-	if main != null:
-		var ps = main.get("players")
-		if ps is Array:
-			for p in ps:
-				if is_instance_valid(p):
-					var tg = p.get("tag")
-					if tg is Label3D and (tg as Label3D).is_visible_in_tree():
-						var tp: Vector3 = (tg as Label3D).global_position
-						obst.append(Rect2(tp.x - 0.5, tp.y - 0.5, 1.0, 1.0))
-		var tags = main.get("tags")
-		if tags is Node:
-			for tl in (tags as Node).get_children():
-				if tl is Label3D and (tl as Label3D).visible:
-					var rp: Vector3 = (tl as Label3D).global_position
-					obst.append(Rect2(rp.x - 0.45, rp.y - 0.5, 0.9, 1.0))
 	var bx := _text_box(base, s, px)
 	var step := bx.size.y * 1.05
 	var best := _clamp_text(base, bx)
@@ -253,6 +239,110 @@ func _place_text(at: Vector3, s: String, px: float) -> Vector3:
 	return best
 
 
+## World boxes no popup may cover: heroes' P-tags, rider tag rows (bs_tags) and the rides'
+## "△ HOP IN" cues.
+func _tag_boxes() -> Array:
+	var out: Array = []
+	if main == null:
+		return out
+	var ps = main.get("players")
+	if ps is Array:
+		for p in ps:
+			if is_instance_valid(p):
+				var tg = p.get("tag")
+				if tg is Label3D and (tg as Label3D).is_visible_in_tree():
+					var tp: Vector3 = (tg as Label3D).global_position
+					out.append(Rect2(tp.x - 0.5, tp.y - 0.5, 1.0, 1.0))
+	var tags = main.get("tags")
+	if tags is Node:
+		for tl in (tags as Node).get_children():
+			if tl is Label3D and (tl as Label3D).visible:
+				var rp: Vector3 = (tl as Label3D).global_position
+				out.append(Rect2(rp.x - 0.45, rp.y - 0.5, 0.9, 1.0))
+	if is_inside_tree():
+		for v in get_tree().get_nodes_in_group("bs_vehicle"):
+			var cue = (v as Node).get_node_or_null("HopCue")
+			if cue is Label3D and (cue as Label3D).is_visible_in_tree():
+				var cp: Vector3 = (cue as Label3D).global_position
+				out.append(Rect2(cp.x - 1.3, cp.y - 0.35, 2.6, 0.7))
+	return out
+
+
+## Every frame: a live popup that drifted onto a tag or an older popup (heroes and tags move)
+## lifts clear of it (never back down, so nothing jitters), staying under the HUD panels.
+func _resolve_texts() -> void:
+	var live: Array = []
+	for t in texts:
+		if float(t["life"]) > 0.0 and (t["l"] as Label3D).visible:
+			live.append(t)
+	if live.is_empty():
+		return
+	live.sort_custom(func(a, b): return float(a["age"]) > float(b["age"]))   # oldest keep their spot
+	var obst: Array = _tag_boxes()
+	var top := INF
+	var cam = main.get("cam") if main != null else null
+	if cam != null and cam.has_method("screen_rect"):
+		var sr: Rect2 = cam.screen_rect()
+		if sr.size.x > 2.0:
+			top = sr.end.y - sr.size.y * 0.24   # panels + the skull counter row under them
+	for t in live:
+		var l: Label3D = t["l"]
+		var base_y := l.position.y - float(t.get("lift", 0.0))
+		var need := 0.0
+		for _it in 8:
+			var r := _text_box(Vector3(l.position.x, base_y + need, 0), l.text, l.pixel_size)
+			var hit := false
+			for ob in obst:
+				if r.intersects(ob as Rect2):
+					need += (ob as Rect2).end.y - r.position.y + 0.05
+					hit = true
+					break
+			if not hit:
+				break
+		var lift := maxf(float(t.get("lift", 0.0)), need)
+		var r2 := _text_box(Vector3(l.position.x, base_y + lift, 0), l.text, l.pixel_size)
+		if r2.end.y > top:
+			# no room above (the HUD band): drop under whatever is in the way instead
+			var dn := 0.0
+			for _it2 in 8:
+				var r3 := _text_box(Vector3(l.position.x, base_y + dn, 0), l.text, l.pixel_size)
+				var hit2 := false
+				for ob in obst:
+					if r3.intersects(ob as Rect2):
+						dn -= r3.end.y - (ob as Rect2).position.y + 0.05
+						hit2 = true
+						break
+				if not hit2:
+					break
+			var r4 := _text_box(Vector3(l.position.x, base_y + dn, 0), l.text, l.pixel_size)
+			lift = dn - maxf(0.0, r4.end.y - top)
+		t["lift"] = lift
+		l.position.y = base_y + lift
+		obst.append(_text_box(l.position, l.text, l.pixel_size))
+
+
+## Screen rects (pixels) of the live popups and the tags: bs_hud's score pops keep off them.
+func screen_boxes(cam: Camera3D) -> Array:
+	var out: Array = []
+	if cam == null:
+		return out
+	var world: Array = _tag_boxes()
+	for t in texts:
+		if float(t["life"]) > 0.0 and (t["l"] as Label3D).visible:
+			var l: Label3D = t["l"]
+			world.append(_text_box(l.position, l.text, l.pixel_size))
+	for r in world:
+		var rr: Rect2 = r
+		var a := Vector3(rr.position.x, rr.position.y, 0.5)
+		var b := Vector3(rr.end.x, rr.end.y, 0.5)
+		if cam.is_position_behind(a) or cam.is_position_behind(b):
+			continue
+		var pa := cam.unproject_position(a)
+		var pb := cam.unproject_position(b)
+		out.append(Rect2(Vector2(minf(pa.x, pb.x), minf(pa.y, pb.y)), (pb - pa).abs()))
+	return out
+
+
 func _clamp_text(c: Vector3, bx: Rect2) -> Vector3:
 	var cam = main.get("cam") if main != null else null
 	if cam == null or not cam.has_method("screen_rect"):
@@ -263,7 +353,7 @@ func _clamp_text(c: Vector3, bx: Rect2) -> Vector3:
 	var sx := 40.0 / 1600.0 * sr.size.x   # ~40 px from the edges
 	var x0 := sr.position.x + sx + bx.size.x * 0.5
 	var x1 := sr.end.x - sx - bx.size.x * 0.5
-	var top := sr.end.y - sr.size.y * 0.19 - bx.size.y * 0.5 - 1.6   # under the panels after its 1.6 m rise
+	var top := sr.end.y - sr.size.y * 0.24 - bx.size.y * 0.5 - 1.6   # under the panels after its 1.6 m rise
 	var bot := sr.position.y + sr.size.y * 0.15 + bx.size.y * 0.5
 	var out := c
 	out.x = clampf(c.x, x0, x1) if x0 <= x1 else sr.get_center().x
@@ -286,8 +376,9 @@ func _physics_process(delta: float) -> void:
 			l.visible = false
 			t["life"] = 0.0
 			continue
-		l.position.y = float(t["y0"]) + 1.6 * (1.0 - pow(1.0 - k, 3.0))
+		l.position.y = float(t["y0"]) + 1.6 * (1.0 - pow(1.0 - k, 3.0)) + float(t.get("lift", 0.0))
 		l.modulate.a = 1.0 - clampf((k - 0.7) / 0.3, 0.0, 1.0)
+	_resolve_texts()
 
 
 func _step_blobs(delta: float) -> void:
