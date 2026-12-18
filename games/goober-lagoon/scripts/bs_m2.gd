@@ -207,7 +207,11 @@ func _trench_b() -> void:
 	Kit.ground(self, 198.0, 250.0, -16.0, st)
 	Kit.fade_tag(Kit.block(self, REEFS[1][0], -16.0, 4.0, 7.0, st, BT.ROCK_L))   # fades if a swimmer is behind it
 	Kit.slope(self, 250.0, -16.0, 270.0, -20.0, st)
-	Kit.ground(self, 270.0, 480.0, -20.0, st)
+	# ART (QA7 V-18): a greyer steel floor for the hold run, so the purple goons stand out on it
+	var sh: Dictionary = st.duplicate()
+	sh["ground"] = Color("4e5660")
+	sh["top"] = Color("97a0aa")
+	Kit.ground(self, 270.0, 480.0, -20.0, sh)
 	_crate(214.0, -16.0, "spread")
 	var b := D.batch()
 	var gb := D.batch()
@@ -250,7 +254,7 @@ func _ship() -> void:
 	Kit.barrel(self, 392.0, SHIP_Y)
 	Kit.barrel(self, 420.0, SHIP_Y)
 	Kit.barrel(self, 421.3, SHIP_Y)
-	Kit.label(self, "S.S. MIRACLE SLOP", 404.0, DECK_Y + 3.2, 2.2, Color("f4ead2"))
+	Kit.label(self, "S.S. MIRACLE SLOP", 404.0, DECK_Y + 1.7, 2.2, Color("f4ead2"))   # ART (QA7 V-16): 1.5 lower, out of the HUD band
 	Kit.label(self, "AIR POCKET\n(SMELLS LIKE SLOP)", 362.0, SHIP_Y + 6.2, -3.8, Color("ffd23f")).font_size = 40
 	Kit.label(self, "CARGO HOLD", 430.0, SHIP_Y + 5.6, -2.6, Color("ff7a5a"))
 
@@ -287,6 +291,16 @@ func _drop() -> void:
 	# the cliff face behind the drop
 	var cb := D.batch()   # unshaded: no stray shadow bands across the big wall
 	D.box(cb, Vector3(110.0, 90.0, 2.0), Vector3(530.0, -50.0, -12.0), Color("141330"))
+	# ART (QA7 V-13): a ragged rock edge on both sides, so the cliff's straight vertical seam
+	# no longer reads as a wall across the chase
+	var er := RandomNumberGenerator.new()
+	er.seed = 1413
+	for ex in [475.0, 585.0]:
+		var ey := -94.0
+		while ey < -6.0:
+			var sgn := -1.0 if ex < 500.0 else 1.0
+			D.ball(cb, er.randf_range(2.0, 4.2), Vector3(ex + sgn * er.randf_range(-0.5, 2.2), ey, -12.2), Color("141330").lerp(Color("1c1a40"), er.randf()), Vector3(1.0, 1.3, 0.3), 8)
+			ey += er.randf_range(3.0, 5.5)
 	D.glow_out(self, cb, 1.0)
 	for i in 9:
 		D.box(gb, Vector3(0.3, 14.0, 0.1), Vector3(486.0 + i * 11.0, -30.0 - i * 6.5, -10.9), [BT.GLOW_A, BT.GLOW_C, BT.GLOW_B][i % 3] * 0.6, Vector3(0, 0, 25.0 - (i % 3) * 20.0))

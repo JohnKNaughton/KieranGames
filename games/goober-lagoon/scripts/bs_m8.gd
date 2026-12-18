@@ -244,8 +244,11 @@ func _decor() -> void:
 
 func _mesa() -> void:
 	# a big rock mesa: you get up by the spice geyser (or the ledges), and slide down a dune
-	Kit.block(self, MESA_X0, 0.0, MESA_X1 - MESA_X0, MESA_Y, sr)
+	# (QA7 V-3: the block stopped at y 0 with no sand under it, so it read as a slab floating
+	# over a pit: it now goes deep, like the rock islands, and sand runs on under the slide)
+	Kit.block(self, MESA_X0, -8.0, MESA_X1 - MESA_X0, MESA_Y + 8.0, sr)
 	routes.append([Vector2(MESA_X0, MESA_Y), Vector2(MESA_X1, MESA_Y)])
+	Kit.ground(self, MESA_X1, 572.0, 0.0, st)
 	Kit.slope(self, MESA_X1, MESA_Y, 572.0, 0.0, st)   # the big dune slide down
 	# backup ledges up the mesa's left face (for anyone who misses the geyser)
 	for p in [[446.0, 4.0, 3.0], [449.6, 6.0, 3.0], [452.6, 8.0, 2.6]]:
@@ -256,9 +259,10 @@ func _mesa() -> void:
 	D.box(b, Vector3(1.6, 6.0, 1.6), Vector3(502.0, MESA_Y + 3.0, -3.0), (st["rock"] as Color).lightened(0.1))
 	D.box(b, Vector3(12.0, 1.6, 1.8), Vector3(497.0, MESA_Y + 6.6, -3.0), (st["rock"] as Color).lightened(0.15))
 	D.out(self, b, true, "Arch")
-	D.t_plat(self, 476.0, MESA_Y + 3.0, 5.0, st)
-	D.t_plat(self, 528.0, MESA_Y + 3.2, 5.0, st)
-	_crate(478.0, MESA_Y + 3.0, "laser")
+	# (2.2 up: a plain single jump; at 3.0+ only the double jump reached the laser crate)
+	D.t_plat(self, 476.0, MESA_Y + 2.2, 5.0, st)
+	D.t_plat(self, 528.0, MESA_Y + 2.2, 5.0, st)
+	_crate(478.0, MESA_Y + 2.2, "laser")
 	_crate(510.0, MESA_Y, "heart")
 
 
@@ -320,8 +324,10 @@ func _events() -> void:
 	_wave(140.0, [_f("thopter_goon", 152.0, 7.5), _f("harvester_drone", 158.0, 8.5, 0.6), _f("sand_trout", 140.0, 0.0, 0.4, TR2)])
 	_wave(168.0, [_f("goon_grunt", 180.0, 0.0), _f("para_trooper", 184.0, 11.0, 0.5), _f("spice_cultist", 189.0, ROCK_Y, 1.1)])
 	_cp(190.0)
+	events.append({"x": 120.0, "type": "call", "fn": _tease.bind(true)})
 	# crawler field (a ride to start: a camel doesn't care about worms)
 	events.append({"x": 205.0, "type": "vehicle", "kind": "slop_camel", "y": ROCK_Y + 0.5})
+	events.append({"x": 252.0, "type": "call", "fn": _tease.bind(false)})
 	_say(214.0, "BARON", "Ha! My SPICE HARVESTER will scoop you up with the rest of the sand!")
 	_wave(226.0, [_f("sand_trout", 228.0, 0.0, 0.0, TR2), _f("harvester_drone", 246.0, 8.0, 0.6)])
 	events.append({"x": 298.0, "type": "lock", "w": 34.0, "until": "clear"})
@@ -333,6 +339,7 @@ func _events() -> void:
 	_cp(310.0)
 	_captive(312.0, ROCK_Y, "laser")
 	# spice field
+	events.append({"x": 400.0, "type": "call", "fn": _tease.bind(false)})
 	_say(356.0, "HQ", "That orange stuff is SPICE. Do not eat the spice. Do not SNIFF the spice.")
 	_wave(364.0, [_f("spice_cultist", 376.0, 0.0), _f("sand_trout", 370.0, 0.0, 0.3, TR2), _f("harvester_drone", 380.0, 8.0, 0.8)])
 	events.append({"x": 386.0, "type": "vehicle", "kind": "flapcopter", "y": ROCK_Y + 0.5, "optional": true})
@@ -343,11 +350,12 @@ func _events() -> void:
 	_cp(470.0)
 	_wave(478.0, [_f("thopter_goon", 492.0, MESA_Y + 7.0), _f("thopter_goon", 498.0, MESA_Y + 8.0, 0.5), _f("goon_grunt", 500.0, MESA_Y, 0.4)])
 	_say(486.0, "BARON", "My THOPTER GOONS will swat you like the desert flies you are!")
-	_wave(516.0, [_f("goon_bazooka", 530.0, MESA_Y + 3.2), _f("spice_cultist", 538.0, MESA_Y, 0.3), _f("harvester_drone", 534.0, MESA_Y + 8.0, 0.8),
+	_wave(516.0, [_f("goon_bazooka", 530.0, MESA_Y + 2.2), _f("spice_cultist", 538.0, MESA_Y, 0.3), _f("harvester_drone", 534.0, MESA_Y + 8.0, 0.8),
 		_f("goon_grunt", 546.0, MESA_Y, 1.2)])
 	_say(552.0, "DUNE BUDDY", "Down the big dune! Then a long walk on sand. Hop a lot. Rhythm is the enemy!")
 	# dune field 2 (one shield goon, with a rocket crate right before him: slow shots get through)
 	_cp(586.0)
+	events.append({"x": 640.0, "type": "call", "fn": _tease.bind(false)})
 	_wave(586.0, [_f("spice_cultist", 600.0, ROCK_Y), _f("sand_trout", 590.0, 0.0, 0.4, TR3), _f("thopter_goon", 604.0, 7.0, 0.8)])
 	_captive(608.0, ROCK_Y, "rocket")
 	_wave(618.0, [_f("shield_goon", 632.0, 0.0), _f("goon_grunt", 636.0, 0.0, 0.3), _f("goon_bazooka", 644.0, ROCK_Y, 0.5),
@@ -426,6 +434,7 @@ func _physics_process(delta: float) -> void:
 	_thumper_step(delta)
 	_jaws_step(delta)
 	_finale_step(delta)
+	_hats_step(delta)
 
 
 func _lock_guard(delta: float) -> void:
@@ -869,15 +878,200 @@ func _finale_step(delta: float) -> void:
 				mouthy.set("auto_speed", 0.0)
 				main.hud.boss_bar("", 0.0)
 				main.say("He's full! Everybody off, onto the rocks! Thanks, Old Mouthy!", "DUNE BUDDY")
+				mouthy.set("no_board", true)    # (RIDES' public flag) no HOP IN while he leaves
 				if mouthy.has_method("eject_all"):
 					mouthy.eject_all()
+				_hopped_off = false
+		"off":
+			# (Q62 F) a giant BURP blows the hats off, then he sinks waving his tail. All
+			# cosmetic, on the same 3 s clock as before: it never delays the clear
+			for p in main.living_players():
+				if _riding(p) and p.has_method("exit_vehicle"):
+					p.exit_vehicle(false)          # no hopping back on: he's going home
+			# the hop onto the end rock, once everyone is clear of the seats (launch() is a
+			# no-op while a hero is still in_vehicle, so it waits a few frames after the eject)
+			if finale_t >= 0.1 and not _hopped_off:
+				_hopped_off = true
 				for p in main.living_players():
 					if p.has_method("launch"):
-						p.launch(Vector3(7.0, 13.0, 0))
-		"off":
+						p.launch(Vector3(13.0, 17.0, 0))   # a big hop: ~10 m, onto the end rock
+			if _hopped_off and finale_t < 1.2:
+				# air control would stop the hop short of the rock: carry it through
+				for p in main.living_players():
+					var pv = p.get("velocity")
+					if pv is Vector3 and not bool(p.get("on_ground")) and (p as Node3D).global_position.x < 899.0:
+						var need := clampf((900.0 - (p as Node3D).global_position.x) / maxf(0.2, 1.0 - (finale_t - 0.1)), 6.0, 20.0)
+						p.set("velocity", Vector3(maxf((pv as Vector3).x, need), (pv as Vector3).y, 0.0))
+			if finale_t >= 0.5 and not burped:
+				_burp()
+			if finale_t >= 0.9:
+				_sink_mouthy(clampf((finale_t - 0.9) / 1.7, 0.0, 1.0))
 			if finale_t > 3.0:
 				finale = "done"
 				run_event({"type": "end"})
+
+
+## ---- worm tease (user pick Q62 A) -------------------------------------------------------
+## Once per sand field Old Mouthy arcs through the far BACKGROUND (z -42, fogged, no collision,
+## no groups): a "he's out there..." wink. Pure decoration: it can't touch the play plane.
+const TEASE_Z := -42.0
+var teases := 0                    # tests
+
+
+func _tease(first: bool) -> void:
+	if main == null or finale != "":
+		return
+	var r: Rect2 = main.screen_rect()
+	var n := WormArc.new()
+	n.name = "WormTease"
+	add_child(n)
+	n.x0 = r.position.x + r.size.x * 0.15
+	n.span = r.size.x * 1.6
+	n.global_position = Vector3(0, 0, TEASE_Z)
+	teases += 1
+	if first:
+		main.say("...did the horizon just WAVE at us? That was Old Mouthy. He's shy. Mostly.", "DUNE BUDDY")
+
+
+class WormArc extends Node3D:
+	const TN = preload("res://scripts/toon.gd")
+	const SEGN := 12
+	const DUR := 4.2
+	var x0 := 0.0
+	var span := 40.0
+	var t := 0.0
+	var segs: Array = []
+
+	func _ready() -> void:
+		for i in SEGN:
+			var r := 2.6 - i * 0.12
+			var col := Color("c9925a") if i % 2 == 0 else Color("b07e52")
+			var b := TN.ball(self, r, col.lerp(Color("e8c8a8"), 0.35), Vector3.ZERO, Vector3.ONE, false)
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			segs.append(b)
+		# a friendly face on the leading segment (two dark eyes)
+		for sy in [-1.0, 1.0]:
+			var e := TN.ball(segs[0], 0.45, Color(0.15, 0.1, 0.12), Vector3(1.6, 1.0, sy * 0.9), Vector3.ONE, false)
+			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	func _physics_process(delta: float) -> void:
+		t += delta
+		for i in segs.size():
+			var k := (t - i * 0.12) / DUR       # each segment follows the head along the arc
+			var s := segs[i] as Node3D
+			s.visible = k > 0.0 and k < 1.0
+			var kk := clampf(k, 0.0, 1.0)
+			s.position = Vector3(x0 + span * kk, -4.0 + sin(kk * PI) * 20.0, 0.0)
+		if t > DUR + SEGN * 0.12 + 0.2:
+			queue_free()
+
+
+## ---- the BURP (user pick Q62 F) --------------------------------------------------------
+var burped := false
+var _hopped_off := false
+var hats_blown := 0                # tests: hats that flew off
+var _hat_fx: Array = []            # [hat (the hero's real Hat node), copy, t, scale0, visible0]
+var _tail: Node = null
+
+
+func _burp() -> void:
+	burped = true
+	var at := Vector3(_mouthy_x() + 4.0, 3.0, 0.5)
+	main.shake(0.8)
+	_sfx("worm_surface", at)
+	if main.fx != null:
+		main.fx.text(at + Vector3(0, 3.0, 0), "BUUUURP!", Color("b6ff5a"), 2.0)
+		for i in 6:
+			main.fx.puff(at + Vector3(randf_range(0, 3), randf_range(-0.5, 1.5), 0.5), Color("d8f0a0"), 4)
+	# every hero's hat pops off for a second: the real Hat node only hides; a copy flies
+	for p in main.players:
+		var rig = p.get("model")
+		var head = rig.get("head") if rig is Node else null
+		var hat: Node3D = (head as Node3D).get_node_or_null("Hat") if head is Node3D else null
+		if hat == null or not hat.is_visible_in_tree():
+			continue
+		var copy := hat.duplicate() as Node3D
+		add_child(copy)
+		copy.global_transform = hat.global_transform
+		_hat_fx.append([hat, copy, 0.0, hat.scale, hat.visible, copy.global_position, randf_range(-1.0, 1.0)])
+		hat.visible = false
+		hats_blown += 1
+
+
+func _hats_step(delta: float) -> void:
+	var keep: Array = []
+	for h in _hat_fx:
+		h[2] = float(h[2]) + delta
+		var k := float(h[2])
+		var copy = h[1]
+		if copy is Node3D and is_instance_valid(copy):
+			var c := copy as Node3D
+			var p0: Vector3 = h[5]
+			c.global_position = p0 + Vector3(float(h[6]) * 2.0 * k, 5.0 * k - 5.0 * k * k, 0.6)
+			c.rotation.z += delta * 12.0 * signf(float(h[6]) + 0.01)
+		if k >= 1.0:
+			_hat_back(h)
+		else:
+			keep.append(h)
+	_hat_fx = keep
+
+
+func _hat_back(h: Array) -> void:
+	var copy = h[1]
+	if copy is Node and is_instance_valid(copy):
+		(copy as Node).queue_free()
+	var hat = h[0]
+	if hat is Node3D and is_instance_valid(hat):
+		(hat as Node3D).visible = bool(h[4])
+		(hat as Node3D).scale = h[3]
+		if main != null and main.fx != null:
+			main.fx.text((hat as Node3D).global_position + Vector3(0, 0.8, 0), "pop!", Color.WHITE, 0.6)
+
+
+func _exit_tree() -> void:
+	for h in _hat_fx:      # never leave a hero bald, whatever happens
+		_hat_back(h)
+	_hat_fx = []
+
+
+func _mouthy_x() -> float:
+	return mouthy.global_position.x if mouthy != null and is_instance_valid(mouthy) else FIN_STOP
+
+
+## sink k 0..1: the whole worm slides under the sand, tail last, waving bye
+func _sink_mouthy(k: float) -> void:
+	if mouthy == null or not is_instance_valid(mouthy):
+		return
+	mouthy.set("auto_speed", 0.0)
+	var fl = mouthy.get("flip")
+	if fl is Node3D:
+		(fl as Node3D).position.y = -7.5 * k * k
+	if _tail == null:
+		_tail = TailWave.new()
+		_tail.set("worm", mouthy)
+		mouthy.add_child(_tail)
+	if k >= 1.0:
+		mouthy.queue_free()
+		mouthy = null
+
+
+## runs after the ride's own animation (which resets the segments every frame)
+class TailWave extends Node:
+	var worm: Node
+	var t := 0.0
+
+	func _init() -> void:
+		process_physics_priority = 50
+
+	func _physics_process(delta: float) -> void:
+		t += delta
+		var segs = worm.get("segs") if is_instance_valid(worm) else null
+		if not (segs is Array) or (segs as Array).is_empty():
+			return
+		var tail = (segs as Array)[-1]
+		if tail is Node3D:
+			(tail as Node3D).rotation.z = sin(t * 11.0) * 0.9
+			(tail as Node3D).position.y += 1.2
 
 
 ## nobody gets left behind: a living hero off the worm for a moment is scooped back aboard

@@ -175,36 +175,52 @@ static func run(t) -> void:
 	t.ok(not Hats.buy("duck") and int(Meta.jars()) == 60, "hats: you can't buy it twice")
 	t.ok(not Hats.buy("crown"), "hats: earned hats aren't for sale")
 
-	# ---------------------------------------------------------- picks + bs_heroes.build
-	Hats.set_pick("zip", "crown", "berry")
-	Hats.set_pick("granny", "wizard", "midnight")   # both locked: read back as none / classic
+	# ---------------------------------------------------------- picks PER PLAYER SLOT (Q56) + bs_heroes.build
+	Hats.set_pick(1, "crown", "berry")
+	Hats.set_pick(2, "wizard", "midnight")   # both locked: read back as none / classic
+	Hats.set_pick(7, "duck", "berry")        # no such slot: ignored
 	Hats.reload_save()
-	var pz: Dictionary = Hats.pick("zip")
-	t.ok(pz["hat"] == "crown" and pz["skin"] == "berry", "hats: the pick survives a reload from disk %s" % str(pz))
-	var pg: Dictionary = Hats.pick("granny")
+	var pz: Dictionary = Hats.pick(1)
+	t.ok(pz["hat"] == "crown" and pz["skin"] == "berry", "hats: P2's pick survives a reload from disk %s" % str(pz))
+	var pg: Dictionary = Hats.pick(2)
 	t.ok(pg["hat"] == "none" and pg["skin"] == "classic", "hats: a locked pick reads back as none/classic %s" % str(pg))
+	t.ok(Hats.pick(7) == {"hat": "none", "skin": "classic"} and Hats.pick(-1) == {"hat": "none", "skin": "classic"} and Hats.pick(0) == {"hat": "none", "skin": "classic"}, "hats: bad slots and unset slots are plain")
 	var f := FileAccess.open(TEST_HATS, FileAccess.READ)
 	var j = JSON.parse_string(f.get_as_text()) if f != null else null
 	if f != null:
 		f.close()   # (an open handle would block the next atomic save on Windows)
-	t.ok(j is Dictionary and (j["picks"] as Dictionary).has("zip") and (j["owned"] as Dictionary).has("duck") and not FileAccess.file_exists(TEST_HATS + ".tmp"), "hats: the save is valid JSON, no temp left over")
-	await _kill_states(t, Hats, TEST_HATS, func(): return Hats.pick("zip") == {"hat": "crown", "skin": "berry"} and Hats.is_unlocked("duck"), "hats save")
+	t.ok(j is Dictionary and int(j.get("version", 0)) == 2 and (j["slots"] as Dictionary).has("1") and (j["owned"] as Dictionary).has("duck") and not FileAccess.file_exists(TEST_HATS + ".tmp"), "hats: the save is valid JSON (v2, per slot), no temp left over")
+	await _kill_states(t, Hats, TEST_HATS, func(): return Hats.pick(1) == {"hat": "crown", "skin": "berry"} and Hats.is_unlocked("duck"), "hats save")
+	# the pick follows the PLAYER (slot colour) to any hero; two players on one hero differ
+	t.ok(Hats.slot_of(R.SLOT_COLORS[1]) == 1 and Hats.slot_of(Color.WHITE) == -1, "hats: slot_of maps slot colours (and nothing else)")
+	Hats.set_pick(0, "duck", "classic")
 	var zr: Node3D = H.build("zip", R.SLOT_COLORS[1])
 	var zh = zr.get("head")
-	t.ok(zh != null and (zh as Node3D).get_node_or_null("Hat") != null and str(zr.get_meta("bs_skin", "")) == "berry", "hats: bs_heroes.build wears the saved pick")
+	t.ok(zh != null and (zh as Node3D).get_node_or_null("Hat") != null and str(zr.get_meta("bs_skin", "")) == "berry", "hats: P2 on Zip wears P2's crown + berry")
+	var zr0: Node3D = H.build("zip", R.SLOT_COLORS[0])
+	t.ok((zr0.get("head") as Node3D).get_node_or_null("Hat") != null and str(zr0.get_meta("bs_hat", "")) == "duck" and str(zr0.get_meta("bs_skin", "classic")) == "classic", "hats: P1 on Zip too wears P1's own duck, classic skin (same hero, different hats)")
+	zr0.free()
+	var br2: Node3D = H.build("brassie", R.SLOT_COLORS[1])
+	t.ok((br2.get("head") as Node3D).get_node_or_null("Hat") != null and str(br2.get_meta("bs_skin", "")) == "berry", "hats: P2's pick follows P2 to Brassie")
+	br2.free()
 	zr.free()
-	var br: Node3D = H.build("brassie", R.SLOT_COLORS[0])
-	t.ok((br.get("head") as Node3D).get_node_or_null("Hat") == null and not br.has_meta("bs_skin"), "hats: no pick = the hero as HEROES made them")
+	var br: Node3D = H.build("brassie", R.SLOT_COLORS[3])
+	t.ok((br.get("head") as Node3D).get_node_or_null("Hat") == null and not br.has_meta("bs_skin"), "hats: a slot with no pick = the hero as HEROES made them")
 	br.free()
+	var wr: Node3D = H.build("brassie", Color.WHITE)
+	t.ok((wr.get("head") as Node3D).get_node_or_null("Hat") == null, "hats: a non-slot colour (showcase) stays plain")
+	wr.free()
 	if MH != null:
-		Hats.set_pick("slopling", "duck", "berry")
+		Hats.set_pick(2, "duck", "berry")
 		var sr: Node3D = H.build("slopling", R.SLOT_COLORS[2])
 		t.ok((sr.get("head") as Node3D).get_node_or_null("Hat") != null, "hats: secret heroes wear hats too")
 		sr.free()
 
+	# ---------------------------------------------------------- v1 (per hero) -> v2 (per slot) migration
+	await _migration(t, Hats)
+
 	# ---------------------------------------------------------- in-game: the player's model
-	for hid0 in ids:
-		Hats.set_pick(str(hid0), "propeller", "mint")
+	Hats.set_pick(0, "propeller", "mint")
 	await t.start(1, "easy", 0)
 	var p: Node3D = t.player(0)
 	var rig_id := ""
@@ -216,13 +232,14 @@ static func run(t) -> void:
 			rig_id = str(nn.get("hero_id"))
 			found_hat = (nn.get("head") as Node3D).get_node_or_null("Hat") != null and str(nn.get_meta("bs_skin", "")) == "mint"
 		stk.append_array(nn.get_children())
-	t.ok(found_hat, "hats: the player's hero (%s) wears its hat + skin in a run" % rig_id)
-	for hid0 in ids:
-		Hats.set_pick(str(hid0), "none", "classic")
+	t.ok(found_hat, "hats: P1's hero (%s) wears P1's hat + skin in a run" % rig_id)
+	for sl in 4:
+		Hats.set_pick(sl, "none", "classic")
 
 	# ---------------------------------------------------------- the lobby
 	var Pause = load("res://scripts/bs_pause.gd")
 	var pads = Pause.Pads.new()
+	pads.sim_connected = []
 	var layer := CanvasLayer.new()
 	layer.layer = 60
 	t.main.add_child(layer)
@@ -237,23 +254,22 @@ static func run(t) -> void:
 	await t.wait_phys(3)
 	await _tap(t, pads, "ok")
 	t.ok(lb.joined() == [0], "hats lobby: keyboard joins")
-	var hid: String = lb.hero_id(0)
-	var before: Dictionary = Hats.pick(hid)
+	var before: Dictionary = Hats.pick(0)
 	await _tap(t, pads, "up")
 	t.ok(str(lb.slots[0]["row"]) == "skin", "hats lobby: ▲ goes to the SKIN row")
 	await _tap(t, pads, "up")
 	t.ok(str(lb.slots[0]["row"]) == "hat", "hats lobby: ▲ again goes to the HAT row")
 	await _tap(t, pads, "right")
-	var after: Dictionary = Hats.pick(hid)
-	t.ok(after["hat"] != before["hat"], "hats lobby: ▶ changes the hat (%s -> %s)" % [before["hat"], after["hat"]])
+	var after: Dictionary = Hats.pick(0)
+	t.ok(after["hat"] != before["hat"], "hats lobby: ▶ changes P1's hat (%s -> %s)" % [before["hat"], after["hat"]])
 	Hats.reload_save()
-	t.ok(str(Hats.pick(hid)["hat"]) == str(after["hat"]), "hats lobby: the pick is saved for %s (%s)" % [hid, str(Hats.pick(hid))])
+	t.ok(str(Hats.pick(0)["hat"]) == str(after["hat"]), "hats lobby: the pick is saved for slot P1 (%s)" % str(Hats.pick(0)))
 	var mdl = lb.slots[0]["model"]
 	var mh = mdl.get("head") if mdl != null else null
 	t.ok(mh != null and ((mh as Node3D).get_node_or_null("Hat") != null) == (str(after["hat"]) != "none"), "hats lobby: the preview model wears it")
 	await _tap(t, pads, "down")
 	await _tap(t, pads, "right")
-	t.ok(Hats.pick(hid)["skin"] != before["skin"], "hats lobby: ▼ + ▶ changes the skin (%s)" % str(Hats.pick(hid)["skin"]))
+	t.ok(Hats.pick(0)["skin"] != before["skin"], "hats lobby: ▼ + ▶ changes the skin (%s)" % str(Hats.pick(0)["skin"]))
 	if t.shooting:
 		await t.wait_phys(20)
 		await t.shot("hats_lobby")
@@ -265,6 +281,36 @@ static func run(t) -> void:
 	var h0: String = lb.hero_id(0)
 	await _tap(t, pads, "right")
 	t.ok(lb.hero_id(0) != h0, "hats lobby: ◀ ▶ on the hero row still picks the hero")
+	var p1_hat := str(Hats.pick(0)["hat"])
+	t.ok(str(Hats.pick(0)["hat"]) == p1_hat and p1_hat == str(after["hat"]), "hats lobby: P1's hat stays with P1 on a new hero (%s)" % p1_hat)
+	# keyboard + a pad: the pad (P2) picks the SAME hero and a different hat
+	pads.sim_connected = [0]
+	await _tap(t, pads, "ok", 0)
+	t.ok(lb.joined() == [0, 1], "hats lobby: a pad joins as P2 beside the keyboard")
+	var guard := 0
+	while lb.hero_id(1) != lb.hero_id(0) and guard < 40:
+		await _tap(t, pads, "right", 0)
+		guard += 1
+	await _tap(t, pads, "up", 0)
+	await _tap(t, pads, "up", 0)
+	await _tap(t, pads, "right", 0)
+	await _tap(t, pads, "right", 0)
+	t.ok(str(lb.slots[1]["row"]) == "hat" and str(Hats.pick(1)["hat"]) != p1_hat and str(Hats.pick(0)["hat"]) == p1_hat, "hats lobby: P2 on the same hero (%s) wears a different hat (%s vs %s)" % [lb.hero_id(1), Hats.pick(1)["hat"], p1_hat])
+	# the pad is lost while its hat picker is open: the keyboard can still ready and start
+	pads.fake.erase(0)
+	pads.sim_connected = []
+	await t.wait_phys(5)
+	t.ok(lb.lead_slot() == 0, "hats lobby: with P2's pad gone P1 still leads")
+	await _tap(t, pads, "ok")
+	t.ok(bool(lb.slots[0]["ready"]), "hats lobby: the keyboard readies with a lost pad on the hat row")
+	var gone: bool = await t.wait_until(func(): return lb.slots[1] == null, int(60 * (lb.LOST_GRACE + 2.0)))
+	t.ok(gone and lb.start_t >= 0.0, "hats lobby: the lost pad's slot drops after the grace and the countdown starts (no lockout)")
+	# ... and a pad that comes back gets a slot with ITS saved hat
+	pads.sim_connected = [0]
+	await _tap(t, pads, "ok", 0)
+	t.ok(lb.slot_of_device(0) == 1 and str(Hats.pick(1)["hat"]) != p1_hat, "hats lobby: the pad comes back as P2 and its P2 hat is still saved (%s)" % str(Hats.pick(1)["hat"]))
+	pads.fake.erase(0)
+	pads.sim_connected = null
 	lb.close()
 	lb.queue_free()
 
@@ -336,3 +382,42 @@ static func _kill_states(t, S, pth: String, check: Callable, tag: String) -> voi
 	S.call("_save")
 	S.call("reload_save")
 	t.ok(check.call() and not FileAccess.file_exists(pth + ".tmp"), "%s: the next save heals it" % tag)
+
+
+## Q56: an old v1 save (picks per HERO) becomes per SLOT: each slot takes the old pick of the
+## hero it last played (bs_save.last_hero); unlocks ("owned") are kept.
+static func _migration(t, Hats) -> void:
+	var SAVE = load("res://scripts/bs_save.gd")
+	var old_sp: String = SAVE.path
+	SAVE.path = "user://bioslop_HATSMIGRATE.json"
+	SAVE.erase_files()
+	SAVE.remember_party([{"slot": 0, "device": -1, "hero": "zip"}, {"slot": 1, "device": 0, "hero": "brassie"}], "easy")
+	var v1 := {"version": 1, "owned": {"duck": true}, "picks": {"zip": {"hat": "duck", "skin": "berry"}, "brassie": {"hat": "propeller", "skin": "classic"}, "wren": {"hat": "cone", "skin": "classic"}}}
+	Hats.erase_save()
+	var w := FileAccess.open(Hats.save_path, FileAccess.WRITE)
+	w.store_string(JSON.stringify(v1))
+	w.close()
+	Hats.reload_save()
+	t.ok(Hats.pick(0) == {"hat": "duck", "skin": "berry"} and Hats.pick(1) == {"hat": "propeller", "skin": "classic"}, "hats migrate: P1 gets Zip's old pick, P2 gets Brassie's (%s / %s)" % [str(Hats.pick(0)), str(Hats.pick(1))])
+	t.ok(Hats.pick(2) == Hats.pick(0) and Hats.pick(3) == Hats.pick(0), "hats migrate: slots with no history start from P1's")
+	t.ok(Hats.is_unlocked("duck"), "hats migrate: bought hats are kept")
+	Hats.reload_save()
+	var f := FileAccess.open(Hats.save_path, FileAccess.READ)
+	var j = JSON.parse_string(f.get_as_text())
+	f.close()
+	t.ok(j is Dictionary and int(j["version"]) == 2 and (j["slots"] as Dictionary).size() == 4 and (j["picks"] as Dictionary).has("wren"), "hats migrate: written back as v2 once (old picks kept in the file)")
+	Hats.set_pick(0, "propeller", "classic")
+	Hats.reload_save()
+	t.ok(Hats.pick(0)["hat"] == "propeller", "hats migrate: no second migration over new picks")
+	# no party history at all: P1 gets the first non-plain old pick
+	SAVE.erase_files()
+	Hats.erase_save()
+	w = FileAccess.open(Hats.save_path, FileAccess.WRITE)
+	w.store_string(JSON.stringify({"version": 1, "owned": {}, "picks": {"wren": {"hat": "none", "skin": "classic"}, "zip": {"hat": "cone", "skin": "classic"}}}))
+	w.close()
+	Hats.reload_save()
+	t.ok(Hats.pick(0)["hat"] == "cone" and Hats.pick(3)["hat"] == "cone", "hats migrate: with no history every slot starts from an old pick")
+	SAVE.erase_files()
+	SAVE.path = old_sp
+	Hats.reset_save()
+

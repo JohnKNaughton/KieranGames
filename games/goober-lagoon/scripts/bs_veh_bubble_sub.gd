@@ -163,7 +163,7 @@ func _fl_tick(dt: float) -> void:
 	if f == null or not f.has_method("blob"):
 		return
 	var at := local_pt(Vector3(-2.2, 1.05, 0)) + Vector3(randf_range(-0.2, 0.2), randf_range(-0.25, 0.25), 0.5)
-	f.blob(at, Vector3(-facing * randf_range(0.5, 1.5), randf_range(0.8, 1.8), 0), randf_range(0.07, 0.16), randf_range(0.9, 1.5), Color(0.85, 0.97, 1.0), -2.5, randf_range(0.18, 0.26), 1.2)
+	f.blob(at, Vector3(-facing * randf_range(0.5, 1.5), randf_range(0.8, 1.8), 0), randf_range(0.07, 0.16), randf_range(0.9, 1.5), Color(0.85, 0.97, 1.0, 0.4), -2.5, randf_range(0.18, 0.26), 1.2)   # ART (QA7 V-4): faint trail
 	bubbles += 1
 
 
@@ -174,4 +174,4 @@ func _flourish(what: String) -> void:
 		var f := _fx()
 		if f != null and f.has_method("blob"):
 			for k in 10:
-				f.blob(global_position + Vector3(randf_range(-1.5, 1.5), randf_range(0.5, 2.0), 0.6), Vector3(randf_range(-1, 1), randf_range(1.5, 3.0), 0), randf_range(0.1, 0.2), 1.2, Color(0.85, 0.97, 1.0), -2.0, 0.25, 1.0)
+				f.blob(global_position + Vector3(randf_range(-1.5, 1.5), randf_range(0.5, 2.0), 0.6), Vector3(randf_range(-1, 1), randf_range(1.5, 3.0), 0), randf_range(0.1, 0.2), 1.2, Color(0.85, 0.97, 1.0, 0.4), -2.0, 0.25, 1.0)   # ART (QA7 V-4)

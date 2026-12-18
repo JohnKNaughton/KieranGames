@@ -33,6 +33,7 @@ static func run(t) -> void:
 	t.ok(miss == "", "d2: the real desert foes are in the catalog%s" % miss)
 	await LC._mission(t, 9)
 	await _boss_rules(t)
+	await _munch_fade(t)
 
 
 static func _boss_rules(t) -> void:
@@ -96,5 +97,34 @@ static func _boss_rules(t) -> void:
 	var esc: float = M.ARENA.end.x + (float(hit.get_string(1)) if hit != null else 0.0)
 	t.ok(esc > M.ARENA.end.x + 0.5, "d2: the Baron escapes after Beefo, not during his intro (event x %.1f)" % esc)
 	b.queue_free()
+	main.god = false
+	await t.wait_phys(5)
+
+
+## QA7 V-2 (M7): a hero overlapping Madame Munch's bright glove makes it fade (fade_overlap).
+static func _munch_fade(t) -> void:
+	var main = t.main
+	await t.start(1, "easy", 7)
+	main.god = true
+	if main.mission != null:
+		main.mission.started = false
+	var A := Rect2(842.0, 0.0, 36.0, 18.0)
+	main.cam.snap_lock(A.position.x, A.end.x)
+	var b = load("res://scripts/bs_boss_true.gd").new()
+	b.setup(A)
+	await t.wait_phys(60 * 9)    # her rise and intro talk
+	b.position.y = 0.0
+	var pl = main.players[0]
+	var hb: Vector3 = b.hand_b.global_position
+	pl.global_position = Vector3(hb.x, hb.y - 0.9, 0.0)    # her open glove, about mid-body on the hero
+	pl.velocity = Vector3.ZERO
+	var faded := 0
+	for i in 30:
+		pl.global_position = Vector3(hb.x, hb.y - 0.9, 0.0)
+		await t.wait_phys(1)
+		faded = maxi(faded, b.view_faded())
+	t.ok(b.fade_overlap.size() > 0 and faded > 0, "m7: a hero on Munch's glove fades her bright parts (%d meshes)" % faded)
+	b.queue_free()
+	main.cam.unlock()
 	main.god = false
 	await t.wait_phys(5)

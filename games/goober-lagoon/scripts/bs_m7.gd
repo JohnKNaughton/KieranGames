@@ -516,7 +516,9 @@ func _boss_focus() -> void:
 	if main != null and main.cam != null and main.cam.has_method("add_focus"):
 		# QA3: tighter (was 50 x 22 m, heroes ~50 px): 2 m spare on both sides, her hat just
 		# under the HUD panels
-		_focus_id = main.cam.add_focus(Rect2(ARENA.position.x + 1.0, ARENA.position.y - 1.5, ARENA.size.x - 2.0, ARENA.size.y + 1.5), 1.0)   # the lock still shows the whole 36 m; her hairnet clears the panels
+		# QA7 V-2: tighter again (heroes were ~45-55 px): floor to just over her face (13.8 m);
+		# the top of her hairnet may tuck under the panels. The lock still shows the whole 36 m.
+		_focus_id = main.cam.add_focus(Rect2(ARENA.position.x + 3.0, ARENA.position.y, ARENA.size.x - 6.0, 15.5), 1.0)
 
 
 ## LUNCH RUSH on/off: night-sky look in, and on the way out every Jet Pod goes back on the rack.

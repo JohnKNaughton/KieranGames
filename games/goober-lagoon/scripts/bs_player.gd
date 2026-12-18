@@ -8,7 +8,7 @@ extends CharacterBody3D
 ## 30°, on the ground and in the air; you face the side the stick points to (straight
 ## up/down keep your facing); stick centred = shoot straight ahead. □/R1 fire (bonks a
 ## foe that is touching you), ✕ jump (down+✕ on a jump-through drops), ○ goo grenade,
-## △ hop in/out of a vehicle. On the ground, stick straight down (±15°) = crouch
+## △ hop in/out of a vehicle. ✕ in the air = double jump (hold back = backflip; ✕ again at the top = triple jump). On the ground, stick straight down (±15°) = crouch
 ## (small hit box, shoots forward low); down-diagonals aim down-forward standing; in
 ## the air straight down shoots down. No plant/aim-lock button (user decision).
 ## Touch damage: overlapping any "bs_enemy" hurts, unless the foe has
@@ -77,6 +77,9 @@ var lives := 3
 var score := 0
 var weapon := "pistol"
 var ammo := -1
+var fun_id := ""           # FUNWEAPONS (bs_funweapons.gd): fun weapon in hand ("" = none); weapon/ammo stay saved underneath
+var fun_uses := 0          # FUNWEAPONS: uses left
+var fun_rj_used := false   # FUNWEAPONS: party-cannon rocket jump used this airtime
 var bombs := 10
 var alive := true
 var out := false
@@ -163,6 +166,31 @@ var _wj_n := 0.0             # wall normal x (+1 = wall on our left)
 var _wj_lock := 0.0
 var _wjump_t := 0.0          # "walljump" pose time after a kick
 var _revive_t := 0.0         # "revive" pose time after a respawn drop
+# DOUBLE JUMP (user, 2026-12-17): one extra jump in the air. Pressed while holding AWAY from
+# the way you were going, it becomes a slightly higher backwards somersault.
+# TRIPLE JUMP (user): after the double jump OR the backflip, pressing ✕ right at the top
+# (|vertical speed| <= TJ_WINDOW_V) launches an even bigger forward-flipping third jump.
+# A press outside the window uses up the chance.
+const DJ_V := 0.88           # double jump height vs a normal jump
+const FLIP_V := 1.0          # backflip launch vs a normal jump (higher than the double jump)
+const FLIP_VX := 6.0         # backflip push backwards (m/s)
+const FLIP_TIME := 0.5       # one full turn
+const TJ_V := 1.3            # triple jump launch vs a normal jump
+const TJ_WINDOW_V := 3.6     # "at the top": vertical speed within ±this (≈0.2 s window)
+const TJ_TIME := 0.6
+var air_jumps := 0           # extra jumps left (1 after leaving the ground)
+var double_jumps := 0        # counters for tests
+var backflips := 0
+var triple_jumps := 0
+var _tj_ready := false       # a double jump / backflip happened; the triple jump can be timed
+var _flip_t := 0.0           # > 0 while somersaulting
+var _flip_len := FLIP_TIME
+var _flip_back := false      # true = backflip (light steer only)
+var _flip_dir := 0.0         # roll direction: +1 = rolling toward +x
+var _takeoff_dir := 1.0      # the way you were going when you left the ground (backflip = hold the other way)
+var _flip_posed := false     # the model is offset for the spin this frame
+var _flip_pos0 := Vector3.ZERO
+var _dj_t := 0.0             # "double jump" pose time
 var cam_y := 0.0           # the height the camera frames you at (last footing; jumps don't drag it)
 
 
@@ -313,6 +341,8 @@ func enter_vehicle(v: Node) -> void:
 	_drop_hold()
 	_sling_t = 0.0
 	_spin = 0.0
+	_flip_t = 0.0
+	_tj_ready = false
 	in_vehicle = v
 	crouching = false
 	velocity = Vector3.ZERO
@@ -583,6 +613,7 @@ func _sling_step(delta: float) -> void:
 	if _sling_t <= 0.0:
 		_sling_t = 0.0
 		_spin = 0.0
+		_flip_t = 0.0
 		collision_mask = 1
 		velocity.x *= 0.25
 		velocity.y = minf(velocity.y, 0.0)
@@ -633,6 +664,8 @@ func respawn_drop() -> void:
 	invuln = RESPAWN_INVULN
 	_hurt_t = 0.0
 	_spin = 0.0
+	_flip_t = 0.0
+	_tj_ready = false
 	plat = null
 	_drop_t = 0.0
 	_sling_t = 0.0
@@ -784,6 +817,8 @@ func _down() -> void:
 	if tag != null:
 		tag.visible = false
 	_spin = 0.0
+	_flip_t = 0.0
+	_tj_ready = false
 	crouching = false
 	plat = null
 	collision_mask = 0
@@ -851,6 +886,8 @@ func _physics_process(delta: float) -> void:
 	_bounce_t = maxf(0.0, _bounce_t - delta)
 	_wjump_t = maxf(0.0, _wjump_t - delta)
 	_revive_t = maxf(0.0, _revive_t - delta)
+	_flip_t = maxf(0.0, _flip_t - delta)
+	_dj_t = maxf(0.0, _dj_t - delta)
 	if in_vehicle != null:
 		if not is_instance_valid(in_vehicle):
 			in_vehicle = null
@@ -931,11 +968,19 @@ func _move(delta: float) -> void:
 	var was_ground := on_ground
 	on_ground = is_on_floor() or plat != null
 	if on_ground:
+		_takeoff_dir = signf(velocity.x) if absf(velocity.x) > 1.0 else float(facing)
 		_coyote = COYOTE
 		_air_t = 0.0
+		air_jumps = 1
+		_flip_t = 0.0
+		_tj_ready = false
+		fun_rj_used = false   # FUNWEAPONS: the party-cannon rocket jump is back
 	else:
 		_coyote = maxf(0.0, _coyote - delta)
 		_air_t += delta
+		if wall_sliding:   # a wall slide gives the double jump back
+			air_jumps = 1
+			_tj_ready = false
 	if inp.get("jump_p", false):
 		_buf = BUFFER
 	else:
@@ -947,9 +992,11 @@ func _move(delta: float) -> void:
 		want = mv.x * run
 		if absf(mv.x) > 0.25:
 			want = signf(mv.x) * maxf(absf(mv.x), 0.6) * run
-	if absf(mv.x) > 0.25:
+	if absf(mv.x) > 0.25 and _flip_t <= 0.0:   # a backflip keeps you facing forward
 		facing = 1 if mv.x > 0.0 else -1
 	var acc := ACCEL_G if on_ground else ACCEL_A
+	if _flip_t > 0.0 and _flip_back:
+		acc *= 0.25   # the backflip carries you back; a light steer only
 	_wj_t = maxf(0.0, _wj_t - delta)
 	_wj_lock = maxf(0.0, _wj_lock - delta)
 	if _wj_lock > 0.0:
@@ -985,6 +1032,7 @@ func _move(delta: float) -> void:
 		elif _wj_t > 0.0 and (medium == "air" or medium == "lowgrav"):
 			velocity = Vector3(_wj_n * WJ_KICK_X, jump_v * 0.95, 0)
 			facing = 1 if _wj_n > 0.0 else -1
+			_takeoff_dir = float(facing)
 			_buf = 0.0
 			_wj_t = 0.0
 			_wj_lock = WJ_LOCK
@@ -998,6 +1046,56 @@ func _move(delta: float) -> void:
 				if main.fx != null:
 					main.fx.puff(global_position + Vector3(-_wj_n * 0.4, 0.6, 0), Color(0.95, 0.9, 0.8), 4)
 			_hook("wall_jump", {"pos": global_position, "dir": _wj_n})
+		elif _tj_ready and air_jumps <= 0 and (medium == "air" or medium == "lowgrav") and not on_ground:
+			# TRIPLE JUMP: only if the press lands at the top of the double jump / backflip
+			_buf = 0.0
+			_tj_ready = false
+			if absf(velocity.y) <= TJ_WINDOW_V:
+				velocity.y = jump_v * TJ_V
+				if absf(mv.x) > 0.4:
+					facing = 1 if mv.x > 0.0 else -1
+					velocity.x = signf(mv.x) * maxf(absf(velocity.x), run)
+				_flip_t = TJ_TIME
+				_flip_len = TJ_TIME
+				_flip_back = false
+				_flip_dir = float(facing)   # a forward somersault
+				_jump_held = true
+				jumped = true
+				triple_jumps += 1
+				if main != null:
+					main.play_sfx("jump", global_position)
+					if main.fx != null:
+						main.fx.puff(global_position + Vector3(0, 0.1, 0), Color(1.0, 0.92, 0.4), 9)
+						main.fx.text(global_position + Vector3(0, 2.4, 0), "WAHOO!", Color(1.0, 0.92, 0.4), 0.7)
+				_hook("triple_jump", {"pos": global_position})
+		elif air_jumps > 0 and (medium == "air" or medium == "lowgrav") and not on_ground:
+			# DOUBLE JUMP, or a backwards somersault when holding away from your travel
+			var travel := _takeoff_dir   # the way you left the ground (or the wall)
+			var back := absf(mv.x) > 0.4 and signf(mv.x) != travel
+			air_jumps -= 1
+			_buf = 0.0
+			_jump_held = false   # always full height (no jump-cut), so the triple's timing is fair
+			jumped = true
+			plat = null
+			if back:
+				velocity.y = jump_v * FLIP_V
+				velocity.x = signf(mv.x) * maxf(FLIP_VX, absf(velocity.x) * 0.5)
+				facing = int(travel)   # keep looking forward while flipping back
+				_flip_t = FLIP_TIME
+				_flip_len = FLIP_TIME
+				_flip_back = true
+				_flip_dir = signf(mv.x)
+				backflips += 1
+			else:
+				velocity.y = jump_v * DJ_V
+				_dj_t = 0.25
+				double_jumps += 1
+			_tj_ready = true
+			if main != null:
+				main.play_sfx("jump", global_position)
+				if main.fx != null:
+					main.fx.puff(global_position + Vector3(0, 0.1, 0), Color(0.95, 0.95, 1.0), 5)
+			_hook("backflip" if back else "double_jump", {"pos": global_position})
 		elif medium == "water" and main != null and main.medium_at(global_position + Vector3(0, 2.3, 0)) != "water":
 			velocity.y = JUMP_V * 0.95   # at the surface: leap out onto the bank
 			_buf = 0.0
@@ -1122,6 +1220,8 @@ func _aim_dir(mv: Vector2, lock: bool) -> Vector2:
 	if wall_sliding:
 		d.x = absf(d.x) * float(facing)   # back to the wall: aim away from it (mirrored)
 		return d
+	if _flip_t > 0.0:
+		return d   # mid-somersault: keep facing the way the flip started
 	if d.x > 0.0:
 		facing = 1
 	elif d.x < 0.0:
@@ -1145,6 +1245,11 @@ func muzzle_pos() -> Vector3:
 func _combat() -> void:
 	var mv: Vector2 = inp.get("move", Vector2.ZERO)
 	aim = _aim_dir(mv, inp.get("lock", false))
+	# FUNWEAPONS: a fun weapon in hand takes over □ until its uses run out (bs_funweapons.gd)
+	if fun_id != "" and main != null and main.get("funw") != null and main.funw.combat(self):
+		if inp.get("bomb_p", false) and bombs > 0:
+			_throw()
+		return
 	var fire_p: bool = inp.get("fire_p", false)
 	var fire: bool = inp.get("fire", false)
 	if fire_p and _melee_cd <= 0.0:
@@ -1418,6 +1523,20 @@ func _pose(delta: float) -> void:
 		want = (PI * 0.5 - 0.3) if facing > 0 else (-PI * 0.5 + 0.3)
 	_yaw = lerp_angle(_yaw, want, clampf(delta * 18.0, 0.0, 1.0))
 	model.rotation = Vector3(0, _yaw, 0)
+	if _flip_posed:
+		model.position = _flip_pos0
+		_flip_posed = false
+	if _flip_t > 0.0 and alive and state != "ride" and not on_ground:
+		_flip_pos0 = model.position
+		_flip_posed = true
+		# somersault in the screen plane, turning around the hero's middle
+		var p := clampf(1.0 - _flip_t / maxf(_flip_len, 0.01), 0.0, 1.0)
+		var roll := -_flip_dir * TAU * (p * p * (3.0 - 2.0 * p))
+		var sc := model.scale
+		var r := Basis(Vector3(0, 0, 1), roll)
+		model.transform.basis = r * Basis(Vector3.UP, _yaw) * Basis.from_scale(sc)
+		var pivot := Vector3(0, 0.9 * sc.y, 0)
+		model.position = _flip_pos0 + pivot - r * pivot
 	model.visible = true
 	_set_blink(invuln > 0.0 and alive and int(invuln * 14.0) % 2 == 1)
 	if model.has_method("pose"):

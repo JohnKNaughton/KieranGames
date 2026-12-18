@@ -134,8 +134,9 @@ static func earth(m: Node3D, pos: Vector3, r: float) -> Node3D:
 		var a2 := rng.randf_range(-1.2, 1.2)
 		var b2 := rng.randf_range(-1.0, 1.0)
 		var dir2 := Vector3(sin(a2) * cos(b2), sin(b2), cos(a2) * cos(b2)).normalized()
-		var cl := Toon.ball(n, r * rng.randf_range(0.12, 0.25), Color(1, 1, 1), Vector3.ZERO, Vector3.ONE, false)
-		cl.transform = Transform3D(Basis.looking_at(dir2, Vector3.UP) * Basis.from_scale(Vector3(1.6, 0.5, 0.25)), dir2 * r * 1.0)
+		# ART (QA7 V-15): soft sky-blue wisps hugging the globe (bright white lenses read as platforms)
+		var cl := Toon.ball(n, r * rng.randf_range(0.12, 0.25), Color("a9c8ea"), Vector3.ZERO, Vector3.ONE, false)
+		cl.transform = Transform3D(Basis.looking_at(dir2, Vector3.UP) * Basis.from_scale(Vector3(1.7, 0.4, 0.1)), dir2 * r * 0.985)
 	# soft atmosphere halo
 	var halo := MeshInstance3D.new()
 	halo.mesh = Toon.sphere_mesh(r * 1.06, -1.0, 32, 16)
@@ -182,8 +183,8 @@ static func vines(m: Node3D, x0: float, x1: float, y_top: float) -> void:
 	while x < x1:
 		var l := 2.0 + float((i * 5) % 4)
 		Toon.cyl(m, 0.12, 0.2, l, Color("5ec23a"), Vector3(x, y_top - l * 0.5, -2.8 + float(i % 3) * 0.3), Vector3(0, 0, float((i * 13) % 20) - 10.0), false, 6)
-		var g := Toon.ball(m, 0.28, Color("9aff4f"), Vector3(x, y_top - l - 0.1, -2.6), Vector3(1, 1.3, 1), false)
-		g.material_override = Toon.mat(Color("9aff4f"), false, 0.9)
+		# ART (QA7 V-15): a drooping leaf, not a glowing green bulb (read as a goo grenade)
+		Toon.ball(m, 0.32, Color("3e8a32"), Vector3(x + 0.18, y_top - l - 0.05, -2.6), Vector3(1.4, 0.35, 0.6), false)
 		x += 2.6 + float((i * 3) % 3)
 		i += 1
 

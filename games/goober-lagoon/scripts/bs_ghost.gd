@@ -167,10 +167,10 @@ class Ghost extends Node3D:
 		var dev := int(p.get("device"))
 		var key := "K" if dev == -1 else ("✕/K" if dev == -3 else "✕")
 		label.text = "P%d BOO %s" % [int(p.get("slot")) + 1, key]
-		label.font_size = 30
+		label.font_size = 44   # ART (QA7 V-19): the normal P-tag size and slot colour (was 30, ~14 px)
 		label.pixel_size = 0.01
-		label.outline_size = 10
-		label.modulate = col.lightened(0.3)
+		label.outline_size = 14
+		label.modulate = col.lightened(0.15)
 		label.outline_modulate = Color(0.1, 0.07, 0.13)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true
@@ -236,7 +236,7 @@ class Ghost extends Node3D:
 		if model != null and model.has_method("pose"):
 			model.pose("float", t, Vector2(signf(_yaw), 0))
 		if label != null:
-			label.modulate.a = 0.55 + 0.35 * sin(t * 2.0)
+			label.modulate.a = 0.85 + 0.15 * sin(t * 2.0)   # ART (QA7 V-19): steadier, readable
 		if bool(inp.get("jump_p", false)) and cd <= 0.0:
 			boo()
 

@@ -35,6 +35,11 @@ extends Node
 ##   share_kills   win at clear: EVERY hero popped at least `n` foes
 ##   ride_all      fail: at x, a living hero isn't riding (any of `rides`, or any vehicle)
 ##   ride_turns    fail: at x, a hero never took a turn on a `ride` vehicle this mission
+## DESERT dares (CORE, user Q62 C; D1 = mission 8, D2 = mission 9 only):
+##   no_worm_sign  fail: the mission's worm sign (DUNEFOES' bs_worm_sign, mission.ws) warns anybody
+##   worm_food     win: the worm sign chomps heroes `n` times (fail at clear)
+##   shield_pops   win: the squad pops `n` shield foes (bs_dune_foe `shielded`); fail at clear
+## The worm ones are only offered where the mission has a worm sign (mission.ws).
 
 signal done(accepted: bool)   # (unused on the tracker; the Card emits its own)
 
@@ -115,10 +120,18 @@ const MISSION := {
 		{"id": "m7_formation", "name": "FLYING FORMATION", "desc": "Everybody is in a Jet Pod as the lunch rush ends.", "kind": "ride_all", "rides": ["jet_pod"], "x": 610.0, "coop": true, "jars": 30},
 		{"id": "m7_conga", "name": "CAFETERIA CONGA", "desc": "Conga line! Nobody passes P1 (more than 3 m ahead) before the lunch rush.", "kind": "leader", "d": 3.0, "x0": 0.0, "x1": 470.0, "coop": true, "jars": 25},
 	],
+	8: [   # D1 THE DUNE SEA (desert dares: names + blurbs are placeholders, WRITING_NEEDED.md)
+		{"id": "d1_rhythm", "name": "WALK WITHOUT RHYTHM", "desc": "Not one WORM SIGN all chapter. Hop, hop, rock, hop!", "kind": "no_worm_sign", "jars": 25},
+		{"id": "d1_food", "name": "WORM FOOD", "desc": "Get chomped by the worm sign 3 times. It doesn't hurt. Much.", "kind": "worm_food", "n": 3, "jars": 15},
+	],
+	9: [   # D2 SPICE CITADEL
+		{"id": "d2_slow", "name": "SLOW AND STEADY", "desc": "Pop 5 shield goons. Remember: the slow shot gets through!", "kind": "shield_pops", "n": 5, "jars": 20},
+	],
 }
 
 const KINDS := ["peas", "no_bombs", "no_deaths", "boss_safe", "boss_time", "all_captives", "ride", "no_floor", "kills", "speed",
-	"together", "leader", "no_sling", "one_picker", "share_kills", "ride_all", "ride_turns"]
+	"together", "leader", "no_sling", "one_picker", "share_kills", "ride_all", "ride_turns",
+	"no_worm_sign", "worm_food", "shield_pops"]
 const GRACE := 1.0   # together / leader: how long you may be out of line before it counts
 
 
@@ -155,6 +168,8 @@ static func pool(main: Node, idx: int) -> Array:
 			continue
 		if (k == "boss_time" or k == "boss_safe") and ms != null and not has_boss:
 			continue
+		if (k == "no_worm_sign" or k == "worm_food") and (ms == null or ms.get("ws") == null):
+			continue   # desert dares: only where the worm sign lives
 		out.append((d as Dictionary).duplicate(true))
 	return out
 
@@ -272,10 +287,18 @@ var _m_t := 0.0
 var _apart := 0.0            # together / leader: seconds out of line
 var _pops := {}              # slot -> foes popped (share_kills)
 var _turns := {}             # slot -> took a turn on the ride (ride_turns)
+var _ws_w0 := -1             # desert: the worm sign's warnings / chomps when the dare started
+var _ws_c0 := -1
+var _shields := 0            # shield_pops: shield foes popped
 var _flash := 0.0
 var done_t := 0.0     # seconds since the dare was won / failed (the chip fades after CHIP_HOLD)
 const CHIP_HOLD := 4.0
 var compact := false   # chip drawn as just its icon (a boss bar is up)
+# ART (QA7 V-17): a live chip shrinks to its icon after CHIP_SHOW s (it hid foes bottom-left);
+# it opens again on any change (begin / fail / win) and while paused
+const CHIP_SHOW := 4.0
+var _seen := 0.0
+var mini := false
 var chip_rect := Rect2()   # last drawn chip (tests)
 var _hooked := false
 var _layer: CanvasLayer
@@ -316,7 +339,11 @@ func begin(d: Dictionary) -> void:
 	_apart = 0.0
 	_pops.clear()
 	_turns.clear()
+	_ws_w0 = -1
+	_ws_c0 = -1
+	_shields = 0
 	_flash = 1.0
+	_seen = 0.0
 	_bombs.clear()
 	_ammo.clear()
 	if main != null:
@@ -363,8 +390,9 @@ func fail(reason: String) -> void:
 	done_t = 0.0
 	_results.append(_record(false))
 	_sfx("dare_fail")
-	if main != null and main.get("hud") != null and main.hud.has_method("flash"):
-		main.hud.flash("DARE FAILED", Color("ff8a8a"))
+	_seen = 0.0
+	# ART (QA7 V-8): no giant centre-screen "DARE FAILED" (it landed on bosses and heroes);
+	# the chip turns red, says FAILED and shakes instead
 
 
 func win() -> void:
@@ -392,6 +420,11 @@ func _on_hook(name: String, data: Dictionary) -> void:
 				win()
 			for sl in _killer_slots(data.get("by")):
 				_pops[sl] = int(_pops.get(sl, 0)) + 1
+			var tg = data.get("target")
+			if k == "shield_pops" and tg != null and is_instance_valid(tg) and tg.get("shielded") == true:
+				_shields += 1
+				if _shields >= int(dare.get("n", 5)):
+					win()
 		"sling":
 			if k == "no_sling" and _in_span():
 				var sp = data.get("player")
@@ -435,6 +468,10 @@ func _on_clear() -> void:
 				fail("%d of %d interns" % [_caps, need])
 		"kills":
 			fail("%d of %d foes" % [_kills, int(dare.get("n", 50))])
+		"shield_pops":
+			fail("%d of %d shields" % [_shields, int(dare.get("n", 5))])
+		"worm_food":
+			fail("chomped %d of %d" % [maxi(_ws_count("chomps") - _ws_c0, 0), int(dare.get("n", 3))])
 		"share_kills":
 			var need := int(dare.get("n", 8))
 			for p in main.players:
@@ -515,6 +552,7 @@ func _lead_x() -> float:
 func _physics_process(delta: float) -> void:
 	_t += delta
 	_flash = maxf(0.0, _flash - delta * 1.5)
+	_seen += delta
 	if status == "won" or status == "failed":
 		done_t += delta
 	if _tag != null:
@@ -529,6 +567,18 @@ func _physics_process(delta: float) -> void:
 	if _boss_t >= 0.0:
 		_boss_t += delta
 	var k := str(dare.get("kind", ""))
+	if k == "no_worm_sign" or k == "worm_food":
+		var w := _ws_count("warnings")
+		var c := _ws_count("chomps")
+		if w >= 0 and _ws_w0 < 0:
+			_ws_w0 = w
+			_ws_c0 = c
+		if _ws_w0 >= 0:
+			if k == "no_worm_sign" and w > _ws_w0:
+				fail("WORM SIGN!")
+			elif k == "worm_food" and c - _ws_c0 >= int(dare.get("n", 3)):
+				win()
+		return
 	for p in main.players:
 		if not is_instance_valid(p):
 			continue
@@ -617,6 +667,15 @@ func _physics_process(delta: float) -> void:
 				fail("nobody was riding")
 
 
+## The mission's worm sign counter ("warnings" / "chomps"); -1 if there's no worm sign.
+func _ws_count(key: String) -> int:
+	var ms = main.get("mission") if main != null else null
+	var ws = ms.get("ws") if ms != null and is_instance_valid(ms) else null
+	if ws == null or not is_instance_valid(ws) or ws.get(key) == null:
+		return -1
+	return int(ws.get(key))
+
+
 # ------------------------------------------------------------------ HUD tag (bottom-left)
 
 func _draw_tag() -> void:
@@ -637,17 +696,21 @@ func _draw_tag() -> void:
 	# while a boss bar is up the chip shrinks to just its card icon, left of the bar (QA3 C4:
 	# the full chip covered the bar's left end)
 	compact = main != null and main.get("hud") != null and main.hud.has_method("boss_visible") and bool(main.hud.boss_visible())
-	if compact:
+	mini = status == "live" and _seen > CHIP_SHOW and not (main != null and bool(main.get("paused")))
+	if compact or mini:
 		w = 64.0
-	var r := Rect2(Vector2(18.0, vs.y - 96.0), Vector2(w, 78.0) * (1.0 if compact else pop))
-	UI.draw_rr(c, r.grow(4.0), Color(0.06, 0.04, 0.1, 0.9), 18)
-	UI.draw_rr(c, r, Color(0.16, 0.1, 0.24, 0.92), 15)
+	var r := Rect2(Vector2(18.0, vs.y - 96.0), Vector2(w, 78.0) * (1.0 if (compact or mini) else pop))
+	if status == "failed" and done_t < 0.7:
+		r.position.x += sin(_t * 55.0) * 7.0 * (1.0 - done_t / 0.7)   # ART (QA7 V-8): a little shake
+	var ca := 0.6 if mini else 0.9   # ART (QA7 V-17): see-through when tucked away
+	UI.draw_rr(c, r.grow(4.0), Color(0.06, 0.04, 0.1, ca), 18)
+	UI.draw_rr(c, r, Color(0.16, 0.1, 0.24, ca), 15)
 	# the little card icon
 	var ic := Rect2(r.position + Vector2(12.0, 12.0), Vector2(40.0, 54.0))
 	UI.draw_rr(c, ic, col, 8)
 	UI.draw_text(c, f, ic.position + Vector2(0.0, 40.0), "!" if status == "live" else ("✓" if status == "won" else "✗"), 32, Color(0.1, 0.06, 0.14), 0, HORIZONTAL_ALIGNMENT_CENTER, ic.size.x)
 	chip_rect = r.grow(4.0)
-	if compact:
+	if compact or mini:
 		return
 	UI.draw_text(c, f, r.position + Vector2(64.0, 34.0), "DARE: " + name_s, 26, Color.WHITE, 6)
 	var bob := sin(_t * 4.0) * 1.5 if status == "live" else 0.0

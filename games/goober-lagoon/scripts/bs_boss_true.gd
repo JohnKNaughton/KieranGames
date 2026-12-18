@@ -301,6 +301,9 @@ func _build() -> void:
 	p_hand_b = add_part("glove_b", Rect2(-1.3, -0.7, 2.6, 1.4), HB_REST, 0.6, -1.0, true)
 	p_spoon = add_part("spoon", Rect2(0, 0, 1, 1), Vector3.ZERO, 0.3, -1.0, true)
 	p_spoon.enabled = false
+	# QA7 V-2: heroes climbing around her bright gloves, arms and mint dress get lost: those fade
+	# when a hero merely overlaps them (bs_boss fade_overlap), unless they're mid-attack
+	fade_overlap = [hand_a, hand_b, arm_a, arm_b, rig]
 	# rise from below during the intro
 	position.y = gnd - 17.0
 	_talk(0.2, "THE SLOP", "hee hee... uh oh. hee. I know that rumble...")

@@ -75,11 +75,53 @@ BIOSLOP (the co-op run-and-gun, added 2026-12-16; placeholders, rewrite freely):
   - The crashed ship's name on the wreck (`_crash_site`): `S.S. MIRACLE SLOP (PARKED)`.
   - Signs (`_signs`, `_geyser`, `_make_thumper`): `WALK WITHOUT RHYTHM`, `ROCKS = SAFE / SAND = WORM`, `HOP TO BREAK YOUR RHYTHM`, `SPICE HARVESTING ZONE`, `THE DUNE SEA (no swimming)`, `SPICE BLOW (hop on, hold on)`, `THUMPER (touch me)`.
   - Foe and boss-bar names: the harvester crawler's side, `BARON SPICE CO.`, and the finale bar, `THE BARON'S SPICE CONVOY`.
-  - Pop-ups: `THUMP!`, `OM NOM xN!`, `HARVESTER DOWN!`. (The worm-sign pop-ups, such as "WORM SIGN! HOP!", now come from DUNEFOES' shared `bs_worm_sign.gd`; see DUNEFOES.)
+  - Pop-ups: `THUMP!`, `OM NOM xN!`, `HARVESTER DOWN!`, plus the finale's `BUUUURP!` (when Old Mouthy burps the hats off) and `pop!` (each hat landing back on). (The worm-sign pop-ups, such as "WORM SIGN! HOP!", now come from DUNEFOES' shared `bs_worm_sign.gd`; see DUNEFOES.)
   - Speaker names: `HQ`, `DUNE BUDDY`, `BARON`.
+  - The background worm-tease bark (first sand field): "...did the horizon just WAVE at us? That was Old Mouthy. He's shy. Mostly."
   - Barks: every `_say` / `main.say` line in `bs_m8.gd`, e.g. "The sand is LISTENING. Walk without rhythm!", "Do not eat the spice. Do not SNIFF the spice." and "Hold on to something! (He doesn't have handles.)".
 - **RIDES (2026-12-17, QA6):** Old Mouthy's pop-up "NOT TODAY!" appears when someone tries the ride kamikaze (hold ○+✕) during the D1 finale. He refuses and chomps instead. It's in `scripts/bs_veh_old_mouthy.gd`; placeholder.
 - **LEVELS-C (2026-12-17, QA6): Beefo fight signs** (placeholders in `scripts/bs_boss_beefo.gd`, `_sign(...)` calls in `_build`):
   - `HIT HIM NOW!` with a ▼ arrow: bobs over Beefo's open hatch while he's dizzy (his weak moment).
   - `SAFE!`: floats over the pocket by the left wall that his scoop sweep can't reach.
   - Keep both very short: they have to read on a TV from the sofa.
+- **FUNWEAPONS (2026-12-17), throwaway fun weapons** (all placeholders, rename freely). The names, short names (the counter over the hero), HUD badges and pickup callouts are in the `WEAPONS` table at the top of `scripts/bs_funweapons.gd` (`name`, `short`, `badge`, `call`):
+  - `POOL NOODLE` / NOODLE / NDL / "BOINGY BOINGY!"
+  - `BOOMER-CHICKEN` / CHICKEN / BKK / "BAWK-A-RANG!"
+  - `MEGA BOUNCY BALL` / BOUNCY / BNC / "BOING BOING BOING!"
+  - `PLUNGER YANKER` / PLUNGER / YNK / "COME HERE, YOU!"
+  - `BUBBLE TRAPPER` / BUBBLES / BUB / "BLUB BLUB!"
+  - `WHOOPEE MINES` / WHOOPEE / PFT / "PRANK TIME!"
+  - `SQUEAKY HAMMER` / HAMMER / SQK / "SQUEAK SQUEAK!"
+  - `PARTY CANNON` / PARTY / PTY / "IT'S A PARTY!"
+  - `DUCKY TURRET` / DUCKY / DUK / "QUACK SQUAD!"
+  - rare: `DISCO DOOM BALL` / DISCO / DSC / "BOOGIE TIME!"
+  - rare: `SLOPNADO` / SLOPNADO / NDO / "WHOOOOOSH!"
+  - rare: `RAINBOW MEGA-BEAM` / MEGA-BEAM / MEGA / "ALL THE COLOURS!"
+  - Pop-ups in `bs_funweapons.gd`: `BACK TO <GUN>!`, `TOSSED IT!`, `TIME'S UP!`, `BOING!`, `RETURN TO SENDER!` (a batted-back shot), `YOINK!`, `BLUB!`, `POP!`, `PFFFRRT!`, `SQUEAK!`, `PARTY!`, `QUACK!`, `BOOGIE!`. The stand's sign is `FUN!` (`_build_stand`), and a rare crate's label adds `★ RARE ★` (`scripts/bs_fun_item.gd`).
+
+## Jumps (lead, 2026-12-17)
+- scripts/bs_player.gd `_move` | the triple jump pop-up | "WAHOO!"
+
+## How to play card (CORE, 2026-12-17): scripts/bs_lobby.gd `HELP_ROWS` / `_draw_help` / `_draw`
+- The lobby hint under the cards: "△ / H: HOW TO PLAY"
+- The card title: "HOW TO PLAY"; the column heads: "CONTROLLER" and "KEYBOARD"
+- Rows (what | controller | keyboard):
+  - "MOVE + AIM" | "stick / d-pad" | "WASD / arrows"
+  - "AIM IN PLACE" | "hold L1" | "hold Shift"
+  - "FIRE" | "□  (or R1 / R2)" | "J"
+  - "JUMP" | "✕" | "K / Space"
+  - "DOUBLE JUMP" | "✕ in the air" | "K in the air"
+  - "BACKFLIP" | "hold back + ✕ in the air" | "hold back + K in the air"
+  - "TRIPLE JUMP" | "✕ again right at the top" | "K again right at the top"
+  - "GOO GRENADE" | "○" | "L"
+  - "HOP IN / OUT OF RIDES" | "△" | "I"
+  - "FUN WEAPONS" | "grab a crate, □ to use" | "grab a crate, J to use"
+  - "TOSS A FUN WEAPON" | "double-tap △" | "double-tap I"
+- The close line: "△ / H or ○ / Esc: close   (you can still join and ready up)"
+- **LEVELS-C (2026-12-17, QA7):** the D2 slow-shot sign (`scripts/bs_m9.gd`, `_part_a`) is now 2 short lines, "THE SLOW SHOT / GETS THROUGH!", with a smaller 2-line note under it: "goo bombs · heavy · rockets / flame · bonks · ride rams". Placeholder; keep it about this short so it fits the screen.
+
+## Desert dares (CORE, 2026-12-17, user Q62 C): scripts/bs_dares.gd `MISSION[8]` / `MISSION[9]`
+- D1 (mission 8) "WALK WITHOUT RHYTHM": "Not one WORM SIGN all chapter. Hop, hop, rock, hop!"
+- D1 (mission 8) "WORM FOOD": "Get chomped by the worm sign 3 times. It doesn't hurt. Much."
+- D2 (mission 9) "SLOW AND STEADY": "Pop 5 shield goons. Remember: the slow shot gets through!"
+- Fail reasons on the dare chip: "WORM SIGN!", "chomped 1 of 3", "2 of 5 shields"

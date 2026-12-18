@@ -162,8 +162,12 @@ func _part_a() -> void:
 	# the Citadel gates: dune rocks, a cracked statue of the Baron (pointing the wrong way)
 	Kit.block(self, 74.0, 0.0, 3.0, 1.6, rst)
 	Kit.platform(self, 80.0, 3.4, 5.0, st)
-	Kit.label(self, "THE SLOW SHOT GETS THROUGH!", 60.0, 8.4, -3.0, SPICE)   # above the heroes' heads
-	Kit.label(self, "(goo bombs, heavy, rockets, flame, bonks, ride rams)", 60.0, 7.4, -3.0, Color("fff0c0"))
+	# QA7 V-7: two short lines, ~35% smaller (it ran off both screen edges); between the riders
+	# (heads ~4.6 m) and the radio box (y >= 10 sat under it)
+	var hl := Kit.label(self, "THE SLOW SHOT\nGETS THROUGH!", 60.0, 8.3, -3.0, SPICE)
+	hl.pixel_size = 0.0085
+	var sub := Kit.label(self, "goo bombs · heavy · rockets\nflame · bonks · ride rams", 60.0, 6.7, -3.0, Color("fff0c0"))
+	sub.pixel_size = 0.0062
 	Kit.block(self, 126.0, 0.0, 4.0, 1.8, rst)
 	Kit.prop(self, "rock_arch", 100.0, -1.6, -5.0)
 	Kit.prop(self, "wreck", 20.0, 0.0, -4.0)
@@ -187,7 +191,7 @@ func _part_b() -> void:
 		for bx in range(int(x0) + 4, int(x1), 8):
 			Moon.box(B, Vector3(float(bx), 7.0, -3.7), Vector3(0.6, 14.0, 0.5), Color("4a2c20"))
 		Moon.box(B, Vector3((x0 + x1) * 0.5, 13.4, -3.0), Vector3(x1 - x0, 0.6, 2.0), Color("4a2c20"))
-		Moon.neon(self, B, "SPICE MIST: FLOATY JUMPS!", (x0 + x1) * 0.5, 11.8, -3.4, SPICE)   # over the top catwalk
+		Moon.neon(self, B, "SPICE MIST:\nFLOATY JUMPS!", x0 + 20.0, 4.0, -3.6, SPICE, 9.6)   # ART (QA7 V-20): a two-line board on posts by the floor, in the clear stretch between the catwalks (was one wide line at y 11.8, under the bark box)
 		# the vents: spice puffs lift you up to the catwalks
 		for vx in [x0 + 8.0, x1 - 10.0]:
 			Moon.cyl(B, Vector3(vx + 1.0, 0.25, -0.9), 0.9, 1.1, 0.5, STEEL)
@@ -209,7 +213,9 @@ func _mist_motes(x0: float, x1: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(x0)
 	for i in int((x1 - x0) * 1.2):
-		Moon.ball(B, Vector3(rng.randf_range(x0, x1), rng.randf_range(0.6, 12.5), rng.randf_range(-3.6, -2.0)), rng.randf_range(0.08, 0.2), SPICE.lightened(0.3), Vector3.ONE, true)
+		# ART (QA7 V-4): soft unlit dust flakes pushed back and dimmed (glowing balls read as bullets)
+		var fs := rng.randf_range(0.12, 0.26)
+		Moon.box(B, Vector3(rng.randf_range(x0, x1), rng.randf_range(0.6, 12.5), rng.randf_range(-6.5, -5.0)), Vector3(fs, fs * 0.55, 0.02), SPICE.darkened(0.15).lerp(Color("c8a890"), 0.4), Vector3(0, 0, rng.randf_range(0.0, 90.0)), false)
 
 
 func _part_cd() -> void:

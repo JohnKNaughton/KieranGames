@@ -68,9 +68,11 @@ var _focus_id := 0
 var focus_active := -1
 const FADE_GROUP := "bs_cam_fade"
 const FADE_TO := 0.75
+const FADE_PLAT := 0.3       # ART (QA7 V-14): walkable platforms only thin a little, so they still read as solid
 var _fade_list: Array = []   # [AABB, [GeometryInstance3D]]
 var _fade_scan := 0.0
 var _fading := {}            # instance id -> GeometryInstance3D
+var _fade_geo := {}          # instance id -> GeometryInstance3D (this frame's wanted ones)
 var faded_count := 0         # how many geometries are fading/faded now (tests)       # id of the focus framing the view now (-1 = none; tests)          # effective zoom wanted this frame (read-only, for tests)
 var floor_y := -1.0e9
 var ceil_y := 1.0e9          # camera centre never goes above this (missions: cam_ceil / cam event "ceil")        # camera centre never goes below this (missions may set)
@@ -391,8 +393,9 @@ func _fade_occluders(delta: float, ps: Array) -> void:
 				first = false
 			if first or bb.end.z < 0.3:
 				continue   # behind the heroes: can't hide them
-			_fade_list.append([bb, geoms])
+			_fade_list.append([bb, geoms, FADE_PLAT if String((n as Node).name).begins_with("Plat") else FADE_TO])
 	var want := {}
+	_fade_geo.clear()
 	if not ps.is_empty() and not _fade_list.is_empty():
 		var cp := global_position
 		var view := _rect.grow(4.0)
@@ -409,15 +412,16 @@ func _fade_occluders(delta: float, ps: Array) -> void:
 			if hit:
 				for g in e[1]:
 					if is_instance_valid(g):
-						want[(g as Object).get_instance_id()] = g
+						want[(g as Object).get_instance_id()] = float(e[2])
+						_fade_geo[(g as Object).get_instance_id()] = g
 	for id in want.keys():
-		_fading[id] = want[id]
+		_fading[id] = _fade_geo[id]
 	for id in _fading.keys():
 		var gi2 = _fading[id]
 		if not is_instance_valid(gi2):
 			_fading.erase(id)
 			continue
-		var goal := FADE_TO if want.has(id) else 0.0
+		var goal: float = float(want[id]) if want.has(id) else 0.0
 		(gi2 as GeometryInstance3D).transparency = move_toward((gi2 as GeometryInstance3D).transparency, goal, delta * 3.0)
 		if goal == 0.0 and (gi2 as GeometryInstance3D).transparency <= 0.0:
 			_fading.erase(id)

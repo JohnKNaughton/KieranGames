@@ -45,6 +45,7 @@ var go_dir := Vector2.RIGHT  # CORE: the way the GO arrow points (RIGHT / UP / D
 var _t := 0.0
 var _roster := {}
 var _weapons = null
+var _funw = null   # FUNWEAPONS: bs_funweapons.gd script (static badge())
 var _heroes = null
 var _first_hero := ""
 
@@ -66,6 +67,8 @@ func _ready() -> void:
 			_first_hero = str(h.get("id", ""))
 	if ResourceLoader.exists("res://scripts/bs_weapons.gd"):
 		_weapons = load("res://scripts/bs_weapons.gd")
+	if ResourceLoader.exists("res://scripts/bs_funweapons.gd"):
+		_funw = load("res://scripts/bs_funweapons.gd")   # FUNWEAPONS: badge(id) for the weapon box
 	if ResourceLoader.exists("res://scripts/bs_heroes.gd"):
 		var hs = load("res://scripts/bs_heroes.gd")
 		if hs != null and hs.has_method("icon"):
@@ -455,12 +458,20 @@ func _draw_panel(p: Node, vs: Vector2) -> void:
 	elif WEAPON_FALLBACK.has(wid):
 		letter = WEAPON_FALLBACK[wid][0]
 		wc = WEAPON_FALLBACK[wid][1]
+	# FUNWEAPONS: a fun weapon in hand shows its badge and "x<uses>" here (bs_funweapons.gd)
+	var fid := str(p.get("fun_id")) if p.get("fun_id") != null else ""
+	if fid != "" and _funw != null:
+		var fb: Array = _funw.badge(fid)
+		letter = str(fb[0])
+		wc = fb[1]
 	var wr := Rect2(rx, r.position.y + 12, 64, 52)
-	UI.draw_rr(root, wr.grow(3), UI.INK, 12)
+	UI.draw_rr(root, wr.grow(3), Color.WHITE if fid != "" and fmod(_t, 0.5) < 0.25 else UI.INK, 12)
 	UI.draw_rr(root, wr, wc if letter != "" else Color(0.35, 0.35, 0.45), 10)
-	UI.draw_text(root, UI.font_title(), Vector2(wr.position.x, wr.position.y + 42), letter if letter != "" else "PEA", 40 if letter != "" else 22, Color.WHITE, 8, HORIZONTAL_ALIGNMENT_CENTER, wr.size.x)
+	UI.draw_text(root, UI.font_title(), Vector2(wr.position.x, wr.position.y + 42), letter if letter != "" else "PEA", (40 if letter.length() <= 1 else 22) if letter != "" else 22, Color.WHITE, 8, HORIZONTAL_ALIGNMENT_CENTER, wr.size.x)
 	var ammo := int(p.get("ammo"))
 	var at := "∞" if (letter == "" or ammo < 0) else str(ammo)
+	if fid != "":
+		at = "x%d" % int(p.get("fun_uses"))
 	UI.draw_text(root, UI.font_title(), Vector2(rx - 70, r.position.y + 50), at, 28, Color.WHITE, 7, HORIZONTAL_ALIGNMENT_RIGHT, 64)
 	# goo bombs
 	var bc := Vector2(rx + 14, r.position.y + 92)
@@ -670,6 +681,27 @@ func _break_lines(text: String, width: float, fs: int) -> Array:
 
 ## True while any foe, foe bullet or hero is under the bark box on screen (it fades so
 ## flyers and their shots stay readable). Maps the camera's z = 0 rect to the HUD.
+## ART (QA7 V-9): the bark box in world XY (empty when no bark is up), so world popups keep out of it.
+func bark_world() -> Rect2:
+	if bark.is_empty() or main == null or not is_instance_valid(main) or not main.has_method("screen_rect"):
+		return Rect2()
+	var vs := root.size
+	if vs.x <= 0.0 or vs.y <= 0.0:
+		return Rect2()
+	var cm = main.get("cam")
+	if cm != null and is_instance_valid(cm) and cm.has_method("aspect"):
+		vs.y = vs.x / float(cm.aspect())
+	var wr: Rect2 = main.screen_rect()
+	if wr.size.x <= 0.0 or wr.size.y <= 0.0:
+		return Rect2()
+	var br := bark_rect(vs).grow(10.0)
+	var x0 := wr.position.x + br.position.x / vs.x * wr.size.x
+	var x1 := wr.position.x + br.end.x / vs.x * wr.size.x
+	var y1 := wr.end.y - br.position.y / vs.y * wr.size.y
+	var y0 := wr.end.y - br.end.y / vs.y * wr.size.y
+	return Rect2(x0, y0, x1 - x0, y1 - y0)
+
+
 func bark_blocked() -> bool:
 	if bark.is_empty() or main == null or not is_instance_valid(main) or not main.has_method("screen_rect"):
 		return false

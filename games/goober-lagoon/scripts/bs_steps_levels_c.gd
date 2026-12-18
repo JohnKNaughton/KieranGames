@@ -77,6 +77,10 @@ static func _mission(t, idx: int) -> void:
 	var boss_t := 0
 	var lock_frames := 0
 	var stalls := 0
+	var tj: bool = OS.get_cmdline_user_args().has("--lc_tj")
+	var tj_t := -999
+	var tj_done := -1
+	var off_cam := 0
 	var grottos := 0
 	var ride_frames := 0
 	var next_shot: float = m.spawn.x - 1.0
@@ -139,7 +143,20 @@ static func _mission(t, idx: int) -> void:
 					var dx2: float = (v2 as Node3D).global_position.x - p.global_position.x
 					if dx2 > -2.0 and dx2 < 14.0:
 						ride_ahead = true   # stay on the ground so we can hop in
-		if frames % 50 == 0 and on_g and not ride_ahead:
+		# --lc_tj: a show-off hero who chains jump -> double -> triple all the way (the new air moves)
+		if tj and p.in_vehicle == null and not ride_ahead:
+			if on_g and frames - tj_t > 70:
+				tj_t = frames
+				t.press(0, "jump", 16)
+			elif frames - tj_t == 24:
+				t.press(0, "jump", 12)
+			elif frames - tj_t >= 40 and frames - tj_t <= 60 and p.velocity.y < 0.5 and p.velocity.y > -3.0 and tj_done != tj_t:
+				tj_done = tj_t
+				t.press(0, "jump", 10)
+			var sr: Rect2 = main.screen_rect()
+			if p.global_position.y + 1.8 < sr.position.y or p.global_position.y > sr.end.y:
+				off_cam += 1
+		elif frames % 50 == 0 and on_g and not ride_ahead:
 			t.press(0, "jump", 18)
 		if still > 40 and still % 30 == 0:
 			t.press(0, "jump", 24)
@@ -225,6 +242,9 @@ static func _mission(t, idx: int) -> void:
 	if real:
 		print("    PACING %s: %.0f s for a god-mode pistol hero (locks helped after 45 s, boss after 60 s)" % [tag, frames / 60.0])
 	t.ok(m.cleared or real, "%s: simulated run reaches the end (%d frames = %.0f s, cam x %.0f / %.0f)" % [tag, frames, frames / 60.0, main.cam.cx, m.length])
+	if tj:
+		print("    TJ %s: %d triple jumps, %d off-camera frames (y; screen rect is y-up)" % [tag, int(p.get("triple_jumps")), off_cam])
+		t.ok(off_cam < 30, "%s: a triple-jumping hero stays in the camera's view (%d frames out)" % [tag, off_cam])
 	t.ok(stalls == 0, "%s: no stalls (softlocks; %d grotto visits popped out)" % [tag, grottos])
 	t.ok(falls == 0, "%s: no falls into pits (%d)" % [tag, falls])
 	t.ok(boss_seen, "%s: boss (or its stand-in) spawned" % tag)

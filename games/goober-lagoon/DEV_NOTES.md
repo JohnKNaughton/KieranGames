@@ -92,7 +92,22 @@ Each brief is self-contained. Include:
 - Old Rudder can carry two extras at once: the veggie sidecar (veggie_rescue_sidecar.gd, one side) and an adopted cat on deck (cats_adopt.gd, visual only, no colliders).
 
 ## State on 2026-12-17 (overnight)
-- Shipped build 11: all suites green on the exact build.
+- Shipped build 13 (FINAL for now; the user is winding BIOSLOP down: "totally awesome and fun for 4 people on controllers/pc mix"). Build 12 was frozen and tested, but not shipped.
+  - Results: bs 2735/0 (after the high-five fix), core alone 165/0, stress 2.16 ms, story 1735/0, side 1373/0, reset_dialog 292/0, plus every other Goober suite.
+  - BOTS final sweep: 54/54 CLEAR plus 2 fullruns COMPLETE, 0 softlocks, 0 errors. The one stuck spot is the old M6 grotto water step (x≈306). The A/B check showed the arcade death count is noise; jumps and fun weapons don't cause it.
+  - QA8 final lockout pass: L 0. Its S-1 (party-cannon rocket jump chaining in lowgrav) is fixed: once per airtime, `fun_rj_used`. M-2 is fixed: boss/airship parts are never moved by toys.
+  - What builds 12-13 add since build 11:
+    - FUNWEAPONS: 12 throwaway weapons, from parachute crates, FUN! stands and foe drops (bs_funweapons.gd, bs_fun_item.gd).
+    - Jumps: double jump, backflip (hold back) and a timed triple jump at the top (bs_player `_move`, bs_steps_jumps.gd); bots use them.
+    - The QA7 clarity pass (ART, plus LEVELS-A V-3 and LEVELS-C V-2/V-7).
+    - The lobby HOW TO PLAY card (△ / H).
+    - Hats per player slot (save v2 with migration).
+    - D1: a worm tease and the burp finale.
+    - Desert dares.
+    - The high-five cooldown always drains (bs_snack_fx; a stale cooldown failed "high-five fries" in full runs).
+  - Known flakes: "cats perf" (median about 2.1 ms vs 2 ms under load) and "veggie rescue … BoatWhistle" (seen once in build 12, with no non-bs change).
+  - For later: WRITING_NEEDED.md (all placeholder text) and BIOSLOP_QUESTIONS 57-63 (open, with defaults in use).
+- Shipped build 11 (commit 73981f8): all suites green on the exact build.
   - Results: bs 2578/0, core alone 165/0, stress 2.90 ms, side 1373/0 on a re-run alone (the parallel run's cats-perf check read 2.18 ms against its 2 ms limit; a known flake).
   - Adds the QA6 Dune fixes (`scratchpad/qa6/QA_REPORT6.md`):
     - The sand trout bites only through its own limiter (touch_dmg 0).

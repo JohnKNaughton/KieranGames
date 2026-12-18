@@ -118,7 +118,7 @@ static func rocket(parent: Node3D, x: float, y: float, h: float, col: Color = RE
 
 
 static func gantry_frame(m: Node3D, x0: float, x1: float, y0: float, y1: float, z: float = -2.2) -> void:
-	var c := RED
+	var c := RED.lerp(Color("6e6a72"), 0.7)   # ART (QA7 V-14): steel grey, not the walkable girders' red
 	for x in [x0, x1]:
 		Toon.box(m, Vector3(0.6, y1 - y0, 0.6), c, Vector3(x, (y0 + y1) * 0.5, z), Vector3.ZERO, true)
 	var y := y0 + 2.0

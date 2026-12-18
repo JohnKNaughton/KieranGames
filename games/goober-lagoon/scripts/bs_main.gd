@@ -53,6 +53,7 @@ var cam: Camera3D
 var bullets: Node3D
 var fx: Node3D
 var tags: Node = null       # bs_tags.gd: P-tag fan-out + rider tag rows
+var funw = null             # FUNWEAPONS: bs_funweapons.gd (guarded; null = no fun weapons)
 var sfx = null
 var music = null
 var announcer = null
@@ -128,6 +129,7 @@ func _ready() -> void:
 	if shell is Node and (shell as Node).has_method("setup"):
 		shell.setup(self)
 	_opt("res://scripts/bs_ghost.gd")   # GHOST: knocked-out heroes float as ghosts (guarded; watches players)
+	funw = _opt("res://scripts/bs_funweapons.gd")   # FUNWEAPONS: throwaway fun weapons (crates, stands, drops)
 	call_deferred("_boot")
 
 

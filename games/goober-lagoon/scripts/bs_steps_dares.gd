@@ -12,6 +12,7 @@ static func run(t) -> void:
 	await _vote(t)
 	await _checks(t)
 	await _coop(t)
+	await _desert(t)
 	await _meta(t)
 
 
@@ -446,4 +447,73 @@ static func _coop(t) -> void:
 		pl.in_vehicle = null
 	if is_instance_valid(tank):
 		tank.queue_free()
+	Dares.reset(main)
+
+
+## CORE: the desert dares (D1 = mission 8, D2 = mission 9 only).
+static func _desert(t) -> void:
+	var main = t.main
+	await t.start(1, "easy", 1)
+	var ids1 := _ids(Dares.pool(main, 1))
+	var ids8_off := _ids(Dares.pool(main, 8))   # M1 is loaded: no worm sign here
+	t.ok(not ids1.has("d1_rhythm") and not ids1.has("d1_food") and not ids1.has("d2_slow"), "desert dares: never offered in Mission 1")
+	t.ok(not ids8_off.has("d1_rhythm") and not ids8_off.has("d1_food"), "desert dares: the worm ones need a worm sign in the mission")
+	await t.start(1, "easy", 8)
+	var ws = main.mission.get("ws")
+	t.ok(ws != null and is_instance_valid(ws), "D1 has the shared worm sign (mission.ws)")
+	if ws == null:
+		return
+	var ids8 := _ids(Dares.pool(main, 8))
+	t.ok(ids8.has("d1_rhythm") and ids8.has("d1_food") and not ids8.has("d2_slow"), "D1 offers WALK WITHOUT RHYTHM + WORM FOOD (%s)" % str(ids8))
+	t.ok(_ids(Dares.pool(main, 9)).has("d2_slow"), "D2 offers SLOW AND STEADY")
+	# WALK WITHOUT RHYTHM
+	var trk = _begin(t, "d1_rhythm")
+	await t.wait_phys(3)
+	t.ok(trk.status == "live", "walk without rhythm: live while nobody has stirred the sand")
+	ws.warnings += 1
+	await t.wait_phys(3)
+	t.ok(trk.status == "failed", "walk without rhythm: a WORM SIGN warning fails it (%s)" % trk.why)
+	trk = _begin(t, "d1_rhythm")
+	await t.wait_phys(3)
+	main.emit_hook("mission_clear", {})
+	t.ok(trk.status == "won", "walk without rhythm: no warning to the end of the chapter wins it")
+	# WORM FOOD
+	trk = _begin(t, "d1_food")
+	await t.wait_phys(3)
+	ws.chomps += 2
+	await t.wait_phys(3)
+	t.ok(trk.status == "live", "worm food: 2 chomps isn't enough yet")
+	ws.chomps += 1
+	await t.wait_phys(3)
+	t.ok(trk.status == "won", "worm food: the 3rd chomp wins it")
+	trk = _begin(t, "d1_food")
+	await t.wait_phys(3)
+	ws.chomps += 1
+	await t.wait_phys(2)
+	main.emit_hook("mission_clear", {})
+	t.ok(trk.status == "failed" and trk.why.contains("1 of 3"), "worm food: clearing with 1 chomp fails it (%s)" % trk.why)
+	# SLOW AND STEADY: kills of shielded foes count, other kills don't
+	var gs := GDScript.new()
+	gs.source_code = "extends Node\nvar shielded := true\n"
+	gs.reload()
+	var sh_foe: Node = gs.new()
+	var plain := Node.new()
+	main.add_child(sh_foe)
+	main.add_child(plain)
+	var p0 = t.player(0)
+	trk = _begin(t, "d2_slow")
+	for i in 4:
+		main.emit_hook("kill", {"target": sh_foe, "by": p0, "kind": "heavy", "pos": Vector3.ZERO})
+	main.emit_hook("kill", {"target": plain, "by": p0, "kind": "pea", "pos": Vector3.ZERO})
+	t.ok(trk.status == "live", "slow and steady: 4 shield goons + a plain one isn't 5 shields yet")
+	main.emit_hook("kill", {"target": sh_foe, "by": p0, "kind": "heavy", "pos": Vector3.ZERO})
+	t.ok(trk.status == "won", "slow and steady: the 5th shield goon wins it")
+	trk = _begin(t, "d2_slow")
+	main.emit_hook("kill", {"target": sh_foe, "by": p0, "kind": "heavy", "pos": Vector3.ZERO})
+	main.emit_hook("mission_clear", {})
+	t.ok(trk.status == "failed" and trk.why.contains("1 of 5"), "slow and steady: clearing with 1 shield fails it (%s)" % trk.why)
+	await t.wait_phys(4)
+	await t.shot("dares_desert")
+	sh_foe.queue_free()
+	plain.queue_free()
 	Dares.reset(main)

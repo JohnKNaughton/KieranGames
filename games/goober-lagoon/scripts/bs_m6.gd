@@ -304,10 +304,10 @@ func _dec_moon() -> void:
 func _dec_core() -> void:
 	var sc: Dictionary = styles[7]
 	Core.rift(B, 584.0, 5.5, -3.2, 6.5)
-	Core.vein(B, 580.0, 1000.0, 0.6, -3.5, 0.6, 0.35, Color("2c5a22"))   # QA: dim (the pulse shader brightens x1.7), so it reads as background
-	Core.vein(B, 580.0, 1000.0, 8.0, -16.0, 2.0, 0.4, Core.FLESH.darkened(0.2))
+	Core.vein(B, 580.0, 1000.0, 0.6, -6.0, 0.6, 0.35, Color("2e4030"))   # ART (QA7 V-12): back from hero depth, grey-green; QA: dim (the pulse shader brightens x1.7), so it reads as background
+	Core.vein(B, 580.0, 1000.0, 8.0, -16.0, 2.0, 0.4, Core.FLESH.darkened(0.45).lerp(Color("5a4a5e"), 0.5))   # ART (QA7 V-12): calmer
 	for x in [604.0, 626.0, 662.0, 700.0, 736.0, 780.0, 820.0, 866.0, 910.0]:
-		Core.tendril(B, x, gy(x), -4.5 - fmod(x, 4.0), 6.0 + fmod(x, 5.0), 0.7 if int(x) % 2 == 0 else -0.7, Color("3a6e2c"))
+		Core.tendril(B, x, gy(x), -7.0 - fmod(x, 4.0), 6.0 + fmod(x, 5.0), 0.7 if int(x) % 2 == 0 else -0.7, Color("3e5038"))   # ART (QA7 V-12): pushed back, desaturated
 	for e in [[620.0, 9.0, -14.0, 2.2], [690.0, 11.0, -18.0, 3.0], [748.0, 7.0, -10.0, 1.6], [812.0, 10.0, -16.0, 2.6], [872.0, 8.0, -12.0, 2.0]]:
 		Core.eye(B, e[0], e[1], e[2], e[3])
 	Core.bubbles(B, 580.0, 1000.0, 1.0, 16.0, -14.0, -3.0, 70, 66)

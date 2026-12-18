@@ -162,12 +162,22 @@ static func rubble(B: Dictionary, x0: float, x1: float, y: float, z0: float, z1:
 ## neon(): a neon sign: dark board, glowing frame, text via Label3D.
 static func neon(m: Node3D, B: Dictionary, text: String, x: float, y: float, z: float, col: Color = NEON_P, w: float = 0.0, posts: bool = true) -> Label3D:
 	var ww := w if w > 0.0 else maxf(4.0, float(text.length()) * 0.62 + 1.2)
-	box(B, Vector3(x, y, z - 0.1), Vector3(ww, 1.5, 0.2), Color("232036"))
-	box(B, Vector3(x, y + 0.8, z), Vector3(ww + 0.2, 0.12, 0.12), col, Vector3.ZERO, true)
-	box(B, Vector3(x, y - 0.8, z), Vector3(ww + 0.2, 0.12, 0.12), col, Vector3.ZERO, true)
+	# ART (QA7 V-5): a dark slab with bright top/bottom bars read as a ledge. Now a chunkier board in a
+	# closed tube frame (all four sides, dimmer), with a slanted header cap and hanging wires when
+	# there are no posts, so it reads as a sign and never as something to stand on.
+	box(B, Vector3(x, y, z - 0.1), Vector3(ww, 1.8, 0.2), Color("2c2840"))
+	var fc := col * 0.75
+	for sy in [0.95, -0.95]:
+		box(B, Vector3(x, y + sy, z), Vector3(ww + 0.16, 0.08, 0.08), fc, Vector3.ZERO, true)
+	for sx in [-ww * 0.5 - 0.04, ww * 0.5 + 0.04]:
+		box(B, Vector3(x + sx, y, z), Vector3(0.08, 1.98, 0.08), fc, Vector3.ZERO, true)
+	box(B, Vector3(x, y + 1.18, z - 0.12), Vector3(ww * 0.4, 0.3, 0.16), Color("2c2840"), Vector3(0, 0, 0))
 	if posts:
 		for sx in [-ww * 0.4, ww * 0.4]:
-			cyl(B, Vector3(x + sx, (y - 0.75) * 0.5, z - 0.2), 0.1, 0.1, maxf(0.2, y - 0.75), CHROME, Vector3.ZERO, false, 6)
+			cyl(B, Vector3(x + sx, (y - 0.9) * 0.5, z - 0.2), 0.1, 0.1, maxf(0.2, y - 0.9), CHROME, Vector3.ZERO, false, 6)
+	else:
+		for sx in [-ww * 0.35, ww * 0.35]:
+			cyl(B, Vector3(x + sx, y + 3.3, z - 0.15), 0.03, 0.03, 4.6, CHROME.darkened(0.3), Vector3.ZERO, false, 4)
 	var l := Label3D.new()
 	l.text = text
 	l.font_size = 64

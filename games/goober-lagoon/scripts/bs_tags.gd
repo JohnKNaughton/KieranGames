@@ -184,6 +184,9 @@ func _rides(items: Array) -> void:
 			var vg: Vector3 = (v as Node3D).global_position
 			var bs = v.get("box_size")
 			var top: float = vg.y + (float((bs as Vector2).y) if bs is Vector2 else 2.0)
+			# ART (QA7 V-6): riders (and tall hats) poke out above the box: clear the highest head
+			for r1 in riders:
+				top = maxf(top, (r1 as Node3D).global_position.y + 2.3)
 			var x0: float = vg.x - GAP * float(riders.size() - 1) * 0.5
 			# long multi-seat rides (Old Mouthy): each tag over its own seat, unless seats sit
 			# closer than GAP (then the even spread above)

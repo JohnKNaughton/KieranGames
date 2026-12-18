@@ -873,10 +873,10 @@ func _step_coop(delta: float) -> void:
 				_text(_centre(r) + Vector3(0, 2.0, 0), "LAST BOWL RAGE!", Color("ff3b3b"), 1.1)
 	else:
 		_raging = null
-	# high fives
+	# high fives (cooldowns always drain, so a stale one can't block a later High-Five Fries)
+	for k in _hf_cd.keys():
+		_hf_cd[k] = float(_hf_cd[k]) - delta
 	if level("highfive") > 0.0:
-		for k in _hf_cd.keys():
-			_hf_cd[k] = float(_hf_cd[k]) - delta
 		for i in al.size():
 			for j in range(i + 1, al.size()):
 				var a: Node3D = al[i]

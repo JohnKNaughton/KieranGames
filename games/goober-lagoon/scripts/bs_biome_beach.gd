@@ -241,8 +241,9 @@ class Chaser extends Node3D:
 		DD.box(b, Vector3(3.0, 13.0, 4.6), Vector3(1.0, 6.5, -4.2), g)
 		DD.ring(b, 2.2, 4.2, Vector3(0.6, 14.0, -3.6), g)
 		DD.ball(b, 2.6, Vector3(2.4, 15.2, -3.4), g, Vector3(1.3, 0.8, 1.0))
+		# ART (QA7 V-11): unlit pale-green foam pushed back to z -3.0 (bright glowing foam at -2.0 hid trailing heroes)
 		for i in 9:
-			DD.ball(gb, 0.55 + (i % 3) * 0.2, Vector3(2.6 + (i % 2) * 0.6, 1.0 + i * 1.6, -2.0), Color("e8ffd0") * 0.9)
+			DD.ball(b, 0.5 + (i % 3) * 0.15, Vector3(2.6 + (i % 2) * 0.6, 1.0 + i * 1.6, -3.0), Color("c4e6a8"))
 		for i in 6:
 			DD.ball(gb, 0.5, Vector3(-1.0 + i * 0.9, 16.2 + (i % 2) * 0.5, -2.6), Color("f4fff0") * 0.9)
 		# googly eyes + a grin, so it's silly-scary

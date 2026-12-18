@@ -93,10 +93,12 @@ static func tendril(B: Dictionary, x: float, y: float, z: float, h: float, lean:
 ## A giant googly eye (toon; facing the camera).
 static func eye(B: Dictionary, x: float, y: float, z: float, r: float, look: Vector2 = Vector2(-0.3, -0.1)) -> void:
 	Moon.ball(B, Vector3(x, y, z), r * 1.12, FLESH)
-	Moon.ball(B, Vector3(x, y, z + r * 0.15), r, Color("f4f0e6"))
-	var iris := Vector3(x + look.x * r * 0.45, y + look.y * r * 0.45, z + r * 0.92)
-	Moon.ball(B, iris, r * 0.45, GOO, Vector3(1, 1, 0.3), true)
-	Moon.ball(B, iris + Vector3(0, 0, r * 0.1), r * 0.22, Color("140a18"), Vector3(1, 1, 0.3))
+	# ART (QA7 V-12): off-white, and the iris/pupil sit ON the eye (they were buried inside it,
+	# so a bare white blob read as a health-cross pickup)
+	Moon.ball(B, Vector3(x, y, z + r * 0.15), r, Color("ddd4c6"))
+	var iris := Vector3(x + look.x * r * 0.45, y + look.y * r * 0.45, z + r * 1.08)
+	Moon.ball(B, iris, r * 0.48, Color("7a3a6e"), Vector3(1, 1, 0.3))
+	Moon.ball(B, iris + Vector3(0, 0, r * 0.1), r * 0.24, Color("140a18"), Vector3(1, 1, 0.3))
 
 
 ## A rift ring (the biome-hopping portal): glowing torus + swirl.
@@ -114,7 +116,7 @@ static func bubbles(B: Dictionary, x0: float, x1: float, y0: float, y1: float, z
 	rng.seed = seed_v
 	for i in n:
 		# toon, not glowing, and pushed back: bright dots would read as bullets
-		GM.add(B["d"], Toon.sphere_mesh(1.0, -1.0, 8, 4), GM.xf(Vector3(rng.randf_range(x0, x1), rng.randf_range(y0, y1), minf(-5.0, rng.randf_range(z0, z1))), Vector3.ZERO, Vector3.ONE * rng.randf_range(0.15, 0.4)), col.lerp(MAGENTA, rng.randf() * 0.4).darkened(0.25))
+		GM.add(B["d"], Toon.sphere_mesh(1.0, -1.0, 8, 4), GM.xf(Vector3(rng.randf_range(x0, x1), rng.randf_range(y0, y1), minf(-5.0, rng.randf_range(z0, z1))), Vector3.ZERO, Vector3.ONE * rng.randf_range(0.15, 0.4)), col.lerp(MAGENTA, rng.randf() * 0.4).lerp(Color("6a5a72"), 0.55).darkened(0.25))   # ART (QA7 V-4/V-12): desaturated, not goo green
 
 
 ## Goo stalagmite/rock spires in the background.
@@ -129,7 +131,8 @@ static func spires(B: Dictionary, x0: float, x1: float, z: float, seed_v: int, c
 		var h := rng.randf_range(5.0, 16.0)
 		var tip: Vector3 = Art.goo_spire(ab, rng, x, -2.0, z + rng.randf_range(-3.0, 3.0), h, rng.randf_range(1.5, 3.0), col.lerp(FLESH, rng.randf() * 0.5))
 		if rng.randf() < 0.4:
-			GM.add(B["p"], Toon.sphere_mesh(0.6, -1.0, 8, 4), GM.xf(tip, Vector3.ZERO), GOO)
+			# ART (QA7 V-4): dull plum knob, not a glowing lime ball (read as a shot)
+			GM.add(B["d"], Toon.sphere_mesh(0.6, -1.0, 8, 4), GM.xf(tip, Vector3.ZERO), col.lightened(0.15))
 		x += rng.randf_range(4.0, 9.0)
 	Art.into(B["d"], ab)
 

@@ -33,7 +33,7 @@ var snack_lines: Array = []
 ## and held-direction repeat. Call poll(delta) once per frame. Tests inject presses
 ## with press(device, key, frames). Keys: up down left right ok back pause.
 class Pads:
-	const KEYS := ["up", "down", "left", "right", "ok", "back", "pause"]
+	const KEYS := ["up", "down", "left", "right", "ok", "back", "pause", "help"]   # help: △ / H or I (CORE: the lobby's how-to-play card)
 	var cur := {}
 	var prev := {}
 	var hold := {}
@@ -103,6 +103,7 @@ class Pads:
 			s["ok"] = Input.is_physical_key_pressed(KEY_ENTER) or Input.is_physical_key_pressed(KEY_KP_ENTER) or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_K)
 			s["back"] = Input.is_physical_key_pressed(KEY_ESCAPE) or Input.is_physical_key_pressed(KEY_BACKSPACE)
 			s["pause"] = Input.is_physical_key_pressed(KEY_ESCAPE) or Input.is_physical_key_pressed(KEY_P)
+			s["help"] = Input.is_physical_key_pressed(KEY_H) or Input.is_physical_key_pressed(KEY_I)
 			return s
 		var ax := Input.get_joy_axis(d, JOY_AXIS_LEFT_X)
 		var ay := Input.get_joy_axis(d, JOY_AXIS_LEFT_Y)
@@ -113,6 +114,7 @@ class Pads:
 		s["ok"] = Input.is_joy_button_pressed(d, JOY_BUTTON_A)
 		s["back"] = Input.is_joy_button_pressed(d, JOY_BUTTON_B)
 		s["pause"] = Input.is_joy_button_pressed(d, JOY_BUTTON_START)
+		s["help"] = Input.is_joy_button_pressed(d, JOY_BUTTON_Y)
 		return s
 
 	## Just pressed this frame (directions also fire on held-repeat).

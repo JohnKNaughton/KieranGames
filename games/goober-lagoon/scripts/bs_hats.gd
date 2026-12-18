@@ -14,12 +14,19 @@ extends RefCounted
 ##   Hats.hat_ids(), skin_ids(), hat(id), skin(id), hat_name(id), skin_name(id)
 ##   Hats.is_unlocked(id) (hat or skin),  how_text(id) -> "Beat the game" / "40 JARS" ...
 ##   Hats.unlocked_hats(), unlocked_skins(),  cost(id),  can_buy(id),  buy(id) -> bool (spends jars)
-## PICKS (saved per HERO in user://bioslop_hats.json, atomic write)
-##   Hats.pick(hero_id) -> {hat, skin}  (locked picks read back as none/classic)
-##   Hats.set_pick(hero_id, hat, skin),  cycle(hero_id, "hat"|"skin", dir) -> String (the new id)
-##   Hats.save_path (static; tests point it elsewhere),  reload_save(), reset_save()
+## PICKS (saved per PLAYER SLOT 0..3 in user://bioslop_hats.json, kill-safe .tmp/.bak; the user's
+## Q56 answer): P1's hat + skin follow P1 to any hero, and two players on the same hero can
+## wear different hats. Campaign and brawl both dress heroes through apply().
+##   Hats.pick(slot) -> {hat, skin}  (locked picks read back as none/classic; bad slot = none)
+##   Hats.set_pick(slot, hat, skin),  cycle(slot, "hat"|"skin", dir) -> String (the new id)
+##   Hats.slot_of(color) -> int   the slot whose SLOT_COLORS entry this is (-1: none)
+##   Hats.save_path (static; tests point it elsewhere),  reload_save(), reset_save(), erase_save()
+##   MIGRATION (save version 1 -> 2): v1 saved picks per hero. Each slot starts from the old pick
+##   of the hero that slot last played (bs_save.last_hero); slots with no history fall back to
+##   P1's. "owned" (bought hats) is untouched; the old "picks" stay in the file, unused.
 ## DRESSING
-##   Hats.apply(rig, hero_id, color)   wear the hero's saved pick (bs_heroes.build calls it)
+##   Hats.apply(rig, hero_id, color)   wear the pick of the slot that owns `color` (every player
+##                                     rig is built with its slot colour; bs_heroes.build calls it)
 ##   Hats.dress(rig, hat_id, skin_id, color)   any hat/skin; "none"/"classic" undo
 ##   Hats.anchor(rig) -> {pos, scale}  the hat spot on the rig's Head node (head-local)
 ##   The hat is a child "Hat" of the rig's Head (so Big Head / hurt / spin-outs carry it). Skins
@@ -27,7 +34,8 @@ extends RefCounted
 ## SLOP LAB page: bs_lab.gd shows PAGES[3] "HATS": Hats.lab_input(lab), Hats.lab_draw(lab).
 
 const HM = preload("res://scripts/bs_hats_models.gd")
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
+const SLOT_COLORS := [Color("ff5a5a"), Color("4fa3ff"), Color("5ed46a"), Color("ffd23f")]   # = bs_main.SLOT_COLORS
 
 const HATS := [
 	{"id": "none", "name": "No Hat", "how": {}, "blurb": "Just you. Lovely."},
@@ -245,19 +253,54 @@ static func erase_save() -> void:
 
 static func _load() -> Dictionary:
 	if _data == null:
-		_data = {"version": SAVE_VERSION, "owned": {}, "picks": {}}
+		_data = {"version": SAVE_VERSION, "owned": {}, "slots": {}, "picks": {}}
 		var j = _read_raw()
 		if j is Dictionary:
 			if j.get("owned") is Dictionary:
 				_data["owned"] = j["owned"]
 			if j.get("picks") is Dictionary:
 				_data["picks"] = j["picks"]
+			if j.get("slots") is Dictionary:
+				for k in (j["slots"] as Dictionary).keys():
+					var v = (j["slots"] as Dictionary)[k]
+					if v is Dictionary and str(k).is_valid_int() and int(str(k)) >= 0 and int(str(k)) < 4:
+						_data["slots"][str(int(str(k)))] = {"hat": str(v.get("hat", "none")), "skin": str(v.get("skin", "classic"))}
+			elif not (_data["picks"] as Dictionary).is_empty():
+				_migrate(_data)
 	return _data
+
+
+## v1 -> v2: each slot takes the old pick of the hero it last played; the rest copy P1's.
+static func _migrate(d: Dictionary) -> void:
+	var old: Dictionary = d["picks"]
+	var SAVE = load("res://scripts/bs_save.gd") if ResourceLoader.exists("res://scripts/bs_save.gd") else null
+	var slots: Dictionary = d["slots"]
+	for s in 4:
+		var hid := str(SAVE.last_hero(s)) if SAVE != null else ""
+		if old.get(hid) is Dictionary:
+			var v: Dictionary = old[hid]
+			slots[str(s)] = {"hat": str(v.get("hat", "none")), "skin": str(v.get("skin", "classic"))}
+	if not slots.has("0"):
+		# nobody has a history: P1 gets the first hero pick that isn't plain
+		for hid in old.keys():
+			var v2 = old[hid]
+			if v2 is Dictionary and (str(v2.get("hat", "none")) != "none" or str(v2.get("skin", "classic")) != "classic"):
+				slots["0"] = {"hat": str(v2.get("hat", "none")), "skin": str(v2.get("skin", "classic"))}
+				break
+	for s in range(1, 4):
+		if not slots.has(str(s)) and slots.has("0"):
+			slots[str(s)] = (slots["0"] as Dictionary).duplicate()
+	d["version"] = SAVE_VERSION
+	_save_raw(d)
 
 
 ## Kill-safe like bs_save: write the temp, move the old file to .bak, move the temp in.
 static func _save() -> bool:
-	var txt := JSON.stringify(_load(), "\t")
+	return _save_raw(_load())
+
+
+static func _save_raw(d: Dictionary) -> bool:
+	var txt := JSON.stringify(d, "\t")
 	var tmp := save_path + ".tmp"
 	var bak := save_path + ".bak"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -288,12 +331,12 @@ static func reload_save() -> void:
 
 
 static func reset_save() -> void:
-	_data = {"version": SAVE_VERSION, "owned": {}, "picks": {}}
+	_data = {"version": SAVE_VERSION, "owned": {}, "slots": {}, "picks": {}}
 	_save()
 
 
-static func pick(hero_id: String) -> Dictionary:
-	var p: Dictionary = (_load()["picks"] as Dictionary).get(hero_id, {})
+static func pick(slot: int) -> Dictionary:
+	var p: Dictionary = (_load()["slots"] as Dictionary).get(str(slot), {})
 	var h := str(p.get("hat", "none"))
 	var s := str(p.get("skin", "classic"))
 	if not is_hat(h) or not is_unlocked(h):
@@ -303,33 +346,43 @@ static func pick(hero_id: String) -> Dictionary:
 	return {"hat": h, "skin": s}
 
 
-static func set_pick(hero_id: String, hat_id: String, skin_id: String) -> void:
-	(_load()["picks"] as Dictionary)[hero_id] = {"hat": hat_id, "skin": skin_id}
+static func set_pick(slot: int, hat_id: String, skin_id: String) -> void:
+	if slot < 0 or slot > 3:
+		return
+	(_load()["slots"] as Dictionary)[str(slot)] = {"hat": hat_id, "skin": skin_id}
 	_save()
 
 
-## Step the hero's hat or skin through what's unlocked; saves and returns the new id.
-static func cycle(hero_id: String, what: String, dir: int) -> String:
-	var p := pick(hero_id)
+static func slot_of(color: Color) -> int:
+	for i in SLOT_COLORS.size():
+		if (SLOT_COLORS[i] as Color).is_equal_approx(color):
+			return i
+	return -1
+
+
+## Step the slot's hat or skin through what's unlocked; saves and returns the new id.
+static func cycle(slot: int, what: String, dir: int) -> String:
+	var p := pick(slot)
 	var pool: Array = unlocked_hats() if what == "hat" else unlocked_skins()
 	var cur := str(p["hat"] if what == "hat" else p["skin"])
 	var i := pool.find(cur)
 	i = (i + dir + pool.size()) % pool.size() if i >= 0 else 0
 	var nxt := str(pool[i])
 	if what == "hat":
-		set_pick(hero_id, nxt, str(p["skin"]))
+		set_pick(slot, nxt, str(p["skin"]))
 	else:
-		set_pick(hero_id, str(p["hat"]), nxt)
+		set_pick(slot, str(p["hat"]), nxt)
 	return nxt
 
 
 # ------------------------------------------------------------------ dressing
 
-## Wear the hero's saved pick. Safe on anything (no Head = no hat).
+## Wear the pick of the slot this colour belongs to. Safe on anything (no Head = no hat; a
+## colour that isn't a slot colour, e.g. a boss or a showcase, stays plain).
 static func apply(rig: Node3D, hero_id: String, color: Color) -> Node3D:
 	if rig == null or rig.has_meta("bs_dressed"):
 		return rig
-	var p := pick(hero_id)
+	var p := pick(slot_of(color))
 	if str(p["hat"]) != "none" or str(p["skin"]) != "classic":
 		dress(rig, str(p["hat"]), str(p["skin"]), color)
 	rig.set_meta("bs_dressed", true)

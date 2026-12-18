@@ -88,7 +88,9 @@ static func ship_hull(b: Dictionary, gb: Dictionary, x0: float, x1: float, y0: f
 	while x < x1:
 		D.box(b, Vector3(0.6, y1 - y0 + 2.0, 1.6), Vector3(x, (y0 + y1) * 0.5, -4.3), RUST)
 		D.ring(b, 0.5, 0.75, Vector3(x + 3.0, y1 - 3.5, -4.25), Color("b07a2a"))
-		D.ball(gb, 0.5, Vector3(x + 3.0, y1 - 3.5, -4.35), Color("3fd0ff") * 0.7, Vector3(1, 1, 0.2))
+		# ART (QA7 V-4): unlit dark-glass portholes with a highlight (glowing orbs read as shots)
+		D.ball(b, 0.5, Vector3(x + 3.0, y1 - 3.5, -4.35), Color("24506a"), Vector3(1, 1, 0.2))
+		D.box(b, Vector3(0.28, 0.08, 0.05), Vector3(x + 2.85, y1 - 3.3, -4.22), Color("8ac8e0"), Vector3(0, 0, 35))
 		x += 7.0
 	# the deck (ceiling of the hold) + the hull's outside: a big rusty shell
 	D.box(b, Vector3(x1 - x0 + 2.0, 1.4, 7.5), Vector3(cx, y1 + 0.7, -1.3), hull)
@@ -112,7 +114,7 @@ static func ship_hull(b: Dictionary, gb: Dictionary, x0: float, x1: float, y0: f
 	for k in 2:   # portholes
 		var px := x1 + 1.8 + k * 3.0
 		D.ring(b, 0.4, 0.6, Vector3(px, by + 1.6 - k * 0.4, -2.88), Color("b07a2a"))
-		D.ball(gb, 0.4, Vector3(px, by + 1.6 - k * 0.4, -2.95), Color("3fd0ff") * 0.7, Vector3(1, 1, 0.2))
+		D.ball(b, 0.4, Vector3(px, by + 1.6 - k * 0.4, -2.95), Color("24506a"), Vector3(1, 1, 0.2))   # ART (QA7 V-4)
 	# a little anchor hanging off the bow (ring + shank + arms)
 	D.ring(b, 0.25, 0.4, Vector3(x1 + 2.0, by - 1.6, -2.85), Color("4a4a52"))
 	D.box(b, Vector3(0.22, 1.8, 0.15), Vector3(x1 + 2.0, by - 2.7, -2.85), Color("4a4a52"))
@@ -120,7 +122,9 @@ static func ship_hull(b: Dictionary, gb: Dictionary, x0: float, x1: float, y0: f
 	# hazard lamps strung along the hold
 	var lx := x0 + 5.0
 	while lx < x1:
-		D.ball(gb, 0.3, Vector3(lx, y1 - 0.6, -1.0), Color("ffe08a"))
+		# ART (QA7 V-4): caged box lamps pushed back, not glowing balls
+		D.box(b, Vector3(0.7, 0.12, 0.5), Vector3(lx, y1 - 0.45, -3.6), Color("3a3a40"))
+		D.box(gb, Vector3(0.5, 0.22, 0.3), Vector3(lx, y1 - 0.62, -3.6), Color("ffe08a") * 0.6)
 		lx += 9.0
 
 
@@ -166,7 +170,7 @@ class Bubbles extends Node3D:
 			p.amount = 14
 			p.lifetime = 5.0
 			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-			p.emission_box_extents = Vector3(18.0, 0.5, 4.0)
+			p.emission_box_extents = Vector3(18.0, 0.5, 1.5)   # ART (QA7 V-4): stays behind z -4.5
 			p.direction = Vector3(0, 1, 0)
 			p.spread = 12.0
 			p.gravity = Vector3(0, 1.2, 0)
@@ -180,9 +184,9 @@ class Bubbles extends Node3D:
 			sm.radial_segments = 6
 			sm.rings = 3
 			p.mesh = sm
-			p.material_override = TNi.flat(Color(0.75, 0.95, 1.0, 0.55))
+			p.material_override = TNi.flat(Color(0.75, 0.95, 1.0, 0.28))   # ART (QA7 V-4): fainter
 			p.local_coords = false
-			p.position = Vector3(-14.0 + i * 14.0, -10.0, -2.0 - i * 3.0)
+			p.position = Vector3(-14.0 + i * 14.0, -10.0, -6.0 - i * 3.0)   # ART (QA7 V-4): pushed back
 			add_child(p)
 			ps.append(p)
 

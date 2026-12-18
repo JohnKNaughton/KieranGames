@@ -32,6 +32,24 @@ var _heroes = null            # bs_heroes.gd script, or null
 var _cards: Array = []        # per-slot SubViewportContainer
 var _hats_s = null            # bs_hats.gd (HATS), or null
 const PICK_ROWS := ["hat", "skin", "hero"]   # card rows, top to bottom (▲ ▼ moves, ◀ ▶ changes)
+## CORE: the HOW TO PLAY card. △ / H (any device: main.menu_devices) opens and closes it, ○ / Esc
+## closes it. It never joins, readies or blocks: the lobby keeps working under it and the run
+## starts whether it's open or not. Every line is a placeholder (WRITING_NEEDED.md).
+## Rows: [what, pad, keyboard].
+const HELP_ROWS := [
+	["MOVE + AIM", "stick / d-pad", "WASD / arrows"],
+	["AIM IN PLACE", "hold L1", "hold Shift"],
+	["FIRE", "□  (or R1 / R2)", "J"],
+	["JUMP", "✕", "K / Space"],
+	["DOUBLE JUMP", "✕ in the air", "K in the air"],
+	["BACKFLIP", "hold back + ✕ in the air", "hold back + K in the air"],
+	["TRIPLE JUMP", "✕ again right at the top", "K again right at the top"],
+	["GOO GRENADE", "○", "L"],
+	["HOP IN / OUT OF RIDES", "△", "I"],
+	["FUN WEAPONS", "grab a crate, □ to use", "grab a crate, J to use"],
+	["TOSS A FUN WEAPON", "double-tap △", "double-tap I"],
+]
+var help_open := false
 
 
 static func load_roster() -> Array:
@@ -110,6 +128,7 @@ func open() -> void:
 	for i in 4:
 		_drop(i)
 	difficulty = SAVE.last_diff()
+	help_open = false
 	if not resized.is_connected(_layout):
 		resized.connect(_layout)
 	_layout()
@@ -118,6 +137,7 @@ func open() -> void:
 
 func close() -> void:
 	visible = false
+	help_open = false
 	for i in 4:
 		_drop(i)
 
@@ -327,7 +347,25 @@ func _all_ready() -> bool:
 	return true
 
 
+## CORE: who may open / close HOW TO PLAY: every present device (main.menu_devices).
+func _help_devices() -> Array:
+	var devs: Array = pads.all_devices()
+	var m = flow.get("main") if flow != null and is_instance_valid(flow) else null
+	if m != null and is_instance_valid(m) and m.has_method("menu_devices"):
+		return m.menu_devices(devs)
+	return devs
+
+
 func _input_tick() -> void:
+	var hd: int = pads.any_p("help", _help_devices())
+	if hd != -99:
+		help_open = not help_open
+		_say("ui_ok" if help_open else "ui_back")
+	elif help_open:
+		var bd: int = pads.any_p("back", _help_devices())   # ○ closes the card (never leaves the lobby)
+		if bd != -99:
+			help_open = false
+			_say("ui_back")
 	for d in pads.all_devices():
 		var di := int(d)
 		var si := slot_of_device(di)
@@ -360,7 +398,7 @@ func _input_tick() -> void:
 				if row == "hero" or _hats_s == null:
 					s["hero_i"] = (int(s["hero_i"]) + dir + roster.size()) % roster.size()
 				else:
-					_hats_s.cycle(hero_id(si), row, dir)   # HATS: saved per hero
+					_hats_s.cycle(si, row, dir)   # HATS: saved per player slot (Q56)
 				_build_model(si)
 				_say("hat_pop" if row == "hat" and _hats_s != null else ("skin_swap" if row == "skin" and _hats_s != null else "ui_move"))
 			elif _hats_s != null and (pads.p(di, "up") or (pads.p(di, "down") and row != "hero")):
@@ -386,6 +424,7 @@ func _finish() -> void:
 	var p := party()
 	if p.is_empty():
 		return
+	help_open = false
 	SAVE.remember_party(p, difficulty)
 	_say("coin")
 	done.emit(p, difficulty)
@@ -430,6 +469,34 @@ func _draw() -> void:
 	if start_t >= 0.0:
 		foot = "EVERYBODY'S READY!  GO IN %d..." % int(ceil(start_t / COUNTDOWN * 3.0))
 	UI.draw_text(self, UI.font(), Vector2(0, vs.y - 30), foot, 28 if start_t < 0.0 else 40, Color("ffd23f") if start_t >= 0.0 else Color(1, 1, 1, 0.85), 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	if help_open:
+		_draw_help(vs)
+	elif start_t < 0.0:
+		UI.draw_text(self, UI.font(), Vector2(0, vs.y - 74), "△ / H: HOW TO PLAY", 30, Color("9bff3a"), 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+
+
+## CORE: the HOW TO PLAY card (big-TV sizes), over the middle of the lobby.
+func _draw_help(vs: Vector2) -> void:
+	# sized for 1920 x 1080; shrinks to fit a shorter / narrower window (k), never under the footer
+	var full_h := 120.0 + HELP_ROWS.size() * 54.0 + 70.0
+	var k := clampf(minf((vs.y - 230.0) / full_h, (vs.x - 60.0) / 1520.0), 0.5, 1.0)
+	var r := Rect2(vs.x * 0.5 - 760.0 * k, 140.0 * k + 10.0, 1520.0 * k, full_h * k)
+	UI.draw_rr(self, r, Color(0.05, 0.03, 0.1, 0.96), 30)
+	UI.draw_rr(self, r.grow(-6), Color(0.13, 0.08, 0.24, 0.98), 26)
+	var f := UI.font_title()
+	var fr := UI.font()
+	UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 72 * k), "HOW TO PLAY", int(60 * k), Color("9bff3a"), 14, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	var cx := [r.position.x + 40 * k, r.position.x + 600 * k, r.position.x + 1070 * k]
+	var y := r.position.y + 122 * k
+	UI.draw_text(self, fr, Vector2(cx[1], y), "CONTROLLER", int(28 * k), Color("ffd23f"), 6)
+	UI.draw_text(self, fr, Vector2(cx[2], y), "KEYBOARD", int(28 * k), Color("ffd23f"), 6)
+	y += 8 * k
+	for row in HELP_ROWS:
+		y += 54 * k
+		UI.draw_text(self, f, Vector2(cx[0], y), str(row[0]), int(34 * k), Color.WHITE, 8)
+		UI.draw_text(self, fr, Vector2(cx[1], y), str(row[1]), int(32 * k), Color("7fd8ff"), 6)
+		UI.draw_text(self, fr, Vector2(cx[2], y), str(row[2]), int(32 * k), Color("ffb36b"), 6)
+	UI.draw_text(self, fr, Vector2(r.position.x, r.end.y - 22 * k), "△ / H or ○ / Esc: close   (you can still join and ready up)", int(26 * k), Color(1, 1, 1, 0.75), 6, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
 
 func _draw_bg(vs: Vector2) -> void:
@@ -469,7 +536,7 @@ func _draw_card(i: int, r: Rect2) -> void:
 		UI.draw_text(self, f, Vector2(r.end.x - 44 + bob, r.position.y + 260), ">", 54, col, 10)
 	if _hats_s != null and not s["ready"] and row != "hero":
 		# HATS: the hat + skin rows take the blurb's spot while you're choosing them
-		var pk: Dictionary = _hats_s.pick(hero_id(i))
+		var pk: Dictionary = _hats_s.pick(i)   # HATS: per slot (Q56)
 		_pick_row(r, 446, "HAT", _hats_s.hat_name(str(pk["hat"])), row == "hat", col)
 		_pick_row(r, 482, "SKIN", _hats_s.skin_name(str(pk["skin"])), row == "skin", col)
 	else:

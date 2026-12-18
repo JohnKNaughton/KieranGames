@@ -31,6 +31,7 @@ const BURROW_MAX := 1.6
 const BURROW_Y := -2.3
 
 var auto_speed := 0.0
+var no_board := false      # (LEVELS-A, marked) true = nobody can hop on (D1 finale goodbye)
 var summoned := false
 var head: Node3D
 var mouth: Node3D
@@ -136,7 +137,7 @@ func _mouth(b: Dictionary) -> void:
 # ================================================================ boarding / hits
 
 func can_board(p: Node) -> bool:
-	if summoned:
+	if summoned or no_board:   # (LEVELS-A, marked: no_board = D1's goodbye/sink, no HOP IN)
 		return false
 	return super.can_board(p)
 
@@ -154,7 +155,7 @@ func seat_world(i: int) -> Vector3:
 
 
 func _cue_tick(dt: float) -> void:
-	if summoned:
+	if summoned or no_board:   # (LEVELS-A, marked: no_board)
 		_cue.visible = false
 		return
 	super._cue_tick(dt)

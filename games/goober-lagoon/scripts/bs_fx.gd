@@ -18,10 +18,11 @@ const CAP_TEXT := 20
 
 const SH_BLOB := """
 shader_type spatial;
-render_mode unshaded, cull_back;
+render_mode unshaded, cull_back, blend_mix, depth_draw_opaque;
 void fragment() {
 	float f = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	ALBEDO = COLOR.rgb * mix(0.55, 1.18, smoothstep(0.0, 0.8, f));
+	ALPHA = COLOR.a * mix(0.7, 1.0, f);   // ART (QA7 V-1): booms carry alpha; soft edges
 }
 """
 const SH_CHIP := """
@@ -121,16 +122,18 @@ func chip(at: Vector3, vel: Vector3, size: float, life: float, col: Color, g: fl
 
 
 func explosion(at: Vector3, radius: float = 2.0) -> void:
-	at.z = maxf(at.z, 0.3)
-	blob(at, Vector3.ZERO, radius * 0.3, 0.14, Color(1.5, 1.2, 0.55), 0.0, radius * 0.75)
+	# ART (QA7 V-1): booms sit just BEHIND the heroes' plane (heroes draw in front), are partly
+	# see-through and use a pale white-yellow / cream palette, never enemy-bullet orange
+	at.z = minf(at.z, -0.9)
+	blob(at, Vector3.ZERO, radius * 0.3, 0.14, Color(1.5, 1.45, 1.1, 0.75), 0.0, radius * 0.75)
 	var n := int(clampf(radius * 5.0, 6.0, 22.0))
 	for i in n:
 		var v := _rv(radius * 6.0)
-		var c := Color(1.4, 0.75, 0.2).lerp(Color(1.3, 0.3, 0.1), _rng.randf())
+		var c := Color(1.45, 1.35, 0.9, 0.62).lerp(Color(1.25, 1.0, 0.62, 0.55), _rng.randf())
 		blob(at + v * 0.03, v, radius * _rng.randf_range(0.18, 0.32), _rng.randf_range(0.3, 0.55), c, -2.0, 0.0, 3.0)
 	for i in int(n * 0.5):
 		var v2 := _rv(radius * 2.0) + Vector3(0, 2.5, 0)
-		blob(at + Vector3(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.3, 0.5), -0.3) * radius, v2, radius * _rng.randf_range(0.25, 0.4), _rng.randf_range(0.6, 1.0), Color(0.42, 0.38, 0.45), -1.5, radius * 0.1, 1.5)
+		blob(at + Vector3(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.3, 0.5), -0.3) * radius, v2, radius * _rng.randf_range(0.25, 0.4), _rng.randf_range(0.6, 1.0), Color(0.42, 0.38, 0.45, 0.6), -1.5, radius * 0.1, 1.5)
 	confetti(at, int(n * 0.6))
 
 
@@ -172,12 +175,21 @@ func text(at: Vector3, s: String, col: Color = Color.WHITE, size: float = 1.0) -
 	# no pile-ups: the same word near the same spot within 0.5 s is skipped (4 heroes
 	# bonking one boss = one BONK!), and "+N" score texts nearby merge into one "+sum"
 	var is_pts := s.begins_with("+") and s.substr(1).is_valid_int()
+	# ART (QA7 V-9): "+N WORD!" pops of the same kind (e.g. "+1000 SQUADRON!") also merge into one total
+	var sp_i := s.find(" ")
+	var is_kind := sp_i > 1 and s.begins_with("+") and s.substr(1, sp_i - 1).is_valid_int()
 	for o in texts:
 		if float(o["life"]) <= 0.0 or float(o["age"]) > 0.5:
 			continue
 		var ol: Label3D = o["l"]
 		if Vector2(ol.position.x - at.x, float(o["y0"]) - at.y).length() > 2.0:
 			continue
+		if is_kind and float(o["age"]) <= 0.6:
+			var oi := ol.text.find(" ")
+			if oi > 1 and ol.text.begins_with("+") and ol.text.substr(1, oi - 1).is_valid_int() and ol.text.substr(oi) == s.substr(sp_i):
+				ol.text = "+%d%s" % [int(ol.text.substr(1, oi - 1)) + int(s.substr(1, sp_i - 1)), s.substr(sp_i)]
+				o["age"] = 0.0
+				return
 		if ol.text == s and not is_pts:
 			return
 		if is_pts and float(o["age"]) <= 0.3 and ol.text.begins_with("+") and ol.text.substr(1).is_valid_int():
@@ -214,6 +226,7 @@ static func _text_box(c: Vector3, s: String, px: float) -> Rect2:
 func _place_text(at: Vector3, s: String, px: float) -> Vector3:
 	var base := at + Vector3(0, 0, 1.0)
 	var obst: Array = _tag_boxes()
+	_add_bark(obst)
 	for o in texts:
 		if float(o["life"]) > 0.0 and (o["l"] as Label3D).visible:
 			var ol: Label3D = o["l"]
@@ -279,6 +292,7 @@ func _resolve_texts() -> void:
 		return
 	live.sort_custom(func(a, b): return float(a["age"]) > float(b["age"]))   # oldest keep their spot
 	var obst: Array = _tag_boxes()
+	_add_bark(obst)
 	var top := INF
 	var cam = main.get("cam") if main != null else null
 	if cam != null and cam.has_method("screen_rect"):
@@ -319,6 +333,15 @@ func _resolve_texts() -> void:
 		t["lift"] = lift
 		l.position.y = base_y + lift
 		obst.append(_text_box(l.position, l.text, l.pixel_size))
+
+
+## ART (QA7 V-9): the radio bark box is an obstacle too (popups used to pile up under it).
+func _add_bark(obst: Array) -> void:
+	var h = main.get("hud") if main != null else null
+	if h != null and is_instance_valid(h) and h.has_method("bark_world"):
+		var br: Rect2 = h.bark_world()
+		if br.size.x > 0.0:
+			obst.append(br)
 
 
 ## Screen rects (pixels) of the live popups and the tags: bs_hud's score pops keep off them.

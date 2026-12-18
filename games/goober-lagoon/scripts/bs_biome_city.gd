@@ -175,7 +175,8 @@ static func hall(m: Node3D, x0: float, x1: float, fy: float, h: float, opts: Dic
 			box(b, Vector3(1.0, h + 1.0, 1.6), Vector3(px, fy + h * 0.5 - 0.5, zw + 0.3), TEAL_D)
 			box(b, Vector3(1.3, 0.5, 1.9), Vector3(px, fy + 0.25, zw + 0.3), trim)
 			box(b, Vector3(1.3, 0.6, 1.9), Vector3(px, fy + h - 0.3, zw + 0.3), trim)
-			box(gb, Vector3(0.18, h - 2.0, 0.1), Vector3(px, fy + h * 0.5, zw + 1.12), Color("5af0d8") * 0.7)
+			# ART (QA7 V-4): an unlit teal inlay, not a glowing tube (vertical cyan tubes read as lasers)
+			box(b, Vector3(0.3, h - 2.0, 0.1), Vector3(px, fy + h * 0.5, zw + 1.12), Color("3a8a84"))
 		x += every
 		i += 1
 	# ceiling band (behind the play plane so it never hangs over a hero)
@@ -185,7 +186,9 @@ static func hall(m: Node3D, x0: float, x1: float, fy: float, h: float, opts: Dic
 	var lx := x0 + 5.0
 	while lx < x1 - 2.0:
 		cyl(b, 0.04, 0.04, 1.2, Vector3(lx, fy + h - 0.6, -2.0), BRASS_D)
-		ball(gb, 0.35, Vector3(lx, fy + h - 1.3, -2.0), Color("ffe6a0"), Vector3(1, 0.7, 1))
+		# ART (QA7 V-4): a brass shade with a dim glow under it, not a glowing ball
+		cyl(b, 0.12, 0.5, 0.45, Vector3(lx, fy + h - 1.3, -2.0), BRASS)
+		cyl(gb, 0.3, 0.3, 0.06, Vector3(lx, fy + h - 1.55, -2.0), Color("ffe6a0") * 0.6)
 		lx += 10.0
 	# chequered floor tiles on top of the ground run (purely visual, 2 rows)
 	if not bool(opts.get("no_floor", false)):
@@ -264,9 +267,10 @@ static func chandelier(b: Dictionary, gb: Dictionary, x: float, y: float, z: flo
 	ring(b, 0.6, 0.8, Vector3(x, y - 0.5, z), BRASS, Vector3.ZERO)
 	for k in 8:
 		var a := TAU * k / 8.0
-		ball(gb, 0.2, Vector3(x + cos(a) * 1.33, y + 0.25, z + sin(a) * 1.33), Color("fff0b8"))
-		cyl(gb, 0.02, 0.06, 0.6, Vector3(x + cos(a) * 1.33, y - 0.35, z + sin(a) * 1.33), Color("bff4ff"))
-	ball(gb, 0.3, Vector3(x, y - 0.9, z), Color("bff4ff"))
+		# ART (QA7 V-4): candle flames (small cones) and crystal drops, not glowing balls
+		cyl(gb, 0.0, 0.08, 0.26, Vector3(x + cos(a) * 1.33, y + 0.22, z + sin(a) * 1.33), Color("fff0b8") * 0.8)
+		cyl(b, 0.02, 0.06, 0.6, Vector3(x + cos(a) * 1.33, y - 0.35, z + sin(a) * 1.33), Color("bfe4ef"))
+	cyl(b, 0.22, 0.0, 0.55, Vector3(x, y - 0.95, z), Color("bfe4ef"))
 
 
 static func statue(b: Dictionary, gb: Dictionary, x: float, fy: float, z: float, s: float = 1.0) -> void:

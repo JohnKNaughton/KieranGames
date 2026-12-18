@@ -417,7 +417,7 @@ func think() -> Dictionary:
 			want_jump = true
 			hold_frames = 10
 		elif mvx != 0.0 and not lock:
-			var reach := _jump_h(medium)
+			var reach := _reach_h(medium)   # jump + double jump (the air branch fires the second one)
 			var wall := _wall_ahead(pos, dir, reach + 1.5)
 			if wall > 0.0 and wall <= reach:
 				want_jump = true
@@ -438,7 +438,25 @@ func think() -> Dictionary:
 			want_jump = true   # hold right + hop, like a human mashing
 		elif stall >= 150 and stall % 45 == 0:
 			want_jump = true
-	elif not on_g and medium == "air":
+	elif not on_g and (medium == "air" or medium == "lowgrav"):
+		# DOUBLE / TRIPLE JUMP (bs_player): only on purpose, near the top of the jump, when a
+		# ledge we're climbing to or a wall in our way is still above our feet. Every other air
+		# frame leaves ✕ released, so no stray presses turn into double jumps.
+		var vy := float(p.get("velocity").y)
+		if not bool(p.get("wall_sliding")) and not _prev_jump and _jump_frames <= 0 and p.get("held_by") == null:
+			var need := false
+			if _climb != Vector2.INF and absf(_climb.x - pos.x) < 2.6 and _climb.y > pos.y + 0.35:
+				need = true
+			elif mvx != 0.0 and not lock and _wall_ahead(pos, dir, 8.0) > 0.35:
+				need = true
+			if need and int(_g(p, "air_jumps", 0)) > 0 and vy < 1.2:
+				_jump_frames = 10       # the double jump (always full height)
+				_jump_cd = 6
+				note = "double jump"
+			elif need and bool(_g(p, "_tj_ready", false)) and int(_g(p, "air_jumps", 0)) <= 0 and absf(vy) <= 3.0:
+				_jump_frames = 30       # the triple jump, held so it isn't jump-cut
+				_jump_cd = 6
+				note = "triple jump"
 		# wall-jump: sliding down a climbable wall while we need to go up -> kick, steer away, come back
 		_wj_n += 1
 		if bool(p.get("wall_sliding")) and (stall > 20 or _climb != Vector2.INF or cmode == "y_up" or _wall_ahead(pos, dir, 30.0) > _jump_h(medium)) and _jump_cd <= 0 and not _prev_jump:
@@ -453,14 +471,16 @@ func think() -> Dictionary:
 		elif _wj_dir != 0.0 and _wj_n < 40:
 			mvx = _wj_dir
 			o.erase("stick")
+	var fresh := false
 	if want_jump and _jump_cd <= 0 and not _prev_jump:
 		_jump_frames = hold_frames
 		_jump_cd = 14
+		fresh = true
 	var jh := false
 	if _jump_frames > 0:
 		_jump_frames -= 1
 		jh = true
-	if jh and _prev_jump and _jump_frames == hold_frames - 1:
+	if jh and _prev_jump and fresh:
 		jh = false   # need a released frame before a new press
 	o["jump"] = jh
 	_prev_jump = jh
@@ -720,6 +740,18 @@ func _gap_ahead(pos: Vector3, dir: float, off: float = 0.0) -> bool:
 	return _space().intersect_ray(_ray).is_empty()
 
 
+## Climb reach with the double jump (bs_player: 0.88x at the top of a normal jump, about
+## +2 m in air). Kept a little short of the real 4.5 m so the bot doesn't aim at ledges it
+## only just clears.
+func _reach_h(medium: String) -> float:
+	match medium:
+		"air":
+			return 4.0
+		"lowgrav":
+			return 5.8
+	return _jump_h(medium)
+
+
 func _jump_h(medium: String) -> float:
 	match medium:
 		"lowgrav":
@@ -732,12 +764,13 @@ func _jump_h(medium: String) -> float:
 ## Picks a ledge / jump-through above to go for (x, top y). up_bias: prefer highest.
 func _plan_climb(pos: Vector3, medium: String, up_bias: bool) -> void:
 	var jh := _jump_h(medium)
+	var reach := _reach_h(medium)
 	var sp := _space()
 	var best := Vector2.INF
 	var bs := -INF
 	var x := -8.0
 	while x <= 10.0:
-		_ray.from = Vector3(pos.x + x, pos.y + jh, 0)
+		_ray.from = Vector3(pos.x + x, pos.y + reach, 0)
 		_ray.to = Vector3(pos.x + x, pos.y + 0.45, 0)
 		var h := sp.intersect_ray(_ray)
 		if not h.is_empty():
@@ -822,6 +855,8 @@ func _side_quest(pos: Vector3, r: Rect2, locked: bool):
 	for k in get_tree().get_nodes_in_group("bs_pickup"):
 		if not is_instance_valid(k) or bool(_g(k, "taken", true)):
 			continue
+		if k.has_method("can_take") and not k.can_take(p):
+			continue   # FUNWEAPONS: hands full / riding: don't stand on a fun item we can't take
 		var kp: Vector3 = (k as Node3D).global_position
 		var d3 := absf(kp.x - pos.x)
 		if d3 < bd and kp.y - pos.y < 2.2 and kp.y - pos.y > -3.0 and kp.x > r.position.x + 1.0 and kp.x < r.end.x - 1.0:

@@ -15,6 +15,7 @@ static func run(t) -> void:
 	await _thumper(t)
 	await _crawler(t)
 	await _crawler_lock(t)
+	await _tease(t)
 	await _finale(t, 1)
 	await _finale(t, 4)
 
@@ -240,6 +241,41 @@ static func _crawler_lock(t) -> void:
 	main.god = false
 
 
+## Q62 A: the background worm tease, decoration only
+static func _tease(t) -> void:
+	var main: Node = t.main
+	await t.start(1, "easy", 8)
+	var m: Node = main.mission
+	var idx := -1
+	for i in m.events.size():
+		if float(m.events[i]["x"]) >= 118.0:
+			idx = i
+			break
+	m.ev_i = idx
+	_tp(t, 0, Vector3(108.0, 0.4, 0))
+	await t.wait_until(func(): return int(m.teases) >= 1, 600)
+	t.ok(int(m.teases) >= 1, "tease: Old Mouthy arcs through the background in the first dune field")
+	await t.wait_phys(90)
+	var arc: Node3D = m.get_node_or_null("WormTease")
+	t.ok(arc != null, "tease: the arc is up")
+	if arc != null:
+		var far := true
+		var solid := false
+		for c in arc.get_children():
+			if c is Node3D and (c as Node3D).global_position.z > -30.0:
+				far = false
+		var stack: Array = [arc]
+		while not stack.is_empty():
+			var nd: Node = stack.pop_back()
+			if nd is CollisionObject3D or nd.is_in_group("bs_enemy") or nd.is_in_group("bs_hittable"):
+				solid = true
+			stack.append_array(nd.get_children())
+		t.ok(far and not solid, "tease: far behind the play plane (z <= -30), no collision, not a foe")
+	var n0 := int(m.teases)
+	await t.wait_phys(400)
+	t.ok(m.get_node_or_null("WormTease") == null and int(m.teases) == n0, "tease: once, then it's gone")
+
+
 static func _finale(t, n: int) -> void:
 	var main: Node = t.main
 	await t.start(n, "easy", 8)
@@ -251,8 +287,11 @@ static func _finale(t, n: int) -> void:
 			idx = i
 			break
 	m.ev_i = idx
+	var Hats = load("res://scripts/bs_hats.gd")
 	for s in n:
 		_tp(t, s, Vector3(728.0 + s * 1.5, 2.4, 0))
+		var pl: Node = t.player(s)
+		Hats.dress(pl.model, "propeller", "classic", Color.WHITE)   # a hat to blow off
 	var ok_board: bool = await t.wait_until(func(): return str(m.finale) == "ride", 60 * 20)
 	t.ok(ok_board, "finale %dP: Old Mouthy surfaces and everybody gets aboard" % n)
 	t.ok(m.ws == null or not bool(m.ws.enabled), "finale %dP: the worm sign is off for the ride" % n)
@@ -261,10 +300,26 @@ static func _finale(t, n: int) -> void:
 		if m._riding(t.player(s)):
 			riding += 1
 	t.ok(riding == n, "finale %dP: %d/%d heroes riding" % [n, riding, n])
-	var ok_end: bool = await t.wait_until(func(): return main.state == "clear", 60 * 90)
+	await t.wait_until(func(): return str(m.finale) == "off" or main.state == "clear", 60 * 90)
+	var f0 := Engine.get_physics_frames()
+	var ok_end: bool = await t.wait_until(func(): return main.state == "clear", 60 * 30)
+	var fr := Engine.get_physics_frames() - f0
+	t.ok(fr <= 60 * 3 + 30, "finale %dP: the burp + sink don't delay the clear (%.1f s after 'everybody off')" % [n, fr / 60.0])
 	var left := 0
 	for c in m.convoy:
 		if is_instance_valid(c) and bool(c.alive):
 			left += 1
+	var on_rock := 0
+	for s2 in n:
+		if t.player(s2).global_position.x >= 897.0:
+			on_rock += 1
+	t.ok(on_rock == n, "finale %dP: everybody hops off onto the end rock (%d/%d, P1 x %.1f)" % [n, on_rock, n, t.player(0).global_position.x])
+	t.ok(bool(m.burped) and int(m.hats_blown) == n, "finale %dP: the BURP blew off %d/%d hats" % [n, m.hats_blown, n])
+	var back := 0
+	for s in n:
+		var hat: Node3D = t.player(s).model.head.get_node_or_null("Hat")
+		if hat != null and hat.visible:
+			back += 1
+	t.ok(back == n, "finale %dP: every hat popped back on (%d/%d)" % [n, back, n])
 	t.ok(ok_end and left == 0, "finale %dP: the ride smashes the convoy and clears the mission (state %s, x %.0f)" % [n, main.state, m.mouthy.global_position.x if is_instance_valid(m.mouthy) else -1.0])
 	main.god = false

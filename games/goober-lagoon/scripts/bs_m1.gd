@@ -271,11 +271,28 @@ func _tube() -> void:
 	var b := D.batch()
 	var gb := D.batch()
 	var n := int(ln / 8.0)
+	# ART (QA7 V-10): the brass rings cut across heroes. Now the back arc is solid brass and the
+	# front arc is a faint ghost (25%); the lamp on top is a brass cap with a dim lens, not a glow ball.
+	var fb := D.batch()
+	var ax := Vector3(cos(deg_to_rad(ang)), sin(deg_to_rad(ang)), 0.0)
+	var nv := Vector3(-ax.y, ax.x, 0.0)
 	for i in n + 1:
 		var u := float(i) / float(n)
 		var p := Vector3(lerpf(TUBE_X0, TUBE_X1, u), lerpf(0.0, SY, u) + 2.4, 0.0)
-		D.ring(b, 4.5, 5.0, p, D.BRASS, Vector3(0, 0, ang - 90.0))
-		D.ball(gb, 0.25, p + Vector3(0, 4.6, 0), Color("ffe6a0"))
+		for k in 16:
+			var t0 := TAU * float(k) / 16.0
+			var t1 := TAU * float(k + 1) / 16.0
+			var p0 := p + (nv * cos(t0) + Vector3(0, 0, 1) * sin(t0)) * 4.75
+			var p1 := p + (nv * cos(t1) + Vector3(0, 0, 1) * sin(t1)) * 4.75
+			var dv := p1 - p0
+			var yb := dv.normalized()
+			var zb := ax.cross(yb)
+			var xf := Transform3D(Basis(ax, yb, zb), (p0 + p1) * 0.5)
+			var back := sin((t0 + t1) * 0.5) < 0.0
+			D.GM.add(b if back else fb, D.Toon.cyl_mesh(0.25, 0.25, dv.length() + 0.12, 8), xf, D.BRASS)
+		D.box(b, Vector3(0.5, 0.3, 0.5), p + nv * 4.95, D.BRASS_D, Vector3(0, 0, ang))
+		D.box(gb, Vector3(0.36, 0.08, 0.36), p + nv * 4.45, Color("ffe6a0") * 0.55, Vector3(0, 0, ang))
+	D.alpha_out(self, fb, 0.25)
 	# the sea floor and the ocean around the tube
 	D.box(b, Vector3(700.0, 1.0, 120.0), Vector3(720.0, SY - 9.0, -60.0), Color("2a4a5a"))
 	var rng := RandomNumberGenerator.new()
@@ -412,16 +429,17 @@ func _ballroom() -> void:
 	D.box(b, Vector3(1.6, 10.0, 0.6), Vector3(857.5, SY + 5.5, -3.4), Color("c8323a"))
 	D.box(b, Vector3(12.0, 1.4, 0.6), Vector3(852.0, SY + 10.0, -3.4), Color("e8c060"))
 	D.cyl(b, 0.7, 0.7, 0.9, Vector3(849.0, SY + 1.65, -2.4), Color("f4ead2"), Vector3(90, 0, 0))  # drum
-	D.ball(gb, 0.5, Vector3(855.0, SY + 2.0, -2.6), Color("9be33c") * 0.7, Vector3(1.2, 1.0, 1.0))
+	D.ball(b, 0.5, Vector3(855.0, SY + 2.0, -2.6), Color("5a8a34"), Vector3(1.2, 1.0, 1.0))   # ART (QA7 V-4): unlit slop, not a glowing green ball
 	D.cyl(b, 0.3, 0.3, 2.6, Vector3(838.0, SY + 10.1, -0.8), Color("7a8a8a"))
 	D.ring(b, 0.3, 0.5, Vector3(838.0, SY + 9.0, -0.8), D.BRASS, Vector3.ZERO)
 	# a disco ball (art deco disco: anachronistic and proud of it)
-	D.ball(gb, 0.9, Vector3(825.0, SY + 9.0, -1.0), Color("dff6ff"))
+	D.ball(b, 0.9, Vector3(825.0, SY + 9.0, -1.0), Color("aebccc"), Vector3.ONE, 8)   # ART (QA7 V-4): a faceted mirror ball, not a white glow orb
+	D.cyl(b, 0.03, 0.03, 1.6, Vector3(825.0, SY + 10.7, -1.0), D.BRASS_D)
 	# dining tables pushed to the back
 	for x in [782.0, 798.0, 870.0]:
 		D.cyl(b, 1.1, 1.1, 0.12, Vector3(x, SY + 1.0, -3.0), Color("f4ead2"))
 		D.cyl(b, 0.1, 0.1, 1.0, Vector3(x, SY + 0.5, -3.0), D.BRASS_D)
-		D.ball(gb, 0.18, Vector3(x, SY + 1.25, -3.0), Color("ffd27a"))
+		D.cyl(gb, 0.0, 0.07, 0.22, Vector3(x, SY + 1.2, -3.0), Color("ffd27a") * 0.7)   # ART (QA7 V-4): a candle flame, not a glow ball
 	D.out(self, b, true, "Ballroom")
 	D.glow_out(self, gb, 2.4)
 	D.neon(self, "THE CORAL BALLROOM", 822.0, SY + 10.2, -3.7, Color("ff7ad9"), 100)

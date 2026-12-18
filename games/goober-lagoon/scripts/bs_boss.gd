@@ -254,7 +254,7 @@ func _physics_process(dt: float) -> void:
 		_flash_on = want
 		for mi in _flash_meshes:
 			if is_instance_valid(mi):
-				(mi as MeshInstance3D).material_overlay = (_flash_material() if not dying else Enemy._flash_material()) if want else null
+				(mi as MeshInstance3D).material_overlay = (_flash_material() if not dying else _die_material()) if want else null
 	_clear_view(dt)
 
 
@@ -268,11 +268,28 @@ static func _flash_material() -> StandardMaterial3D:
 	return _pulse_mat
 
 
+## ART (QA7 V-12): the death blink is a 50% white wash (Enemy's 75% one turned the whole boss
+## into a solid white block that hid the heroes around it).
+static var _die_mat: StandardMaterial3D
+static func _die_material() -> StandardMaterial3D:
+	if _die_mat == null:
+		_die_mat = StandardMaterial3D.new()
+		_die_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_die_mat.albedo_color = Color(1, 1, 1, 0.5)
+		_die_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return _die_mat
+
+
 ## CLARITY: a boss body mesh that sits in front of the play plane and blocks the
 ## camera's view of a living hero goes see-through (like Kit's occluder fade).
 ## Meshes over a part that is harmful RIGHT NOW (a telegraphed attack) stay solid.
 const VIEW_FADE := 0.45      # at most 45% see-through, and only while a hero is really hidden
 var _view_fade: Dictionary = {}   # instance_id -> current transparency
+## Opt-in (QA7): nodes whose meshes also fade when a hero merely OVERLAPS them on screen
+## (bright hands heroes climb around), not only when fully hidden. Empty = old behaviour.
+var fade_overlap: Array = []
+var _ov_ids: Dictionary = {}
+var _ov_n := -1
 
 func _clear_view(dt: float) -> void:
 	if main == null or not main.has_method("living_players"):
@@ -306,6 +323,15 @@ func _clear_view(dt: float) -> void:
 		for p in parts:
 			if is_instance_valid(p) and p.alive and p.enabled and is_harmful(p):
 				hot.append((p.bs_box() as Rect2).grow(0.3))
+	if _ov_n != fade_overlap.size():
+		_ov_n = fade_overlap.size()
+		_ov_ids.clear()
+		for n in fade_overlap:
+			if n is Node and is_instance_valid(n):
+				for m2 in (n as Node).find_children("*", "MeshInstance3D", true, false):
+					_ov_ids[m2.get_instance_id()] = true
+				if n is MeshInstance3D:
+					_ov_ids[(n as Node).get_instance_id()] = true
 	for mi in _flash_meshes:
 		if not is_instance_valid(mi):
 			continue
@@ -324,6 +350,12 @@ func _clear_view(dt: float) -> void:
 					if inner.intersects_segment(cp, lk[1]) or (inner.intersects_segment(cp, lk[0]) and inner.intersects_segment(cp, lk[2])):
 						blocks = true
 						break
+				if not blocks and _ov_ids.has(id):
+					var r3 := Rect2(bb.position.x, bb.position.y, bb.size.x, bb.size.y).grow(0.4)
+					for lk in looks:
+						if r3.has_point(Vector2((lk[1] as Vector3).x, (lk[1] as Vector3).y)):
+							blocks = true
+							break
 				if blocks:
 					var r2 := Rect2(bb.position.x, bb.position.y, bb.size.x, bb.size.y)
 					var telegraph := false

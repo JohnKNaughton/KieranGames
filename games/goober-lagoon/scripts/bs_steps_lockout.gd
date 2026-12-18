@@ -157,3 +157,49 @@ static func run(t) -> void:
 	await t.wait_phys(10)
 	sh.pads.sim_connected = null
 	t.ok(main.get_tree().get_nodes_in_group("bs_brawl").is_empty() or not bool(main.brawl), "lockout: BACK leaves the brawl")
+	await _howto(t, main, sh)
+
+
+## The lobby's HOW TO PLAY card: any device opens / closes it, it never steals a join or a
+## ready, ○ closes it without leaving, and the countdown runs with it open.
+static func _howto(t, main, sh) -> void:
+	var lb = sh.get("lobby")
+	if lb == null or lb.get("help_open") == null:
+		t.ok(false, "how to play: the lobby has the card")
+		return
+	if sh.cards.visible:
+		sh.cards.hide_card()
+	sh._open_lobby(1)
+	await t.wait_phys(3)
+	t.ok(str(sh.state) == "lobby" and not bool(lb.help_open), "how to play: the lobby opens with the card closed")
+	sh.pads.press(-1, "help")
+	await t.wait_phys(3)
+	t.ok(bool(lb.help_open) and lb.joined().is_empty(), "how to play: the keyboard (H) opens it, and that joins nobody")
+	await t.shot("lobby_howto")
+	sh.pads.press(100, "ok")
+	await t.wait_phys(3)
+	var si: int = lb.slot_of_device(100)
+	t.ok(si >= 0 and bool(lb.help_open), "how to play: a pad still joins with the card up (slot %d)" % si)
+	sh.pads.press(100, "help")
+	await t.wait_phys(3)
+	t.ok(not bool(lb.help_open), "how to play: any device closes it (the pad's △)")
+	sh.pads.press(101, "help")   # a pad that never joined
+	await t.wait_phys(3)
+	t.ok(bool(lb.help_open) and lb.slot_of_device(101) == -1, "how to play: an unjoined pad opens it without joining")
+	sh.pads.press(100, "back")
+	await t.wait_phys(3)
+	t.ok(not bool(lb.help_open) and lb.slot_of_device(100) == si, "how to play: ○ closes it and the player stays joined")
+	sh.pads.press(-1, "help")
+	await t.wait_phys(3)
+	sh.pads.press(100, "ok")
+	await t.wait_phys(3)
+	t.ok(bool(lb.help_open) and bool(lb.slots[si]["ready"]) and float(lb.start_t) >= 0.0, "how to play: ready-up works with the card up and the countdown starts (%.2f)" % float(lb.start_t))
+	sh.pads.press(100, "back")   # first ○ closes the card ...
+	await t.wait_phys(3)
+	sh.pads.press(100, "back")   # ... then un-readies, then leaves
+	await t.wait_phys(3)
+	sh.pads.press(100, "back")
+	await t.wait_phys(3)
+	t.ok(lb.joined().is_empty() and float(lb.start_t) < 0.0, "how to play: ○ then un-readies and leaves as before")
+	sh._on_lobby_back()
+	await t.wait_phys(2)
