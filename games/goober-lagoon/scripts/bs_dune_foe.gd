@@ -87,6 +87,11 @@ var _chant_t := 0.0
 var _puff_t := 0.0
 
 static var _hint_f := -100000
+static var _volley_f := -100000  # harvester drones: one volley anywhere per ~1.2 s
+var _floor_y := NAN
+var _aim_at := Vector3.ZERO
+var _aim_line: MeshInstance3D
+var _aim_mat: StandardMaterial3D
 static var _bite_f := -100000   # trout: one nibble anywhere per ~0.75 s (arcade: no squad wipes)
 var _bit := false               # trout: this trout already nibbled someone this surfacing
 static var _chant_f := -100000
@@ -143,7 +148,15 @@ func _ready() -> void:
 		# fly above the sand, whatever height the wave asked for
 		var h := _ray(global_position + Vector3(0, 1, 0), global_position + Vector3(0, -30, 0), 1)
 		if not h.is_empty():
-			home.y = maxf(home.y, (h["position"] as Vector3).y + (4.0 if ai == "harvester" else 5.0))
+			var g0 := (h["position"] as Vector3).y
+			_floor_y = g0
+			home.y = maxf(home.y, g0 + (4.0 if ai == "harvester" else 5.0))
+			if ai == "harvester":
+				# low enough that an up-shot or a jump-shot reaches it, its shots come in at a
+				# readable slant instead of straight down (bot sweep b13: Beefo's drones at +9 m)
+				home.y = minf(home.y, g0 + 6.5)
+	if ai == "harvester":
+		touch_dmg = 0.0      # the scoop is harmless; the drone only hurts with its marked shots
 	_chant_t = randf_range(1.0, 3.0)
 	if ai == "thopter":
 		model.position.y = -1.1     # the pod sits in the middle of its centred hit box
@@ -164,6 +177,8 @@ func _animate(dt: float) -> void:
 			(wings[i] as Node3D).rotation.z = sin(t * 32.0) * 0.55 * (1.0 if i == 0 else -1.0)
 	elif ai == "harvester" and glow and state == "scoop":
 		glow.scale = Vector3.ONE * (1.0 + st * 1.2)
+	elif ai == "harvester" and glow and (state == "aim" or state == "fire"):
+		glow.scale = Vector3.ONE * (1.6 + 0.5 * sin(t * 30.0))
 	if shielded and _bubble:
 		_ping = maxf(0.0, _ping - dt * 4.0)
 		_pierce = maxf(0.0, _pierce - dt * 3.0)
@@ -426,13 +441,41 @@ func _ai_harvester(dt: float) -> void:
 	match state:
 		"idle", "hover":
 			state = "hover"
-			_ai_hover(dt)
-			if st > 4.5 and shots_left <= 0:
+			_drone_fly(dt)
+			if cd <= 0.0 and _in_range() and not passive and _drone_turn():
+				_start_aim()
+			elif st > 5.0:
 				state = "dip"
 				st = 0.0
+		"aim":
+			# TELEGRAPH: the drone stops, its tank glows, and a blinking aim line marks where
+			# the shots WILL go (locked at the start: step out of the line and they miss)
+			vel = vel.lerp(Vector3.ZERO, 8.0 * dt)
+			_wob = 0.4
+			_aim_show(true)
+			if st > _aim_time():
+				state = "fire"
+				st = 0.0
+				shots_left = int(spec.get("burst", 2))
+				cd = 0.0
+		"fire":
+			vel = vel.lerp(Vector3.ZERO, 8.0 * dt)
+			if cd <= 0.0 and shots_left > 0:
+				var from := muzzle()
+				shoot((_aim_at - from).normalized(), "e_ball", 0.0, from)
+				shots_left -= 1
+				cd = 0.22
+			if shots_left <= 0:
+				_aim_show(false)
+				cd = _rate() + 0.6
+				state = "hover"
+				st = 0.0
 		"dip":
+			_aim_show(false)
 			vel.x = lerpf(vel.x, 0.0, 3.0 * dt)
-			var gy := home.y - 3.0
+			var gy := home.y - 2.0
+			if not is_nan(_floor_y):
+				gy = maxf(gy, _floor_y + 3.2)    # never dips into heroes' heads
 			vel.y = lerpf(vel.y, clampf((gy - global_position.y) * 2.5, -5.0, 5.0), 4.0 * dt)
 			if st > 0.9:
 				state = "scoop"
@@ -449,7 +492,83 @@ func _ai_harvester(dt: float) -> void:
 			if st > 1.0:
 				state = "hover"
 				st = 0.0
-				cd = minf(cd, 0.3)    # a fresh bin: shoot soon after rising
+
+
+func die(from: Node = null, quiet: bool = false) -> void:
+	_aim_show(false)
+	super.die(from, quiet)
+
+
+func _aim_time() -> float:
+	return 1.0 if _easy() else 0.8
+
+
+## Only one drone volley may start anywhere per ~1.2 s, so two drones never cross-fire at once.
+func _drone_turn() -> bool:
+	var f := Engine.get_physics_frames()
+	if f - _volley_f < 72:
+		return false
+	_volley_f = f
+	return true
+
+
+func _start_aim() -> void:
+	state = "aim"
+	st = 0.0
+	_face_target()
+	var tp := _tpos()
+	_aim_at = Vector3(tp.x, tp.y - 0.2, 0)
+	_sfx("enemy_charge", center(), -4.0)
+
+
+## Hover beside the target (not straight above it: shots come in at a slant you can see).
+func _drone_fly(dt: float) -> void:
+	_face_target()
+	var side := 1.0 if (get_instance_id() % 2) == 0 else -1.0
+	var tx := _tpos().x + side * 6.0
+	var ty := home.y + sin(t * 1.7) * 0.5
+	var to := Vector3(tx, ty, 0) - global_position
+	vel.x = lerpf(vel.x, clampf(to.x, -speed, speed), 2.0 * dt)
+	vel.y = lerpf(vel.y, clampf(to.y * 1.5, -speed, speed), 2.5 * dt)
+
+
+## The aim line: a fat blinking red-orange beam from the drone to the locked spot.
+func _aim_show(on: bool) -> void:
+	if not on:
+		if _aim_line:
+			_aim_line.visible = false
+		return
+	if _aim_line == null:
+		_aim_line = MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.07
+		cm.bottom_radius = 0.07
+		cm.height = 1.0
+		cm.radial_segments = 6
+		cm.rings = 1
+		_aim_line.mesh = cm
+		_aim_mat = StandardMaterial3D.new()
+		_aim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_aim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_aim_mat.no_depth_test = true
+		_aim_mat.albedo_color = Color(1.0, 0.25, 0.1, 0.8)
+		_aim_line.material_override = _aim_mat
+		_aim_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_aim_line)
+	var a := muzzle()
+	var d := _aim_at - a
+	var l := maxf(0.5, d.length())
+	_aim_line.visible = true
+	# orient the cylinder's +Y along d
+	var y := d / l
+	var x := y.cross(Vector3.BACK)
+	if x.length() < 0.01:
+		x = Vector3.RIGHT
+	x = x.normalized()
+	var z := x.cross(y).normalized()
+	_aim_line.global_transform = Transform3D(Basis(x, y * l, z), a + d * 0.5 + Vector3(0, 0, 0.3))
+	var blink := 0.35 + 0.65 * (0.5 + 0.5 * sin(t * 30.0))
+	_aim_mat.albedo_color = Color(1.0, 0.25 + 0.4 * blink, 0.1, 0.45 + 0.45 * blink)
 
 
 ## Thopter goons: hover with a flappy bob (the wings flap via the base animate).

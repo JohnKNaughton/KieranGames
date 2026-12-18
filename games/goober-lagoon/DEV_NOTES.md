@@ -91,8 +91,16 @@ Each brief is self-contained. Include:
 - The sea chart is ONE chart that grows to fit every cell in `Game.island_names` (no North/South sheets any more; `MapView`/`MapPane`/`MapTop` in ui_widgets.gd). Stick pointer with hover names, △ "Find me", edge arrows. Other systems add chart icons via the group `"chart_marker"` + `chart_markers()` (see the comment at the top of MapView); the old `draw_chart(ci, o, cell)` hooks still work.
 - Old Rudder can carry two extras at once: the veggie sidecar (veggie_rescue_sidecar.gd, one side) and an adopted cat on deck (cats_adopt.gd, visual only, no colliders).
 
+## State on 2026-12-18: BIOSLOP wrapped up (the user: "lets get this wrapped up for good")
+- Shipped build 14, the LAST BIOSLOP build: every suite green on the first run (bs 2743/0, core alone 165/0, stress 1.90 ms, story 1735/0, side 1373/0, reset_dialog 292/0, plus the rest).
+  - What it adds over build 13:
+    - The M6 drizzle-grotto hatch pocket gives a gentle current out (`bs_m6._hatch_pocket`).
+    - Harvester drones: they hover at most 6.5 m up and to the side, give a 0.8 s aim-line warning (1.0 s on easy), fire on a locked line, and only one volley at a time (bs_dune_foe.gd).
+  - Wrap-up answers: M7 pods, hat unlocks and brawl round rules all stay as they are.
+  - Left for the user: the WRITING_NEEDED.md placeholders and the remaining optional BIOSLOP_QUESTIONS.
+
 ## State on 2026-12-17 (overnight)
-- Shipped build 13 (FINAL for now; the user is winding BIOSLOP down: "totally awesome and fun for 4 people on controllers/pc mix"). Build 12 was frozen and tested, but not shipped.
+- Shipped build 13 (commit 62aa3bb, FINAL for now; the user is winding BIOSLOP down: "totally awesome and fun for 4 people on controllers/pc mix"). Build 12 was frozen and tested, but not shipped.
   - Results: bs 2735/0 (after the high-five fix), core alone 165/0, stress 2.16 ms, story 1735/0, side 1373/0, reset_dialog 292/0, plus every other Goober suite.
   - BOTS final sweep: 54/54 CLEAR plus 2 fullruns COMPLETE, 0 softlocks, 0 errors. The one stuck spot is the old M6 grotto water step (x≈306). The A/B check showed the arcade death count is noise; jumps and fun weapons don't cause it.
   - QA8 final lockout pass: L 0. Its S-1 (party-cannon rocket jump chaining in lowgrav) is fixed: once per airtime, `fun_rj_used`. M-2 is fixed: boss/airship parts are never moved by toys.

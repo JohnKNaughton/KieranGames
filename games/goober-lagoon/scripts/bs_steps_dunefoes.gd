@@ -268,6 +268,46 @@ static func run(t) -> void:
 	_clear(main)
 	await t.wait_phys(14)
 
+	# --- harvester drone fairness: low hover, harmless scoop, a locked + marked aim, dodgeable
+	main.god = false
+	var hx2 := hero.global_position.x
+	var gy2 := _ground(main, hx2, hero.global_position.y)
+	var dr: Node3D = E.spawn("harvester_drone", Vector3(hx2 + 6.0, gy2 + 10.0, 0), {"awake": true, "parent": _host(main)})
+	await t.wait_phys(3)
+	t.ok(float(dr.home.y) <= gy2 + 6.7, "drone: hovers low enough to shoot back (home %.1f m over the sand)" % (float(dr.home.y) - gy2))
+	t.ok(float(dr.touch_dmg) == 0.0, "drone: bumping it / its scoop never hurts")
+	D._volley_f = -100000
+	dr.cd = 0.0
+	var aimed: bool = await t.wait_until(func(): return not is_instance_valid(dr) or str(dr.state) == "aim", 400)
+	t.ok(aimed and is_instance_valid(dr), "drone: it takes aim before shooting")
+	await t.wait_phys(2)
+	t.ok(is_instance_valid(dr) and dr._aim_line != null and dr._aim_line.visible, "drone: the aim line marks where the shots go")
+	var hp_d: int = int(hero.hp)
+	t.hold(0, "left", true)       # a human sees the line and steps out of it
+	var n_aim := 0
+	while is_instance_valid(dr) and str(dr.state) == "aim" and n_aim < 200:
+		await t.wait_phys(1)
+		n_aim += 1
+	t.ok(n_aim >= 40, "drone: the telegraph lasts >= 0.66 s (%d frames)" % n_aim)
+	await t.wait_phys(25)
+	t.hold(0, "left", false)
+	await t.wait_phys(80)
+	t.ok(int(hero.hp) == hp_d, "drone: stepping out of the marked line dodges the volley (hp %d -> %d)" % [hp_d, int(hero.hp)])
+	t.ok(not is_instance_valid(dr) or not dr._aim_line.visible, "drone: the aim line goes away after the volley")
+	# ...and it IS a threat: a hero who stands in the line gets hit
+	if is_instance_valid(dr):
+		hero.invuln = 0.0
+		var hp_s: int = int(hero.hp)
+		D._volley_f = -100000
+		dr.cd = 0.0
+		await t.wait_until(func(): return not is_instance_valid(dr) or str(dr.state) == "aim", 400)
+		await t.wait_until(func(): return not is_instance_valid(dr) or str(dr.state) == "hover", 200)
+		await t.wait_phys(90)
+		t.ok(int(hero.hp) < hp_s, "drone: standing in the marked line gets you hit (hp %d -> %d)" % [hp_s, int(hero.hp)])
+	main.god = true
+	_clear(main)
+	await t.wait_phys(14)
+
 	# --- worm sign: warning, then a chomp that tosses but never hurts; a hop dodges
 	main.god = false
 	var WS = load("res://scripts/bs_worm_sign.gd")

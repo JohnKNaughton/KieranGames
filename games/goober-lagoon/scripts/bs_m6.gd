@@ -670,6 +670,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_lock_cap = -1.0e9
 	_glitch_tick()
+	_hatch_pocket(delta)
 	if _lock.is_empty():
 		return
 	var until = _lock.get("until", "clear")
@@ -691,3 +692,48 @@ func _physics_process(delta: float) -> void:
 func _art_dress() -> void:
 	for s in SECTIONS:
 		Kit.Art.dress(self, float(s[0]), float(s[1]), String(s[2]), 1.0)
+
+
+# ------------------------------------------------------------------ drizzle grotto hatch pocket
+## Build 13 bots + plain inputs (mash ✕ while holding →): a swimmer who drops out of Mrs. Drizzle's
+## floor hatch floats back up into the hole as the lid shuts and gets pinned between the lid and
+## the room's right wall (x 307). A ramp or lip can't go under the hatch (it's the room's only
+## exit), so anyone lingering in that pocket gets a gentle current down and to the right.
+var _pocket_t := {}     # player instance id -> seconds spent in the pocket
+var _pocket_push := {}  # player instance id -> seconds of push left
+var _pocket_rect := Rect2()
+var _pocket_look := 0.0
+
+func _hatch_pocket(delta: float) -> void:
+	if _pocket_rect.size.x <= 0.0:
+		_pocket_look -= delta
+		if _pocket_look > 0.0:
+			return
+		_pocket_look = 1.0    # the grotto may be placed a little after begin: look once a second
+		for gn in get_tree().get_nodes_in_group("bs_grotto"):
+			var hr = gn.get("hatch_rect")
+			if hr is Rect2 and (hr as Rect2).size.x > 0.0 and absf((hr as Rect2).position.x - 305.4) < 6.0:
+				var h: Rect2 = hr
+				# feet from 2.2 m under the lid up to just under it (never the room floor above the
+				# lid, where visitors stand), a little past both ends
+				_pocket_rect = Rect2(h.position.x - 0.3, h.position.y - 2.2, h.size.x + 0.7, 2.3)
+		if _pocket_rect.size.x <= 0.0:
+			return
+	if not main.has_method("living_players"):
+		return
+	for p in main.living_players():
+		if not (p is CharacterBody3D) or p.get("in_vehicle") != null:
+			continue
+		var id: int = (p as Object).get_instance_id()
+		var pos: Vector3 = (p as Node3D).global_position
+		if float(_pocket_push.get(id, 0.0)) > 0.0:
+			_pocket_push[id] = float(_pocket_push[id]) - delta
+			(p as CharacterBody3D).velocity = Vector3(4.5, -6.0, 0.0)
+			continue
+		if _pocket_rect.has_point(Vector2(pos.x, pos.y)):
+			_pocket_t[id] = float(_pocket_t.get(id, 0.0)) + delta
+			if float(_pocket_t[id]) > 0.6:
+				_pocket_t[id] = 0.0
+				_pocket_push[id] = 0.5
+		else:
+			_pocket_t.erase(id)
