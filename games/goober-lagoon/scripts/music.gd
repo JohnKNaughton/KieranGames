@@ -71,6 +71,7 @@ var _t_sine := PackedFloat32Array()
 var _t_saw := PackedFloat32Array()
 var _t_reed := PackedFloat32Array()
 var _t_flute := PackedFloat32Array()
+var _t_pan := PackedFloat32Array()
 var _t_bass := PackedFloat32Array()
 
 var _streams := {}             # name -> AudioStreamWAV
@@ -166,7 +167,7 @@ func register_theme(name: String, song: Dictionary = {}, island_kind: String = "
 	if island_kind != "":
 		_kind_theme[island_kind] = [name, radius, at_night]
 	if not _streams.has(name) and not _tasks.has(name):
-		_tasks[name] = WorkerThreadPool.add_task(_render_job.bind(name), false, "music " + name)
+		_tasks[name] = WorkerThreadPool.add_task(_render_job.bind(name), true, "music " + name)
 
 
 ## Seconds into the current track's loop (for lyric / light sync), -1 if nothing plays.
@@ -797,6 +798,7 @@ func _build_tables() -> void:
 	_t_saw = _table([1.0, 0.5, 0.333, 0.25, 0.2, 0.166, 0.142, 0.125, 0.09, 0.07])
 	_t_reed = _table([1.0, 0.12, 0.55, 0.1, 0.35, 0.06, 0.22, 0.04, 0.14])
 	_t_flute = _table([1.0, 0.2, 0.07, 0.02])
+	_t_pan = _table([1.0, 0.07, 0.32, 0.04, 0.13, 0.02, 0.05])
 	_t_bass = _table([1.0, 0.45, 0.2, 0.1, 0.05])
 
 
@@ -836,6 +838,11 @@ func _note(inst: String, m: int, dur: float, p: Dictionary, rng: RandomNumberGen
 			var s := _wt(_t_flute, f, dur, [1.0], 0.006, 5.4, 0.18, _o(atk, 0.05), _o(rel, 0.14), _o(br, 0.6), 1.0, 0.0, rng)
 			_breath(s, dur, 0.07, rng)
 			return s
+		"panflute":
+			# Hollow Andean bamboo zampona / panpipe: warm woody odd harmonics + rich breathy chiff + singing vibrato
+			var pf := _wt(_t_pan, f, dur, [1.0], 0.008, 5.5, 0.10, _o(atk, 0.022), _o(rel, 0.16), _o(br, 0.56), 1.0, 0.0, rng)
+			_breath(pf, dur, 0.22, rng)
+			return pf
 		"accordion":
 			return _wt(_t_reed, f, dur, [0.993, 1.0, 1.007], 0.0, 1.0, 0.0, _o(atk, 0.025), _o(rel, 0.08), _o(br, 0.45), 1.0, 0.0, rng)
 		"eerie":
@@ -850,6 +857,12 @@ func _note(inst: String, m: int, dur: float, p: Dictionary, rng: RandomNumberGen
 			return _ks(f, minf(dur + 1.6, 3.0), 2.6 * clampf(220.0 / f, 0.4, 1.5), _o(br, 0.55), rng)
 		"guitar":
 			return _ks(f, minf(dur + 0.2, 1.8), 1.4, _o(br, 0.75), rng)
+		"nylon":
+			# Crisp sunlit Spanish/Andean nylon-string acoustic guitar
+			return _ks(f, minf(dur + 0.30, 1.35), 0.92, _o(br, 0.72), rng)
+		"charango":
+			# Bright high-strung Andean charango / mandolin shimmer
+			return _ks(f, minf(dur + 0.22, 1.0), 0.78, _o(br, 0.80), rng)
 		"pizz":
 			return _ks(f, 0.45, 0.35, _o(br, 0.4), rng)
 		"musicbox":
@@ -1084,6 +1097,26 @@ func _drum(ch: String, rng: RandomNumberGenerator) -> PackedFloat32Array:
 			return ts
 		"w":
 			return _bell(980.0, 0.18, [1.0, 1.0, 0.04, 2.6, 0.4, 0.02])
+		"a":  # crisp Spanish/Andean wooden castanet double-clack
+			var c1 := _bell(1480.0, 0.10, [1.0, 1.15, 0.020, 1.56, 0.85, 0.015, 2.35, 0.45, 0.011])
+			var c2 := _bell(1680.0, 0.08, [1.0, 0.90, 0.016, 1.62, 0.60, 0.012])
+			var off := int(0.024 * SR)
+			for i in mini(c2.size(), c1.size() - off):
+				c1[off + i] += c2[i] * 0.80
+			return c1
+		"p":  # crisp flamenco palmas group handclap (punchy layered mid-high snap!)
+			var ps := _noise_hit(0.14, 0.038, 0.55, 0.82, rng, 0.001)
+			var p2 := _noise_hit(0.11, 0.032, 0.62, 0.85, rng, 0.001)
+			var o1 := int(0.012 * SR)
+			var o2 := int(0.023 * SR)
+			for i in ps.size():
+				var v := ps[i] * 1.45
+				if i >= o1 and i - o1 < p2.size():
+					v += p2[i - o1] * 1.05
+				if i >= o2 and i - o2 < p2.size():
+					v += p2[i - o2] * 0.85
+				ps[i] = clampf(v, -1.0, 1.0)
+			return ps
 		"c":
 			var cs := _noise_hit(2.2, 0.7, 0.97, 0.6, rng)
 			for i in cs.size():

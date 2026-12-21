@@ -672,16 +672,50 @@ func _register_thermals_and_music(center: Vector3) -> void:
 	# Massive rising updraft thermal from Windmere up toward Cloudperch + perimeter sky-geyser!
 	Glider.add_thermal(Vector2(center.x + 58.0, center.z + 18.0), 34.0, 9.5, SKY_Y + 65.0)
 	Glider.add_thermal(Vector2(center.x - 52.0, center.z - 22.0), 28.0, 8.0, SKY_Y + 55.0)
-	# Register breezy, joyful sky-waltz music theme when up at Cloudperch!
+	# Register windswept Andean/flamenco sky-island theme (Dragon Roost Island spirit!):
+	# Warm mid-register breathy bamboo panflute, upfront driving Spanish nylon acoustic guitars,
+	# shimmering charango, lyrical folk fiddle, crisp flamenco palmas handclaps, wooden castanets & cajon!
 	if Music and Music.has_method("register_theme"):
+		var INTRO_GTR := "A4:0.5 E5:0.5 A5:0.5 E5:0.5 C5:0.5 E5:0.5 A5:0.5 E5:0.5 | G4:0.5 D5:0.5 G5:0.5 D5:0.5 B4:0.5 D5:0.5 G5:0.5 D5:0.5 | F4:0.5 C5:0.5 F5:0.5 C5:0.5 A4:0.5 C5:0.5 F5:0.5 C5:0.5 | G4:0.5 B4:0.5 D5:0.5 G5:0.5 B5:0.5 A5:0.5 G5:0.5 E5:0.5"
+		var A1 := "A4:0.5 C5:0.5 E5:1.0! D5:0.5 C5:0.5 B4:0.5 A4:0.5 | B4:1.0! G4:0.5 B4:0.5 D5:1.0 C5:0.5 B4:0.5 | A4:0.5 C5:0.5 F5:1.0! E5:0.5 D5:0.5 C5:0.5 A4:0.5 | B4:0.5 C5:0.25 B4:0.25 A4:0.5 G4:1.5 E4:0.5 G4:0.5 | A4:0.5 C5:0.5 E5:1.5! G5:0.5 E5:0.5 D5:0.5 | D5:1.0 B4:0.5 G4:0.5 B4:0.5 D5:0.5 C5:0.5 B4:0.5 | A4:0.5 C5:0.5 B4:0.5 A4:0.5 B4:0.5 D5:0.5 C5:0.5 B4:0.5 | A4:2.5 -:0.5 E5:0.5 G5:0.5"
+		var A2 := "A5:1.0! E5:0.5 A5:0.5 G5:0.5 E5:0.5 D5:0.5 C5:0.5 | D5:1.0! B4:0.5 D5:0.5 G5:1.0 E5:0.5 D5:0.5 | C5:0.5 E5:0.5 A5:1.0! G5:0.5 F5:0.5 E5:0.5 C5:0.5 | G5:1.5! E5:0.5 C5:1.0 E5:0.5 G5:0.5 | A5:1.0! G5:0.5 F5:0.5 D5:1.0 F5:0.5 E5:0.5 | E5:0.5 D5:0.25 E5:0.25 D5:0.5 C5:0.5 A4:1.0 C5:1.0 | B4:0.5 E5:0.5 G#5:1.0! E5:0.5 D5:0.5 C5:0.5 B4:0.5 | A4:2.5 -:0.5 C5:0.5 E5:0.5"
+		var B := "F5:1.5! E5:0.5 C5:1.0 A4:0.5 C5:0.5 | G5:1.5! E5:0.5 D5:1.0 B4:0.5 D5:0.5 | A5:1.5! G5:0.5 E5:1.0 C5:0.5 E5:0.5 | G5:1.5! E5:0.5 D5:1.5 B4:0.5 | F5:1.0 E5:0.5 D5:0.5 A4:1.0 D5:0.5 C5:0.5 | G5:1.0 E5:0.5 B4:0.5 E5:1.5! G5:0.5 | A5:0.5 G5:0.5 F5:0.5 A5:0.5 B5:0.5 A5:0.5 G5:0.5 B5:0.5 | B5:1.5! G#5:0.5 E5:1.0 B4:0.5 E5:0.5"
+		var A3 := "A5:0.5 G5:0.5 E5:0.5 C5:0.5 E5:0.5 G5:0.5 A5:1.0! | G5:1.0 D5:0.5 B4:0.5 D5:0.5 G5:0.5 E5:0.5 D5:0.5 | C5:0.5 F5:0.5 A5:1.0! G5:0.5 F5:0.5 E5:0.5 C5:0.5 | D5:0.5 E5:0.25 D5:0.25 C5:0.5 B4:1.0 D5:0.5 G5:0.5 E5:0.5 | F5:1.0! E5:0.5 C5:0.5 A4:1.0 C5:0.5 F5:0.5 | G5:1.0! E5:0.5 D5:0.5 B4:1.0 D5:0.5 G5:0.5 | B4:0.5 E5:0.5 G#5:0.5 B5:0.5 G#5:0.5 B5:0.5 G#5:1.0! | A5:2.0 -:2.0"
+		var H_A2 := "E5:1.0 C5:0.5 E5:0.5 E5:0.5 C5:0.5 B4:0.5 A4:0.5 | B4:1.0 G4:0.5 B4:0.5 D5:1.0 C5:0.5 B4:0.5 | A4:0.5 C5:0.5 F5:1.0 E5:0.5 D5:0.5 C5:0.5 A4:0.5 | E5:1.5 C5:0.5 G4:1.0 C5:0.5 E5:0.5 | F5:1.0 E5:0.5 D5:0.5 A4:1.0 D5:0.5 C5:0.5 | C5:1.0 B4:0.5 A4:0.5 E4:1.0 A4:1.0 | G#4:0.5 B4:0.5 E5:1.0 B4:0.5 A4:0.5 G#4:0.5 E4:0.5 | E4:2.5 -:1.5"
+		var H_B := "C5:1.5 C5:0.5 A4:1.0 F4:0.5 A4:0.5 | D5:1.5 B4:0.5 B4:1.0 G4:0.5 B4:0.5 | E5:1.5 E5:0.5 C5:1.0 G4:0.5 C5:0.5 | D5:1.5 B4:0.5 B4:1.5 G4:0.5 | D5:1.0 C5:0.5 A4:0.5 F4:1.0 A4:0.5 A4:0.5 | E5:1.0 B4:0.5 G4:0.5 B4:1.5 E5:0.5 | F5:0.5 E5:0.5 C5:0.5 F5:0.5 G5:0.5 F5:0.5 D5:0.5 G5:0.5 | G#5:1.5 E5:0.5 B4:1.0 G#4:0.5 B4:0.5"
+		var H_A3 := "E5:0.5 E5:0.5 C5:0.5 A4:0.5 C5:0.5 E5:0.5 E5:1.0 | D5:1.0 B4:0.5 G4:0.5 B4:0.5 D5:0.5 C5:0.5 B4:0.5 | A4:0.5 C5:0.5 F5:1.0 E5:0.5 D5:0.5 C5:0.5 A4:0.5 | B4:1.0 A4:0.5 G4:1.0 B4:0.5 D5:0.5 B4:0.5 | C5:1.0 C5:0.5 A4:0.5 F4:1.0 A4:0.5 C5:0.5 | D5:1.0 B4:0.5 B4:0.5 G4:1.0 B4:0.5 D5:0.5 | G#4:0.5 B4:0.5 E5:0.5 G#5:0.5 E5:0.5 G#5:0.5 E5:1.0 | E5:2.0 -:2.0"
 		Music.register_theme("cloudperch", {
-			"bpm": 126,
-			"bpb": 3,
-			"chords": "C F G C Am Dm G C",
+			"bpm": 120,
+			"bpb": 4,
+			"echo": 0.22,
+			"chords": "Am G F G | Am G F G Am G F:2 G:2 Am | Am G F C Dm Am E7 Am | F G C G/B Dm Em F:2 G:2 E7 | Am G F G F G E7 Am",
 			"parts": [
-				{"inst": "glock", "vol": 0.34, "notes": "C5:1 E5 G5 A5:2 G5:1 B5:1 A5 G5 E5:2 C5:1 A5:1 G5 E5 F5:2 D5:1 G5:1 A5 B5 C6:3"},
-				{"inst": "flute", "vol": 0.42, "notes": "G5:2 E5:1 F5:2 A5:1 G5:2 B5:1 C6:3 C6:2 A5:1 D6:2 F5:1 B5:2 G5:1 C6:3"},
-				{"inst": "bass", "vol": 0.26, "notes": "C3:3 F3:3 G3:3 C3:3 A2:3 D3:3 G2:3 C3:3"},
+				# Warm, breathy Andean bamboo panflute lead in rich tenor-alto range (A4..A5)!
+				{"inst": "panflute", "vol": 0.50, "notes": "-:16 " + A1 + " " + A2 + " " + B + " " + A3},
+				# Front-and-center Spanish nylon acoustic guitar intro & rhythmic picking!
+				{"inst": "nylon", "vol": 0.66, "pan": 0.34, "notes": INTRO_GTR + " -:128"},
+				# Driving flamenco / island syncopated nylon guitar strumming across all 36 bars!
+				{"inst": "nylon", "vol": 0.72, "pan": -0.40, "seq": "0:0.5 c:0.5! -:0.5 c:0.5 0:0.5 c:0.5! c:0.5 -:0.5", "low": 45},
+				# Bright nimble nylon counter-arpeggio shimmering on right channel
+				{"inst": "nylon", "vol": 0.40, "pan": 0.42, "seq": "0:0.25 1 2 3 2 1 2 3", "low": 57, "bars": [[4, 36]]},
+				# High Andean charango offbeat sparkles (A2, Bridge, Climax)
+				{"inst": "charango", "vol": 0.36, "pan": 0.48, "seq": "-:0.5 2:0.5 3:0.5 -:0.5 4:0.5 3:0.5 2:0.5 1:0.5", "low": 64, "bars": [[12, 36]]},
+				# Lyrical folk fiddle harmonizing warmly a 3rd/6th below the panflute!
+				{"inst": "fiddle", "vol": 0.22, "pan": -0.34, "notes": "-:48 " + H_A2 + " " + H_B + " " + H_A3},
+				# Subtle soaring strings swelling behind the Bridge & Climax
+				{"inst": "strings", "vol": 0.11, "pan": 0.30, "seq": "c*", "low": 57, "attack": 0.25, "bars": [[20, 35]]},
+				# Syncopated acoustic folk bass groove
+				{"inst": "bass", "vol": 0.52, "seq": "0:1.5 2:1.5 0:1", "low": 33},
+				# ICONIC crisp flamenco palmas handclaps (right up front from bar 0!)
+				{"kit": "....P......pp...", "step": 0.25, "vol": 0.74, "pan": -0.26},
+				# Crisp Spanish/Andean wooden castanet snaps!
+				{"kit": "..a...a...a..aa.", "step": 0.25, "vol": 0.58, "pan": 0.32},
+				# Warm cajon / folk hand-drum groove
+				{"kit": "k.....k.k..k....", "step": 0.25, "vol": 0.44},
+				# Driving 16th-note windswept shaker
+				{"kit": "h.h.h.h.h.h.h.h.", "step": 0.25, "vol": 0.24, "pan": 0.44},
+				# Festive tambourine shimmer kicking in on A2, Bridge & Climax
+				{"kit": "....t.......t...", "step": 0.25, "vol": 0.32, "pan": -0.44, "bars": [[12, 36]]},
 			],
 		})
 
@@ -729,9 +763,10 @@ func _process(delta: float) -> void:
 				var sa := t * 0.72 + ph
 				h.position = Vector3(4.0 + cos(sa) * rr, 1.55, -2.0 + sin(sa) * rr)
 				h.rotation.y = atan2(-sin(sa), cos(sa))
-	# Trigger cheerful Cloudperch sky music while visiting high above Windmere!
+	# Trigger Dragon Roost-inspired Cloudperch sky music while approaching or visiting high above Windmere!
+	var near_music: bool = p != null and is_instance_valid(p) and (p as Node3D).global_position.distance_to(global_position) < 215.0 and p.global_position.y > SKY_Y - 58.0
 	if Music:
-		if near_sky and p.global_position.y > SKY_Y - 35.0:
+		if near_music:
 			if Music.force_track == "" and Music.is_ready("cloudperch"):
 				Music.force_track = "cloudperch"
 		elif Music.force_track == "cloudperch":
