@@ -34,6 +34,7 @@ var ai_planes: Array = []          # [Node3D, radius, height, speed, phase, prop
 var bird_actors: Array = []        # [Node3D, wing_l, wing_r, phase, runner_r]
 var quests_node: Node = null
 var flotilla_node: Node = null
+var zipline_node: Node = null
 
 
 func _ready() -> void:
@@ -63,6 +64,11 @@ func _ready() -> void:
 	var FlotScript = load("res://scripts/sky_flotilla.gd")
 	flotilla_node = FlotScript.new()
 	Game.main.add_child(flotilla_node)
+
+	# Attach Windmere <-> Cloudperch Sky-Zip Express (giant twin cables + ambient zooming NPCs!)
+	var ZipScript = load("res://scripts/sky_zipline.gd")
+	zipline_node = ZipScript.new()
+	Game.main.add_child(zipline_node)
 
 
 func chart_markers() -> Array:

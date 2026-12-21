@@ -30,7 +30,7 @@ const FAR_SCRIPTS := [
 	"falldudes_map", "falldudes_dude", "falldudes_bot", "falldudes_suit", "falldudes_sfx", "falldudes_weapons", "falldudes_hud", "falldudes_mode", "falldudes_island",
 	"cats_data", "cats_model", "cats_sfx", "cats_desert", "cats_adopt", "cats_island",
 	"northfront_field", "northfront", "naval_encounters", "leviathan_edge", "living_world",
-	"sky_flotilla", "sky_quests", "sky_island",
+	"sky_flotilla", "sky_quests", "sky_zipline", "sky_island",
 ]
 
 const SAND := Color("f2dc9b")
