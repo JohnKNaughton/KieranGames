@@ -2393,8 +2393,8 @@ func _build_title() -> void:
 	_anchor(title_prompt, 0.5, 1, -500, -250, 1000, 50)
 	title.add_child(title_prompt)
 	title_menu = VBoxContainer.new()
-	title_menu.add_theme_constant_override("separation", 6)
-	_anchor(title_menu, 0.5, 1, -320, -420, 640, 340)
+	title_menu.add_theme_constant_override("separation", 4)
+	_anchor(title_menu, 0.5, 1, -320, -456, 640, 388)
 	title.add_child(title_menu)
 	title_footer = W.GlyphRow.new()
 	# clicking the footer ("Back") backs out of Settings / Credits / Start over? with a mouse
@@ -2595,7 +2595,7 @@ func _title_main() -> void:
 		title_entries.append("runs")
 		if first:
 			title_idx = 1   # a returning player lands on Load Runs
-	title_entries.append_array(["johnbox", "bioslop", "settings", "credits", "quit"])
+	title_entries.append_array(["johnbox", "bioslop", "shard", "settings", "credits", "quit"])
 	title_idx = clampi(title_idx, 0, title_entries.size() - 1)
 	_draw_title()
 	_title_footer()
@@ -2607,7 +2607,7 @@ func _draw_title() -> void:
 	title_menu.visible = true
 	for c in title_menu.get_children():
 		c.queue_free()
-	var names := {"new": "Start new Goober Lagoon adventure", "runs": "Load Runs", "johnbox": "JohnBOX Games", "bioslop": "BIOSLOP", "back": "Back", "settings": "Settings", "credits": "Credits", "quit": "Quit",
+	var names := {"new": "Start new Goober Lagoon adventure", "runs": "Load Runs", "johnbox": "JohnBOX Games", "bioslop": "BIOSLOP", "shard": "Shard of Eternity", "back": "Back", "settings": "Settings", "credits": "Credits", "quit": "Quit",
 		"yes_new": "Start a new adventure", "no_new": "Go back"}
 	if title_state == "confirm_new" or title_state == "runs":
 		var q := _label("Pick a run" if title_state == "runs" else "Your oldest listed run will drop off Load Runs.", 22, UI.GOLD_SOFT, 6)
@@ -2618,9 +2618,9 @@ func _draw_title() -> void:
 		var row := W.ListRow.new()
 		row.text = str(names.get(title_entries[i], title_entries[i]))
 		row.centered = true
-		row.fs = 30
+		row.fs = 28
 		row.selected = i == title_idx
-		row.custom_minimum_size = Vector2(640, 50)
+		row.custom_minimum_size = Vector2(640, 44)
 		if str(title_entries[i]).begins_with("run:"):
 			var run: Dictionary = title_runs[int(str(title_entries[i]).substr(4))]
 			row.text = _run_when(int(run["time"]))
@@ -2751,6 +2751,9 @@ func _title_activate() -> void:
 		"bioslop":   # BIOSLOP, the co-op run-and-gun (its own scene; it changes back to main.tscn when done)
 			if ResourceLoader.exists("res://scenes/bioslop.tscn"):
 				get_tree().change_scene_to_file("res://scenes/bioslop.tscn")
+		"shard":     # Shard of Eternity, dark-fantasy 3D adventure teaser (returns to main.tscn when done)
+			if ResourceLoader.exists("res://scenes/shard_of_eternity.tscn"):
+				get_tree().change_scene_to_file("res://scenes/shard_of_eternity.tscn")
 		"new":
 			if title_runs.size() >= 3:
 				title_state = "confirm_new"
