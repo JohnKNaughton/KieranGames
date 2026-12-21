@@ -364,7 +364,7 @@ func are_all_party_chapters_ready() -> bool:
 	return cnt >= 5
 
 
-## Play a spoken era-accented NPC voice clip from user://soe_voices/<clip_id>.mp3!
+## Play a spoken era-accented NPC voice clip from res://assets/soe_voices/<clip_id>.mp3 (or user:// fallback)!
 ## Plays cleanly on SOE_Voice bus (ducks music automatically, respects mute & --audio-driver Dummy!).
 func play_voice(clip_id: String, vol: float = 1.08, pitch: float = 1.0) -> bool:
 	if clip_id == "" or _voice_player == null or not is_instance_valid(_voice_player):
@@ -422,17 +422,27 @@ func is_any_bark_playing() -> bool:
 	return false
 
 
+func _resolve_voice_path(clip_id: String) -> String:
+	var bundled := "res://assets/soe_voices/%s.mp3" % clip_id
+	if FileAccess.file_exists(bundled):
+		return bundled
+	var user_p := "user://soe_voices/%s.mp3" % clip_id
+	if FileAccess.file_exists(user_p):
+		return user_p
+	return ""
+
+
 func has_voice_clip(clip_id: String) -> bool:
 	if _voice_cache.has(clip_id):
 		return true
-	return FileAccess.file_exists("user://soe_voices/%s.mp3" % clip_id)
+	return _resolve_voice_path(clip_id) != ""
 
 
 func _load_voice_stream(clip_id: String) -> AudioStream:
 	if _voice_cache.has(clip_id):
 		return _voice_cache[clip_id]
-	var path := "user://soe_voices/%s.mp3" % clip_id
-	if not FileAccess.file_exists(path):
+	var path := _resolve_voice_path(clip_id)
+	if path == "":
 		return null
 	var bytes := FileAccess.get_file_as_bytes(path)
 	if bytes.size() < 64:

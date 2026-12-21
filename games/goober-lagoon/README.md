@@ -4,7 +4,7 @@ A toon-shaded sailing adventure in the spirit of Wind Waker, made by Kieran and 
 Wren sails Old Rudder, a grumpy talking boat with a carved seal figurehead, across a sea of islands to rescue her brother Rook. A second, southern sea holds party islands: Pikpik Island, Monkeysphere Island and Fall Dudes.
 The title screen also includes JohnBOX Games, BIOSLOP, and Shard of Eternity (a 5-realm dark-fantasy 3D action-adventure with puzzles, side-quest dungeons, voiced characters, and handcrafted Blender `.glb` assets in `assets/soe/`).
 
-Goober Lagoon itself is built from code (`scripts/`); Shard of Eternity loads its runtime `.glb` meshes from `assets/soe/`.
+Goober Lagoon itself is built from code (`scripts/`); Shard of Eternity loads its runtime `.glb` meshes from `assets/soe/` and its bundled character/boss voices from `assets/soe_voices/`.
 
 ## Run it
 1. Install [Godot 4.6](https://godotengine.org/download).

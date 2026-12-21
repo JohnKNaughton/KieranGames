@@ -190,7 +190,7 @@ func _run() -> void:
 	ok(bool(m.state.flags.get("mirrors_solved", false)) and m.state.has_item("tide_crystal"), "soe: Ch. II Moon-Mirror Pool solves & awards Crystal of Tides")
 	# Verify Era-Accented Voice Clips, Proximity Greeting & Interactive Spoken Dialogue Options!
 	var voices_ok: bool = bool(m.audio.call("has_voice_clip", "aldric_ch1_greet")) and bool(m.audio.call("has_voice_clip", "corvus_greet")) and bool(m.audio.call("has_voice_clip", "borin_greet")) and bool(m.audio.call("has_voice_clip", "lyra_greet")) and bool(m.audio.call("has_voice_clip", "aldric_ch5_greet"))
-	ok(voices_ok, "soe: era-accented neural voice clips exist in user://soe_voices/ for all 5 realms")
+	ok(voices_ok, "soe: era-accented neural voice clips exist in res://assets/soe_voices/ for all 5 realms")
 	await _frames(26)  # Allow Ch. II proximity greeting check (0.35s) to trigger Corvus's Irish hail!
 	ok(bool(m.audio.call("is_voice_playing")), "soe: Ferryman Corvus proximity greeting plays out loud")
 	# Interact with Ferryman Corvus to open interactive spoken dialogue options!
@@ -331,7 +331,7 @@ func _run() -> void:
 		for ph in ["aggro", "parry", "defeat"]:
 			if not bool(m.audio.call("has_voice_clip", "boss_%s_%s" % [bid, ph])):
 				all_boss_voices = false
-	ok(all_boss_voices, "soe: all 45 boss voice clips (15 bosses x aggro/parry/defeat) present in user://soe_voices/")
+	ok(all_boss_voices, "soe: all 45 boss voice clips (15 bosses x aggro/parry/defeat) present in res://assets/soe_voices/")
 	if kaelen_node != null:
 		m.audio.call("stop_voice")
 		kaelen_node.call("_trigger_boss_voice", "aggro")
