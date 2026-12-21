@@ -65,6 +65,7 @@ var boat_ref: Node3D
 var riding: Node3D = null       # the horse Wren is riding (horse.gd drives it)
 var plane_ref: Node3D = null    # Barnaby's WW1 biplane (sky_biplane.gd drives it)
 var zip_ref: Node3D = null      # Windmere <-> Cloudperch Sky-Zip Express (sky_zipline.gd drives it)
+var vehicle_ref: Node3D = null  # Submarine, Jet-Ski, Giant Rubber Ducky, Human Cannon (drive_player)
 var aiming := false
 var telescope := false
 var swimming := false
@@ -272,6 +273,11 @@ func _physics_process(delta: float) -> void:
 			zip_ref.call("drive_player", self, delta)
 			return
 		zip_ref = null
+	if vehicle_ref != null:
+		if is_instance_valid(vehicle_ref):
+			vehicle_ref.call("drive_player", self, delta)
+			return
+		vehicle_ref = null
 	if pik != null:
 		pik.drive(self, delta)       # Pikpik Island: its own controls
 		return
@@ -473,7 +479,7 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 
 ## Push into a steep wall (briefly on the ground, at once in the air) to grab it.
 func _try_grab(dir: Vector3, delta: float) -> void:
-	if climb_cd > 0.0 or aiming or telescope or lock_target or in_boat or riding != null or plane_ref != null or zip_ref != null:
+	if climb_cd > 0.0 or aiming or telescope or lock_target or in_boat or riding != null or plane_ref != null or zip_ref != null or vehicle_ref != null:
 		climb_push = 0.0
 		return
 	if Game.exhausted or Game.stamina < 4.0 or dir.length() < 0.3 or not is_on_wall():

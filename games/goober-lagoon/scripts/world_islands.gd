@@ -31,6 +31,7 @@ const FAR_SCRIPTS := [
 	"cats_data", "cats_model", "cats_sfx", "cats_desert", "cats_adopt", "cats_island",
 	"northfront_field", "northfront", "naval_encounters", "leviathan_edge", "living_world",
 	"sky_flotilla", "sky_quests", "sky_zipline", "sky_island",
+	"sky_whale", "sub_lagoon", "sky_chaos", "goober_gp",
 ]
 
 const SAND := Color("f2dc9b")
@@ -94,6 +95,10 @@ var pikpik_isle    # pikpik_island.gd (Pikpik Island, cell 0,5)
 var falldudes_isle   # falldudes_island.gd (Fall Dudes, southern cell 0,6)
 var cats_isle   # cats_island.gd (Cats of various sizes, southern cell 1,6)
 var sky_island  # sky_island.gd (Cloudperch Sky Market high above Windmere)
+var sky_whale   # sky_whale.gd (Roaming Giant Flying Sky Whale)
+var sub_lagoon  # sub_lagoon.gd (Yellow Submarine & Sunken Reef)
+var sky_chaos   # sky_chaos.gd (Baron von Honk, Human Cannons, Bounce Mushrooms & Giant Ducky)
+var goober_gp   # goober_gp.gd (Goober Grand Prix Jet-Ski Stunt Circuit)
 var north_front    # northfront.gd (the secret northern row, cells 1..3,-1)
 var last_boat_cell := Vector2i(-9, -9)
 var isle_nodes: Array = []   # [name, node, radius] of the generic small islands (debug views)
@@ -251,6 +256,7 @@ func _boot_steps() -> Array:
 		s.append(["north_front %d" % (i + 1), _st_north_front_part.bind(i + 1), false])
 	s.append(["isle_extras", _st_extras, false])
 	s.append(["Cloudperch Sky Market", _st_sky_island, false])
+	s.append(["Sky Whale & Sunken Reef", _st_expansions, false])
 	s.append(["signs", _st_signs, false])
 	return s
 
@@ -426,6 +432,17 @@ func _st_extras() -> void:
 func _st_sky_island() -> void:
 	sky_island = load("res://scripts/sky_island.gd").new()
 	add_child(sky_island)
+
+
+func _st_expansions() -> void:
+	sky_whale = load("res://scripts/sky_whale.gd").new()
+	add_child(sky_whale)
+	sub_lagoon = load("res://scripts/sub_lagoon.gd").new()
+	add_child(sub_lagoon)
+	sky_chaos = load("res://scripts/sky_chaos.gd").new()
+	add_child(sky_chaos)
+	goober_gp = load("res://scripts/goober_gp.gd").new()
+	add_child(goober_gp)
 
 
 func _st_signs() -> void:

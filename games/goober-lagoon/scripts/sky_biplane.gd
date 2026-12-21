@@ -1194,6 +1194,37 @@ func _fire_guns() -> void:
 		bullets.append({"node": b, "pos": sp, "vel": aim_dir * (185.0 + speed), "life": 1.65})
 
 
+## Co-op wing-gunner attack: P2-P8 lob glowing water balloons & fireworks off the wings!
+func fire_coop_balloon(from_pos: Vector3, col: Color) -> void:
+	_play_sfx("gun", 0.16, -9.0)
+	var aim_dir := craft_root.global_basis.z.normalized()
+	var best_t: Node3D = null
+	var best_score := 0.85
+	for t in get_tree().get_nodes_in_group("sky_target"):
+		if not is_instance_valid(t) or not (t is Node3D) or not (t as Node3D).visible:
+			continue
+		if t.get("destroyed") == true:
+			continue
+		var tp: Vector3 = (t as Node3D).global_position
+		var to := tp - from_pos
+		var d := to.length()
+		if d < 4.0 or d > 260.0:
+			continue
+		var dot := (to / d).dot(aim_dir)
+		if dot > best_score:
+			best_score = dot
+			best_t = t as Node3D
+	if best_t != null:
+		aim_dir = (best_t.global_position - from_pos).normalized()
+	var b := MeshInstance3D.new()
+	b.mesh = Toon.sphere_mesh(0.45, -1.0, 8, 6)
+	b.material_override = Toon.mat(col.lightened(0.25), false, 2.4)
+	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bullets_root.add_child(b)
+	b.global_position = from_pos
+	bullets.append({"node": b, "pos": from_pos, "vel": aim_dir * (145.0 + speed), "life": 1.9})
+
+
 func _tick_bullets(delta: float) -> void:
 	if bullets.is_empty():
 		return

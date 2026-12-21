@@ -694,7 +694,8 @@ func _finish_up_into_glider(p: CharacterBody3D, inward: Vector3) -> void:
 	for h in get_tree().get_nodes_in_group("coop_helper"):
 		if is_instance_valid(h) and h.has_method("eject_from_plane"):
 			var off := Vector3(randf_range(-3.0, 3.0), randf_range(-1.0, 1.5), randf_range(-3.0, 3.0))
-			h.call("eject_from_plane", p.global_position + off, inward * 16.0 + Vector3(0, 3.5, 0))
+			(h as Node3D).global_position = p.global_position + off
+			h.call("eject_from_plane", inward, 16.0)
 	Game.hud.toast("WHEEEE!! Parachute/glide down anywhere on Cloudperch Sky Market!", 3.6)
 
 

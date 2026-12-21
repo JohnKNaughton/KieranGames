@@ -112,3 +112,7 @@ static func build(h: Node3D, id: String) -> void:
 				Toon.cyl(h, 0.0, 0.09, 0.22, Color("ffd23f"), Vector3(cos(a) * 0.27, 0.12, sin(a) * 0.27), Vector3.ZERO, false, 6)
 			for sx in [-1.0, 1.0]:
 				Toon.box(h, Vector3(0.30, 0.14, 0.04), Color("fff7e0"), Vector3(sx * 0.36, 0.12, -0.04), Vector3(0, -sx * 18.0, sx * 22.0), false)
+		"whale_cap":
+			Toon.cyl(h, 0.22, 0.38, 0.24, Color("ffd23f"), Vector3(0, 0.08, 0), Vector3.ZERO, false, 12)
+			Toon.cyl(h, 0.48, 0.48, 0.05, Color("ffd23f"), Vector3(0, -0.02, -0.04), Vector3(8, 0, 0), false, 14)
+			Toon.cyl(h, 0.31, 0.31, 0.06, Color("27538a"), Vector3(0, 0.03, 0), Vector3.ZERO, false, 12)

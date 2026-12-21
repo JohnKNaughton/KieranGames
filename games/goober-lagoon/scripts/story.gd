@@ -286,6 +286,11 @@ const SIDE_QUESTS := [
 	["sky_flotilla", "Carrier Flotilla Raid", "Commander Kazoo", "Battle Zone (Fort Turtlebury)", "Take Barnaby's Biplane north to the Battle Zone above Fort Turtlebury and blast all 11 radar towers, flak cannons, and escort blimps on the Honking Armada's Aircraft Carrier Flotilla!", "The Carrier Flotilla surrendered in a shower of fireworks! Commander Kazoo salutes your wings."],
 	["sky_taxi", "Avian Air Taxi", "Admiral Duckworth", "Cloudperch Market (high above Windmere)", "Ferry eccentric bird passengers from Cloudperch Sky Market to their holiday islands below! Fly through the glowing drop-off parachute ring (or land gently) to deliver 3 fares.", "Three VIP bird fares delivered in style! Admiral Duckworth awarded you the Sky Taxi Crown and Golden Propeller."],
 	["sky_rings", "Falco's Sky Ring Course", "Sir Falco McCloud", "Cloudperch Market", "Fly through all 12 golden aerial rings weaving around Cloudperch and Windmere's cathedral spire. Pull off Barrel Rolls or Loops through rings for bonus time!", "You conquered Falco's Sky Ring Course! Even Sir Falco admitted you're pretty smooth."],
+	# Sky Whale, Sunken Lagoon, Baron von Honk & Goober GP (sky_whale.gd, sub_lagoon.gd, sky_chaos.gd, goober_gp.gd)
+	["sky_whale", "Moby Cloud's Sky-Lighthouse", "Hermit Barnacle Bob", "Flying Sky Whale (high above the sea)", "Land Barnaby's biplane (or hang-glide from Cloudperch!) onto the roaming Giant Flying Sky Whale and visit Hermit Barnacle Bob by his crooked sky-lighthouse!", "You befriended Hermit Barnacle Bob aboard Moby Cloud and earned his prized Sky Captain's Cap!"],
+	["sunken_lagoon", "The Sunken Lagoon Reef", "Professor Octavius", "Windmere West Harbor (Yellow Submarine)", "Board the USS Goober Yellow Submarine north of Dulcie's Dock, dive into the Sunken Reef, salvage absurd treasures, and pop King Pinch-a-Kraken's 5 glowing suction cups!", "King Pinch-a-Kraken put on cool shades and turned friendly! The Atlantis Tiki Lounge salutes Captain Wren."],
+	["baron_honk", "Duel Baron von Honk", "Commander Kazoo", "Northern Sky (above Puddlewick Zoo)", "Take Barnaby's biplane up into the northern skies and out-fly the crimson triplane ace Baron von Honk (dodge his cream pies and land 12 hits)!", "Baron von Honk parachuted away in polka-dots! The skies of Goober Lagoon are safe."],
+	["goober_gp", "Goober Grand Prix", "Captain Jet-Skid", "South of Windmere (Goober GP Marina)", "Race 2 thrilling laps on a Turbo Jet-Ski through 12 ocean booster gates, pulling off 360 ramp flips and firing Mystery Crate items against 3 wacky rivals!", "You conquered the Goober Grand Prix across the waves!"],
 ]
 
 ## Dolphin Disco Isle's Disco Pearls (disco_pearls.gd), flags dp_<id>.
@@ -315,6 +320,7 @@ const COSMETICS := {
 	"duck_hat": ["Duckling Hat", "A small yellow rubber duck that sits on your head. A gift from The Duck. Peep."],
 	"aviator_goggles": ["Ace Aviator Goggles", "A stitched brown WW1 leather flying cap with gleaming brass goggles, just like Captain Barnaby's!"],
 	"sky_crown": ["Cloudperch Sky Crown", "A winged golden aviator crown awarded to the finest sky-taxi pilot above the clouds."],
+	"whale_cap": ["Sky-Whale Sou'wester", "Hermit Barnacle Bob's lucky yellow storm cap from Moby Cloud's back. Smells faintly of clouds and sardines."],
 }
 
 

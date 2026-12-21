@@ -124,6 +124,8 @@ func _process(delta: float) -> void:
 			mode = "boat"
 		elif p.get("plane_ref") != null:
 			mode = "plane"
+		elif p.get("vehicle_ref") != null:
+			mode = "vehicle"
 		elif p.get("riding") != null:
 			mode = "horse"
 		elif str(p.get("state")) == "glide":
@@ -174,6 +176,13 @@ func _process(delta: float) -> void:
 				full = 35.0
 				behind = float(pl.heading) + PI
 				head_dir = Vector3(sin(float(pl.heading)), 0, cos(float(pl.heading)))
+			"vehicle":
+				var vh = p.vehicle_ref
+				var vh_h: float = float(vh.get("cam_heading")) if vh != null else float(p.model.rotation.y)
+				spd = absf(float(vh.get("cam_speed"))) if vh != null else 12.0
+				full = 26.0
+				behind = vh_h + PI
+				head_dir = Vector3(sin(vh_h), 0, cos(vh_h))
 			"horse":
 				var h = p.riding
 				spd = Vector2(h.velocity.x, h.velocity.z).length()
@@ -223,6 +232,11 @@ func _process(delta: float) -> void:
 				_follow(behind, 3.2, PI, delta)
 				want_pitch = clampf(-0.18 + float(pl.pitch_ang) * 0.45, -0.58, 0.32)
 				move_k = 1.0
+			"vehicle":
+				var vh = p.vehicle_ref
+				_follow(behind, 2.8, PI, delta)
+				want_pitch = float(vh.get("cam_pitch")) if vh != null else -0.22
+				move_k = 1.0
 			"horse":
 				# riding: swing in behind the horse, harder while galloping
 				if spd > 4.0:
@@ -241,8 +255,8 @@ func _process(delta: float) -> void:
 					var air := 1.0 if p.is_on_floor() else 0.5
 					_follow(behind, 1.0 * move_k * air, 2.4, delta)
 				want_pitch = -0.33 + openness * 0.08
-		if mode in ["boat", "horse", "glide", "normal", "plane"]:
-			pitch = lerpf(pitch, want_pitch, 1.0 - exp((-2.4 if mode == "plane" else -0.9) * auto_k * move_k * delta))
+		if mode in ["boat", "horse", "glide", "normal", "plane", "vehicle"]:
+			pitch = lerpf(pitch, want_pitch, 1.0 - exp((-2.4 if mode in ["plane", "vehicle"] else -0.9) * auto_k * move_k * delta))
 	var top := 1.0 if mode == "telescope" or mode == "aim" else 0.45
 	pitch = clampf(pitch, -1.25, top)
 	focus_off = focus_off.lerp(want_focus, 1.0 - exp(-5.0 * delta))
@@ -262,12 +276,12 @@ func _process(delta: float) -> void:
 
 	# --- look-ahead: frame the path in front of her
 	var want_lead := Vector3.ZERO
-	if mode in ["normal", "boat", "horse", "plane"] and lock_t == null:
-		var lk := 1.0 if mode == "normal" else (3.0 if mode == "boat" else (4.2 if mode == "plane" else 1.6))
+	if mode in ["normal", "boat", "horse", "plane", "vehicle"] and lock_t == null:
+		var lk := 1.0 if mode == "normal" else (3.0 if mode == "boat" else (4.2 if mode == "plane" else (2.6 if mode == "vehicle" else 1.6)))
 		want_lead = head_dir * lk * move_k
 	lead = lead.lerp(want_lead, 1.0 - exp(-1.8 * delta))
 	var head := target.global_position + Vector3(0, 1.6, 0)
-	if lead.length() > 0.05 and mode != "boat" and mode != "plane":   # (open sea / sky: vehicle parts would trip the ray)
+	if lead.length() > 0.05 and mode != "boat" and mode != "plane" and mode != "vehicle":   # (open sea / sky: vehicle parts would trip the ray)
 		# keep the pivot a good metre off walls: the collision sphere starts there
 		var ll := lead.length()
 		var lq := PhysicsRayQueryParameters3D.create(head, head + lead / ll * (ll + 1.0), 1)
@@ -312,6 +326,11 @@ func _process(delta: float) -> void:
 			want_len = 11.8 + b_amt * 2.4
 			want_off = Vector3(0, 1.8, 0)
 			want_fov = 74.0 + b_amt * 14.0
+		"vehicle":
+			var vh = p.vehicle_ref
+			want_len = float(vh.get("cam_len")) if vh != null else 11.5
+			want_off = Vector3(0, 1.6, 0)
+			want_fov = float(vh.get("cam_fov")) if vh != null else 74.0
 		"horse":
 			var gal: bool = p.riding.gallop_t > 0.0
 			want_len = lerpf(8.6, 10.2, openness) + (1.0 if gal else 0.0)

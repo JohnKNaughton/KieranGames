@@ -1551,6 +1551,8 @@ func _plane_tick(delta: float, pl: Node3D) -> void:
 	anim_t += delta
 	if char_node:
 		char_node.position.y = absf(sin(anim_t * 6.5 + float(num))) * 0.08
+	if (just("attack") or just("fire")) and pl.has_method("fire_coop_balloon"):
+		pl.call("fire_coop_balloon", global_position + Vector3(0, 0.7, 0), col)
 
 
 func eject_from_plane(fwd: Vector3, spd: float) -> void:
