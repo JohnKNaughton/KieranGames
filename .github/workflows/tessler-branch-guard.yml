@@ -1,0 +1,57 @@
+name: TesslerGame Scope Guard
+
+on:
+  push:
+    branches:
+      - TesslerGame
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  check-soe-scope:
+    if: github.ref_name == 'TesslerGame' || github.head_ref == 'TesslerGame'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify changes stay within Shard of Eternity
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          CHANGED=$(git diff --name-only origin/main...HEAD)
+          if [ -z "$CHANGED" ]; then
+            echo "No file differences from origin/main."
+            exit 0
+          fi
+
+          BAD=()
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              games/goober-lagoon/scenes/shard_of_eternity.tscn|\
+              games/goober-lagoon/scenes/soe_*.tscn|\
+              games/goober-lagoon/scripts/soe_*.gd|\
+              games/goober-lagoon/assets/soe/*|\
+              games/goober-lagoon/assets/soe_voices/*|\
+              games/goober-lagoon/assets/launcher_previews/shard_*.webp|\
+              games/goober-lagoon/SOE_CONTRIBUTING.md)
+                echo "OK   $file"
+                ;;
+              *)
+                echo "FAIL $file (outside Shard of Eternity scope)"
+                BAD+=("$file")
+                ;;
+            esac
+          done <<< "$CHANGED"
+
+          if [ ${#BAD[@]} -gt 0 ]; then
+            echo ""
+            echo "::error::TesslerGame may only modify Shard of Eternity files. Please revert the files listed above."
+            exit 1
+          fi
+          echo "All changes are cleanly scoped to Shard of Eternity!"

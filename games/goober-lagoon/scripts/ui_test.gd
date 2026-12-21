@@ -57,7 +57,12 @@ static func _title_checks(t) -> void:
 	h._title_main()
 	t.check("title: top launcher lists all 4 games + Quit", h.title_entries == ["goober", "johnbox", "bioslop", "shard", "quit"], str(h.title_entries))
 	t.check("title: loading wheel hidden on top launcher", h.title_load_wheel != null and not h.title_load_wheel.visible)
-	t.check("title: top launcher shows (and more!) and info card with animated previews", h.title_art.show_and_more and h.title_info_panel.visible and h.title_info_desc.text.contains("dream island") and h.title_info_previews.size() == 2 and h.title_info_previews[0].tex != null and h.title_info_previews[1].tex != null, h.title_info_desc.text)
+	t.check("title: top launcher shows (and more!) and info card with animated previews", h.title_art.show_and_more and h.title_info_panel.visible and h.title_info_desc.text.contains("dream island") and h.title_info_updated.text.begins_with("Last updated:") and h.title_info_previews.size() == 2 and h.title_info_previews[0].tex != null and h.title_info_previews[1].tex != null, h.title_info_desc.text)
+	h.title_idx = h.title_entries.find("shard")
+	h._draw_title()
+	t.check("title: Shard of Eternity reads game_meta.json updated info", h.title_info_name.text == "SHARD OF ETERNITY" and h.title_info_updated.text.contains("Last updated:"), h.title_info_updated.text)
+	h.title_idx = 0
+	h._draw_title()
 	h.banner("Gullhaven")
 	t.check("title: island banners blocked while title is open", not h.banner_card.visible and h.banner_card.modulate.a < 0.05)
 	# JohnBox and Trivia Survival Island: open from top launcher, poke all four, leave by Back

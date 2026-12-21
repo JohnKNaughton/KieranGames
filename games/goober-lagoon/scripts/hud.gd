@@ -141,9 +141,11 @@ var title_info_panel: PanelContainer
 var title_info_name: Label
 var title_info_meta: Label
 var title_info_desc: Label
+var title_info_updated: Label
 var title_info_previews: Array = []
 var title_load_wheel: Control
 var _preview_tex_cache: Dictionary = {}
+var _game_meta_cache: Dictionary = {}
 var title_settings_list: VBoxContainer
 var credits_clip: Control
 var credits_label: Label
@@ -2414,9 +2416,9 @@ func _build_title() -> void:
 	title.add_child(title_menu)
 	# Right-side game info card shown while hovering/selecting games on the top launcher
 	title_info_panel = PanelContainer.new()
-	title_info_panel.add_theme_stylebox_override("panel", UI.panel(Color(0.05, 0.08, 0.20, 0.93), UI.GOLD, 20, 4, 20))
+	title_info_panel.add_theme_stylebox_override("panel", UI.panel(Color(0.05, 0.08, 0.20, 0.93), UI.GOLD, 20, 4, 18))
 	title_info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(title_info_panel, 0.5, 1, -8, -488, 648, 412)
+	_anchor(title_info_panel, 0.5, 1, -8, -500, 648, 424)
 	title_info_panel.visible = false
 	title.add_child(title_info_panel)
 	var info_vb := VBoxContainer.new()
@@ -2449,13 +2451,16 @@ func _build_title() -> void:
 	title_info_previews.clear()
 	for ci in 2:
 		var pv := W.AnimPreview.new()
-		pv.custom_minimum_size = Vector2(294, 165)
+		pv.custom_minimum_size = Vector2(284, 160)
 		pv.frames = 10
 		pv.fps = 7.5
 		pv.phase = float(ci) * 0.45
 		pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clips_row.add_child(pv)
 		title_info_previews.append(pv)
+	title_info_updated = _label("", 13, Color("9eb4d6"), 3)
+	title_info_updated.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	info_vb.add_child(title_info_updated)
 	title_footer = W.GlyphRow.new()
 	# clicking the footer ("Back") backs out of sub-menus with a mouse
 	title_footer.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -2647,27 +2652,51 @@ const TITLE_GAME_INFO := {
 		"title": "GOOBER LAGOON",
 		"meta": "Made by Kieran's friends & family   •   1–2 Players (Local Co-op)",
 		"desc": "An explorable archipelago of vibe coded islands conjured by Kieran's friends and family. Text Kieran a paragraph describing your dream island in detail and I will add it!",
+		"version": "v1.0",
+		"updated": "Dec 21, 2026",
 		"clips": ["res://assets/launcher_previews/goober_1.webp", "res://assets/launcher_previews/goober_2.webp"],
 	},
 	"johnbox": {
 		"title": "JOHNBOX & TRIVIA SURVIVAL ISLAND",
 		"meta": "Made by John & Kieran   •   1–4 Players (Party)",
 		"desc": "Work in Progress of various jackbox type games",
+		"version": "v0.3",
+		"updated": "Dec 3, 2026",
 		"clips": ["res://assets/launcher_previews/johnbox_1.webp", "res://assets/launcher_previews/johnbox_2.webp"],
 	},
 	"bioslop": {
 		"title": "BIOSLOP",
 		"meta": "Made by John & Kieran   •   1–4 Players (Local Co-op)",
 		"desc": "4-player Metal Slug type coop side scrolling adventure",
+		"version": "v1.0",
+		"updated": "Dec 18, 2026",
 		"clips": ["res://assets/launcher_previews/bioslop_1.webp", "res://assets/launcher_previews/bioslop_2.webp"],
 	},
 	"shard": {
 		"title": "SHARD OF ETERNITY",
 		"meta": "Made by Lee Tessler   •   1 Player",
 		"desc": "A 5-realm dark-fantasy 3D action-adventure inspired by King's Quest: Mask of Eternity. Explore mystical lands, solve ancient puzzles, parry towering bosses, and reforge the shattered Mask.",
+		"version": "v1.0",
+		"updated": "Dec 21, 2026",
+		"meta_file": "res://assets/soe/game_meta.json",
 		"clips": ["res://assets/launcher_previews/shard_1.webp", "res://assets/launcher_previews/shard_2.webp"],
 	},
 }
+
+
+func _load_game_meta(res_path: String) -> Dictionary:
+	if res_path == "":
+		return {}
+	if _game_meta_cache.has(res_path):
+		return _game_meta_cache[res_path]
+	var out: Dictionary = {}
+	if FileAccess.file_exists(res_path):
+		var txt := FileAccess.get_file_as_string(res_path)
+		var parsed: Variant = JSON.parse_string(txt)
+		if parsed is Dictionary:
+			out = parsed
+	_game_meta_cache[res_path] = out
+	return out
 
 
 func _load_preview_strip(res_path: String) -> Texture2D:
@@ -2695,9 +2724,19 @@ func _update_title_info() -> void:
 		title_info_panel.visible = false
 		return
 	var info: Dictionary = TITLE_GAME_INFO[sel]
-	title_info_name.text = str(info["title"])
-	title_info_meta.text = str(info["meta"])
-	title_info_desc.text = str(info["desc"])
+	var ov: Dictionary = _load_game_meta(str(info.get("meta_file", "")))
+	title_info_name.text = str(ov.get("title", info["title"]))
+	title_info_meta.text = str(ov.get("meta", info["meta"]))
+	title_info_desc.text = str(ov.get("desc", info["desc"]))
+	var ver_s := str(ov.get("version", info.get("version", ""))).strip_edges()
+	var upd_s := str(ov.get("updated", info.get("updated", ""))).strip_edges()
+	if title_info_updated != null:
+		if upd_s != "" and ver_s != "":
+			title_info_updated.text = "Last updated: %s   •   %s" % [upd_s, ver_s]
+		elif upd_s != "":
+			title_info_updated.text = "Last updated: %s" % upd_s
+		else:
+			title_info_updated.text = ""
 	var clips: Array = info.get("clips", [])
 	for i in title_info_previews.size():
 		var pv = title_info_previews[i]
