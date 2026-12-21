@@ -56,6 +56,7 @@ static func _title_checks(t) -> void:
 	h.title_idx = 0
 	h._title_main()
 	t.check("title: top launcher lists all 4 games + Quit", h.title_entries == ["goober", "johnbox", "bioslop", "shard", "quit"], str(h.title_entries))
+	t.check("title: loading wheel hidden on top launcher", h.title_load_wheel != null and not h.title_load_wheel.visible)
 	t.check("title: top launcher shows (and more!) and info card with animated previews", h.title_art.show_and_more and h.title_info_panel.visible and h.title_info_desc.text.contains("dream island") and h.title_info_previews.size() == 2 and h.title_info_previews[0].tex != null and h.title_info_previews[1].tex != null, h.title_info_desc.text)
 	h.banner("Gullhaven")
 	t.check("title: island banners blocked while title is open", not h.banner_card.visible and h.banner_card.modulate.a < 0.05)
@@ -84,7 +85,7 @@ static func _title_checks(t) -> void:
 	h.title_idx = h.title_entries.find("goober")
 	await t.press("confirm")
 	await t.phys(3)
-	t.check("goober sub-menu: opens with Start, Load Runs, Settings, Credits, Back", h.title_state == "goober" and h.title_entries == ["new", "runs", "settings", "credits", "back_main"] and not h.title_art.show_and_more and not h.title_info_panel.visible, str(h.title_entries))
+	t.check("goober sub-menu: opens with Start, Load Runs, Settings, Credits, Back", h.title_state == "goober" and h.title_entries == ["new", "runs", "settings", "credits", "back_main"] and not h.title_art.show_and_more and not h.title_info_panel.visible and h.title_load_wheel.visible, str(h.title_entries))
 	t.check("title: start row text", h.title_menu.get_child(0).text == "Start new Goober Lagoon adventure")
 	t.check("runs: only runs that load are listed", h.title_runs.size() == 2, str(h.title_runs))
 	# a new adventure gets its own file and leaves the others alone
@@ -149,7 +150,7 @@ static func _title_checks(t) -> void:
 	await t.phys(3)
 	await t.press("cancel")
 	await t.phys(3)
-	t.check("goober sub-menu: cancel returns to top launcher", h.title_state == "main" and str(h.title_entries[h.title_idx]) == "goober", h.title_state)
+	t.check("goober sub-menu: cancel returns to top launcher", h.title_state == "main" and str(h.title_entries[h.title_idx]) == "goober" and not h.title_load_wheel.visible, h.title_state)
 	h.title_open = false
 	h.title.visible = false
 	h.title_menu.visible = false

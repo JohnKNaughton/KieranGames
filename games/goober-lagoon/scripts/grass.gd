@@ -205,15 +205,26 @@ static func auto_scatter(main: Node3D, spawn: Vector3 = Vector3.INF, skip: Dicti
 		root = Node3D.new()
 		root.name = "CuttableGrass"
 		main.add_child(root)
+	var cells: Array = []
 	for cell in Game.island_kinds.keys():
 		var kind: String = Game.island_kinds[cell]
 		if kind == "keep" or skip.has(cell):
 			continue
+		cells.append(cell)
+	var done_cells := 0
+	var total_cells := maxi(1, cells.size())
+	for cell in cells:
+		var kind: String = Game.island_kinds[cell]
 		if not skip.is_empty():   # staged far pass: an island per frame behind the title
 			await tree.process_frame
+			while is_instance_valid(main) and main.is_inside_tree() and Game.main == main and bool(main.get("_boot_paused")):
+				await tree.process_frame
 			if not is_instance_valid(main) or not main.is_inside_tree() or Game.main != main:
 				return sites   # the scene was reloaded meanwhile
 			space = main.get_world_3d().direct_space_state
+		done_cells += 1
+		if "_boot_grass_frac" in main:
+			main.set("_boot_grass_frac", float(done_cells) / float(total_cells))
 		var c: Vector3 = Game.cell_center(cell.x, cell.y)
 		var step := 3.5 if kind != "small" else 4.0
 		var R := 74.0

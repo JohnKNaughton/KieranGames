@@ -151,8 +151,10 @@ func _ready() -> void:
 		print("BOOT  player+rig+boat          %7.1f ms" % ((Time.get_ticks_usec() - t1) / 1000.0))
 	var args := OS.get_cmdline_user_args()
 	if boot_staged:
-		# The title flyover only sees Gullhaven's corner of the sea: the rest of
-		# the world builds a piece per frame behind the title (_boot_run).
+		# The top launcher only shows Gullhaven's sunset dock flyover: hold off
+		# loading the full Goober Lagoon archipelago until the player actually
+		# picks Goober Lagoon (begin_goober_load), so picking BIOSLOP, JohnBox,
+		# or Shard of Eternity never wastes time building this map.
 		add_child(load("res://scripts/sea_giants.gd").new())   # sea creature agent: talkable whales, turtle, manta, sunfish
 		_lighthouse_beam()
 		_rain()
@@ -162,7 +164,11 @@ func _ready() -> void:
 		add_child(preload("res://scripts/eng_safety.gd").new())      # dungeon ammo refills
 		add_child(preload("res://scripts/eng_wind.gd").new())        # Game.wind_dir / wind_strength
 		add_child(preload("res://scripts/eng_dynres.gd").new())      # resolution scaling for 60 fps
-		_boot_run(not "--noambient" in args)
+		_boot_near_i = world._step_i
+		_boot_est_far = maxi(1, (world._steps.size() - _boot_near_i) + 45)
+		_boot_want_ambient = not "--noambient" in args
+		if bt:
+			begin_goober_load()
 	else:
 		_barrels()
 		add_child(load("res://scripts/naval_encounters.gd").new())   # naval agent: enemy boats + sea critters in open-sea patrol zones
@@ -216,14 +222,68 @@ func _boot_frames(t0: int) -> void:
 # --perf and --syncboot build everything in _ready exactly as before.
 
 var boot_staged := false
+var boot_started := false
 var boot_done := false
 var ambient_done := false
+var _boot_paused := false
+var _boot_want_ambient := true
+var _boot_ambient_started := false
+var _boot_far_started := false
+var _boot_near_done := false
+var _boot_near_i := 0
+var _boot_est_far := 1
+var _boot_grass_frac := 0.0
+var _boot_max_frac := 0.0
 var _boot_worst := 0
 var _ambient_spawn := Vector3.INF
 var _near_cells := {}
 var _sil_kind := {}            # cell -> kind of its horizon silhouette
 var _finishing := false
 const SIL_CACHE := "user://cache/boot_islands.cfg"
+
+
+func _exit_tree() -> void:
+	if get_tree() != null and get_tree().process_frame.is_connected(_boot_tick):
+		get_tree().process_frame.disconnect(_boot_tick)
+	if RenderingServer.frame_pre_draw.is_connected(_boot_hold):
+		RenderingServer.frame_pre_draw.disconnect(_boot_hold)
+
+
+## Called when the player enters the Goober Lagoon sub-menu from the top launcher.
+## Starts (or resumes) building the full archipelago one step per frame.
+func begin_goober_load() -> void:
+	_boot_paused = false
+	if not boot_staged or boot_started:
+		return
+	boot_started = true
+	_boot_run(_boot_want_ambient)
+
+
+## Called when returning to the top multi-game launcher so other games don't pay
+## background build cost if the player backs out.
+func pause_goober_load() -> void:
+	if boot_staged and boot_started and not (boot_done and ambient_done):
+		_boot_paused = true
+
+
+## Monotonic 0.0..1.0 loading progress for the Goober Lagoon corner loading wheel.
+func boot_progress() -> float:
+	if not boot_staged or (boot_done and ambient_done):
+		_boot_max_frac = 1.0
+		return 1.0
+	if not boot_started:
+		return 0.0
+	var p := 0.0
+	if not _boot_near_done:
+		p = 0.02 + 0.05 * clampf(_boot_grass_frac, 0.0, 1.0)
+	elif not boot_done:
+		var done_far := maxi(0, world._step_i - _boot_near_i)
+		var total_far := maxi(_boot_est_far, world._steps.size() - _boot_near_i)
+		p = 0.07 + 0.77 * clampf(float(done_far) / float(maxi(1, total_far)), 0.0, 1.0)
+	else:
+		p = 0.85 + 0.14 * clampf(_boot_grass_frac, 0.0, 1.0)
+	_boot_max_frac = maxf(_boot_max_frac, p)
+	return _boot_max_frac
 
 
 func _want_staged() -> bool:
@@ -238,8 +298,10 @@ func _want_staged() -> bool:
 func _boot_run(ambient: bool) -> void:
 	_ambient_spawn = home.spawn_point()
 	_boot_ambient = ambient
+	_boot_ambient_started = ambient
+	_boot_grass_frac = 0.0
 	if ambient:
-		# grass on Gullhaven's corner first, during the title's fade from black
+		# grass on Gullhaven's corner first
 		for c in Game.island_kinds:
 			_near_cells[c] = true
 		ambient_sites = await Grass.auto_scatter(self, _ambient_spawn)
@@ -247,6 +309,12 @@ func _boot_run(ambient: bool) -> void:
 			return   # the scene was reloaded meanwhile
 	else:
 		ambient_done = true
+	_boot_near_done = true
+	_boot_grass_frac = 0.0
+	if boot_done:
+		if _boot_ambient and not ambient_done:
+			_boot_far_ambient()
+		return
 	# a step per frame from here: a signal (not an await) so a scene reload
 	# (Continue) simply drops it
 	get_tree().process_frame.connect(_boot_tick)
@@ -292,6 +360,8 @@ var _boot_wait := 2            # let the title's first frames draw before the he
 func _boot_tick() -> void:
 	if not is_inside_tree():
 		return   # the scene was reloaded: this one is on its way out
+	if _boot_paused:
+		return
 	if _boot_wait > 0:
 		_boot_wait -= 1
 		return
@@ -300,13 +370,18 @@ func _boot_tick() -> void:
 		_boot_step()
 		_boot_worst = maxi(_boot_worst, Time.get_ticks_usec() - t)
 		return
-	get_tree().process_frame.disconnect(_boot_tick)
+	if get_tree().process_frame.is_connected(_boot_tick):
+		get_tree().process_frame.disconnect(_boot_tick)
 	if _boot_ambient:
 		_boot_far_ambient()
 
 
 ## The rest of the grass and the critters, once every island exists.
 func _boot_far_ambient() -> void:
+	if _boot_far_started or ambient_done:
+		return
+	_boot_far_started = true
+	_boot_grass_frac = 0.0
 	var sites: Dictionary = await Grass.auto_scatter(self, _ambient_spawn, _near_cells)   # an island per frame
 	if not is_inside_tree() or Game.main != self:
 		return   # the scene was reloaded meanwhile
@@ -355,7 +430,11 @@ func _boot_post_world() -> void:
 
 ## Game start (or anything else that needs the whole world now): build the rest at once.
 func finish_boot() -> void:
+	_boot_paused = false
+	boot_started = true
 	_finishing = true
+	if get_tree() != null and get_tree().process_frame.is_connected(_boot_tick):
+		get_tree().process_frame.disconnect(_boot_tick)
 	while not boot_done:
 		_boot_step()
 	if not world.is_built():   # the welcome signs + landing flags (held back while the title shows)
@@ -363,6 +442,13 @@ func finish_boot() -> void:
 		_recull()
 	_finishing = false
 	_boot_release()
+	if boot_staged and _boot_want_ambient and not ambient_done:
+		if not _boot_ambient_started:
+			_boot_ambient_started = true
+			_boot_near_done = true
+			_ambient(home.spawn_point())
+		elif _boot_near_done and not _boot_far_started:
+			_boot_far_ambient()
 
 
 ## New pieces of the world get culled and ranged before they are ever drawn.

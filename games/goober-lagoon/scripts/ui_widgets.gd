@@ -1722,6 +1722,72 @@ class AnimPreview extends Control:
 		draw_rect(Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0)), Color(UI.GOLD, 0.85), false, 2.5)
 
 
+## Corner loading wheel (0% -> 100%) shown on the Goober Lagoon page while the archipelago loads.
+class LoadWheel extends Control:
+	var target_pct := 0.0
+	var display_pct := 0.0
+
+	func reset(pct: float = 0.0) -> void:
+		target_pct = clampf(pct, 0.0, 1.0)
+		display_pct = target_pct
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if not visible:
+			return
+		var tgt := clampf(target_pct, 0.0, 1.0)
+		if tgt >= 0.999:
+			display_pct = minf(1.0, display_pct + maxf(delta * 2.2, (1.0 - display_pct) * minf(1.0, delta * 12.0)))
+			if display_pct > 0.995:
+				display_pct = 1.0
+		else:
+			display_pct = lerpf(display_pct, tgt, minf(1.0, delta * 10.0))
+			if tgt > display_pct and tgt - display_pct < 0.004:
+				display_pct = tgt
+		queue_redraw()
+
+	func _draw() -> void:
+		var ready := display_pct >= 0.999
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.08, 0.20, 0.90)
+		sb.border_color = Color("6ce89e") if ready else Color(UI.GOLD, 0.88)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(16)
+		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		var c := Vector2(32.0, size.y * 0.5)
+		var r := 16.0
+		# Track ring + dark ink outline
+		draw_arc(c, r, 0.0, TAU, 36, Color(UI.INK, 0.92), 8.5, true)
+		draw_arc(c, r, 0.0, TAU, 36, Color(0.18, 0.24, 0.42, 0.95), 5.0, true)
+		# Progress sweep from 12 o'clock clockwise (0% -> 100%)
+		var sweep := clampf(display_pct, 0.0, 1.0) * TAU
+		var arc_col := Color("6ce89e") if ready else UI.GOLD
+		if sweep > 0.02:
+			draw_arc(c, r, -PI * 0.5, -PI * 0.5 + sweep, maxi(6, int(ceil(sweep * 8.0))), arc_col, 5.2, true)
+		if ready:
+			# Crisp checkmark inside completed wheel
+			var ck := PackedVector2Array([c + Vector2(-6.5, 0.5), c + Vector2(-1.5, 5.5), c + Vector2(7.5, -5.0)])
+			draw_polyline(ck, Color("6ce89e"), 3.2, true)
+		else:
+			# Lively spinning sky-cyan comet highlight while loading
+			var spin := fmod(Game.now() * 4.4, TAU)
+			draw_arc(c, r, spin, spin + 0.95, 14, Color(Color("8fe6ff"), 0.85), 2.8, true)
+		# Label + 0..100% readout
+		var pct_i := clampi(int(round(display_pct * 100.0)), 0, 100)
+		if not ready and pct_i >= 100:
+			pct_i = 99
+		var f_lbl := UI.font()
+		var f_num := UI.font_title()
+		var title_txt := "SEA READY!" if ready else "LOADING SEA"
+		var title_col := Color("9effc4") if ready else UI.GOLD_SOFT
+		draw_string_outline(f_lbl, Vector2(60.0, 24.0), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, UI.INK)
+		draw_string(f_lbl, Vector2(60.0, 24.0), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, title_col)
+		var pct_txt := "%d%%" % pct_i
+		var pct_col := Color("ffffff") if ready else Color("ffe89a")
+		draw_string_outline(f_num, Vector2(60.0, 48.0), pct_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 6, UI.INK)
+		draw_string(f_num, Vector2(60.0, 48.0), pct_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, pct_col)
+
+
 ## Heart-piece style Health Gem made of 4 quarter shards; `pieces` = 0..3 (4 = full).
 class ShardGem extends Control:
 	var pieces := 0

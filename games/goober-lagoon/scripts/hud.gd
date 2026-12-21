@@ -142,6 +142,7 @@ var title_info_name: Label
 var title_info_meta: Label
 var title_info_desc: Label
 var title_info_previews: Array = []
+var title_load_wheel: Control
 var _preview_tex_cache: Dictionary = {}
 var title_settings_list: VBoxContainer
 var credits_clip: Control
@@ -2472,6 +2473,12 @@ func _build_title() -> void:
 	var ver := _label("v1.0", 16, Color(1, 1, 1, 0.5), 4)
 	_anchor(ver, 0, 1, 20, -34, 200, 26)
 	title.add_child(ver)
+	# Corner 0..100% archipelago loading wheel (shown only on the Goober Lagoon page)
+	title_load_wheel = W.LoadWheel.new()
+	title_load_wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(title_load_wheel, 1, 0, -238, 24, 214, 60)
+	title_load_wheel.visible = false
+	title.add_child(title_load_wheel)
 	# settings / credits panel
 	title_panel = PanelContainer.new()
 	title_panel.add_theme_stylebox_override("panel", UI.panel(Color(0.05, 0.07, 0.18, 0.96), UI.GOLD, 22, 5, 28))
@@ -2590,6 +2597,11 @@ func _title_tick(_delta: float) -> void:
 			p.invuln = 1.0
 	if _starting:
 		return
+	if title_load_wheel != null:
+		var show_wheel := title_state in ["goober", "runs", "confirm_new"]
+		title_load_wheel.visible = show_wheel
+		if show_wheel and Game.main != null and is_instance_valid(Game.main) and Game.main.has_method("boot_progress"):
+			title_load_wheel.target_pct = float(Game.main.boot_progress())
 	if Game.pad_name != "":
 		title_pad.text = "Controller: " + Game.pad_name + ("" if Game.pad_known else "  (generic mapping)")
 	else:
@@ -2709,6 +2721,10 @@ func _title_main() -> void:
 	credits_clip.visible = false
 	title_art.visible = true
 	title_art.show_and_more = true
+	if title_load_wheel != null:
+		title_load_wheel.visible = false
+	if Game.main != null and is_instance_valid(Game.main) and Game.main.has_method("pause_goober_load"):
+		Game.main.pause_goober_load()
 	if johnbox != null:
 		johnbox.visible = false
 	_anchor(title_menu, 0.5, 1, -640, -432, 604, 344)
@@ -2729,6 +2745,16 @@ func _title_goober(keep_idx: int = -1) -> void:
 	title_art.visible = true
 	title_art.show_and_more = false
 	title_info_panel.visible = false
+	if Game.main != null and is_instance_valid(Game.main) and Game.main.has_method("begin_goober_load"):
+		Game.main.begin_goober_load()
+	if title_load_wheel != null:
+		title_load_wheel.visible = true
+		if Game.main != null and is_instance_valid(Game.main) and Game.main.has_method("boot_progress"):
+			var bp := float(Game.main.boot_progress())
+			if keep_idx < 0 and bp < 0.05:
+				title_load_wheel.reset(bp)
+			else:
+				title_load_wheel.target_pct = bp
 	if johnbox != null:
 		johnbox.visible = false
 	_anchor(title_menu, 0.5, 1, -340, -420, 680, 344)
@@ -3023,6 +3049,8 @@ func _title_continue() -> void:
 func _start_new_game() -> void:
 	_starting = true
 	title_menu.visible = false
+	if title_load_wheel != null:
+		title_load_wheel.visible = false
 	title_footer.set_items([])
 	await fade(1.0, 0.6)
 	_starting = false
