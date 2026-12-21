@@ -178,8 +178,10 @@ func _process(delta: float) -> void:
 				head_dir = Vector3(sin(float(pl.heading)), 0, cos(float(pl.heading)))
 			"vehicle":
 				var vh = p.vehicle_ref
-				var vh_h: float = float(vh.get("cam_heading")) if vh != null else float(p.model.rotation.y)
-				spd = absf(float(vh.get("cam_speed"))) if vh != null else 12.0
+				var vh_hv = vh.get("cam_heading") if vh != null else null
+				var vh_sv = vh.get("cam_speed") if vh != null else null
+				var vh_h: float = float(vh_hv) if vh_hv != null else float(p.model.rotation.y)
+				spd = absf(float(vh_sv)) if vh_sv != null else 12.0
 				full = 26.0
 				behind = vh_h + PI
 				head_dir = Vector3(sin(vh_h), 0, cos(vh_h))
@@ -234,8 +236,9 @@ func _process(delta: float) -> void:
 				move_k = 1.0
 			"vehicle":
 				var vh = p.vehicle_ref
+				var vh_pv = vh.get("cam_pitch") if vh != null else null
 				_follow(behind, 2.8, PI, delta)
-				want_pitch = float(vh.get("cam_pitch")) if vh != null else -0.22
+				want_pitch = float(vh_pv) if vh_pv != null else -0.22
 				move_k = 1.0
 			"horse":
 				# riding: swing in behind the horse, harder while galloping
@@ -328,9 +331,11 @@ func _process(delta: float) -> void:
 			want_fov = 74.0 + b_amt * 14.0
 		"vehicle":
 			var vh = p.vehicle_ref
-			want_len = float(vh.get("cam_len")) if vh != null else 11.5
+			var vh_lv = vh.get("cam_len") if vh != null else null
+			var vh_fv = vh.get("cam_fov") if vh != null else null
+			want_len = float(vh_lv) if vh_lv != null else 11.5
 			want_off = Vector3(0, 1.6, 0)
-			want_fov = float(vh.get("cam_fov")) if vh != null else 74.0
+			want_fov = float(vh_fv) if vh_fv != null else 74.0
 		"horse":
 			var gal: bool = p.riding.gallop_t > 0.0
 			want_len = lerpf(8.6, 10.2, openness) + (1.0 if gal else 0.0)

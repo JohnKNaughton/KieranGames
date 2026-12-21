@@ -32,6 +32,7 @@ const FAR_SCRIPTS := [
 	"northfront_field", "northfront", "naval_encounters", "leviathan_edge", "living_world",
 	"sky_flotilla", "sky_quests", "sky_zipline", "sky_island",
 	"sky_whale", "sub_lagoon", "sky_chaos", "goober_gp",
+	"space_prince", "space_galaxy", "space_xwing",
 ]
 
 const SAND := Color("f2dc9b")
@@ -99,6 +100,7 @@ var sky_whale   # sky_whale.gd (Roaming Giant Flying Sky Whale)
 var sub_lagoon  # sub_lagoon.gd (Yellow Submarine & Sunken Reef)
 var sky_chaos   # sky_chaos.gd (Baron von Honk, Human Cannons, Bounce Mushrooms & Giant Ducky)
 var goober_gp   # goober_gp.gd (Goober Grand Prix Jet-Ski Stunt Circuit)
+var space_sys   # space_xwing.gd (Tiny X-Wing & Goober Solar System!)
 var north_front    # northfront.gd (the secret northern row, cells 1..3,-1)
 var last_boat_cell := Vector2i(-9, -9)
 var isle_nodes: Array = []   # [name, node, radius] of the generic small islands (debug views)
@@ -443,6 +445,8 @@ func _st_expansions() -> void:
 	add_child(sky_chaos)
 	goober_gp = load("res://scripts/goober_gp.gd").new()
 	add_child(goober_gp)
+	space_sys = load("res://scripts/space_xwing.gd").new()
+	add_child(space_sys)
 
 
 func _st_signs() -> void:

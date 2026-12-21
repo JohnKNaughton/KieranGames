@@ -2652,7 +2652,7 @@ const TITLE_GAME_INFO := {
 		"title": "GOOBER LAGOON",
 		"meta": "Made by Kieran's friends & family   •   1–2 Players (Local Co-op)",
 		"desc": "An explorable archipelago of vibe coded islands conjured by Kieran's friends and family. Text Kieran a paragraph describing your dream island in detail and I will add it!",
-		"version": "v1.2",
+		"version": "v1.3",
 		"updated": "Dec 21, 2026",
 		"clips": ["res://assets/launcher_previews/goober_1.webp", "res://assets/launcher_previews/goober_2.webp"],
 	},
