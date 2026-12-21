@@ -137,14 +137,21 @@ var title_pad: Label
 var title_prompt: Control
 var skip_hint: Control
 var title_panel: PanelContainer
+var title_info_panel: PanelContainer
+var title_info_name: Label
+var title_info_meta: Label
+var title_info_desc: Label
+var title_info_previews: Array = []
+var _preview_tex_cache: Dictionary = {}
 var title_settings_list: VBoxContainer
 var credits_clip: Control
 var credits_label: Label
-var title_state := "logo"     # logo | main | runs | johnbox | settings | credits | confirm_new
+var title_state := "main"     # main | goober | runs | johnbox | settings | credits | confirm_new
 var title_runs: Array = []    # Game.recent_runs() as listed on the Load Runs screen
 var johnbox: Control          # johnbox.gd, built the first time it is opened
 var title_idx := 0
 var title_entries: Array = []
+var _goober_menu_inited := false
 var _title_live := false
 var _title_t0 := 0.0
 var _title_click_frame := -100
@@ -192,6 +199,13 @@ func _ready() -> void:
 		call_deferred("_resume_from_save")
 	else:
 		_open_title()
+
+
+func _exit_tree() -> void:
+	for pv in title_info_previews:
+		if is_instance_valid(pv):
+			pv.tex = null
+	_preview_tex_cache.clear()
 
 
 ## Right click = back, but only inside menus (in play it aims the bow).
@@ -754,7 +768,7 @@ func _msg_keep(e: Dictionary) -> bool:
 
 ## Island / area title card; `sub` is an optional small line under the name.
 func banner(text: String, sub: String = "") -> void:
-	if banner_block:
+	if banner_block or title_open:
 		return
 	# no automatic "Chart C4" subtitle: just the name, Wind Waker style
 	banner_label.text = text
@@ -1082,6 +1096,7 @@ func _process(delta: float) -> void:
 	var pik_m = Game.player.get("pik") if Game.player != null and is_instance_valid(Game.player) else null
 	var taken: bool = pik_m != null and pik_m.get("hides_hud") == true     # Monkeysphere Island draws its own
 	hud_layer.visible = not (title_open or menu_open or map_open or taken)
+	banner_card.visible = not title_open
 	fps_label.text = ("%d FPS" % Engine.get_frames_per_second()) if bool(Game.settings.get("show_fps", false)) else ""
 	_letterbox(delta)
 	menu_dim.visible = menu_open
@@ -2393,14 +2408,58 @@ func _build_title() -> void:
 	_anchor(title_prompt, 0.5, 1, -500, -250, 1000, 50)
 	title.add_child(title_prompt)
 	title_menu = VBoxContainer.new()
-	title_menu.add_theme_constant_override("separation", 4)
-	_anchor(title_menu, 0.5, 1, -320, -456, 640, 388)
+	title_menu.add_theme_constant_override("separation", 6)
+	_anchor(title_menu, 0.5, 1, -600, -420, 576, 340)
 	title.add_child(title_menu)
+	# Right-side game info card shown while hovering/selecting games on the top launcher
+	title_info_panel = PanelContainer.new()
+	title_info_panel.add_theme_stylebox_override("panel", UI.panel(Color(0.05, 0.08, 0.20, 0.93), UI.GOLD, 20, 4, 20))
+	title_info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(title_info_panel, 0.5, 1, -8, -488, 648, 412)
+	title_info_panel.visible = false
+	title.add_child(title_info_panel)
+	var info_vb := VBoxContainer.new()
+	info_vb.add_theme_constant_override("separation", 6)
+	info_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_info_panel.add_child(info_vb)
+	title_info_name = UI.label("", 28, UI.GOLD, 7, UI.font_title())
+	title_info_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_vb.add_child(title_info_name)
+	title_info_meta = _label("", 19, Color("8fe6ff"), 4)
+	title_info_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_vb.add_child(title_info_meta)
+	var info_div := ColorRect.new()
+	info_div.custom_minimum_size = Vector2(0, 2)
+	info_div.color = Color(UI.GOLD, 0.38)
+	info_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_vb.add_child(info_div)
+	title_info_desc = _label("", 21, Color("fff6e0"), 5)
+	title_info_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_vb.add_child(title_info_desc)
+	var info_sp := Control.new()
+	info_sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	info_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_vb.add_child(info_sp)
+	var clips_row := HBoxContainer.new()
+	clips_row.add_theme_constant_override("separation", 14)
+	clips_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	clips_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_vb.add_child(clips_row)
+	title_info_previews.clear()
+	for ci in 2:
+		var pv := W.AnimPreview.new()
+		pv.custom_minimum_size = Vector2(294, 165)
+		pv.frames = 10
+		pv.fps = 7.5
+		pv.phase = float(ci) * 0.45
+		pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clips_row.add_child(pv)
+		title_info_previews.append(pv)
 	title_footer = W.GlyphRow.new()
-	# clicking the footer ("Back") backs out of Settings / Credits / Start over? with a mouse
+	# clicking the footer ("Back") backs out of sub-menus with a mouse
 	title_footer.mouse_filter = Control.MOUSE_FILTER_STOP
 	title_footer.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT 				and title_state in ["settings", "credits", "confirm_new", "runs", "johnbox"]:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and title_state in ["goober", "settings", "credits", "confirm_new", "runs", "johnbox"]:
 			Game.pressed("confirm")
 			Game._press_ms["cancel"] = Time.get_ticks_msec()
 			Game._press_frame["cancel"] = Engine.get_physics_frames())
@@ -2461,20 +2520,23 @@ func _credits_text() -> String:
 func _open_title() -> void:
 	title_open = true
 	title.visible = true
-	title_state = "logo"
+	if _banner_tw != null and _banner_tw.is_valid():
+		_banner_tw.kill()
+	banner_card.modulate.a = 0.0
+	banner_card.visible = false
 	_title_t0 = Game.now()
 	title_art.t0 = Game.now()
-	title_menu.visible = false
 	title_panel.visible = false
 	credits_clip.visible = false
 	title_prompt.set_text("")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	call_deferred("_title_live_begin")
-	_title_footer()
-	# boot: fade up from black onto the flyover
+	title_idx = 0
+	_title_main()
+	# boot: quick smooth fade up from black straight onto the Game Selector
 	fade_rect.color.a = 1.0
 	_boot_tw = create_tween()
-	_boot_tw.tween_property(fade_rect, "color:a", 0.0, 1.4)
+	_boot_tw.tween_property(fade_rect, "color:a", 0.0, 0.85)
 
 
 ## Live flyover: unpause the world (Wren frozen) and drift the cutscene
@@ -2534,32 +2596,20 @@ func _title_tick(_delta: float) -> void:
 		title_pad.text = "Keyboard & mouse"
 	match title_state:
 		"logo":
-			var t := Game.now() - _title_t0
-			if t > 2.2:
-				if title_prompt.text == "":
-					title_prompt.set_text("Press {confirm} to start")
-				title_prompt.modulate.a = 0.55 + 0.45 * sin(t * 3.0)
-			var go := Game.pressed("confirm")
-			go = Game.pressed("jump") or go
-			go = Game.pressed("menu") or go
-			go = Game.pressed("interact") or go
-			if t > 0.4 and go:
-				UI.play_ui("confirm")
-				title_art.t0 = minf(title_art.t0, Game.now() - 2.2)
-				_title_main()
-		"main":
+			_title_main()
+		"main", "goober":
 			_title_menu_input()
 		"settings":
 			if not _settings_input():
 				UI.play_ui("back")
-				_title_main()
+				_title_goober(title_entries.find("settings"))
 		"credits":
 			credits_label.position.y -= _delta * 60.0 * (4.0 if Input.is_action_pressed("confirm") else 1.0)
 			if credits_label.position.y < -credits_label.get_minimum_size().y:
 				credits_label.position.y = credits_clip.size.y
 			if Game.pressed("cancel") or Game.pressed("menu"):
 				UI.play_ui("back")
-				_title_main()
+				_title_goober(title_entries.find("credits"))
 		"confirm_new", "runs":
 			_title_menu_input()
 		"johnbox":
@@ -2570,7 +2620,7 @@ func _title_footer() -> void:
 	match title_state:
 		"logo":
 			title_footer.set_items([])
-		"main", "confirm_new", "runs":
+		"main", "goober", "confirm_new", "runs":
 			title_footer.set_items([["nav", "Choose"], ["confirm", "Select"]] + ([["cancel", "Back"]] if title_state != "main" else []))
 		"johnbox":
 			title_footer.set_items(johnbox.hints() if johnbox != null else [])
@@ -2580,47 +2630,161 @@ func _title_footer() -> void:
 			title_footer.set_items([["confirm", "Hold to speed up"], ["cancel", "Back"]])
 
 
+const TITLE_GAME_INFO := {
+	"goober": {
+		"title": "GOOBER LAGOON",
+		"meta": "Made by Kieran's friends & family   •   1–2 Players (Local Co-op)",
+		"desc": "An explorable archipelago of vibe coded islands conjured by Kieran's friends and family. Text Kieran a paragraph describing your dream island in detail and I will add it!",
+		"clips": ["res://assets/launcher_previews/goober_1.webp", "res://assets/launcher_previews/goober_2.webp"],
+	},
+	"johnbox": {
+		"title": "JOHNBOX & TRIVIA SURVIVAL ISLAND",
+		"meta": "Made by John & Kieran   •   1–4 Players (Party)",
+		"desc": "Work in Progress of various jackbox type games",
+		"clips": ["res://assets/launcher_previews/johnbox_1.webp", "res://assets/launcher_previews/johnbox_2.webp"],
+	},
+	"bioslop": {
+		"title": "BIOSLOP",
+		"meta": "Made by John & Kieran   •   1–4 Players (Local Co-op)",
+		"desc": "4-player Metal Slug type coop side scrolling adventure",
+		"clips": ["res://assets/launcher_previews/bioslop_1.webp", "res://assets/launcher_previews/bioslop_2.webp"],
+	},
+	"shard": {
+		"title": "SHARD OF ETERNITY",
+		"meta": "Made by Lee Tessler   •   1 Player",
+		"desc": "A 5-realm dark-fantasy 3D action-adventure inspired by King's Quest: Mask of Eternity. Explore mystical lands, solve ancient puzzles, parry towering bosses, and reforge the shattered Mask.",
+		"clips": ["res://assets/launcher_previews/shard_1.webp", "res://assets/launcher_previews/shard_2.webp"],
+	},
+}
+
+
+func _load_preview_strip(res_path: String) -> Texture2D:
+	if _preview_tex_cache.has(res_path):
+		return _preview_tex_cache[res_path]
+	var tex: Texture2D = null
+	if FileAccess.file_exists(res_path):
+		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(res_path)
+		if not bytes.is_empty():
+			var img := Image.new()
+			if img.load_webp_from_buffer(bytes) == OK:
+				tex = ImageTexture.create_from_image(img)
+	_preview_tex_cache[res_path] = tex
+	return tex
+
+
+func _update_title_info() -> void:
+	if title_info_panel == null:
+		return
+	if title_state != "main" or title_idx < 0 or title_idx >= title_entries.size():
+		title_info_panel.visible = false
+		return
+	var sel: String = str(title_entries[title_idx])
+	if not TITLE_GAME_INFO.has(sel):
+		title_info_panel.visible = false
+		return
+	var info: Dictionary = TITLE_GAME_INFO[sel]
+	title_info_name.text = str(info["title"])
+	title_info_meta.text = str(info["meta"])
+	title_info_desc.text = str(info["desc"])
+	var clips: Array = info.get("clips", [])
+	for i in title_info_previews.size():
+		var pv = title_info_previews[i]
+		if i < clips.size():
+			pv.tex = _load_preview_strip(str(clips[i]))
+			pv.visible = pv.tex != null
+		else:
+			pv.tex = null
+			pv.visible = false
+	title_info_panel.visible = true
+
+
 func _title_main() -> void:
 	title_state = "main"
+	if _banner_tw != null and _banner_tw.is_valid():
+		_banner_tw.kill()
+	banner_card.modulate.a = 0.0
+	banner_card.visible = false
 	title_prompt.set_text("")
 	title_panel.visible = false
 	credits_clip.visible = false
 	title_art.visible = true
+	title_art.show_and_more = true
 	if johnbox != null:
 		johnbox.visible = false
-	var first := title_entries.is_empty()
+	_anchor(title_menu, 0.5, 1, -640, -432, 604, 344)
+	title_entries = ["goober", "johnbox", "bioslop", "shard", "quit"]
+	title_idx = clampi(title_idx, 0, title_entries.size() - 1)
+	_draw_title()
+	_update_title_info()
+	_title_footer()
+	title_menu.modulate.a = 0.0
+	create_tween().tween_property(title_menu, "modulate:a", 1.0, 0.22)
+
+
+func _title_goober(keep_idx: int = -1) -> void:
+	title_state = "goober"
+	title_prompt.set_text("")
+	title_panel.visible = false
+	credits_clip.visible = false
+	title_art.visible = true
+	title_art.show_and_more = false
+	title_info_panel.visible = false
+	if johnbox != null:
+		johnbox.visible = false
+	_anchor(title_menu, 0.5, 1, -340, -420, 680, 344)
 	title_runs = Game.recent_runs()
 	title_entries = ["new"]
 	if not title_runs.is_empty():
 		title_entries.append("runs")
-		if first:
-			title_idx = 1   # a returning player lands on Load Runs
-	title_entries.append_array(["johnbox", "bioslop", "shard", "settings", "credits", "quit"])
-	title_idx = clampi(title_idx, 0, title_entries.size() - 1)
+	title_entries.append_array(["settings", "credits", "back_main"])
+	if keep_idx >= 0:
+		title_idx = clampi(keep_idx, 0, title_entries.size() - 1)
+	elif not _goober_menu_inited and not title_runs.is_empty():
+		title_idx = 1   # a returning player lands on Load Runs
+	else:
+		title_idx = 0
+	_goober_menu_inited = true
 	_draw_title()
 	_title_footer()
 	title_menu.modulate.a = 0.0
-	create_tween().tween_property(title_menu, "modulate:a", 1.0, 0.25)
+	create_tween().tween_property(title_menu, "modulate:a", 1.0, 0.22)
 
 
 func _draw_title() -> void:
 	title_menu.visible = true
 	for c in title_menu.get_children():
 		c.queue_free()
-	var names := {"new": "Start new Goober Lagoon adventure", "runs": "Load Runs", "johnbox": "JohnBOX Games", "bioslop": "BIOSLOP", "shard": "Shard of Eternity", "back": "Back", "settings": "Settings", "credits": "Credits", "quit": "Quit",
-		"yes_new": "Start a new adventure", "no_new": "Go back"}
+	var names := {
+		"goober": "Goober Lagoon",
+		"johnbox": "JohnBox and Trivia Survival Island",
+		"bioslop": "BIOSLOP",
+		"shard": "Shard of Eternity by Lee Tessler",
+		"new": "Start new Goober Lagoon adventure",
+		"runs": "Load Runs",
+		"back": "Back",
+		"back_main": "Back",
+		"settings": "Settings",
+		"credits": "Credits",
+		"quit": "Quit",
+		"yes_new": "Start a new adventure",
+		"no_new": "Go back",
+	}
+	var is_launcher := title_state == "main"
+	var row_w := 604 if is_launcher else 680
+	var row_h := 52 if is_launcher else 48
+	var row_fs := 23 if is_launcher else 28
 	if title_state == "confirm_new" or title_state == "runs":
 		var q := _label("Pick a run" if title_state == "runs" else "Your oldest listed run will drop off Load Runs.", 22, UI.GOLD_SOFT, 6)
 		q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		q.custom_minimum_size = Vector2(640, 40)
+		q.custom_minimum_size = Vector2(680, 40)
 		title_menu.add_child(q)
 	for i in title_entries.size():
 		var row := W.ListRow.new()
 		row.text = str(names.get(title_entries[i], title_entries[i]))
 		row.centered = true
-		row.fs = 28
+		row.fs = row_fs
 		row.selected = i == title_idx
-		row.custom_minimum_size = Vector2(640, 44)
+		row.custom_minimum_size = Vector2(row_w, row_h)
 		if str(title_entries[i]).begins_with("run:"):
 			var run: Dictionary = title_runs[int(str(title_entries[i]).substr(4))]
 			row.text = _run_when(int(run["time"]))
@@ -2632,12 +2796,13 @@ func _draw_title() -> void:
 				UI.play_ui("move")
 				_draw_title())
 		row.clicked.connect(func() -> void:
-			if _starting or not (title_state in ["main", "confirm_new", "runs"]) or idx >= title_entries.size():
+			if _starting or not (title_state in ["main", "goober", "confirm_new", "runs"]) or idx >= title_entries.size():
 				return
 			_title_ok()   # swallow the click's own confirm press
 			title_idx = idx
 			_title_activate())
 		title_menu.add_child(row)
+	_update_title_info()
 
 
 ## When a run was last saved, local time, e.g. "Dec 2, 4:05 PM".
@@ -2674,16 +2839,20 @@ func _title_menu_input() -> void:
 	elif Game.pressed("cancel") or Game.pressed("menu"):
 		if title_state == "confirm_new" or title_state == "runs":
 			UI.play_ui("back")
-			title_idx = 1 if title_state == "runs" else 0
+			_title_goober(1 if title_state == "runs" else 0)
+		elif title_state == "goober":
+			UI.play_ui("back")
+			title_idx = 0
 			_title_main()
 	elif _title_ok():
 		_title_activate()
 
 
-## JohnBOX Games: the party-game menu. It draws itself; input comes from here.
+## Trivia Survival Island / JohnBOX Games: the party-game menu. It draws itself; input comes from here.
 func _open_johnbox() -> void:
 	title_state = "johnbox"
 	title_menu.visible = false
+	title_info_panel.visible = false
 	title_art.visible = false
 	if johnbox == null:
 		johnbox = _full(load("res://scripts/johnbox.gd").new())
@@ -2734,6 +2903,11 @@ func _title_activate() -> void:
 		_title_continue()
 		return
 	match sel:
+		"goober":
+			_title_goober()
+		"back_main":
+			title_idx = 0
+			_title_main()
 		"runs":
 			title_state = "runs"
 			title_entries = []
@@ -2744,14 +2918,13 @@ func _title_activate() -> void:
 			_draw_title()
 			_title_footer()
 		"back":
-			title_idx = 1
-			_title_main()
+			_title_goober(1)
 		"johnbox":
 			_open_johnbox()
 		"bioslop":   # BIOSLOP, the co-op run-and-gun (its own scene; it changes back to main.tscn when done)
 			if ResourceLoader.exists("res://scenes/bioslop.tscn"):
 				get_tree().change_scene_to_file("res://scenes/bioslop.tscn")
-		"shard":     # Shard of Eternity, dark-fantasy 3D adventure teaser (returns to main.tscn when done)
+		"shard":     # Shard of Eternity by Lee Tessler (returns to main.tscn when done)
 			if ResourceLoader.exists("res://scenes/shard_of_eternity.tscn"):
 				get_tree().change_scene_to_file("res://scenes/shard_of_eternity.tscn")
 		"new":
@@ -2766,11 +2939,11 @@ func _title_activate() -> void:
 		"yes_new":
 			_start_new_game()
 		"no_new":
-			title_idx = 0
-			_title_main()
+			_title_goober(0)
 		"settings":
 			title_state = "settings"
 			title_menu.visible = false
+			title_info_panel.visible = false
 			title_art.visible = false
 			for c in title_panel.get_children():
 				c.queue_free()
@@ -2786,6 +2959,7 @@ func _title_activate() -> void:
 		"credits":
 			title_state = "credits"
 			title_menu.visible = false
+			title_info_panel.visible = false
 			title_art.visible = false
 			for c in title_panel.get_children():
 				c.queue_free()

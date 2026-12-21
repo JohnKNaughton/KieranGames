@@ -49,6 +49,9 @@ func _run() -> void:
 	# startup hitches (music render, shader compiles): wait on real frames
 	await frames(200)
 	await wait(2.0)
+	if "--launcher" in OS.get_cmdline_user_args():
+		await _launcher_flow()
+		return
 	if "--newgame" in OS.get_cmdline_user_args():
 		await _newgame_flow()
 		return
@@ -216,4 +219,33 @@ func _newgame_flow() -> void:
 	await wait(3.0)
 	print("UICHECK newgame: objective arrow target ", hud.objective_target(), " on foot ", hud.obj_on_foot)
 	await shot("n02_first_tip")
+	get_tree().quit()
+
+
+## --launcher: capture the top-level "GOOBER LAGOON (and more!)" Game Launcher
+## across every game hover + the Goober Lagoon sub-menu.
+func _launcher_flow() -> void:
+	await wait(0.6)
+	await shot("l01_goober")
+	hud.title_idx = hud.title_entries.find("johnbox")
+	hud._draw_title()
+	await wait(0.25)
+	await shot("l02_trivia")
+	hud.title_idx = hud.title_entries.find("bioslop")
+	hud._draw_title()
+	await wait(0.25)
+	await shot("l03_bioslop")
+	hud.title_idx = hud.title_entries.find("shard")
+	hud._draw_title()
+	await wait(0.25)
+	await shot("l04_shard")
+	hud.title_idx = hud.title_entries.find("quit")
+	hud._draw_title()
+	await wait(0.25)
+	await shot("l05_quit")
+	hud.title_idx = hud.title_entries.find("goober")
+	hud._draw_title()
+	await press("confirm")
+	await wait(0.4)
+	await shot("l06_goober_sub")
 	get_tree().quit()

@@ -551,7 +551,7 @@ func _process(delta: float) -> void:
 			Game.visited[cell] = true
 	# island name card: only when you pull up close to that island (lead, 2026-11-30), not on entering the map square
 	banner_tick -= delta
-	if banner_tick <= 0.0 and Game.lock_count == 0:
+	if banner_tick <= 0.0 and Game.lock_count == 0 and (Game.hud == null or not Game.hud.title_open):
 		banner_tick = 0.25
 		var near_name := ""
 		var best := INF

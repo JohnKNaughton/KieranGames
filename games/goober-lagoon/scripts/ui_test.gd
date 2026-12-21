@@ -52,30 +52,17 @@ static func _title_checks(t) -> void:
 		_write(p, extra[p])
 	h.title_open = true
 	h.title.visible = true
+	h._goober_menu_inited = false
+	h.title_idx = 0
 	h._title_main()
-	t.check("title: start, Load Runs, JohnBOX, BIOSLOP, Shard of Eternity, then the rest", h.title_entries == ["new", "runs", "johnbox", "bioslop", "shard", "settings", "credits", "quit"], str(h.title_entries))
-	t.check("title: start row text", h.title_menu.get_child(h.title_menu.get_child_count() - 8).text == "Start new Goober Lagoon adventure")
-	t.check("runs: only runs that load are listed", h.title_runs.size() == 2, str(h.title_runs))
-	# a new adventure gets its own file and leaves the others alone
-	var run_path: String = Game.SAVE_PATH
-	Game.start_fresh_run()
-	t.check("runs: a new run never reuses a file", Game.SAVE_PATH != run_path and not Game.has_save() and Game._run_base() == "ui_test_save", Game.SAVE_PATH)
-	t.check("runs: still listed from another run", Game.recent_runs().size() == 2)
-	Game.SAVE_PATH = run_path
-	for n in [333, 444]:
-		extra["user://ui_test_save_%d.json" % n] = '{"version": 1}'
-		_write("user://ui_test_save_%d.json" % n, '{"version": 1}')
-	h._title_main()
-	t.check("runs: at most three are offered", h.title_runs.size() == 3, str(h.title_runs.size()))
-	h.title_idx = h.title_entries.find("runs")
-	await t.press("confirm")
-	await t.phys(3)
-	t.check("runs: Load Runs lists them", h.title_state == "runs" and h.title_entries == ["run:0", "run:1", "run:2", "back"], str(h.title_entries))
-	await t.press("cancel")
-	await t.phys(3)
-	t.check("runs: back", h.title_state == "main" and str(h.title_entries[h.title_idx]) == "runs", h.title_state)
-	# JohnBOX Games: open, poke all four, leave by the Back button
+	t.check("title: top launcher lists all 4 games + Quit", h.title_entries == ["goober", "johnbox", "bioslop", "shard", "quit"], str(h.title_entries))
+	t.check("title: top launcher shows (and more!) and info card with animated previews", h.title_art.show_and_more and h.title_info_panel.visible and h.title_info_desc.text.contains("dream island") and h.title_info_previews.size() == 2 and h.title_info_previews[0].tex != null and h.title_info_previews[1].tex != null, h.title_info_desc.text)
+	h.banner("Gullhaven")
+	t.check("title: island banners blocked while title is open", not h.banner_card.visible and h.banner_card.modulate.a < 0.05)
+	# JohnBox and Trivia Survival Island: open from top launcher, poke all four, leave by Back
 	h.title_idx = h.title_entries.find("johnbox")
+	h._draw_title()
+	t.check("title: hovering JohnBox and Trivia Survival Island updates info card", h.title_info_name.text.contains("JOHNBOX") and h.title_info_name.text.contains("TRIVIA SURVIVAL ISLAND") and h.title_info_desc.text.contains("jackbox"), h.title_info_name.text)
 	await t.press("confirm")
 	await t.phys(3)
 	t.check("johnbox: opens", h.title_state == "johnbox" and h.johnbox.visible and not h.title_menu.visible)
@@ -92,7 +79,32 @@ static func _title_checks(t) -> void:
 	t.check("johnbox: down reaches Back", h.johnbox.sel == 4, str(h.johnbox.sel))
 	await t.press("confirm")
 	await t.phys(3)
-	t.check("johnbox: Back returns to the title", h.title_state == "main" and not h.johnbox.visible and h.title_art.visible and str(h.title_entries[h.title_idx]) == "johnbox", h.title_state)
+	t.check("johnbox: Back returns to the top launcher", h.title_state == "main" and not h.johnbox.visible and h.title_art.visible and str(h.title_entries[h.title_idx]) == "johnbox", h.title_state)
+	# Enter Goober Lagoon sub-menu from top launcher!
+	h.title_idx = h.title_entries.find("goober")
+	await t.press("confirm")
+	await t.phys(3)
+	t.check("goober sub-menu: opens with Start, Load Runs, Settings, Credits, Back", h.title_state == "goober" and h.title_entries == ["new", "runs", "settings", "credits", "back_main"] and not h.title_art.show_and_more and not h.title_info_panel.visible, str(h.title_entries))
+	t.check("title: start row text", h.title_menu.get_child(0).text == "Start new Goober Lagoon adventure")
+	t.check("runs: only runs that load are listed", h.title_runs.size() == 2, str(h.title_runs))
+	# a new adventure gets its own file and leaves the others alone
+	var run_path: String = Game.SAVE_PATH
+	Game.start_fresh_run()
+	t.check("runs: a new run never reuses a file", Game.SAVE_PATH != run_path and not Game.has_save() and Game._run_base() == "ui_test_save", Game.SAVE_PATH)
+	t.check("runs: still listed from another run", Game.recent_runs().size() == 2)
+	Game.SAVE_PATH = run_path
+	for n in [333, 444]:
+		extra["user://ui_test_save_%d.json" % n] = '{"version": 1}'
+		_write("user://ui_test_save_%d.json" % n, '{"version": 1}')
+	h._title_goober(1)
+	t.check("runs: at most three are offered", h.title_runs.size() == 3, str(h.title_runs.size()))
+	h.title_idx = h.title_entries.find("runs")
+	await t.press("confirm")
+	await t.phys(3)
+	t.check("runs: Load Runs lists them", h.title_state == "runs" and h.title_entries == ["run:0", "run:1", "run:2", "back"], str(h.title_entries))
+	await t.press("cancel")
+	await t.phys(3)
+	t.check("runs: back returns to Goober sub-menu", h.title_state == "goober" and str(h.title_entries[h.title_idx]) == "runs", h.title_state)
 	h.title_idx = h.title_entries.find("new")
 	h._draw_title()
 	await t.phys(3)
@@ -106,8 +118,8 @@ static func _title_checks(t) -> void:
 	t.check("title: a fourth run asks first (one press)", h.title_open and h.title_state == "confirm_new" and h.title_idx == 0, h.title_state + " idx " + str(h.title_idx))
 	await t.press("cancel")
 	await t.phys(3)
-	t.check("title: back from the prompt", h.title_state == "main" and str(h.title_entries[h.title_idx]) == "new", h.title_state)
-	h.title_idx = h.title_entries.find("shard")
+	t.check("title: back from the prompt", h.title_state == "goober" and str(h.title_entries[h.title_idx]) == "new", h.title_state)
+	h.title_idx = h.title_entries.find("runs")
 	await t.press("nav_down")
 	await t.phys(2)
 	t.check("title: nav moves one row", str(h.title_entries[h.title_idx]) == "settings", str(h.title_entries[h.title_idx]))
@@ -116,29 +128,33 @@ static func _title_checks(t) -> void:
 	t.check("title: Settings opens", h.title_state == "settings" and h.title_panel.visible)
 	await t.press("menu")
 	await t.phys(3)
-	t.check("title: Settings back", h.title_state == "main" and not h.title_panel.visible)
+	t.check("title: Settings back", h.title_state == "goober" and not h.title_panel.visible)
 	h.title_idx = h.title_entries.find("credits")
 	await t.press("confirm")
 	await t.phys(3)
 	t.check("title: Credits open", h.title_state == "credits" and h.credits_clip.visible)
 	await t.press("cancel")
 	await t.phys(3)
-	t.check("title: Credits back", h.title_state == "main")
+	t.check("title: Credits back", h.title_state == "goober")
 	# mouse: a click on a row picks THAT row; a click on empty space does nothing
 	h.title_idx = h.title_entries.find("new")
 	h._draw_title()
 	await t.phys(3)
 	await _click(t, Vector2(30, 30))
-	t.check("title: stray click ignored", h.title_state == "main" and h.title_open, h.title_state)
+	t.check("title: stray click ignored", h.title_state == "goober" and h.title_open, h.title_state)
 	var row: Control = h.title_menu.get_child(h.title_entries.find("settings"))
 	await _click(t, row.get_global_rect().get_center())
 	t.check("title: clicking a row picks it", h.title_state == "settings", h.title_state + " idx " + str(h.title_idx))
 	await t.press("menu")
 	await t.phys(3)
+	await t.press("cancel")
+	await t.phys(3)
+	t.check("goober sub-menu: cancel returns to top launcher", h.title_state == "main" and str(h.title_entries[h.title_idx]) == "goober", h.title_state)
 	h.title_open = false
 	h.title.visible = false
 	h.title_menu.visible = false
-	h.title_state = "logo"
+	h.title_info_panel.visible = false
+	h.title_state = "main"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH))
 	for p: String in extra:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))

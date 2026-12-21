@@ -48,8 +48,9 @@ func _run() -> void:
 	hud = Game.hud
 	await frames(200)
 	await wait(2.0)
-	await press("confirm")
-	await wait(0.5)
+	if hud.title_state == "logo":
+		await press("confirm")
+		await wait(0.5)
 	hud.title_idx = hud.title_entries.find("johnbox")
 	await press("confirm")
 	await wait(1.0)

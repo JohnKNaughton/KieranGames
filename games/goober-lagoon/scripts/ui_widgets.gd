@@ -1615,6 +1615,7 @@ class SettingRow extends Control:
 class TitleArt extends Control:
 	var t0 := 0.0
 	var logo_a := 0.0
+	var show_and_more := true
 
 	func _ready() -> void:
 		t0 = Game.now()
@@ -1630,30 +1631,30 @@ class TitleArt extends Control:
 		var dk := Color(0.05, 0.03, 0.12, 0.5)
 		var clr := Color(0.05, 0.03, 0.12, 0.0)
 		draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(s.x, 0), Vector2(s.x, s.y * 0.3), Vector2(0, s.y * 0.3)]), PackedColorArray([dk, dk, clr, clr]))
-		var dk2 := Color(0.05, 0.03, 0.12, 0.7)
-		draw_polygon(PackedVector2Array([Vector2(0, s.y * 0.5), Vector2(s.x, s.y * 0.5), Vector2(s.x, s.y), Vector2(0, s.y)]), PackedColorArray([clr, clr, dk2, dk2]))
-		logo_a = clampf((t - 0.6) / 1.6, 0.0, 1.0)
+		var dk2 := Color(0.05, 0.03, 0.12, 0.72)
+		draw_polygon(PackedVector2Array([Vector2(0, s.y * 0.48), Vector2(s.x, s.y * 0.48), Vector2(s.x, s.y), Vector2(0, s.y)]), PackedColorArray([clr, clr, dk2, dk2]))
+		logo_a = clampf(t / 0.55, 0.0, 1.0)
 		if logo_a <= 0.0:
 			return
 		var a := ease(logo_a, 0.6)
 		var cx := s.x * 0.5
-		var cy := s.y * 0.25 + sin(t * 0.9) * 4.0 + (1.0 - a) * 30.0
+		var cy := s.y * 0.20 + sin(t * 0.9) * 3.5 + (1.0 - a) * 20.0
 		var f := UI.font_title()
 		# wind swirls behind the wordmark
 		for j in 3:
-			var rr := 190.0 + j * 28.0
+			var rr := 180.0 + j * 26.0
 			var a0 := t * (0.25 + j * 0.07) + j * 2.0
 			draw_arc(Vector2(cx, cy - 10.0), rr, a0, a0 + 2.2, 40, Color(1, 0.93, 0.75, 0.18 * a), 6.0 - j, true)
 		# sail emblem
-		var sc := Vector2(cx, cy - 118.0)
-		draw_colored_polygon(PackedVector2Array([sc + Vector2(-8, -52), sc + Vector2(46, 24), sc + Vector2(-8, 24)]), Color(UI.INK, a))
-		draw_colored_polygon(PackedVector2Array([sc + Vector2(-4, -44), sc + Vector2(38, 19), sc + Vector2(-4, 19)]), Color(Color("fff7e0"), a))
-		draw_colored_polygon(PackedVector2Array([sc + Vector2(-14, -40), sc + Vector2(-44, 24), sc + Vector2(-14, 24)]), Color(UI.INK, a))
-		draw_colored_polygon(PackedVector2Array([sc + Vector2(-12, -32), sc + Vector2(-37, 19), sc + Vector2(-12, 19)]), Color(Color("ffb35c"), a))
-		draw_line(sc + Vector2(-50, 30), sc + Vector2(54, 30), Color(UI.INK, a), 11.0)
-		draw_line(sc + Vector2(-46, 30), sc + Vector2(50, 30), Color(Color("c8843a"), a), 5.0)
+		var sc := Vector2(cx, cy - 112.0)
+		draw_colored_polygon(PackedVector2Array([sc + Vector2(-8, -50), sc + Vector2(44, 22), sc + Vector2(-8, 22)]), Color(UI.INK, a))
+		draw_colored_polygon(PackedVector2Array([sc + Vector2(-4, -42), sc + Vector2(36, 18), sc + Vector2(-4, 18)]), Color(Color("fff7e0"), a))
+		draw_colored_polygon(PackedVector2Array([sc + Vector2(-14, -38), sc + Vector2(-42, 22), sc + Vector2(-14, 22)]), Color(UI.INK, a))
+		draw_colored_polygon(PackedVector2Array([sc + Vector2(-12, -30), sc + Vector2(-35, 18), sc + Vector2(-12, 18)]), Color(Color("ffb35c"), a))
+		draw_line(sc + Vector2(-48, 28), sc + Vector2(52, 28), Color(UI.INK, a), 11.0)
+		draw_line(sc + Vector2(-44, 28), sc + Vector2(48, 28), Color(Color("c8843a"), a), 5.0)
 		# "GOOBER": chunky letters, each bobbing and tilting on its own beat
-		var big := 136
+		var big := 128
 		var word := "GOOBER"
 		var cols: Array = [Color("ffd23f"), Color("ff9a5c"), Color("ffd23f"), Color("7ee0c0"), Color("ffd23f"), Color("ff9a5c")]
 		var gap := 6.0
@@ -1664,9 +1665,9 @@ class TitleArt extends Control:
 		for i in word.length():
 			var ch := word[i]
 			var cw := f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
-			var bob := sin(t * 2.2 + i * 0.9) * 6.0 * a
-			var tilt := sin(t * 1.6 + i * 1.3) * 0.06
-			draw_set_transform(Vector2(x + cw * 0.5, cy + 40.0 + bob), tilt, Vector2.ONE)
+			var bob := sin(t * 2.2 + i * 0.9) * 5.5 * a
+			var tilt := sin(t * 1.6 + i * 1.3) * 0.055
+			draw_set_transform(Vector2(x + cw * 0.5, cy + 36.0 + bob), tilt, Vector2.ONE)
 			var lp := Vector2(-cw * 0.5, 0)
 			draw_string_outline(f, lp + Vector2(0, 10), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, big, 28, Color(0.1, 0.05, 0.2, 0.5 * a))
 			draw_string_outline(f, lp, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, big, 24, Color(UI.INK, a))
@@ -1675,23 +1676,50 @@ class TitleArt extends Control:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		# "LAGOON": a second chunky line riding a little wave
 		var sub := "LAGOON"
-		var fs2 := 76
+		var fs2 := 72
 		var w2 := f.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
-		var p2 := Vector2(cx - w2 * 0.5, cy + 124.0)
+		var p2 := Vector2(cx - w2 * 0.5, cy + 114.0)
 		var wave := PackedVector2Array()
 		for i in 33:
 			var wx := cx - w2 * 0.62 + w2 * 1.24 * i / 32.0
-			wave.append(Vector2(wx, p2.y + 22.0 + sin(i * 0.8 - t * 3.0) * 5.0))
+			wave.append(Vector2(wx, p2.y + 20.0 + sin(i * 0.8 - t * 3.0) * 4.5))
 		draw_polyline(wave, Color(UI.INK, a), 13.0, true)
 		draw_polyline(wave, Color(Color("5fd0f0"), a), 6.0, true)
 		draw_string_outline(f, p2 + Vector2(0, 7), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, 20, Color(0.1, 0.05, 0.2, 0.5 * a))
 		draw_string_outline(f, p2, sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, 17, Color(UI.INK, a))
 		draw_string(f, p2, sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(Color("8fe6ff"), a))
-		var tag := ""   # tagline left blank (user choice)
-		var f2 := UI.font_regular()
-		var w3 := f2.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-		draw_string_outline(f2, Vector2(cx - w3 * 0.5, cy + 176.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, 8, Color(UI.INK, a * 0.9))
-		draw_string(f2, Vector2(cx - w3 * 0.5, cy + 176.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(UI.SKY, a))
+		if show_and_more:
+			var more := "(and more!)"
+			var fs3 := 34
+			var w3 := f.get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3).x
+			var p3 := Vector2(cx - w3 * 0.5, cy + 178.0 + sin(t * 2.4) * 2.5)
+			draw_string_outline(f, p3 + Vector2(0, 4), more, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3, 12, Color(0.1, 0.05, 0.2, 0.55 * a))
+			draw_string_outline(f, p3, more, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3, 10, Color(UI.INK, a))
+			draw_string(f, p3, more, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3, Color(Color("ffe07a"), a))
+
+
+## Looping animated gameplay filmstrip preview (horizontal N-frame sprite strip).
+class AnimPreview extends Control:
+	var tex: Texture2D = null
+	var frames := 10
+	var fps := 7.5
+	var phase := 0.0
+
+	func _process(_d: float) -> void:
+		if visible and tex != null:
+			queue_redraw()
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color(0.03, 0.05, 0.12, 0.95), true)
+		if tex != null and frames > 0:
+			var fi := int(floor((Game.now() + phase) * fps)) % frames
+			var fw := float(tex.get_width()) / float(frames)
+			var fh := float(tex.get_height())
+			var src := Rect2(fi * fw, 0.0, fw, fh)
+			var inner := Rect2(Vector2(2.0, 2.0), size - Vector2(4.0, 4.0))
+			draw_texture_rect_region(tex, inner, src)
+		draw_rect(Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0)), Color(UI.GOLD, 0.85), false, 2.5)
 
 
 ## Heart-piece style Health Gem made of 4 quarter shards; `pieces` = 0..3 (4 = full).

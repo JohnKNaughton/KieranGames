@@ -99,7 +99,13 @@ func _run() -> void:
 	ok(true, "autoloads: ran 240 frames inside BIOSLOP")
 	var f = get_tree().get_first_node_in_group("bs_flow")
 	await _until(func() -> bool: return float(f.get("_intro")) > 0.8, 2000)
-	f.sel = 3   # Back to Goober Lagoon
+	var m: Array = f.menu()
+	var back_idx := m.size() - 1
+	for k in m.size():
+		if str(m[k][0]) == "goober":
+			back_idx = k
+			break
+	f.sel = back_idx   # Back to Goober Lagoon
 	f.pads.press(-1, "ok", 2)
 	ok(await _until(func() -> bool: return _scene_is("res://scenes/main.tscn"), 3000), "back: main.tscn loads again")
 	ok(not get_tree().paused, "back: the tree isn't left paused")
