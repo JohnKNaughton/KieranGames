@@ -324,6 +324,15 @@ func _physics_process(delta: float) -> void:
 		return
 	if mode == "boat":
 		_hop_off()
+	var pl = p.get("plane_ref")
+	if pl != null and is_instance_valid(pl):
+		if mode != "plane":
+			_board_plane()
+		_plane_tick(delta, pl)
+		_ring_tick()
+		return
+	if mode == "plane":
+		exit_plane_ground(p.global_position + Vector3(2.0, 0.4, 0.0))
 	var lead = p.get("riding")
 	if lead != null and is_instance_valid(lead) and (mode == "play" or mode == "horse"):
 		if mode != "horse":
@@ -1520,8 +1529,48 @@ func _hop_off() -> void:
 	velocity = Vector3(0, 5.0, 0)
 
 
+func _board_plane() -> void:
+	mode = "plane"
+	state = "normal"
+	if wing:
+		wing.visible = false
+	shape.disabled = true
+	velocity = Vector3.ZERO
+	swimming = false
+	Sfx.play_at("jump", global_position, 0.05, 3.0)
+
+
+func _plane_tick(delta: float, pl: Node3D) -> void:
+	var seats: Array = pl.get("wing_seats") if "wing_seats" in pl else []
+	var slot_i := maxi(0, num - 2)
+	var local_s: Vector3 = seats[slot_i % seats.size()] if not seats.is_empty() else Vector3(2.0, 2.58, 1.0)
+	var cr: Node3D = pl.get("craft_root") if "craft_root" in pl else pl
+	global_position = cr.to_global(local_s)
+	model.rotation.y = float(pl.get("heading"))
+	velocity = pl.velocity
+	anim_t += delta
+	if char_node:
+		char_node.position.y = absf(sin(anim_t * 6.5 + float(num))) * 0.08
+
+
+func eject_from_plane(fwd: Vector3, spd: float) -> void:
+	mode = "play"
+	shape.disabled = false
+	var spread := Vector3(-fwd.z, 0.0, fwd.x).normalized() * (float(num - 2) * 1.8 - 1.5)
+	global_position += Vector3(0, 1.6, 0) + spread
+	_start_glide(fwd, spd)
+
+
+func exit_plane_ground(at: Vector3) -> void:
+	mode = "play"
+	state = "normal"
+	shape.disabled = false
+	global_position = at
+	velocity = Vector3(0, 4.0, 0)
+
+
 func is_aboard() -> bool:
-	return mode == "boat" or mode == "horse"
+	return mode == "boat" or mode == "horse" or mode == "plane"
 
 
 # ------------------------------------------------------------------ looks

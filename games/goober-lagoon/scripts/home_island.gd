@@ -58,6 +58,8 @@ func _ready() -> void:
 	_spawn_home_cat()
 	# Pell's Pump Shed (NE grass): the optional Spout water pack (waterpack.gd)
 	preload("res://scripts/waterpack.gd").build(self, Vector3(30, G, -30), -45.0)
+	# Barnaby's WW1 Airstrip & Biplane (unused SE shore & pier): optional 3D flight!
+	load("res://scripts/sky_biplane.gd").build_gullhaven_airstrip(self)
 	for p in [Vector3(-48, 1.4, -14), Vector3(-51, 1.4, 4), Vector3(-46, 1.4, 22)]:
 		Enemies.crab(self, p)
 	_restore()
@@ -167,12 +169,14 @@ func _terrain() -> void:
 		var a := i * TAU / 26.0 + 0.1
 		if absf(wrapf(a, -PI, PI)) < 0.25:
 			continue   # keep the dock clear (east)
+		if absf(wrapf(a - deg_to_rad(48.0), -PI, PI)) < 0.38:
+			continue   # keep Barnaby's SE airstrip clear!
 		var r := randf_range(52.0, 56.5)
 		if i % 3 == 0:
 			Toon.palm(self, Vector3(cos(a) * r, 1.0, sin(a) * r), randf_range(5.0, 7.5), randf_range(5, 20))
 		elif i % 3 == 1:
 			Toon.rock(self, Vector3(cos(a) * (r + 2.0), 0.5, sin(a) * (r + 2.0)), randf_range(1.2, 2.6), Color("8d8a99"))
-	for p in [Vector3(-30, G, -24), Vector3(30, G, -6), Vector3(34, G, 36), Vector3(-40, G, 30), Vector3(-10, G, 40)]:
+	for p in [Vector3(-30, G, -24), Vector3(30, G, -6), Vector3(14, G, 44), Vector3(-40, G, 30), Vector3(-10, G, 40)]:
 		Toon.palm(self, p, randf_range(5.0, 7.0), randf_range(5, 15))
 	# (readability pass: the 18 random green cone "shrubs" that dotted the lawn are gone: pure noise)
 	for p in [Vector3(-5, G, 6), Vector3(10, G, 4), Vector3(-20, G, -2), Vector3(30, G, 24), Vector3(-12, G, 36)]:

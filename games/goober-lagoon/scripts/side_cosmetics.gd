@@ -98,3 +98,17 @@ static func build(h: Node3D, id: String) -> void:
 			Toon.ball(h, 0.06, Color("f28a1e"), Vector3(0, 0.26, 0.23), Vector3(1.2, 0.5, 1.2), false)
 			for sx in [-1.0, 1.0]:
 				Toon.ball(h, 0.025, Color("161018"), Vector3(0.06 * sx, 0.32, 0.2), Vector3.ONE, false)
+		"aviator_goggles":
+			Toon.ball(h, 0.35, Color("6e3f22"), Vector3(0, -0.02, 0), Vector3(1.04, 0.72, 1.06))
+			for sx in [-0.13, 0.13]:
+				Toon.cyl(h, 0.095, 0.095, 0.06, Color("e4b343"), Vector3(sx, 0.08, 0.28), Vector3(78, 0, 0), false, 12)
+				Toon.cyl(h, 0.070, 0.070, 0.07, Color("9be8ff"), Vector3(sx, 0.08, 0.285), Vector3(78, 0, 0), false, 12)
+			for sx in [-0.30, 0.30]:
+				Toon.box(h, Vector3(0.06, 0.24, 0.16), Color("5a3219"), Vector3(sx, -0.14, 0.0), Vector3(0, 0, sx * 12.0), false)
+		"sky_crown":
+			Toon.add_mesh(h, Toon.torus_mesh(0.26, 0.34), Color("ffd23f"), Vector3(0, -0.04, 0))
+			for k in 5:
+				var a := k * TAU / 5.0
+				Toon.cyl(h, 0.0, 0.09, 0.22, Color("ffd23f"), Vector3(cos(a) * 0.27, 0.12, sin(a) * 0.27), Vector3.ZERO, false, 6)
+			for sx in [-1.0, 1.0]:
+				Toon.box(h, Vector3(0.30, 0.14, 0.04), Color("fff7e0"), Vector3(sx * 0.36, 0.12, -0.04), Vector3(0, -sx * 18.0, sx * 22.0), false)

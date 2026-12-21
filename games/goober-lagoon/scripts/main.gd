@@ -549,18 +549,19 @@ func _clouds() -> void:
 	clouds_mm.transform_format = MultiMesh.TRANSFORM_3D
 	clouds_mm.mesh = puff
 	var all: Array = []
-	for i in 46:
-		var base := Vector3(randf_range(-950, 950), randf_range(90, 150), randf_range(-950, 950))
+	for i in 70:
+		var high_band := i >= 46
+		var base := Vector3(randf_range(-950, 950), randf_range(225, 290) if high_band else randf_range(90, 150), randf_range(-950, 950))
 		var parts: Array = []
-		var n := randi_range(4, 7)
+		var n := randi_range(3, 5) if high_band else randi_range(4, 7)
 		for j in n:
-			var r := randf_range(9, 16) * (1.15 if j == 0 else 1.0)
+			var r := randf_range(9, 16) * (1.15 if j == 0 else 1.0) * (1.35 if high_band else 1.0)
 			var lp := Vector3(randf_range(-20, 20), randf_range(-1, 5), randf_range(-9, 9))
 			if j == 0:
 				lp = Vector3.ZERO
-			parts.append(Transform3D(Basis.from_scale(Vector3(1.4, 0.65, 1.0) * r), lp))
+			parts.append(Transform3D(Basis.from_scale(Vector3(1.55 if high_band else 1.4, 0.45 if high_band else 0.65, 1.0) * r), lp))
 		# a flat, wide base puff gives the classic flat-bottomed toon cloud
-		parts.append(Transform3D(Basis.from_scale(Vector3(30, 4.5, 14)), Vector3(0, -3.5, 0)))
+		parts.append(Transform3D(Basis.from_scale(Vector3(36 if high_band else 30, 3.8 if high_band else 4.5, 16 if high_band else 14)), Vector3(0, -3.5, 0)))
 		cloud_data.append([base, parts])
 		all.append_array(parts)
 	clouds_mm.instance_count = all.size()
@@ -569,7 +570,7 @@ func _clouds() -> void:
 	cloud_mat = Toon.mat(Color(1, 1, 1), false).duplicate()
 	mmi.material_override = cloud_mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.custom_aabb = AABB(Vector3(-1100, 50, -1100), Vector3(2200, 150, 2200 + Game.SOUTH))   # the clouds follow the camera into the southern grid
+	mmi.custom_aabb = AABB(Vector3(-1100, 50, -1100), Vector3(2200, 310, 2200 + Game.SOUTH))   # the clouds follow the camera into the southern grid and high sky
 	add_child(mmi)
 	_update_clouds()
 
@@ -644,6 +645,8 @@ func _process(delta: float) -> void:
 		for nm in Game.island_spots:
 			var sp: Array = Game.island_spots[nm]
 			var c3: Vector3 = sp[0]
+			if absf(p.global_position.y - c3.y) > 95.0:
+				continue
 			var dd := Vector2(p.global_position.x - c3.x, p.global_position.z - c3.z).length()
 			if dd < float(sp[1]) and dd < best:
 				best = dd

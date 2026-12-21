@@ -120,6 +120,7 @@ const ITEMS := {
 	"conch": ["Gale Conch", "Grandpa Alder's spiral shell, tuned by Old Moonbeam. Put it in your item slot and press {item}: the wind turns to blow the way you're looking. Sail with it at your back!"],   # side_conch.gd (content agent)
 	"tidelantern": ["Tide Lantern", "A brass lantern from the Moonwell Orrery with a tiny captured moon sloshing inside. Put it in your item slot and press {item}: a ring of moonlight raises or lowers the tide in moon-marked basins, lights up hidden star-paths, and sends starlight beams up over secrets nearby (unopened chests, dig spots, cracked rocks). Glows at night."],   # dungeon_orrery.gd (dungeon2 agent)
 	"spout": ["Spout", "Pell the tinkerer's nervous little robot water tank. Put him in your item slot and he rides on your back: hold {spout} to use a nozzle, {nozzle} to switch (Spray, Hover, Rocket, Turbo). Wade or swim in the sea to refill him."],
+	"sky_whistle": ["Barnaby's Sky Whistle", "A shiny brass aviator's whistle. Put it in your item slot and press {item} outdoors to call Captain Barnaby's WW1 biplane swooping down from the clouds!"],
 	# --- ship upgrades (Naval Yard, Windmere; ship_upgrades.gd). Shown under SHIP in the Items tab.
 	"ship": ["— SHIP: Old Rudder —", "Upgrades fitted at Windmere's Naval Yard by Bo Barnacle the shipwright. They're bolted on, so they're always on."],
 	"ship_cannon": ["Bow Cannon", "A stubby brass cannon on Old Rudder's bow. While sailing (not aiming), press {attack} / {fire}: cannonballs smash rocks, crates, barrels and mines, and bonk sea enemies."],
@@ -131,7 +132,7 @@ const ITEMS := {
 	"ship_nest": ["Crow's Nest", "A lookout barrel on the mast. Unopened treasure chests show on the Sea Chart {map}."],
 	"ship_horn": ["Foghorn Figurehead", "A brass horn under Old Rudder's chin. When sea enemies get close, he honks and they scatter."],
 }
-const SLOTTABLE := ["telescope", "pebble", "receipt", "portrait", "grapple", "squall", "bombs", "compass", "icerod", "spout", "conch", "tidelantern"]
+const SLOTTABLE := ["telescope", "pebble", "receipt", "portrait", "grapple", "squall", "bombs", "compass", "icerod", "spout", "conch", "tidelantern", "sky_whistle"]
 
 
 func _ready() -> void:
@@ -593,6 +594,8 @@ func use_item(id: String) -> void:
 			load("res://scripts/side_conch.gd").use()
 		"tidelantern":
 			load("res://scripts/tide_lantern.gd").use()
+		"sky_whistle":
+			load("res://scripts/sky_biplane.gd").whistle_summon()
 		_:
 			hud.toast("Nothing in your item slot. Pick one in the menu " + btn("menu"))
 

@@ -136,6 +136,9 @@ func _process(delta: float) -> void:
 		return
 	var a := Vector2(cam.global_position.x, cam.global_position.z)
 	var b := Vector2(p.global_position.x, p.global_position.z)
+	# High-altitude flight visibility: expand draw radius smoothly when flying high
+	var alt := maxf(cam.global_position.y, p.global_position.y)
+	var eff_dist := SHOW_DIST + clampf((alt - 24.0) / 140.0, 0.0, 1.0) * 780.0
 	# horses live under their home island: one that travels with Wren pins it
 	pinned.clear()
 	for h in get_tree().get_nodes_in_group("horse"):
@@ -150,11 +153,12 @@ func _process(delta: float) -> void:
 		for h in pinned:
 			if n == h or n.is_ancestor_of(h):
 				d = 0.0
+		var lim := eff_dist * 1.45 if n.has_meta("sky_landmark") else eff_dist
 		if n.has_meta("_culled"):
-			if d < SHOW_DIST - HYST:
+			if d < lim - HYST:
 				n.remove_meta("_culled")
 				n.visible = true
-		elif n.visible and d > SHOW_DIST:
+		elif n.visible and d > lim:
 			n.set_meta("_culled", true)
 			n.visible = false
 

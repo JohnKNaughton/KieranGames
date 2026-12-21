@@ -282,6 +282,10 @@ const SIDE_QUESTS := [
 	["xt_zoo", "The Escape Artists", "Keeper Pim", "Puddlewick Zoo", "Five animals have gone on 'holiday' around Puddlewick Zoo: a penguin, a flamingo, a goat, a tortoise and a capybara. Find each one and ask it nicely to go home, then tell Keeper Pim by the gate. She has hints.", "Everybody's home. Keeper Pim gave you the signed WANTED poster."],
 	# veggie rescue (veggie_rescue.gd): {vrhome} = groups home so far
 	["vrescue", "Stranded Veggies", "Granny Allium", "Veggie Survival Island and the open sea", "A storm blew ten groups of sprouts off Veggie Survival Island. Find them camping on far-off beaches or clinging to sea buoys, ask them home and bring them to Granny Allium. She marks some on your Sea Chart. Stranded veggies: {vrhome}/10 home.", "Stranded veggies: 10/10 home! The whole archipelago threw them a party."],
+	# Cloudperch Sky Market quests (sky_island.gd, sky_flotilla.gd, sky_quests.gd)
+	["sky_flotilla", "Carrier Flotilla Raid", "Commander Kazoo", "Battle Zone (Fort Turtlebury)", "Take Barnaby's Biplane north to the Battle Zone above Fort Turtlebury and blast all 11 radar towers, flak cannons, and escort blimps on the Honking Armada's Aircraft Carrier Flotilla!", "The Carrier Flotilla surrendered in a shower of fireworks! Commander Kazoo salutes your wings."],
+	["sky_taxi", "Avian Air Taxi", "Admiral Duckworth", "Cloudperch Market (high above Windmere)", "Ferry eccentric bird passengers from Cloudperch Sky Market to their holiday islands below! Fly through the glowing drop-off parachute ring (or land gently) to deliver 3 fares.", "Three VIP bird fares delivered in style! Admiral Duckworth awarded you the Sky Taxi Crown and Golden Propeller."],
+	["sky_rings", "Falco's Sky Ring Course", "Sir Falco McCloud", "Cloudperch Market", "Fly through all 12 golden aerial rings weaving around Cloudperch and Windmere's cathedral spire. Pull off Barrel Rolls or Loops through rings for bonus time!", "You conquered Falco's Sky Ring Course! Even Sir Falco admitted you're pretty smooth."],
 ]
 
 ## Dolphin Disco Isle's Disco Pearls (disco_pearls.gd), flags dp_<id>.
@@ -309,6 +313,8 @@ const COSMETICS := {
 	"beret": ["Painter's Beret", "Ines's spare beret. Everything you look at seems more meaningful."],
 	"mirror_cap": ["Mirror Ball Cap", "A glittering mirror-ball beanie from The Disco Dolphins, for finding all seven Disco Pearls. Throws little sparkles on everything."],
 	"duck_hat": ["Duckling Hat", "A small yellow rubber duck that sits on your head. A gift from The Duck. Peep."],
+	"aviator_goggles": ["Ace Aviator Goggles", "A stitched brown WW1 leather flying cap with gleaming brass goggles, just like Captain Barnaby's!"],
+	"sky_crown": ["Cloudperch Sky Crown", "A winged golden aviator crown awarded to the finest sky-taxi pilot above the clouds."],
 }
 
 

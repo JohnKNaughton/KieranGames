@@ -407,20 +407,20 @@ func _arch(b: Dictionary, p: Vector3, yaw: float, hw: float, text: String, col: 
 	_label(text, p + bs * Vector3(0, 6.4, 0.22), yaw, int(clampf(hw * 17.0, 46.0, 84.0)), Color.WHITE)
 
 
-## The ordinary toon material (and its ink pass) with a pixel-dither fade close
-## to the camera: a pillar the follow camera swings past melts away instead of
-## filling the screen. Works per camera, so every split-screen view gets it.
+## The ordinary toon material (and its ink pass) with a smooth alpha fade close
+## to the camera: a pillar the follow camera swings past melts away cleanly
+## instead of grainy pixel dither. Works per camera, so every split-screen view gets it.
 static func _near_fade_mat() -> StandardMaterial3D:
 	var m := GM.vmat(true).duplicate() as StandardMaterial3D
 	var o := (m.next_pass as StandardMaterial3D).duplicate() as StandardMaterial3D
-	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
 	m.distance_fade_min_distance = 3.0
-	m.distance_fade_max_distance = 5.0
-	# the ink hull goes first (its far side would show through the dither as
-	# dark dots), and is whole again by the time the post is beside the ball
-	o.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
-	o.distance_fade_min_distance = 4.5
-	o.distance_fade_max_distance = 6.5
+	m.distance_fade_max_distance = 5.2
+	o.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	o.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	o.distance_fade_min_distance = 4.6
+	o.distance_fade_max_distance = 6.8
 	m.next_pass = o
 	return m
 

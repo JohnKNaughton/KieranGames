@@ -30,6 +30,7 @@ const FAR_SCRIPTS := [
 	"falldudes_map", "falldudes_dude", "falldudes_bot", "falldudes_suit", "falldudes_sfx", "falldudes_weapons", "falldudes_hud", "falldudes_mode", "falldudes_island",
 	"cats_data", "cats_model", "cats_sfx", "cats_desert", "cats_adopt", "cats_island",
 	"northfront_field", "northfront", "naval_encounters", "leviathan_edge", "living_world",
+	"sky_flotilla", "sky_quests", "sky_island",
 ]
 
 const SAND := Color("f2dc9b")
@@ -92,6 +93,7 @@ var lullaby_isle   # lullaby_island.gd (Lullaby Island, cell 4,2)
 var pikpik_isle    # pikpik_island.gd (Pikpik Island, cell 0,5)
 var falldudes_isle   # falldudes_island.gd (Fall Dudes, southern cell 0,6)
 var cats_isle   # cats_island.gd (Cats of various sizes, southern cell 1,6)
+var sky_island  # sky_island.gd (Cloudperch Sky Market high above Windmere)
 var north_front    # northfront.gd (the secret northern row, cells 1..3,-1)
 var last_boat_cell := Vector2i(-9, -9)
 var isle_nodes: Array = []   # [name, node, radius] of the generic small islands (debug views)
@@ -248,6 +250,7 @@ func _boot_steps() -> Array:
 	for i in 4:
 		s.append(["north_front %d" % (i + 1), _st_north_front_part.bind(i + 1), false])
 	s.append(["isle_extras", _st_extras, false])
+	s.append(["Cloudperch Sky Market", _st_sky_island, false])
 	s.append(["signs", _st_signs, false])
 	return s
 
@@ -418,6 +421,11 @@ func _st_north_front_part(i: int) -> void:
 
 func _st_extras() -> void:
 	load("res://scripts/isle_extras.gd").attach_all(self)   # islandcontent agent: extra activities on the custom islands
+
+
+func _st_sky_island() -> void:
+	sky_island = load("res://scripts/sky_island.gd").new()
+	add_child(sky_island)
 
 
 func _st_signs() -> void:

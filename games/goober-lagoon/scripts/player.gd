@@ -63,6 +63,7 @@ var anim_t := 0.0
 var in_boat := false
 var boat_ref: Node3D
 var riding: Node3D = null       # the horse Wren is riding (horse.gd drives it)
+var plane_ref: Node3D = null    # Barnaby's WW1 biplane (sky_biplane.gd drives it)
 var aiming := false
 var telescope := false
 var swimming := false
@@ -260,6 +261,11 @@ func _physics_process(delta: float) -> void:
 	if riding != null:
 		_ride_tick(delta)
 		return
+	if plane_ref != null:
+		if is_instance_valid(plane_ref):
+			_plane_tick(delta)
+			return
+		plane_ref = null
 	if pik != null:
 		pik.drive(self, delta)       # Pikpik Island: its own controls
 		return
@@ -461,7 +467,7 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 
 ## Push into a steep wall (briefly on the ground, at once in the air) to grab it.
 func _try_grab(dir: Vector3, delta: float) -> void:
-	if climb_cd > 0.0 or aiming or telescope or lock_target or in_boat or riding != null:
+	if climb_cd > 0.0 or aiming or telescope or lock_target or in_boat or riding != null or plane_ref != null:
 		climb_push = 0.0
 		return
 	if Game.exhausted or Game.stamina < 4.0 or dir.length() < 0.3 or not is_on_wall():
@@ -622,9 +628,9 @@ func _climb(delta: float, input: Vector2, can: bool) -> bool:
 ## Pull up over the lip of a ledge (top of a climb or a caught jump).
 func _try_mantle(hn: Vector3) -> bool:
 	var gp := global_position
-	for reach in [0.7, 1.0]:
-		var top: Vector3 = gp - hn * float(reach) + Vector3.UP * 2.3
-		var hit := _ray(top, top - Vector3.UP * 2.6)
+	for reach in [0.7, 1.05, 1.35]:
+		var top: Vector3 = gp - hn * float(reach) + Vector3.UP * 2.45
+		var hit := _ray(top, top - Vector3.UP * 2.75)
 		if hit.is_empty() or hit.normal.y < 0.7:
 			continue
 		var to: Vector3 = hit.position + Vector3.UP * 0.05
@@ -1630,6 +1636,17 @@ func _boat_tick(delta: float) -> void:
 
 func _on_horse() -> bool:
 	return riding != null or (in_boat and boat_ref != null and boat_ref.get("horse") != null)
+
+
+func _plane_tick(_delta: float) -> void:
+	interact_target = null
+	if Game.hud:
+		Game.hud.set_prompt("")
+	body_pivot.position.y = 0.0
+	arm_l.rotation.x = -0.85
+	arm_r.rotation.x = -0.85
+	leg_l.rotation.x = -1.1
+	leg_r.rotation.x = -1.1
 
 
 func _horse_stunting() -> bool:
