@@ -1689,12 +1689,12 @@ class TitleArt extends Control:
 		draw_string_outline(f, p2, sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, 17, Color(UI.INK, a))
 		draw_string(f, p2, sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(Color("8fe6ff"), a))
 		if show_and_more:
-			var more := "(and more!)"
-			var fs3 := 34
+			var more := "(and more games vibecoded over the 2026 holidays!)"
+			var fs3 := 28
 			var w3 := f.get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3).x
-			var p3 := Vector2(cx - w3 * 0.5, cy + 178.0 + sin(t * 2.4) * 2.5)
-			draw_string_outline(f, p3 + Vector2(0, 4), more, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3, 12, Color(0.1, 0.05, 0.2, 0.55 * a))
-			draw_string_outline(f, p3, more, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3, 10, Color(UI.INK, a))
+			var p3 := Vector2(cx - w3 * 0.5, cy + 176.0 + sin(t * 2.4) * 2.5)
+			draw_string_outline(f, p3 + Vector2(0, 4), more, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3, 11, Color(0.1, 0.05, 0.2, 0.55 * a))
+			draw_string_outline(f, p3, more, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3, 9, Color(UI.INK, a))
 			draw_string(f, p3, more, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3, Color(Color("ffe07a"), a))
 
 
