@@ -28,7 +28,8 @@ const PAUSE := preload("res://scripts/bs_pause.gd")
 # WRITING NEEDED (user): the line under the BIOSLOP logo. Blank = no tagline.
 const TAGLINE := ""
 ## Every title row; rows whose screen isn't in the project yet are left out (see menu()).
-const MENU_ALL := [["start", "Start"], ["brawl", "Pillow Brawl"], ["lab", "The Slop Lab"], ["select", "Mission Select"], ["friends", "Friends"], ["scores", "High Scores"], ["goober", "Back to Goober Lagoon"]]
+const MENU_ALL := [["start", "Start Bioslop"], ["slopbros", "Super Slop Bros (8P Melee!)"], ["brawl", "Pillow Brawl"], ["lab", "The Slop Lab"], ["select", "Mission Select"], ["friends", "Friends"], ["scores", "High Scores"], ["goober", "Back to Goober Lagoon"]]
+const SLOP_BROS_SCENE := "res://scenes/slop_bros.tscn"
 const META_PATH := "res://scripts/bs_meta.gd"
 const LAB_PATH := "res://scripts/bs_lab.gd"
 const RS_PATH := "res://scripts/bs_run_summary.gd"
@@ -532,6 +533,9 @@ func menu() -> Array:
 	var out: Array = []
 	for row in MENU_ALL:
 		match str(row[0]):
+			"slopbros":
+				if not ResourceLoader.exists(SLOP_BROS_SCENE):
+					continue
 			"lab":
 				if lab == null:
 					continue
@@ -540,6 +544,15 @@ func menu() -> Array:
 					continue
 		out.append(row)
 	return out
+
+
+func open_slop_bros() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	sfx("ui_ok")
+	if main != null and is_instance_valid(main) and main.get("music") != null and main.music.has_method("stop"):
+		main.music.stop()
+	get_tree().change_scene_to_file(SLOP_BROS_SCENE)
 
 
 func back_to_goober() -> void:
@@ -622,6 +635,8 @@ func _title_input() -> void:
 		match str(rows[sel][0]):
 			"start":
 				_open_lobby(1)
+			"slopbros":
+				open_slop_bros()
 			"brawl":
 				_open_lobby(0)
 				brawl_lobby = true
@@ -1042,8 +1057,8 @@ func _draw_screen() -> void:
 		UI.draw_text(screen, UI.font_title(), Vector2(0, 470), TAGLINE, 34, Color("ffd23f"), 10, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	var ma := clampf((_intro - 0.6) * 4.0, 0.0, 1.0)
 	var rows := menu()
-	var step := 70.0 if rows.size() <= 4 else (56.0 if rows.size() <= 5 else 50.0)
-	var y0 := 600.0 if rows.size() <= 4 else (548.0 if rows.size() <= 5 else 522.0)   # 6-7 rows: the last clears the ✕ hint
+	var step := 70.0 if rows.size() <= 4 else (56.0 if rows.size() <= 5 else (50.0 if rows.size() <= 7 else 44.0))
+	var y0 := 600.0 if rows.size() <= 4 else (548.0 if rows.size() <= 5 else (522.0 if rows.size() <= 7 else 498.0))
 	var meta = _meta()
 	if meta != null:
 		_draw_jars(vs, int(meta.jars()), ma)
@@ -1051,7 +1066,7 @@ func _draw_screen() -> void:
 		var y := y0 + i * step
 		var on := i == sel
 		var txt := str(rows[i][1]).to_upper()
-		var fs := (50 if on else 40) if step >= 70.0 else ((44 if on else 34) if step >= 56.0 else (40 if on else 31))
+		var fs := (50 if on else 40) if step >= 70.0 else ((44 if on else 34) if step >= 56.0 else ((40 if on else 31) if step >= 50.0 else (36 if on else 28)))
 		if str(rows[i][0]) == "lab" and meta != null and bool(meta.has_new()):
 			var tw := UI.font_title().get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			var pulse := 1.0 + sin(_t * 6.0) * 0.12
@@ -1059,7 +1074,7 @@ func _draw_screen() -> void:
 			UI.draw_text(screen, UI.font_title(), Vector2(vs.x * 0.5 + tw * 0.5 + 64, y - 8), "NEW!", nfs, Color(Color("ff4fb0"), ma), 8)
 		if on:
 			var w := UI.font_title().get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 120.0
-			var bh := 66.0 if step >= 70.0 else (56.0 if step >= 56.0 else 50.0)
+			var bh := 66.0 if step >= 70.0 else (56.0 if step >= 56.0 else (50.0 if step >= 50.0 else 44.0))
 			UI.draw_rr(screen, Rect2(vs.x * 0.5 - w * 0.5, y - bh * 0.79, w, bh), Color(SLIME_DK, 0.85 * ma), bh * 0.5)
 			UI.draw_rr(screen, Rect2(vs.x * 0.5 - w * 0.5 + 6, y - bh * 0.79 + 6, w - 12, 10), Color(SLIME, 0.25 * ma), 5)
 			var bob := sin(_t * 8.0) * 6.0

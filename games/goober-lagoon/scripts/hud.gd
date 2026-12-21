@@ -2665,11 +2665,11 @@ const TITLE_GAME_INFO := {
 		"clips": ["res://assets/launcher_previews/johnbox_1.webp", "res://assets/launcher_previews/johnbox_2.webp"],
 	},
 	"bioslop": {
-		"title": "BIOSLOP",
-		"meta": "Made by John & Kieran   •   1–4 Players (Local Co-op)",
-		"desc": "4-player Metal Slug type coop side scrolling adventure",
-		"version": "v1.0",
-		"updated": "Dec 18, 2026",
+		"title": "BIOSLOP & SUPER SLOP BROS",
+		"meta": "Made by John & Kieran   •   1–8 Players (Co-op & Melee)",
+		"desc": "Includes BIOSLOP (4-player Metal Slug type coop side scrolling adventure) AND Super Slop Bros (8-player competitive Melee platform fighter with 216 wacky crossover characters, 8 stages, Free-For-All & Teams!).",
+		"version": "v2.0",
+		"updated": "Dec 21, 2026",
 		"clips": ["res://assets/launcher_previews/bioslop_1.webp", "res://assets/launcher_previews/bioslop_2.webp"],
 	},
 	"shard": {
@@ -2822,7 +2822,7 @@ func _draw_title() -> void:
 	var names := {
 		"goober": "Goober Lagoon",
 		"johnbox": "JohnBox and Trivia Survival Island",
-		"bioslop": "BIOSLOP",
+		"bioslop": "Bioslop and Super Slop Bros",
 		"shard": "Shard of Eternity by Lee Tessler",
 		"new": "Start new Goober Lagoon adventure",
 		"runs": "Load Runs",
