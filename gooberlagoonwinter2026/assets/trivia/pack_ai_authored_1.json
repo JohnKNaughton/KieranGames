@@ -1,0 +1,3206 @@
+{
+  "pack_id": "ai_authored_1",
+  "description": "Category-agnostic original Jeopardy-caliber multiple-choice trivia (set 1) authored as of 2026-12-22",
+  "questions": [
+    {
+      "id": "tsi_ai1_0001",
+      "question": "Which organ in the human body produces bile to help emulsify dietary fats, even though that bile is stored and concentrated in the gallbladder?",
+      "answer": "Liver",
+      "distractors": [
+        "Pancreas",
+        "Spleen",
+        "Duodenum"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0002",
+      "question": "More than 1,200 miles from the nearest major landmass, which remote South Atlantic island served as Napoleon Bonaparte's final place of exile from 1815 until his death?",
+      "answer": "Saint Helena",
+      "distractors": [
+        "Elba",
+        "Corsica",
+        "Ascension Island"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0003",
+      "question": "What Italian painting technique—meaning 'dry'—applies pigment to already hardened plaster, making works like Leonardo da Vinci's 'The Last Supper' far more fragile than wet-plaster murals?",
+      "answer": "Fresco secco",
+      "distractors": [
+        "Buon fresco",
+        "Sgraffito",
+        "Impasto"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0004",
+      "question": "Which franchise defeated the New York Yankees in 2024 and the Toronto Blue Jays in 2025 to become MLB's first back-to-back World Series champion since 2000?",
+      "answer": "Los Angeles Dodgers",
+      "distractors": [
+        "Houston Astros",
+        "Atlanta Braves",
+        "Texas Rangers"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0005",
+      "question": "What narrow strait between Yemen and Djibouti connects the Red Sea to the Gulf of Aden and translates from Arabic as 'Gate of Grief'?",
+      "answer": "Bab el-Mandeb",
+      "distractors": [
+        "Strait of Hormuz",
+        "Strait of Tiran",
+        "Strait of Malacca"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0006",
+      "question": "Which Chinese lunar mission made history in June 2024 by returning the first rock and soil samples ever collected from the far side of the Moon?",
+      "answer": "Chang'e 6",
+      "distractors": [
+        "Chang'e 5",
+        "Queqiao-2",
+        "Tianwen-1"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0007",
+      "question": "Which common punctuation mark takes its name from an Ancient Greek word meaning 'a cut-off section' or 'a short clause'?",
+      "answer": "Comma",
+      "distractors": [
+        "Colon",
+        "Period",
+        "Hyphen"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0008",
+      "question": "Created in 1893 as a colonial buffer between the Russian Empire and British India, what narrow strip of Afghan territory gives Afghanistan a short border with China?",
+      "answer": "Wakhan Corridor",
+      "distractors": [
+        "Caprivi Strip",
+        "Siliguri Corridor",
+        "Suwałki Gap"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0009",
+      "question": "Which marine crustacean possesses compound eyes equipped with 12 to 16 distinct types of color photoreceptor cones—far surpassing the three found in the human eye?",
+      "answer": "Mantis shrimp",
+      "distractors": [
+        "Cuttlefish",
+        "Horseshoe crab",
+        "Chambered nautilus"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0010",
+      "question": "In phonetics, what is the name of the unstressed central vowel sound—represented by an upside-down 'e' in the International Phonetic Alphabet—heard at the end of 'sofa' and the start of 'about'?",
+      "answer": "Schwa",
+      "distractors": [
+        "Glottal stop",
+        "Diphthong",
+        "Sibilant"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0011",
+      "question": "Rooted in a landmark 1966 U.S. Supreme Court ruling involving an Arizona defendant, what safeguard requires police to inform suspects of their rights to silence and counsel before custodial interrogation?",
+      "answer": "Miranda warning",
+      "distractors": [
+        "Exclusionary rule",
+        "Brady disclosure",
+        "Terry stop"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0012",
+      "question": "Emitted as an eerie blue glow inside nuclear water reactors, what electromagnetic radiation occurs when a charged particle travels through a dielectric medium faster than light's phase velocity in that medium?",
+      "answer": "Cherenkov radiation",
+      "distractors": [
+        "Synchrotron radiation",
+        "Hawking radiation",
+        "Bremsstrahlung"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0013",
+      "question": "Which 1962 book by marine biologist Rachel Carson documented the ecological harm of indiscriminate pesticide spraying and helped catalyze the modern environmental movement?",
+      "answer": "Silent Spring",
+      "distractors": [
+        "A Sand County Almanac",
+        "The Population Bomb",
+        "The Sea Around Us"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0014",
+      "question": "Named after a classic Lewis Carroll work, which rare neurological condition causes temporary perceptual distortions in which objects or body parts seem dramatically larger or smaller than they really are?",
+      "answer": "Alice in Wonderland syndrome",
+      "distractors": [
+        "Foreign accent syndrome",
+        "Exploding head syndrome",
+        "Alien hand syndrome"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0015",
+      "question": "In musical acoustics, what small pitch discrepancy—arising because twelve stacked pure perfect fifths slightly overshoot seven pure octaves—drove the adoption of Western temperament systems?",
+      "answer": "Pythagorean comma",
+      "distractors": [
+        "Syntonic comma",
+        "Enharmonic diesis",
+        "Wolf interval"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0016",
+      "question": "What term in plant biology describes a symbiotic association between soil fungi and plant roots that lets trees exchange water, minerals, and sugars underground?",
+      "answer": "Mycorrhiza",
+      "distractors": [
+        "Rhizome",
+        "Lichen",
+        "Xylem"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0017",
+      "question": "Which noble gas—whose name comes from the Greek word for 'hidden'—was discovered in 1898 by William Ramsay and Morris Travers in the residue left after evaporating liquid air?",
+      "answer": "Krypton",
+      "distractors": [
+        "Xenon",
+        "Argon",
+        "Neon"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0018",
+      "question": "Which ancient Indian Sanskrit epic—ten times longer than the 'Iliad' and 'Odyssey' combined—culminates in the eighteen-day Kurukshetra War and contains the 'Bhagavad Gita'?",
+      "answer": "Mahabharata",
+      "distractors": [
+        "Ramayana",
+        "Rigveda",
+        "Upanishads"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0019",
+      "question": "In traditional bookbinding, what name is given to the decorative marbled or colored sheets glued inside a hardcover's front and back boards to anchor the text block?",
+      "answer": "Endpapers",
+      "distractors": [
+        "Folio leaves",
+        "Signatures",
+        "Deckle edges"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0020",
+      "question": "What metal—whose chemical symbol Pb comes from the Latin word 'plumbum'—was extensively used in ancient Roman water pipes and gave rise to the English word 'plumber'?",
+      "answer": "Lead",
+      "distractors": [
+        "Tin",
+        "Copper",
+        "Antimony"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0021",
+      "question": "What is the only planet in our solar system whose average density is lower than that of liquid water?",
+      "answer": "Saturn",
+      "distractors": [
+        "Jupiter",
+        "Uranus",
+        "Neptune"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0022",
+      "question": "Named for a Venetian phrase meaning 'forty days', what public-health practice originally required arriving ships to anchor offshore during 14th-century plague outbreaks?",
+      "answer": "Quarantine",
+      "distractors": [
+        "Cordon sanitaire",
+        "Lazaretto",
+        "Inoculation"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0023",
+      "question": "Perched atop Cerro Pachón in Chile with a 3.2-gigapixel camera that unveiled its 'First Look' sky images in June 2025, a landmark observatory honors which American astronomer who pioneered evidence for dark matter?",
+      "answer": "Vera Rubin",
+      "distractors": [
+        "Henrietta Swan Leavitt",
+        "Nancy Grace Roman",
+        "Cecilia Payne-Gaposchkin"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0024",
+      "question": "Which 1791 revolt in the French colony of Saint-Domingue culminated in 1804 with the creation of the world's first independent Black-led republic?",
+      "answer": "Haitian Revolution",
+      "distractors": [
+        "Morant Bay Rebellion",
+        "Baptist War",
+        "Maroon War"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0025",
+      "question": "In 1600, which Dominican friar and cosmological theorist was burned at the stake in Rome's Campo de' Fiori after championing an infinite universe filled with countless inhabited worlds?",
+      "answer": "Giordano Bruno",
+      "distractors": [
+        "Galileo Galilei",
+        "Tommaso Campanella",
+        "Lucilio Vanini"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0026",
+      "question": "Located nearly 10,000 miles from Paris in French Polynesia, which legendary Tahitian reef break hosted the surfing events of the 2024 Summer Olympics?",
+      "answer": "Teahupo'o",
+      "distractors": [
+        "Pipeline",
+        "Nazaré",
+        "Hossegor"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0027",
+      "question": "Which Google DeepMind artificial-intelligence system earned creators Demis Hassabis and John Jumper a share of the 2024 Nobel Prize in Chemistry for predicting 3D protein structures?",
+      "answer": "AlphaFold",
+      "distractors": [
+        "AlphaZero",
+        "AlphaCode",
+        "AlphaGeometry"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0028",
+      "question": "In avian anatomy, what is the fused, plowshare-shaped bone at the tip of a bird's tail vertebrae that supports the tail feathers?",
+      "answer": "Pygostyle",
+      "distractors": [
+        "Furcula",
+        "Synsacrum",
+        "Coracoid"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0029",
+      "question": "In cellular biology, which double-membraned organelle—carrying its own small circular genome—generates most of a eukaryotic cell's ATP through oxidative phosphorylation?",
+      "answer": "Mitochondrion",
+      "distractors": [
+        "Golgi apparatus",
+        "Endoplasmic reticulum",
+        "Lysosome"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0030",
+      "question": "Which 1942 Warner Bros. romance set in World War II Morocco stars Humphrey Bogart as cynical expatriate nightclub owner Rick Blaine?",
+      "answer": "Casablanca",
+      "distractors": [
+        "The Maltese Falcon",
+        "Key Largo",
+        "To Have and Have Not"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0031",
+      "question": "Which 1805 naval battle off southwestern Spain saw Vice Admiral Horatio Nelson's fleet defeat the combined French and Spanish armadas at the cost of his own life?",
+      "answer": "Battle of Trafalgar",
+      "distractors": [
+        "Battle of the Nile",
+        "Battle of Copenhagen",
+        "Battle of Jutland"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0032",
+      "question": "Francis Halzen received the 2026 Nobel Prize in Physics for his pivotal role in detecting high-energy astrophysical neutrinos using which cubic-kilometer observatory embedded in the Antarctic ice at the South Pole?",
+      "answer": "IceCube",
+      "distractors": [
+        "Super-Kamiokande",
+        "ANTARES",
+        "SNO+"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0033",
+      "question": "In Norse mythology, what is the name of Odin's swift eight-legged steed, sired by the stallion Svaðilfari?",
+      "answer": "Sleipnir",
+      "distractors": [
+        "Grani",
+        "Skinfaxi",
+        "Gulltoppr"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0034",
+      "question": "Which 1913 modernist ballet by Igor Stravinsky provoked near-riots at its Paris premiere at the Théâtre des Champs-Élysées with its jagged polyrhythms and Nijinsky's angular choreography?",
+      "answer": "The Rite of Spring",
+      "distractors": [
+        "The Firebird",
+        "Petrushka",
+        "Afternoon of a Faun"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0035",
+      "question": "Published in 1543, which anatomical treatise by Andreas Vesalius overturned more than a millennium of Galenic errors through detailed illustrations drawn from direct human dissection?",
+      "answer": "De humani corporis fabrica",
+      "distractors": [
+        "De motu cordis",
+        "De revolutionibus orbium coelestium",
+        "Micrographia"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0036",
+      "question": "In Roman mythology, which two-faced god of doorways, passages, and transitions gave his name to the first month of the modern calendar?",
+      "answer": "Janus",
+      "distractors": [
+        "Saturn",
+        "Mars",
+        "Vulcan"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0037",
+      "question": "In 1986, which Soviet nuclear power plant near Pripyat in northern Ukraine suffered a catastrophic reactor meltdown during a late-night safety test?",
+      "answer": "Chernobyl",
+      "distractors": [
+        "Mayak",
+        "Ignalina",
+        "Zaporizhzhia"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0038",
+      "question": "Which rare mineral—first identified in 1829 in Russia's Ural Mountains—shifts strikingly from emerald green in daylight to purplish red under incandescent light?",
+      "answer": "Alexandrite",
+      "distractors": [
+        "Tanzanite",
+        "Tourmaline",
+        "Rhodochrosite"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0039",
+      "question": "In February 2025, which NFL team denied the Kansas City Chiefs a historic three-peat by defeating them 40-22 in Super Bowl LIX in New Orleans?",
+      "answer": "Philadelphia Eagles",
+      "distractors": [
+        "San Francisco 49ers",
+        "Buffalo Bills",
+        "Detroit Lions"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0040",
+      "question": "Which 16th-century Inca citadel—hidden in the cloud forests of Peru's Urubamba Valley until Hiram Bingham popularized it in 1911—never appeared in Spanish colonial records?",
+      "answer": "Machu Picchu",
+      "distractors": [
+        "Sacsayhuamán",
+        "Choquequirao",
+        "Ollantaytambo"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0041",
+      "question": "Which 19th-century Russian chemist left intentional gaps in his 1869 periodic table and accurately predicted the properties of undiscovered elements such as gallium and germanium?",
+      "answer": "Dmitri Mendeleev",
+      "distractors": [
+        "Julius Lothar Meyer",
+        "John Newlands",
+        "Antoine Lavoisier"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0042",
+      "question": "Which 1931 mathematical theorem by Kurt Gödel proved that any consistent formal axiomatic system strong enough to express basic arithmetic contains true statements that cannot be proved within the system?",
+      "answer": "First incompleteness theorem",
+      "distractors": [
+        "Compactness theorem",
+        "Cantor's diagonal theorem",
+        "Church-Turing thesis"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0043",
+      "question": "Signed on February 6, 1840 between representatives of the British Crown and Māori rangatira, what treaty is widely regarded as the founding document of New Zealand?",
+      "answer": "Treaty of Waitangi",
+      "distractors": [
+        "Treaty of Utrecht",
+        "Treaty of Ghent",
+        "Treaty of Nanking"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0044",
+      "question": "In Japan's Edo period, what policy of strict maritime isolation—ending only after Commodore Matthew Perry's 1853 arrival—barred most foreigners from entering and Japanese citizens from leaving?",
+      "answer": "Sakoku",
+      "distractors": [
+        "Bushido",
+        "Sankin-kōtai",
+        "Meiji"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0045",
+      "question": "Extending beyond Neptune's orbit, what vast ring of icy bodies is home to the dwarf planets Pluto and Makemake as well as the contact binary Arrokoth?",
+      "answer": "Kuiper Belt",
+      "distractors": [
+        "Oort Cloud",
+        "Asteroid Belt",
+        "Van Allen Belt"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0046",
+      "question": "Which historic West African realm—famous for its intricate cast-brass plaques looted during an 1897 British punitive expedition—flourished in what is now southern Nigeria?",
+      "answer": "Kingdom of Benin",
+      "distractors": [
+        "Kingdom of Dahomey",
+        "Kingdom of Kongo",
+        "Kingdom of Nri"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0047",
+      "question": "What 1973 treaty—known by the acronym CITES—regulates international trade in wild animals and plants to ensure commercial demand does not threaten their survival?",
+      "answer": "Washington Convention",
+      "distractors": [
+        "Ramsar Convention",
+        "Basel Convention",
+        "Bonn Convention"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0048",
+      "question": "Which 1815 eruption in the Dutch East Indies ejected so much volcanic ash into the stratosphere that 1816 became known across the Northern Hemisphere as the 'Year Without a Summer'?",
+      "answer": "Mount Tambora",
+      "distractors": [
+        "Krakatoa",
+        "Mount Pinatubo",
+        "Mount Pelée"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0049",
+      "question": "Which chemical element has the highest melting point of any pure metal, making it indispensable for incandescent lamp filaments and rocket nozzles?",
+      "answer": "Tungsten",
+      "distractors": [
+        "Titanium",
+        "Osmium",
+        "Platinum"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0050",
+      "question": "In the 1980 arcade classic 'Pac-Man', what is the English nickname of the orange ghost whose behavior switches to retreating toward his home corner whenever he gets close to Pac-Man?",
+      "answer": "Clyde",
+      "distractors": [
+        "Blinky",
+        "Pinky",
+        "Inky"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0051",
+      "question": "Named after a 19th-century German mathematician, what one-sided surface can be made by giving a strip of paper a single half-twist and joining its ends?",
+      "answer": "Möbius strip",
+      "distractors": [
+        "Klein bottle",
+        "Torus",
+        "Catenoid"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0052",
+      "question": "Which 1925 silent film by Sergei Eisenstein revolutionized cinematic montage with its harrowing sequence depicting tsarist troops firing on civilians descending the Odessa Steps?",
+      "answer": "Battleship Potemkin",
+      "distractors": [
+        "Strike",
+        "Man with a Movie Camera",
+        "October"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0053",
+      "question": "In classical Greek architecture, what subtle convex swelling built into the shaft of a Doric column counteracts the optical illusion that a straight-sided shaft looks slightly concave?",
+      "answer": "Entasis",
+      "distractors": [
+        "Fluting",
+        "Architrave",
+        "Triglyph"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0054",
+      "question": "Derived from the Greek word for the pebbles ancient Athenians dropped into ballot urns, what term refers to the statistical study of elections and voting patterns?",
+      "answer": "Psephology",
+      "distractors": [
+        "Deontology",
+        "Eschatology",
+        "Lexicology"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0055",
+      "question": "Which French swimmer electrified home crowds at the Paris 2024 Olympics by winning four individual gold medals, including the 200m butterfly and 200m breaststroke on the same night?",
+      "answer": "Léon Marchand",
+      "distractors": [
+        "Florent Manaudou",
+        "Kristóf Milák",
+        "Bobby Finke"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0056",
+      "question": "Which undeciphered Bronze Age writing system—used across Crete between roughly 1800 and 1450 BCE—preceded the syllabic script later cracked by Michael Ventris for Mycenaean Greek?",
+      "answer": "Linear A",
+      "distractors": [
+        "Cypro-Minoan",
+        "Cretan hieroglyphs",
+        "Luwian"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0057",
+      "question": "Which Joseph Haydn symphony concludes with the orchestra players extinguishing their music-stand candles and walking offstage one by one until only two violinists remain?",
+      "answer": "Symphony No. 45 ('Farewell')",
+      "distractors": [
+        "Symphony No. 94 ('Surprise')",
+        "Symphony No. 101 ('Clock')",
+        "Symphony No. 104 ('London')"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0058",
+      "question": "Orbiting the Sun-Earth L2 point roughly one million miles beyond Earth, which observatory uses an unfolding 18-segment gold-coated beryllium mirror to capture infrared views of the earliest galaxies?",
+      "answer": "James Webb Space Telescope",
+      "distractors": [
+        "Hubble Space Telescope",
+        "Spitzer Space Telescope",
+        "Kepler Space Telescope"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0059",
+      "question": "Which Dutch Golden Age master painted 'The Night Watch', a massive 1642 militia portrait famed for its dramatic chiaroscuro lighting and dynamic motion?",
+      "answer": "Rembrandt van Rijn",
+      "distractors": [
+        "Johannes Vermeer",
+        "Frans Hals",
+        "Peter Paul Rubens"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0060",
+      "question": "Christopher Nolan won his first Oscars for Best Picture and Best Director at the 2024 Academy Awards for which biographical drama about the Manhattan Project?",
+      "answer": "Oppenheimer",
+      "distractors": [
+        "Dunkirk",
+        "Killers of the Flower Moon",
+        "Poor Things"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0061",
+      "question": "Which ancient trade route network—coined by 19th-century German geographer Ferdinand von Richthofen—linked Han China with Central Asia and the Mediterranean world?",
+      "answer": "Silk Road",
+      "distractors": [
+        "Amber Road",
+        "Incense Route",
+        "Tea Horse Road"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0062",
+      "question": "In heraldry, what French-derived word describes the stylized three-petaled iris or lily motif long associated with the French monarchy?",
+      "answer": "Fleur-de-lis",
+      "distractors": [
+        "Trefoil",
+        "Escutcheon",
+        "Chevron"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0063",
+      "question": "Signed in 1529 to settle competing Spanish and Portuguese claims to the Spice Islands, which treaty established a Pacific antimeridian as the Asian counterpart to the Treaty of Tordesillas?",
+      "answer": "Treaty of Zaragoza",
+      "distractors": [
+        "Treaty of Alcáçovas",
+        "Treaty of Cateau-Cambrésis",
+        "Treaty of Utrecht"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0064",
+      "question": "In June 2026, which NBA franchise defeated the San Antonio Spurs in five games to end a 53-year championship drought dating back to 1973?",
+      "answer": "New York Knicks",
+      "distractors": [
+        "Sacramento Kings",
+        "Phoenix Suns",
+        "Indiana Pacers"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0065",
+      "question": "Introduced by Tibor Radó in 1962, what famously non-computable function asks for the maximum number of steps a halting n-state Turing machine can execute on a blank tape?",
+      "answer": "Busy beaver function",
+      "distractors": [
+        "Ackermann function",
+        "Euler's totient function",
+        "Dirichlet function"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0066",
+      "question": "Which 16th-century Flemish cartographer created the cylindrical map projection still widely used in maritime navigation because any constant compass bearing plots as a straight line?",
+      "answer": "Gerardus Mercator",
+      "distractors": [
+        "Abraham Ortelius",
+        "Martin Waldseemüller",
+        "Willem Blaeu"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0067",
+      "question": "Which spice—harvested from the hand-picked crimson stigmas of Crocus sativus flowers—is the most expensive in the world by weight?",
+      "answer": "Saffron",
+      "distractors": [
+        "Cardamom",
+        "Vanilla",
+        "Mace"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0068",
+      "question": "In astronomy, what theoretical boundary around a black hole marks the point of no return beyond which not even light can escape its gravitational pull?",
+      "answer": "Event horizon",
+      "distractors": [
+        "Photon sphere",
+        "Roche limit",
+        "Chandrasekhar limit"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0069",
+      "question": "In music theory, what three-whole-tone interval—such as C to F-sharp—was once dubbed 'diabolus in musica' ('the devil in music') for its restless dissonance?",
+      "answer": "Tritone",
+      "distractors": [
+        "Minor second",
+        "Major seventh",
+        "Perfect fourth"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0070",
+      "question": "Carved directly into southern Jordan's rose-red sandstone canyons, which ancient city served as the thriving caravan capital of the Nabataean Kingdom?",
+      "answer": "Petra",
+      "distractors": [
+        "Palmyra",
+        "Jerash",
+        "Persepolis"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0071",
+      "question": "Which burrowing Australian marsupial is famous for producing distinctively cube-shaped droppings, molded by sections of differing elasticity in its intestinal walls?",
+      "answer": "Wombat",
+      "distractors": [
+        "Quokka",
+        "Koala",
+        "Tasmanian devil"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0072",
+      "question": "Which 16th-century Italian diplomat authored 'The Book of the Courtier', a Renaissance dialogue set at the ducal palace of Urbino that popularized the concept of effortless grace known as sprezzatura?",
+      "answer": "Baldassare Castiglione",
+      "distractors": [
+        "Niccolò Machiavelli",
+        "Francesco Guicciardini",
+        "Pietro Aretino"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0073",
+      "question": "Published in 1668 by Hans Jakob Christoffel von Grimmelshausen, which German picaresque novel follows a naive youth surviving the devastation of the Thirty Years' War?",
+      "answer": "Simplicius Simplicissimus",
+      "distractors": [
+        "Lazarillo de Tormes",
+        "Gargantua and Pantagruel",
+        "The Sorrows of Young Werther"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0074",
+      "question": "Which PlayStation 5 platformer developed by Team Asobi won Game of the Year at The Game Awards in December 2024?",
+      "answer": "Astro Bot",
+      "distractors": [
+        "Balatro",
+        "Metaphor: ReFantazio",
+        "Black Myth: Wukong"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0075",
+      "question": "Paul Thomas Anderson won both Best Picture and Best Director at the 98th Academy Awards in March 2026 for which acclaimed feature?",
+      "answer": "One Battle After Another",
+      "distractors": [
+        "Sentimental Value",
+        "The Secret Agent",
+        "Marty Supreme"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0076",
+      "question": "Which icy moon of Jupiter—believed to conceal a vast saltwater ocean beneath its fractured crust—is the destination of NASA's flagship Clipper spacecraft launched in October 2024?",
+      "answer": "Europa",
+      "distractors": [
+        "Ganymede",
+        "Callisto",
+        "Io"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0077",
+      "question": "Which English monarch ruled for just nine days in July 1553 before being deposed and later executed by her cousin Mary I?",
+      "answer": "Lady Jane Grey",
+      "distractors": [
+        "Anne Boleyn",
+        "Mary, Queen of Scots",
+        "Catherine Parr"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0078",
+      "question": "In golf, what avian term denotes scoring three strokes under par on a single hole, such as holing out in two shots on a par-5?",
+      "answer": "Albatross",
+      "distractors": [
+        "Eagle",
+        "Condor",
+        "Birdie"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0079",
+      "question": "In appellate law, what Latin phrase—literally meaning 'friend of the court'—refers to a brief filed by an interested outsider who is not a party to the lawsuit?",
+      "answer": "Amicus curiae",
+      "distractors": [
+        "Stare decisis",
+        "Habeas corpus",
+        "Res judicata"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0080",
+      "question": "In 1996, which sheep born at the Roslin Institute in Scotland became the first mammal ever cloned from an adult somatic cell?",
+      "answer": "Dolly",
+      "distractors": [
+        "Polly",
+        "Molly",
+        "Daisy"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0081",
+      "question": "Which Japanese grassroots organization of Hiroshima and Nagasaki atomic bomb survivors—known as hibakusha—was awarded the 2024 Nobel Peace Prize?",
+      "answer": "Nihon Hidankyo",
+      "distractors": [
+        "Pugwash Conferences",
+        "World Peace Council",
+        "Soka Gakkai"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0082",
+      "question": "In aviation, what is the name of the swirling horizontal vortex left behind an aircraft's wingtips as high-pressure air beneath the wing curls around into the lower-pressure air above?",
+      "answer": "Wake turbulence",
+      "distractors": [
+        "Wind shear",
+        "Mach tuck",
+        "Dutch roll"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0083",
+      "question": "In thermodynamics, what counterintuitive observation—re-popularized in 1963 by a Tanzanian secondary-school student—describes conditions under which hot water freezes faster than cold water?",
+      "answer": "Mpemba effect",
+      "distractors": [
+        "Leidenfrost effect",
+        "Marangoni effect",
+        "Peltier effect"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0084",
+      "question": "What 16th-century polyalphabetic encryption method—long nicknamed 'le chiffre indéchiffrable'—uses a repeating keyword to shift letters across a 26-by-26 tableau?",
+      "answer": "Vigenère cipher",
+      "distractors": [
+        "Playfair cipher",
+        "Enigma cipher",
+        "Caesar cipher"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0085",
+      "question": "What tiny, nearly indestructible microscopic invertebrates—nicknamed 'water bears'—can survive the vacuum of outer space by entering a dehydrated state called cryptobiosis?",
+      "answer": "Tardigrades",
+      "distractors": [
+        "Rotifers",
+        "Nematodes",
+        "Bryozoans"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0086",
+      "question": "In October 2026, which MLB franchise captured the first World Series title in its history by defeating the Tampa Bay Rays?",
+      "answer": "Milwaukee Brewers",
+      "distractors": [
+        "San Diego Padres",
+        "Seattle Mariners",
+        "Colorado Rockies"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0087",
+      "question": "Which 2022 album by Taylor Swift won Album of the Year at the February 2024 Grammy Awards, making her the first performer to capture the prize four times?",
+      "answer": "Midnights",
+      "distractors": [
+        "Folklore",
+        "Evermore",
+        "The Tortured Poets Department"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0088",
+      "question": "In chess, what German-derived term describes a position in which a player is at a disadvantage purely because they are obligated to make a move and every legal move worsens their position?",
+      "answer": "Zugzwang",
+      "distractors": [
+        "Zwischenzug",
+        "Fianchetto",
+        "Zeitnot"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0089",
+      "question": "Which Byzantine general under Emperor Justinian I recaptured North Africa from the Vandals and Rome from the Ostrogoths in the 6th century?",
+      "answer": "Belisarius",
+      "distractors": [
+        "Narses",
+        "Stilicho",
+        "Heraclius"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0090",
+      "question": "What word describes a sequence of letters, such as 'rotator' or 'racecar', that reads identically forward and backward?",
+      "answer": "Palindrome",
+      "distractors": [
+        "Anagram",
+        "Pangram",
+        "Oxymoron"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0091",
+      "question": "Which Polish-born physicist and chemist remains the only person ever to win Nobel Prizes in two different scientific disciplines, taking Physics in 1903 and Chemistry in 1911?",
+      "answer": "Marie Curie",
+      "distractors": [
+        "Linus Pauling",
+        "John Bardeen",
+        "Frederick Sanger"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0092",
+      "question": "First discovered naturally in 1960 inside shocked sandstone at Arizona's Meteor Crater, which high-pressure silica polymorph serves as a geological fingerprint of asteroid impacts?",
+      "answer": "Coesite",
+      "distractors": [
+        "Tridymite",
+        "Cristobalite",
+        "Chalcedony"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0093",
+      "question": "In classical architecture, what triangular gable sits atop the entablature at the front and back of a Greek temple, often filled with relief sculpture?",
+      "answer": "Pediment",
+      "distractors": [
+        "Cornice",
+        "Pilaster",
+        "Cupola"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0094",
+      "question": "Karl Deisseroth, Peter Hegemann, and Georg Nagel won the 2026 Nobel Prize in Physiology or Medicine for pioneering which technique that uses light-gated ion channels to control specific neurons?",
+      "answer": "Optogenetics",
+      "distractors": [
+        "Chemogenetics",
+        "Magnetogenetics",
+        "Epigenetics"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0095",
+      "question": "Prized in Mexican cuisine as a savory filling for quesadillas and tacos, what delicacy—known in English as corn smut—is actually a fungus that infects ears of maize?",
+      "answer": "Huitlacoche",
+      "distractors": [
+        "Epazote",
+        "Achiote",
+        "Nopales"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0096",
+      "question": "In 1928, Scottish bacteriologist Alexander Fleming accidentally discovered penicillin when a mold of the genus Penicillium contaminated a petri dish growing which genus of bacteria?",
+      "answer": "Staphylococcus",
+      "distractors": [
+        "Streptococcus",
+        "Escherichia",
+        "Salmonella"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0097",
+      "question": "Which 2026 NASA mission sent a four-person crew on a historic lunar flyby, marking the first time humans traveled beyond low Earth orbit since Apollo 17 in 1972?",
+      "answer": "Artemis II",
+      "distractors": [
+        "Artemis I",
+        "Artemis III",
+        "Lunar Gateway I"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0098",
+      "question": "Built deep inside an Arctic mountain on the Norwegian archipelago of Spitsbergen, what facility safeguards duplicate crop samples from gene banks worldwide against catastrophe?",
+      "answer": "Svalbard Global Seed Vault",
+      "distractors": [
+        "Nordic Genetic Archive",
+        "Barents Botanical Reserve",
+        "Tromsø Polar Repository"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0099",
+      "question": "In 1867, the United States purchased Alaska from the Russian Empire for $7.2 million—about two cents per acre—in a deal negotiated by which Secretary of State?",
+      "answer": "William H. Seward",
+      "distractors": [
+        "Hamilton Fish",
+        "Daniel Webster",
+        "James G. Blaine"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0100",
+      "question": "Which 14th-century Moroccan jurist and explorer dictated the 'Rihla', chronicling nearly three decades and more than 70,000 miles of travels across Africa, Europe, and Asia?",
+      "answer": "Ibn Battuta",
+      "distractors": [
+        "Ibn Khaldun",
+        "Al-Idrisi",
+        "Zheng He"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0101",
+      "question": "In economics, what term—named for a 19th-century Scottish statistician—describes a rare inferior staple good whose demand actually rises when its price increases?",
+      "answer": "Giffen good",
+      "distractors": [
+        "Veblen good",
+        "Club good",
+        "Merit good"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0102",
+      "question": "Coined by biologist Lynn Margulis in 1967, what theory holds that eukaryotic mitochondria and chloroplasts originated as free-living prokaryotes engulfed by ancestral host cells?",
+      "answer": "Endosymbiotic theory",
+      "distractors": [
+        "Panspermia hypothesis",
+        "Punctuated equilibrium",
+        "RNA world hypothesis"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0103",
+      "question": "Stretching across northern Chile between the Andes and the Pacific Ocean, which arid region is the driest non-polar desert on Earth?",
+      "answer": "Atacama Desert",
+      "distractors": [
+        "Namib Desert",
+        "Patagonian Desert",
+        "Sonoran Desert"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0104",
+      "question": "In February 2024, which NFL franchise defeated the San Francisco 49ers 25-22 in overtime in Las Vegas to capture Super Bowl LVIII?",
+      "answer": "Kansas City Chiefs",
+      "distractors": [
+        "Baltimore Ravens",
+        "Buffalo Bills",
+        "Philadelphia Eagles"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0105",
+      "question": "Rockstar Games' return to Vice City and the fictional state of Leonida captured Game of the Year at The Game Awards in December 2026 under what title?",
+      "answer": "Grand Theft Auto VI",
+      "distractors": [
+        "Resident Evil Requiem",
+        "Control Resonant",
+        "Phantom Blade Zero"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0106",
+      "question": "In immunology, what cascade of blood-plasma proteins—first demonstrated in 1898 by Jules Bordet—punches pores in bacterial membranes and flags pathogens for phagocytosis?",
+      "answer": "Complement system",
+      "distractors": [
+        "Interferon pathway",
+        "Inflammasome",
+        "Lymphatic cascade"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0107",
+      "question": "Which 1949 dystopian novel by George Orwell introduced the concepts of 'doublethink', 'thoughtcrime', and the surveillance figurehead Big Brother?",
+      "answer": "Nineteen Eighty-Four",
+      "distractors": [
+        "Brave New World",
+        "Fahrenheit 451",
+        "Animal Farm"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0108",
+      "question": "In 1851, inside which neoclassical Parisian landmark did physicist Léon Foucault first publicly suspend a 67-meter brass pendulum to visibly demonstrate Earth's rotation?",
+      "answer": "Panthéon",
+      "distractors": [
+        "Louvre",
+        "Les Invalides",
+        "Palais Garnier"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0109",
+      "question": "Which South American lake—straddling the border of Peru and Bolivia at more than 12,500 feet above sea level—is the highest commercially navigable lake in the world?",
+      "answer": "Lake Titicaca",
+      "distractors": [
+        "Lake Maracaibo",
+        "Lake Poopó",
+        "Lake Nahuel Huapi"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0110",
+      "question": "In February 2026, which NFL team defeated the New England Patriots to win Super Bowl LX?",
+      "answer": "Seattle Seahawks",
+      "distractors": [
+        "San Francisco 49ers",
+        "Los Angeles Rams",
+        "Green Bay Packers"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0111",
+      "question": "Which Hungarian novelist—celebrated for single-sentence apocalyptic works such as 'Satantango' and 'The Melancholy of Resistance'—won the 2025 Nobel Prize in Literature?",
+      "answer": "László Krasznahorkai",
+      "distractors": [
+        "Péter Esterházy",
+        "György Konrád",
+        "Imre Kertész"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0112",
+      "question": "Set in near-future Seoul and following two retired 'Helperbot' androids discovering romance, which intimate show won the 2025 Tony Award for Best Musical?",
+      "answer": "Maybe Happy Ending",
+      "distractors": [
+        "Death Becomes Her",
+        "Buena Vista Social Club",
+        "Dead Outlaw"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0113",
+      "question": "Known in ancient Greece as 'the weeping philosopher' of Ephesus, which pre-Socratic thinker famously argued that constant change is fundamental to the universe and that one cannot step into the same river twice?",
+      "answer": "Heraclitus",
+      "distractors": [
+        "Parmenides",
+        "Democritus",
+        "Thales"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0114",
+      "question": "Which Uto-Aztecan language spoken across the Aztec Empire gave English everyday loanwords including 'chocolate', 'tomato', 'avocado', and 'coyote'?",
+      "answer": "Nahuatl",
+      "distractors": [
+        "Quechua",
+        "Yucatec Maya",
+        "Guaraní"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0115",
+      "question": "In 1974, paleoanthropologists in Ethiopia's Afar region named a famous 3.2-million-year-old Australopithecus afarensis skeleton after which Beatles song playing repeatedly in their camp?",
+      "answer": "Lucy in the Sky with Diamonds",
+      "distractors": [
+        "The Ballad of John and Yoko",
+        "Dear Prudence",
+        "Martha My Dear"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0116",
+      "question": "Which 13th-century Persian polymath founded the Maragheh Observatory in Ilkhanid Iran and invented the geometric rolling-circle 'couple' bearing his name to model planetary motion?",
+      "answer": "Nasir al-Din al-Tusi",
+      "distractors": [
+        "Abu Rayhan al-Biruni",
+        "Ibn al-Haytham",
+        "Abd al-Rahman al-Sufi"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0117",
+      "question": "Which flightless nocturnal parrot native to New Zealand is the heaviest parrot species on Earth and smells faintly of honey and beeswax?",
+      "answer": "Kākāpō",
+      "distractors": [
+        "Kea",
+        "Takahē",
+        "Kiwi"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0118",
+      "question": "Which self-taught 17th-century Dutch draper crafted tiny single-lens microscopes and became the first person to observe bacteria, dubbing them 'animalcules'?",
+      "answer": "Antonie van Leeuwenhoek",
+      "distractors": [
+        "Christiaan Huygens",
+        "Robert Hooke",
+        "Jan Swammerdam"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0119",
+      "question": "Proved in 1918 by a pioneering German mathematician in Göttingen, which foundational theorem of theoretical physics shows that every continuous symmetry of a physical system corresponds to a conservation law?",
+      "answer": "Noether's theorem",
+      "distractors": [
+        "Liouville's theorem",
+        "Bell's theorem",
+        "Stokes' theorem"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0120",
+      "question": "What rare neurological condition causes a person to be completely unable to recognize familiar faces—sometimes even their own in a mirror—while keeping other visual abilities intact?",
+      "answer": "Prosopagnosia",
+      "distractors": [
+        "Aphasia",
+        "Synesthesia",
+        "Apraxia"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0121",
+      "question": "Which two pioneers of artificial neural networks shared the 2024 Nobel Prize in Physics for laying the statistical-physics foundations of modern machine learning?",
+      "answer": "John Hopfield and Geoffrey Hinton",
+      "distractors": [
+        "Yann LeCun and Yoshua Bengio",
+        "Demis Hassabis and John Jumper",
+        "Ilya Sutskever and Alex Krizhevsky"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0122",
+      "question": "From which West African volcanic island did Sir Arthur Eddington photograph the May 1919 total solar eclipse to verify Albert Einstein's prediction of gravitational light bending?",
+      "answer": "Príncipe",
+      "distractors": [
+        "Bioko",
+        "Madeira",
+        "Zanzibar"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0123",
+      "question": "Closing the 2024 Paris Olympics opening ceremony from the Eiffel Tower, which Canadian singer performed Édith Piaf's 'Hymne à l'amour' in her first live performance in four years?",
+      "answer": "Celine Dion",
+      "distractors": [
+        "Aya Nakamura",
+        "Lady Gaga",
+        "Mylène Farmer"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0124",
+      "question": "Issued in 1356 by Holy Roman Emperor Charles IV, which imperial decree fixed the constitutional structure of the Holy Roman Empire by designating seven prince-electors?",
+      "answer": "Golden Bull of 1356",
+      "distractors": [
+        "Concordat of Worms",
+        "Pragmatic Sanction",
+        "Edict of Worms"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0125",
+      "question": "In curling, what is the name of the concentric-ring target area painted beneath the ice at each end of the playing sheet?",
+      "answer": "The house",
+      "distractors": [
+        "The button",
+        "The hack",
+        "The hog"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0126",
+      "question": "At the 68th Grammy Awards in February 2026, Bad Bunny's 'Debí Tirar Más Fotos' made history as the first all-Spanish-language release to win which top category?",
+      "answer": "Album of the Year",
+      "distractors": [
+        "Record of the Year",
+        "Song of the Year",
+        "Best Pop Vocal Album"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0127",
+      "question": "What 1938 Orson Welles radio drama—adapted from an H. G. Wells novel—infamously presented a fictional Martian invasion of Grover's Mill, New Jersey as breaking news bulletins?",
+      "answer": "The War of the Worlds",
+      "distractors": [
+        "The Time Machine",
+        "The Invisible Man",
+        "The Day the Earth Stood Still"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0128",
+      "question": "Which river served as the unprecedented open-air parade route for the 2024 Summer Olympics opening ceremony in Paris?",
+      "answer": "The Seine",
+      "distractors": [
+        "The Rhône",
+        "The Loire",
+        "The Marne"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0129",
+      "question": "In classic French cooking, what culinary term describes the finely diced aromatic base of onions, carrots, and celery?",
+      "answer": "Mirepoix",
+      "distractors": [
+        "Duxelles",
+        "Roux",
+        "Sofrito"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0130",
+      "question": "In October 2024, SpaceX made aerospace history by catching a returning Super Heavy rocket booster in midair using mechanical launch-tower arms nicknamed after which eating utensils?",
+      "answer": "Chopsticks",
+      "distractors": [
+        "Tongs",
+        "Forks",
+        "Spoons"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0131",
+      "question": "Which 15th-century monarch of Korea's Joseon dynasty commissioned and promulgated Hangul, the scientific featural alphabet designed to promote mass literacy?",
+      "answer": "King Sejong",
+      "distractors": [
+        "King Taejo",
+        "King Yeongjo",
+        "King Gojong"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0132",
+      "question": "In ancient Rome, what office—originally held by two annually elected magistrates who could veto each other's actions—represented the highest regular executive rank of the Republic?",
+      "answer": "Consul",
+      "distractors": [
+        "Praetor",
+        "Quaestor",
+        "Aedile"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0133",
+      "question": "In traditional Japanese theater, what classical dance-drama form—originating in early 17th-century Kyoto—is famed for bold kumadori face makeup and revolving stages?",
+      "answer": "Kabuki",
+      "distractors": [
+        "Noh",
+        "Bunraku",
+        "Kyōgen"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0134",
+      "question": "Entirely surrounded by South Africa, which southern African kingdom is the only independent nation on Earth whose entire territory lies above 1,000 meters in elevation?",
+      "answer": "Lesotho",
+      "distractors": [
+        "Eswatini",
+        "Botswana",
+        "Malawi"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0135",
+      "question": "Which street-dance discipline made its Olympic debut at the 2024 Summer Games in Paris before being omitted from the 2028 Los Angeles program?",
+      "answer": "Breaking",
+      "distractors": [
+        "Squash",
+        "Flag football",
+        "Lacrosse"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0136",
+      "question": "In 2024, the Vesuvius Challenge awarded its grand prize to researchers who used AI and X-ray imaging to read Greek text inside carbonized papyrus scrolls buried in 79 CE at which Roman town?",
+      "answer": "Herculaneum",
+      "distractors": [
+        "Pompeii",
+        "Stabiae",
+        "Oplontis"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0137",
+      "question": "What term in cartography describes an area of one country's territory completely surrounded by the territory of another country, such as Baarle-Hertog inside the Netherlands?",
+      "answer": "Enclave",
+      "distractors": [
+        "Peninsula",
+        "Isthmus",
+        "Salient"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0138",
+      "question": "Which 15th-century Florentine architect solved the engineering puzzle of Santa Maria del Fiore's massive octagonal dome by devising a self-supporting double shell laid in a herringbone brick pattern?",
+      "answer": "Filippo Brunelleschi",
+      "distractors": [
+        "Leon Battista Alberti",
+        "Donato Bramante",
+        "Lorenzo Ghiberti"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0139",
+      "question": "In maritime salvage law, what term—derived from the Old French word meaning 'to throw'—refers to cargo deliberately cast overboard without a marker buoy to lighten a vessel in distress?",
+      "answer": "Jetsam",
+      "distractors": [
+        "Flotsam",
+        "Lagan",
+        "Derelict"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0140",
+      "question": "Which tiny Himalayan kingdom famously championed 'Gross National Happiness' in the 1970s as a guiding national philosophy alongside conventional economic metrics?",
+      "answer": "Bhutan",
+      "distractors": [
+        "Nepal",
+        "Sikkim",
+        "Brunei"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0141",
+      "question": "Which South Korean novelist, known internationally for 'The Vegetarian', became the first author from her country to win the Nobel Prize in Literature in 2024?",
+      "answer": "Han Kang",
+      "distractors": [
+        "Shin Kyung-sook",
+        "Hwang Sok-yong",
+        "Bora Chung"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0142",
+      "question": "Which Sean Baker film swept five awards at the 97th Oscars in March 2025, taking home Best Picture, Best Director, and Best Actress for Mikey Madison?",
+      "answer": "Anora",
+      "distractors": [
+        "The Brutalist",
+        "Conclave",
+        "Emilia Pérez"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0143",
+      "question": "In human anatomy, what is the technical name of the spiral, fluid-filled cavity in the inner ear that converts sound vibrations into neural signals?",
+      "answer": "Cochlea",
+      "distractors": [
+        "Tympanum",
+        "Eustachian tube",
+        "Vestibule"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0144",
+      "question": "In organic chemistry, what name is given to a pair of stereoisomers that are non-superimposable mirror images of each other, like a left hand and a right hand?",
+      "answer": "Enantiomers",
+      "distractors": [
+        "Diastereomers",
+        "Allotropes",
+        "Tautomers"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0145",
+      "question": "Developed by French debut studio Sandfall Interactive, which turn-based Belle Époque fantasy RPG won Game of the Year at The Game Awards 2025?",
+      "answer": "Clair Obscur: Expedition 33",
+      "distractors": [
+        "Death Stranding 2: On the Beach",
+        "Hollow Knight: Silksong",
+        "Kingdom Come: Deliverance II"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0146",
+      "question": "In 216 BCE, Hannibal Barca crushed a vastly larger Roman army through a classic double-envelopment maneuver at which battle of the Second Punic War?",
+      "answer": "Battle of Cannae",
+      "distractors": [
+        "Battle of Zama",
+        "Battle of Lake Trasimene",
+        "Battle of Pharsalus"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0147",
+      "question": "Which 1995 animated feature from Pixar became the first completely computer-animated full-length film ever released in theaters?",
+      "answer": "Toy Story",
+      "distractors": [
+        "A Bug's Life",
+        "Antz",
+        "Shrek"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0148",
+      "question": "Which 1995 German board game designed by Klaus Teuber popularized resource-trading Eurogames worldwide with its modular hexagonal island tiles?",
+      "answer": "Catan",
+      "distractors": [
+        "Carcassonne",
+        "Ticket to Ride",
+        "Agricola"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0149",
+      "question": "During construction of the £430 million Greenlink power cable between Great Britain and Ireland, engineers rerouted the line at Freshwater West beach in Wales to spare an unofficial fan memorial to which fictional character?",
+      "answer": "Dobby",
+      "distractors": [
+        "Hedwig",
+        "Sirius Black",
+        "Albus Dumbledore"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0150",
+      "question": "Which Japanese woodblock printmaker created 'The Great Wave off Kanagawa' as the opening image of his 1830s series 'Thirty-Six Views of Mount Fuji'?",
+      "answer": "Katsushika Hokusai",
+      "distractors": [
+        "Utagawa Hiroshige",
+        "Kitagawa Utamaro",
+        "Tōshūsai Sharaku"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0151",
+      "question": "Which 19th-century English mathematician wrote detailed operational notes on Charles Babbage's proposed Analytical Engine, including an algorithm for computing Bernoulli numbers?",
+      "answer": "Ada Lovelace",
+      "distractors": [
+        "Mary Somerville",
+        "Sophie Germain",
+        "Emmy Noether"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0152",
+      "question": "Which 14th-century Middle English alliterative poem—preserved in a single manuscript alongside 'Pearl'—tells of a Yuletide beheading challenge at King Arthur's court?",
+      "answer": "Sir Gawain and the Green Knight",
+      "distractors": [
+        "Le Morte d'Arthur",
+        "Piers Plowman",
+        "Troilus and Criseyde"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0153",
+      "question": "In linguistics, what term describes a word that can function as its own opposite—such as 'cleave', which can mean either to split apart or to cling tightly together?",
+      "answer": "Contronym",
+      "distractors": [
+        "Metonym",
+        "Eponym",
+        "Aptronym"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0154",
+      "question": "In 1637, which French philosopher-mathematician published 'Discourse on the Method', introducing both 'I think, therefore I am' and the coordinate geometry system bearing his name?",
+      "answer": "René Descartes",
+      "distractors": [
+        "Blaise Pascal",
+        "Pierre de Fermat",
+        "Baruch Spinoza"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0155",
+      "question": "In Indian classical music, what cyclical rhythmic framework—kept by hand claps and waves—governs the meter of a performance alongside the melodic raga?",
+      "answer": "Tala",
+      "distractors": [
+        "Swara",
+        "Sruti",
+        "Alap"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0156",
+      "question": "Around 240 BCE, which chief librarian of Alexandria calculated Earth's circumference with remarkable accuracy by comparing midday solstice shadows in Syene and Alexandria?",
+      "answer": "Eratosthenes",
+      "distractors": [
+        "Archimedes",
+        "Hipparchus",
+        "Aristarchus"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0157",
+      "question": "Predicted in 1818 by Siméon Denis Poisson to ridicule the wave theory of light—only to be observed experimentally days later—what bright point appears at the exact center of a circular sphere's shadow?",
+      "answer": "Arago spot",
+      "distractors": [
+        "Airy disk",
+        "Fresnel zone",
+        "Brewster angle"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0158",
+      "question": "Which traditional Japanese craft repairs broken ceramic pottery with lacquer dusted in powdered gold, silver, or platinum?",
+      "answer": "Kintsugi",
+      "distractors": [
+        "Ikebana",
+        "Shibori",
+        "Ukiyo-e"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0159",
+      "question": "Named for a peak in Germany's Harz Mountains, what optical phenomenon occurs when a low sun casts an observer's magnified, rainbow-ringed shadow onto clouds or mist below?",
+      "answer": "Brocken spectre",
+      "distractors": [
+        "Fata Morgana",
+        "St. Elmo's fire",
+        "Green flash"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0160",
+      "question": "Located in the neck above the thyroid cartilage, which U-shaped bone is the only bone in the human body that does not articulate directly with any other bone?",
+      "answer": "Hyoid",
+      "distractors": [
+        "Stapes",
+        "Vomer",
+        "Patella"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0161",
+      "question": "Which Italian Baroque violinist composed the famously demanding 'Devil's Trill Sonata' in G minor, claiming the melody came to him in a dream performed by the devil at the foot of his bed?",
+      "answer": "Giuseppe Tartini",
+      "distractors": [
+        "Arcangelo Corelli",
+        "Tomaso Albinoni",
+        "Niccolò Paganini"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0162",
+      "question": "In 1922, a German court ordered all prints of which unauthorized silent film adaptation of 'Dracula' destroyed for copyright infringement, though surviving copies preserved it as a horror landmark?",
+      "answer": "Nosferatu",
+      "distractors": [
+        "The Cabinet of Dr. Caligari",
+        "Metropolis",
+        "Vampyr"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0163",
+      "question": "Which venomous lizard native to the American Southwest and northwestern Mexico yielded exendin-4 in its saliva—a peptide that inspired modern GLP-1 diabetes and weight-loss drugs?",
+      "answer": "Gila monster",
+      "distractors": [
+        "Komodo dragon",
+        "Horned lizard",
+        "Chuckwalla"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0164",
+      "question": "In July 2026, which national team won the first 48-team FIFA World Cup by defeating Argentina 1-0 in extra time at MetLife Stadium?",
+      "answer": "Spain",
+      "distractors": [
+        "France",
+        "Brazil",
+        "England"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0165",
+      "question": "Which monumental 1937 black-and-white painting by Pablo Picasso protests the aerial bombing of a Basque town during the Spanish Civil War?",
+      "answer": "Guernica",
+      "distractors": [
+        "La Vie",
+        "The Weeping Woman",
+        "Massacre in Korea"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0166",
+      "question": "In mathematics, what unproven conjecture proposed in an 1859 paper on prime-number distribution asserts that all non-trivial zeros of the zeta function have a real part equal to one-half?",
+      "answer": "Riemann hypothesis",
+      "distractors": [
+        "Goldbach conjecture",
+        "Poincaré conjecture",
+        "Collatz conjecture"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0167",
+      "question": "In typography, what is the tiny decorative stroke or foot attached to the end of a larger letter stem, distinguishing fonts like Times New Roman from Helvetica?",
+      "answer": "Serif",
+      "distractors": [
+        "Kerning",
+        "Ligature",
+        "Ascender"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0168",
+      "question": "What phenomenon causes a spinning ball—such as a curveball in baseball or a curling free kick in soccer—to veer sideways because of pressure differences across its rotating surface?",
+      "answer": "Magnus effect",
+      "distractors": [
+        "Coriolis effect",
+        "Doppler effect",
+        "Venturi effect"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0169",
+      "question": "Which 18th-century Swedish botanist established the modern two-part Latin system of binomial nomenclature in his masterwork 'Systema Naturae'?",
+      "answer": "Carl Linnaeus",
+      "distractors": [
+        "Comte de Buffon",
+        "Jean-Baptiste Lamarck",
+        "Alexander von Humboldt"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0170",
+      "question": "In classical thermodynamics, what idealized reversible heat-engine cycle establishes the maximum theoretical efficiency attainable between two thermal reservoirs?",
+      "answer": "Carnot cycle",
+      "distractors": [
+        "Rankine cycle",
+        "Otto cycle",
+        "Stirling cycle"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0171",
+      "question": "Occurring roughly 5.97 to 5.33 million years ago after tectonic closure of the Strait of Gibraltar, what geological event saw the Mediterranean Sea nearly evaporate into vast salt basins?",
+      "answer": "Messinian salinity crisis",
+      "distractors": [
+        "Zanclean flood",
+        "Younger Dryas",
+        "Carnian pluvial episode"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0172",
+      "question": "Which tiny Pacific island country is the only sovereign state in the world with no officially designated capital city, though its parliament sits in the Yaren District?",
+      "answer": "Nauru",
+      "distractors": [
+        "Tuvalu",
+        "Palau",
+        "Kiribati"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0173",
+      "question": "Whose hand—complete with a clearly visible wedding ring—appeared in Wilhelm Röntgen's landmark December 1895 first human X-ray photograph?",
+      "answer": "His wife's",
+      "distractors": [
+        "His own",
+        "His daughter's",
+        "His lab assistant's"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0174",
+      "question": "Which September 2024 SpaceX Crew Dragon flight commanded by Jared Isaacman reached the highest Earth orbit since the Apollo era and conducted the first-ever commercial spacewalk?",
+      "answer": "Polaris Dawn",
+      "distractors": [
+        "Inspiration4",
+        "Axiom Mission 3",
+        "Crew-9"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0175",
+      "question": "At the 2025 Grammy Awards, Beyoncé finally captured her first win for Album of the Year with which genre-spanning country-inflected album?",
+      "answer": "Cowboy Carter",
+      "distractors": [
+        "Renaissance",
+        "Lemonade",
+        "Dangerously in Love"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0176",
+      "question": "Susumu Kitagawa, Richard Robson, and Omar M. Yaghi shared the 2025 Nobel Prize in Chemistry for pioneering which porous crystalline materials capable of trapping gases and harvesting water from desert air?",
+      "answer": "Metal-organic frameworks",
+      "distractors": [
+        "Carbon nanotubes",
+        "Conductive polymers",
+        "Quantum dots"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0177",
+      "question": "What Italian musical direction instructs performers to play a passage by plucking the strings of a bowed instrument such as a violin or cello with their fingers?",
+      "answer": "Pizzicato",
+      "distractors": [
+        "Staccato",
+        "Glissando",
+        "Vibrato"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0178",
+      "question": "What papal name did Chicago-born Cardinal Robert Francis Prevost choose upon his election in May 2025 as the first American-born pope?",
+      "answer": "Leo XIV",
+      "distractors": [
+        "Pius XIII",
+        "John XXIV",
+        "Benedict XVII"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0179",
+      "question": "Found in early Greek and Anatolian stone inscriptions, what ancient writing style alternates reading left-to-right and right-to-left on successive lines—literally 'as the ox turns'?",
+      "answer": "Boustrophedon",
+      "distractors": [
+        "Palimpsest",
+        "Scriptio continua",
+        "Colophon"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0180",
+      "question": "Which 19th-century Hungarian physician dramatically reduced maternal deaths from puerperal fever in Vienna maternity wards by requiring doctors to wash their hands in chlorinated lime solution?",
+      "answer": "Ignaz Semmelweis",
+      "distractors": [
+        "Joseph Lister",
+        "Robert Koch",
+        "John Snow"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0181",
+      "question": "Carved in 196 BCE with a decree honoring King Ptolemy V, the Rosetta Stone displays the same text in Ancient Greek, Egyptian hieroglyphs, and which cursive Egyptian script?",
+      "answer": "Demotic",
+      "distractors": [
+        "Hieratic",
+        "Coptic",
+        "Linear B"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0182",
+      "question": "Signed in 1648 to end both the Thirty Years' War and the Eighty Years' War, which series of treaties established the modern diplomatic principle of territorial state sovereignty in Europe?",
+      "answer": "Peace of Westphalia",
+      "distractors": [
+        "Peace of Augsburg",
+        "Treaty of Utrecht",
+        "Congress of Vienna"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0183",
+      "question": "Which 1994 Quentin Tarantino crime anthology intertwines stories of Los Angeles hitmen, a fading prizefighter, and a mysterious glowing briefcase out of chronological order?",
+      "answer": "Pulp Fiction",
+      "distractors": [
+        "Reservoir Dogs",
+        "Jackie Brown",
+        "True Romance"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0184",
+      "question": "Following a five-year restoration after its devastating April 2019 fire, which iconic Parisian cathedral officially reopened its doors in December 2024?",
+      "answer": "Notre-Dame de Paris",
+      "distractors": [
+        "Sainte-Chapelle",
+        "Sacré-Cœur Basilica",
+        "Saint-Denis Basilica"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0185",
+      "question": "Which discipline—combining uphill backcountry ascents on skis with technical boot-packing and rapid descents—made its Winter Olympic debut at the 2026 Milan-Cortina Games?",
+      "answer": "Ski mountaineering",
+      "distractors": [
+        "Telemark skiing",
+        "Ice climbing",
+        "Bandy"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0186",
+      "question": "In geochemist Victor Goldschmidt's classification, what term—literally meaning 'iron-loving'—describes elements such as platinum and iridium that sank largely into Earth's metallic core during planetary formation?",
+      "answer": "Siderophile",
+      "distractors": [
+        "Lithophile",
+        "Chalcophile",
+        "Atmophile"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0187",
+      "question": "Which 1967 novel by Gabriel García Márquez traces seven generations of the Buendía family in the isolated fictional town of Macondo?",
+      "answer": "One Hundred Years of Solitude",
+      "distractors": [
+        "Love in the Time of Cholera",
+        "The House of the Spirits",
+        "Pedro Páramo"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0188",
+      "question": "Carbon-dated to the early 15th century and acquired in 1912 by a Polish-Lithuanian book dealer, which illustrated codex of unknown plants and star charts remains undeciphered?",
+      "answer": "Voynich manuscript",
+      "distractors": [
+        "Codex Seraphinianus",
+        "Rohonci Codex",
+        "Book of Kells"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0189",
+      "question": "Percival Everett won the 2025 Pulitzer Prize for Fiction for 'James', a reimagining of which 19th-century American novel told from the viewpoint of an enslaved man fleeing down the Mississippi River?",
+      "answer": "Adventures of Huckleberry Finn",
+      "distractors": [
+        "Uncle Tom's Cabin",
+        "The Adventures of Tom Sawyer",
+        "The Red Badge of Courage"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0190",
+      "question": "Which 10th-century Japanese court lady authored 'The Pillow Book', a witty collection of lists, gossip, and observations from Empress Teishi's imperial court?",
+      "answer": "Sei Shōnagon",
+      "distractors": [
+        "Murasaki Shikibu",
+        "Ono no Komachi",
+        "Izumi Shikibu"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0191",
+      "question": "What metallic element—melting just above room temperature at 29.8°C—liquefies in the palm of a human hand and is widely used in blue LEDs and high-speed semiconductors?",
+      "answer": "Gallium",
+      "distractors": [
+        "Cesium",
+        "Mercury",
+        "Bismuth"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0192",
+      "question": "Which South American country is the only sovereign nation on the continent where Dutch is the sole official language?",
+      "answer": "Suriname",
+      "distractors": [
+        "Guyana",
+        "Uruguay",
+        "Paraguay"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0193",
+      "question": "Which 19th-century Scandinavian playwright shocked European theater audiences in 1879 when Nora Helmer walked out on her husband and children at the end of 'A Doll's House'?",
+      "answer": "Henrik Ibsen",
+      "distractors": [
+        "August Strindberg",
+        "Anton Chekhov",
+        "Bjørnstjerne Bjørnson"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0194",
+      "question": "In particle physics, what collective name is given to the six fundamental fermions—up, down, charm, strange, top, and bottom—that bind together via the strong force to form protons and neutrons?",
+      "answer": "Quarks",
+      "distractors": [
+        "Leptons",
+        "Bosons",
+        "Mesons"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0195",
+      "question": "Which fermented Korean condiment—made primarily from red chili flakes, glutinous rice, and fermented soybeans—provides the sweet-spicy backbone of bibimbap and tteokbokki?",
+      "answer": "Gochujang",
+      "distractors": [
+        "Doenjang",
+        "Ssamjang",
+        "Doubanjiang"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0196",
+      "question": "What external arched masonry support transfers the lateral outward thrust of a Gothic cathedral's high stone vaults across open air to an outer pier?",
+      "answer": "Flying buttress",
+      "distractors": [
+        "Rib vault",
+        "Clerestory",
+        "Triforium"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0197",
+      "question": "Which 1954 Akira Kurosawa period action epic—about a farming village hiring wandering rōnin to fend off bandits—inspired the Western 'The Magnificent Seven'?",
+      "answer": "Seven Samurai",
+      "distractors": [
+        "Rashomon",
+        "Yojimbo",
+        "Throne of Blood"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0198",
+      "question": "Recovered from a 1st-century BCE shipwreck off a Greek island in 1901, which ancient bronze geared device is widely regarded as the world's oldest known analog computer?",
+      "answer": "Antikythera mechanism",
+      "distractors": [
+        "Astrolabe of Hipparchus",
+        "Phaistos Disc",
+        "Baghdad Battery"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0199",
+      "question": "Shared by pufferfish and the blue-ringed octopus, which potent neurotoxin blocks voltage-gated sodium channels in nerve cells and has no known clinical antidote?",
+      "answer": "Tetrodotoxin",
+      "distractors": [
+        "Batrachotoxin",
+        "Saxitoxin",
+        "Conotoxin"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai1_0200",
+      "question": "Which medieval Ethiopian town in the Amhara region is famed for eleven monolithic churches carved downward from single blocks of volcanic tuff during the 12th and 13th centuries?",
+      "answer": "Lalibela",
+      "distractors": [
+        "Axum",
+        "Gondar",
+        "Harar"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    }
+  ]
+}

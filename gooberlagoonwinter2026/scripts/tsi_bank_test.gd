@@ -1,0 +1,107 @@
+extends Node
+## Automated headless test for Trivia Survival Island's Question Bank!
+## Run: godot --headless --audio-driver Dummy --path gooberlagoonwinter2026 res://scenes/tsi_bank_test.tscn
+
+const BANK := preload("res://scripts/tsi_question_bank.gd")
+
+var _pass: int = 0
+var _fail: int = 0
+
+
+func _check(cond: bool, msg: String) -> void:
+	if cond:
+		_pass += 1
+		print("  ok   ", msg)
+	else:
+		_fail += 1
+		print("  FAIL ", msg)
+
+
+func _ready() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var seen_tmp := "user://tsi_seen_test_tmp.json"
+	if FileAccess.file_exists(seen_tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(seen_tmp))
+
+	BANK.ensure_loaded(true)
+	var tot: int = BANK.total_count()
+	_check(tot >= 1000, "loaded >= 1,000 flat category-agnostic questions (got %d)" % tot)
+
+	var by_src: Dictionary = BANK.counts_by_source_type()
+	print("  info counts_by_source_type=", by_src)
+	_check(int(by_src.get("open_trivia_db", 0)) >= 300, "has >= 300 Open Trivia DB questions (%d)" % int(by_src.get("open_trivia_db", 0)))
+	_check(int(by_src.get("the_trivia_api", 0)) >= 300, "has >= 300 The Trivia API questions (%d)" % int(by_src.get("the_trivia_api", 0)))
+	_check(int(by_src.get("ai_authored", 0)) >= 350, "has >= 350 unbucketed AI-authored questions (%d)" % int(by_src.get("ai_authored", 0)))
+
+	# Validate every single entry has 4 distinct options + provenance fields + uncategorized AI entries
+	var bad_opts := 0
+	var bad_prov := 0
+	var ai_has_cat := 0
+	var all_q: Array = BANK.all_questions()
+	for q in all_q:
+		var qd: Dictionary = q
+		var ans: String = str(qd.get("answer", ""))
+		var dists: Array = qd.get("distractors", [])
+		if ans == "" or dists.size() != 3:
+			bad_opts += 1
+		else:
+			var uniq: Dictionary = {ans.to_lower(): true}
+			for d in dists:
+				uniq[str(d).to_lower()] = true
+			if uniq.size() != 4:
+				bad_opts += 1
+		if str(qd.get("source_type", "")) == "" or str(qd.get("source_detail", "")) == "" or str(qd.get("source_date", "")) == "":
+			bad_prov += 1
+		if str(qd.get("source_type", "")) == "ai_authored" and str(qd.get("source_category", "")) != "":
+			ai_has_cat += 1
+	_check(bad_opts == 0, "every question has 4 distinct non-empty choices (bad=%d)" % bad_opts)
+	_check(bad_prov == 0, "every question carries source_type, source_detail & source_date (bad=%d)" % bad_prov)
+	_check(ai_has_cat == 0, "AI-authored questions have zero self-assigned categories (bad=%d)" % ai_has_cat)
+
+	# Test drawing, shuffle fairness, anti-repeat seen tracking & persistence
+	var bank := BANK.new(seen_tmp)
+	var batch1: Array = bank.draw(40, {"mark_as_seen": true, "persist_seen": true})
+	_check(batch1.size() == 40, "draw(40) returns 40 prepared questions")
+	var id_set: Dictionary = {}
+	var pos_hits := [0, 0, 0, 0]
+	var bad_idx := 0
+	for item in batch1:
+		var qd: Dictionary = item
+		id_set[str(qd["id"])] = true
+		var ci: int = int(qd["correct_index"])
+		var ch: Array = qd["choices"]
+		if ci < 0 or ci > 3 or str(ch[ci]) != str(qd["answer"]):
+			bad_idx += 1
+		else:
+			pos_hits[ci] += 1
+	_check(bad_idx == 0, "correct_index matches shuffled answer for all 40 draws")
+	_check(pos_hits[0] > 0 and pos_hits[1] > 0 and pos_hits[2] > 0 and pos_hits[3] > 0, "shuffled answers land across all 4 slots (%s)" % str(pos_hits))
+
+	# Second draw must not repeat any of the first 40 seen IDs!
+	var bank2 := BANK.new(seen_tmp)
+	_check(bank2.seen_count() == 40, "seen-question tracker persists across instances (%d)" % bank2.seen_count())
+	var batch2: Array = bank2.draw(40, {"mark_as_seen": true})
+	var overlap := 0
+	for item in batch2:
+		if id_set.has(str((item as Dictionary)["id"])):
+			overlap += 1
+	_check(overlap == 0, "no repeat questions across consecutive draws (overlap=%d)" % overlap)
+
+	# Filter by source_type and difficulty
+	var hard_ai: Array = bank2.draw(15, {"source_types": ["ai_authored"], "min_difficulty": 4, "max_difficulty": 5, "mark_as_seen": false})
+	var filter_ok := hard_ai.size() == 15
+	for item in hard_ai:
+		var qd: Dictionary = item
+		if str(qd["source_type"]) != "ai_authored" or int(qd["difficulty"]) < 4:
+			filter_ok = false
+	_check(filter_ok, "source_type + difficulty filtering works cleanly")
+
+	# Clean up temp seen file
+	if FileAccess.file_exists(seen_tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(seen_tmp))
+
+	print("==== TSI BANK TEST DONE ==== pass %d fail %d" % [_pass, _fail])
+	get_tree().quit(0 if _fail == 0 else 1)

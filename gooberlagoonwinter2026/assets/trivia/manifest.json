@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "updated_date": "2026-12-22",
+  "total_questions": 1400,
+  "counts_by_source_type": {
+    "ai_authored": 400,
+    "open_trivia_db": 500,
+    "the_trivia_api": 500
+  },
+  "counts_by_difficulty": {
+    "1": 237,
+    "2": 140,
+    "3": 509,
+    "4": 80,
+    "5": 434
+  },
+  "supported_source_types": [
+    "ai_authored",
+    "jeopardy_clone",
+    "open_trivia_db",
+    "other_database",
+    "the_trivia_api"
+  ],
+  "packs": [
+    {
+      "pack_id": "ai_authored_1",
+      "file": "pack_ai_authored_1.json",
+      "count": 200,
+      "description": "Category-agnostic original Jeopardy-caliber multiple-choice trivia (set 1) authored as of 2026-12-22"
+    },
+    {
+      "pack_id": "ai_authored_2",
+      "file": "pack_ai_authored_2.json",
+      "count": 200,
+      "description": "Category-agnostic original Jeopardy-caliber multiple-choice trivia (set 2) authored as of 2026-12-22"
+    },
+    {
+      "pack_id": "opentdb",
+      "file": "pack_opentdb.json",
+      "count": 500,
+      "description": "Category-agnostic random sample from Open Trivia DB (CC BY-SA 4.0)."
+    },
+    {
+      "pack_id": "the_trivia_api",
+      "file": "pack_trivia_api.json",
+      "count": 500,
+      "description": "Category-agnostic random sample from The Trivia API (CC BY-NC 4.0, non-commercial)."
+    }
+  ]
+}
