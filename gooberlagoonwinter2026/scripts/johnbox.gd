@@ -364,13 +364,13 @@ func _featured(t: float, fit: Transform2D) -> void:
 	P.draw_text_centered(self, P.font_ui(), badge_r.get_center(), "FEATURED", 13, P.INK)
 	# Editorial hero text
 	P.draw_text(self, P.font_display(), Vector2(-446.0, -8.0), "Start Game", 48, P.INK, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-	P.draw_text(self, P.font_body(), Vector2(-444.0, 24.0), "1 to 12 players  •  Pass the controller  •  Custom Pastel Cast", 21, P.INK_SOFT)
+	P.draw_text(self, P.font_body(), Vector2(-444.0, 24.0), "1 to 12 passengers  •  Board Flight TSI-26  •  Deluxe 16-Character Cast", 21, P.INK_SOFT)
 	# Tactile Seafoam Mint Start pill button
-	var play_r := Rect2(-446.0, 40.0, 260.0, 44.0)
+	var play_r := Rect2(-446.0, 40.0, 276.0, 44.0)
 	P.draw_pill(self, play_r, P.BUTTER if on else P.MINT, P.INK if on else P.MINT_DEEP, 2)
-	P.draw_text_centered(self, P.font_ui(), play_r.get_center(), "▶  Enter Island Lobby", 20, P.INK)
-	# Peeking pastel cast characters along the right
-	var ids: Array = [0, 2, 3, 14]
+	P.draw_text_centered(self, P.font_ui(), play_r.get_center(), "✈  Board Cabin Lobby", 20, P.INK)
+	# Peeking cozy winter holiday friends along the right (Tusk-Tusk, Buddy, Flurry, Mallow!)
+	var ids: Array = [8, 9, 10, 12]
 	for k in ids.size():
 		var id: int = ids[k]
 		TMP0_CAST.draw(self, id, x * Transform2D(0.0, Vector2(0.62, 0.62), 0.0, Vector2(298.0 + k * 96.0, 14)), t, TMP0_CAST.HAPPY if on else TMP0_CAST.IDLE, fposmod(t + k * 0.3, 1.6))
@@ -402,7 +402,7 @@ func _bank_tab(t: float, fit: Transform2D) -> void:
 	var tot: int = int(_bank_stats.get("total", BANK_CLS.total_count()))
 	var ans_n: int = int(_bank_stats.get("answered", 0))
 	var un_n: int = int(_bank_stats.get("unanswered", tot))
-	var meta_s := "%s Questions   •   %s Answered   •   %s Unanswered   •   Answers hidden until clicked" % [P.fmt_int(tot), P.fmt_int(ans_n), P.fmt_int(un_n)]
+	var meta_s := "%s Questions  •  %s Answered  •  Double-click to reveal  •  UL Topic Map" % [P.fmt_int(tot), P.fmt_int(ans_n)]
 	P.draw_text(self, P.font_body(), Vector2(-312.0, 7.0), meta_s, 18, P.INK if on else P.INK_SOFT)
 
 	# Right-aligned interactive pill

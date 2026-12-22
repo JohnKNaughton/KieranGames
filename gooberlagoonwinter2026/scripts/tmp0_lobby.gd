@@ -56,6 +56,9 @@ var _sfx = SFX.new()
 var shared_bank = null
 var bank_ui: Control = null
 var _bank_stats: Dictionary = {}
+var _preview_mood: int = -1     # -1 = auto (hop on select), or explicit CAST animation id
+var _preview_t: float = 0.0
+var _hover_anim: int = -1
 
 
 func _init() -> void:
@@ -444,6 +447,9 @@ func _name_done() -> void:
 func _begin_pick(recast: bool) -> void:
 	_recast = recast
 	_nope_t = -100.0
+	_preview_mood = -1
+	_preview_t = Game.now()
+	_hover_anim = -1
 	if recast:
 		pick = int(players[edit]["cast_id"])
 	else:
@@ -609,7 +615,15 @@ func _fit() -> Transform2D:
 
 
 func _tile(i: int) -> Rect2:
-	return Rect2(410.0 + (i % 6) * 196.0, 148.0 + floorf(i / 6.0) * 276.0, 178, 260)
+	# 2 rows of 6 plush commercial airplane passenger seats separated by a center cabin aisle:
+	# Row A (0..5): seats 1A..6A along port windows; Row B (6..11): seats 1B..6B along starboard windows
+	var row_i := 0 if i < 6 else 1
+	var y_top := 152.0 if row_i == 0 else 426.0
+	return Rect2(410.0 + (i % 6) * 196.0, y_top, 178.0, 224.0)
+
+
+func _seat_code(i: int) -> String:
+	return "%d%s" % [(i % 6) + 1, "A" if i < 6 else "B"]
 
 
 func _btn(i: int) -> Rect2:
@@ -631,8 +645,16 @@ func _arrow(i: int, up: bool) -> Rect2:
 	return Rect2(b.position.x + 15, (b.position.y - 70) if up else (b.end.y + 10), 120, 60)
 
 
-func _cell(i: int) -> Rect2:  # pick grid
-	return Rect2(70.0 + (i % PICK_COLS) * 184.0, 150.0 + floorf(i / float(PICK_COLS)) * 250.0, 172, 236)
+func _cell(i: int) -> Rect2:  # pick grid (8x2 deluxe cast)
+	return Rect2(70.0 + (i % PICK_COLS) * 184.0, 138.0 + floorf(i / float(PICK_COLS)) * 246.0, 172.0, 232.0)
+
+
+func _anim_pill_rect(k: int) -> Rect2:
+	# 10 clickable animation preview pills inside the Character Select bio card
+	var x0 := 284.0
+	var gap := 8.0
+	var w := 114.0
+	return Rect2(x0 + float(k) * (w + gap), 774.0, w, 38.0)
 
 
 func _prow(i: int) -> Rect2:   # player menu rows
@@ -679,7 +701,15 @@ func _gui_input(e: InputEvent) -> void:
 	if in_bank():
 		return
 	if e is InputEventMouseMotion:
-		var i := _hit(_design(e.position))
+		var q := _design(e.position)
+		if mode == "pick":
+			var ha := -1
+			for k in CAST.ANIM_PREVIEW.size():
+				if _anim_pill_rect(k).has_point(q):
+					ha = k
+					break
+			_hover_anim = ha
+		var i := _hit(q)
 		if i < 0:
 			return
 		match mode:
@@ -704,6 +734,16 @@ func _gui_input(e: InputEvent) -> void:
 		if mode == "greet":
 			choose()
 			return
+		if mode == "pick":
+			for k in CAST.ANIM_PREVIEW.size():
+				if _anim_pill_rect(k).has_point(q):
+					var item: Dictionary = CAST.ANIM_PREVIEW[k]
+					var mid: int = int(item["id"])
+					_preview_mood = mid
+					_preview_t = Game.now()
+					_sfx.play("tick", -5.0)
+					queue_redraw()
+					return
 		if mode == "name":
 			for k in OK_SLOT:
 				for up: bool in [true, false]:
@@ -741,10 +781,11 @@ func _draw() -> void:
 	if mode == "greet":
 		_draw_greet(t, fit)
 		return
+	_draw_airplane_cabin(t)
 	_title(t)
-	HOST.draw_host(self, fit * Transform2D(0.0, Vector2(0.88, 0.88), 0.0, Vector2(205, 592)), t, not _talk_done(), HOST.SHOCKED if mode == "leave" else HOST.PROUD)
+	HOST.draw_host(self, fit * Transform2D(0.0, Vector2(0.86, 0.86), 0.0, Vector2(198, 594)), t, not _talk_done(), HOST.SHOCKED if mode == "leave" else HOST.PROUD)
 	draw_set_transform_matrix(fit)
-	_bubble(Rect2(22, 36, 372, 262), Vector2(205, 352), 24, false)
+	_bubble(Rect2(22, 34, 354, 260), Vector2(198, 348), 23, false)
 	for i in MAX_PLAYERS:
 		if i != sel or mode != "lobby":
 			_draw_tile(i, t, fit)
@@ -767,6 +808,125 @@ func _draw() -> void:
 			_draw_leave()
 
 
+## Pastel Island-Hopper Commercial Airplane Cutaway cruising gently through sunlit clouds!
+func _draw_airplane_cabin(t: float) -> void:
+	# Drifting watercolor clouds scrolling past outside the cruising plane
+	for k in 7:
+		var speed := 28.0 + float(k % 3) * 14.0
+		var cx := fposmod(float(k) * 280.0 + t * speed, 1940.0) - 170.0
+		var cy := 74.0 + float((k * 137) % 690)
+		var sc := 0.72 + float(k % 3) * 0.24
+		var c_col := Color(1.0, 0.99, 0.97, 0.56 if k % 2 == 0 else 0.38)
+		draw_circle(Vector2(cx, cy), 34.0 * sc, c_col)
+		draw_circle(Vector2(cx - 30.0 * sc, cy + 8.0 * sc), 24.0 * sc, c_col)
+		draw_circle(Vector2(cx + 32.0 * sc, cy + 6.0 * sc), 26.0 * sc, c_col)
+
+	var bob := sin(t * 1.3) * 2.2
+	# Soft cloud shadow underneath the fuselage
+	draw_colored_polygon(CAST._ell(Vector2(980, 696.0 + bob * 0.5), 560.0, 18.0, 32), Color(0.24, 0.19, 0.32, 0.08))
+
+	# Swept pastel tail fin peeking behind the starboard-aft fuselage (right side)
+	var fin := PackedVector2Array([
+		Vector2(1476, 114 + bob),
+		Vector2(1548, 30 + bob),
+		Vector2(1588, 34 + bob),
+		Vector2(1576, 128 + bob),
+	])
+	draw_colored_polygon(fin, P.PERIWINKLE_SOFT)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(1514, 70 + bob),
+		Vector2(1548, 30 + bob),
+		Vector2(1588, 34 + bob),
+		Vector2(1582, 74 + bob),
+	]), P.PEACH)
+	var fin_ol := fin.duplicate()
+	fin_ol.append(fin[0])
+	draw_polyline(fin_ol, P.INK_SOFT, 2.5, true)
+
+	# Subtle wing tip accent peeking gracefully beneath mid-cabin
+	var wing := PackedVector2Array([
+		Vector2(760, 676 + bob),
+		Vector2(826, 700 + bob),
+		Vector2(1078, 700 + bob),
+		Vector2(1134, 676 + bob),
+	])
+	draw_colored_polygon(wing, P.PERIWINKLE_SOFT)
+	draw_polyline(wing, P.BORDER_SOFT, 2.5, true)
+
+	# Tapered cockpit nosecone curving gently to the left (behind Captain Gravesby's shoulder)
+	var nose := PackedVector2Array([
+		Vector2(398, 108 + bob),
+		Vector2(336, 140 + bob),
+		Vector2(292, 232 + bob),
+		Vector2(280, 396 + bob),
+		Vector2(294, 558 + bob),
+		Vector2(338, 646 + bob),
+		Vector2(398, 682 + bob),
+	])
+	draw_colored_polygon(nose, Color("f6f1fa"))
+	draw_polyline(nose, P.BORDER_SOFT, 3.0, true)
+	# Curved cockpit windshield glass peeking out on the upper-left nose
+	var ws := PackedVector2Array([
+		Vector2(376, 152 + bob),
+		Vector2(328, 186 + bob),
+		Vector2(316, 260 + bob),
+		Vector2(376, 248 + bob),
+	])
+	draw_colored_polygon(ws, Color("cde6fb"))
+	draw_line(Vector2(324, 212 + bob), Vector2(368, 174 + bob), Color(1, 1, 1, 0.72), 4.0, true)
+	var ws_ol := ws.duplicate()
+	ws_ol.append(ws[0])
+	draw_polyline(ws_ol, P.INK_SOFT, 2.5, true)
+	# Nosecone pastel livery stripes (peach + mint)
+	draw_line(Vector2(286, 394 + bob), Vector2(392, 394 + bob), P.PEACH, 7.0, true)
+	draw_line(Vector2(288, 405 + bob), Vector2(392, 405 + bob), P.MINT, 5.0, true)
+
+	# Main Commercial Airplane Fuselage Cutaway Shell
+	var hull := Rect2(384.0, 102.0 + bob, 1200.0, 588.0)
+	P.draw_card(self, hull, Color("f7f3fc"), P.PERIWINKLE_DEEP, 54, 3, 0.14)
+	# Warm cream cabin interior wall
+	var cabin := Rect2(396.0, 120.0 + bob, 1176.0, 552.0)
+	P.draw_card(self, cabin, Color("fdfaf5"), P.BORDER_SOFT, 42, 2, 0.0)
+
+	# Exterior pastel airline stripe along top & bottom hull eaves
+	draw_rect(Rect2(438.0, 104.0 + bob, 1094.0, 7.0), P.PEACH)
+	draw_rect(Rect2(438.0, 111.0 + bob, 1094.0, 4.0), P.MINT)
+	draw_rect(Rect2(438.0, 677.0 + bob, 1094.0, 4.0), P.MINT)
+	draw_rect(Rect2(438.0, 681.0 + bob, 1094.0, 7.0), P.PEACH)
+
+	# Overhead illuminated cabin sign cleanly perched atop the fuselage crown (zero window overlap!)
+	var sign_r := Rect2(746.0, 86.0 + bob, 476.0, 28.0)
+	P.draw_pill(self, sign_r, P.BUTTER_SOFT, P.BUTTER_DEEP, 2)
+	var pulse := 0.55 + 0.45 * sin(t * 2.8)
+	draw_circle(Vector2(sign_r.position.x + 20.0, sign_r.get_center().y), 5.0, Color(P.PEACH_DEEP.r, P.PEACH_DEEP.g, P.PEACH_DEEP.b, pulse))
+	draw_circle(Vector2(sign_r.end.x - 20.0, sign_r.get_center().y), 5.0, Color(P.MINT_DEEP.r, P.MINT_DEEP.g, P.MINT_DEEP.b, pulse))
+	P.draw_text_centered(self, P.font_ui(), sign_r.get_center(), "FLIGHT TSI-26  •  FASTEN SEATBELTS  •  BOARDING", 14, P.INK)
+
+	# 12 Oval Commercial Airplane Windows (6 port windows cleanly above Row A, 6 starboard cleanly below Row B!)
+	for col in 6:
+		var wx := 410.0 + float(col) * 196.0 + 89.0
+		for row_w in 2:
+			var wy := (136.0 if row_w == 0 else 662.0) + bob * 0.35
+			var win_r := Rect2(wx - 42.0, wy - 10.0, 84.0, 20.0)
+			P.draw_pill(self, win_r, Color("d4eafc"), P.PERIWINKLE_DEEP, 2)
+			# Passing miniature pastel cloud sliver inside each window
+			var cloud_x := wx - 22.0 + fposmod(t * 26.0 + float(col) * 19.0 + float(row_w) * 11.0, 44.0)
+			draw_circle(Vector2(cloud_x, wy + 1.5), 5.0, Color(1, 1, 1, 0.85))
+			draw_circle(Vector2(cloud_x + 6.0, wy + 2.5), 3.8, Color(1, 1, 1, 0.72))
+
+	# Center Commercial Cabin Carpet Aisle running cleanly between Row A and Row B!
+	var aisle := Rect2(400.0, 386.0, 1168.0, 34.0)
+	draw_rect(aisle, P.LAVENDER_SOFT)
+	draw_line(Vector2(aisle.position.x, aisle.position.y), Vector2(aisle.end.x, aisle.position.y), P.LAVENDER, 2.0)
+	draw_line(Vector2(aisle.position.x, aisle.end.y), Vector2(aisle.end.x, aisle.end.y), P.LAVENDER, 2.0)
+	# Subtle aisle floor emergency-glow stepping lights + center label
+	for k in 12:
+		var lx := 436.0 + float(k) * 98.0
+		draw_circle(Vector2(lx, aisle.position.y + 5.0), 2.6, P.BUTTER_DEEP)
+		draw_circle(Vector2(lx, aisle.end.y - 5.0), 2.6, P.BUTTER_DEEP)
+	P.draw_text_centered(self, P.font_ui(), aisle.get_center(), "◄  COCKPIT      •      CABIN AISLE      •      1A–6A  /  1B–6B      •      TAIL  ►", 13, P.LAVENDER_DEEP)
+
+
 func _dim(a: float = 0.56) -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.24, 0.19, 0.30, a))
@@ -775,14 +935,14 @@ func _dim(a: float = 0.56) -> void:
 
 func _title(t: float) -> void:
 	var f: Font = P.font_display()
-	var y := 96.0 + sin(t * 1.4) * 1.5
-	P.draw_text(self, f, Vector2(410.0, y + 2.0), TITLE, 54, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.9))
-	P.draw_text(self, f, Vector2(410.0, y), TITLE, 54, P.INK)
+	var y := 78.0 + sin(t * 1.4) * 1.4
+	P.draw_text(self, f, Vector2(406.0, y + 2.0), TITLE, 48, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.92))
+	P.draw_text(self, f, Vector2(406.0, y), TITLE, 48, P.INK)
 	var n := players.size()
-	var cnt := "%d / %d players" % [n, MAX_PLAYERS]
-	var pill_r := Rect2(1356.0, 56.0, 214.0, 44.0)
+	var cnt := "%d / %d boarded" % [n, MAX_PLAYERS]
+	var pill_r := Rect2(1328.0, 38.0, 240.0, 44.0)
 	P.draw_pill(self, pill_r, P.BUTTER if n >= MAX_PLAYERS else P.PAPER, P.BUTTER_DEEP if n >= MAX_PLAYERS else P.BORDER_SOFT, 2)
-	P.draw_text_centered(self, P.font_ui(), pill_r.get_center(), cnt, 22, P.INK)
+	P.draw_text_centered(self, P.font_ui(), pill_r.get_center(), cnt, 20, P.INK)
 
 
 ## Host speech bubble in sunlit stationery cotton paper.
@@ -838,40 +998,87 @@ func _draw_tile(i: int, t: float, fit: Transform2D) -> void:
 	var on := mode == "lobby" and i == sel
 	var c := r.get_center()
 	var sc := 1.045 if on else 1.0
-	var x := fit * Transform2D(sin(t * 2.5) * 0.008 if on else 0.0, Vector2(sc, sc), 0.0, c)
+	var x := fit * Transform2D(sin(t * 2.5) * 0.007 if on else 0.0, Vector2(sc, sc), 0.0, c)
 	draw_set_transform_matrix(x)
-	var b := Rect2(-r.size * 0.5, r.size)
-	if i < players.size():
+	var seat_lbl := _seat_code(i)
+	var occupied := i < players.size()
+	var next_open := i == players.size()
+
+	# Plush Commercial Airplane Seat Upholstery Palette
+	var seat_fill := Color("e6eefc")       # calm open periwinkle airline fabric
+	var seat_border := P.PERIWINKLE_DEEP
+	var arm_col := Color("cedcf3")
+	if occupied:
+		var cid := int(players[i]["cast_id"])
+		var cc: Color = CAST.col(cid)
+		seat_fill = cc.lightened(0.26)
+		seat_border = P.INK if on else cc.darkened(0.24)
+		arm_col = cc.darkened(0.08)
+	elif next_open:
+		seat_fill = P.MINT_SOFT if on else Color("eaf8f2")
+		seat_border = P.INK if on else P.MINT_DEEP
+		arm_col = P.MINT
+
+	# 1. Sculpted Airplane Seat Backrest (tall rounded cushion)
+	var back_r := Rect2(-72.0, -104.0, 144.0, 166.0)
+	P.draw_card(self, back_r, seat_fill, seat_border, 26, 3 if on else 2, 0.12 if on else 0.07)
+	# Subtle quilted cushion vertical stitch lines
+	draw_line(Vector2(-32.0, -64.0), Vector2(-32.0, 44.0), Color(seat_border.r, seat_border.g, seat_border.b, 0.22), 2.0, true)
+	draw_line(Vector2(32.0, -64.0), Vector2(32.0, 44.0), Color(seat_border.r, seat_border.g, seat_border.b, 0.22), 2.0, true)
+
+	# 2. White Linen Headrest Antimacassar Cover draped over seatback top!
+	var head_r := Rect2(-52.0, -102.0, 104.0, 34.0)
+	P.draw_card(self, head_r, P.PAPER, Color(seat_border.r, seat_border.g, seat_border.b, 0.5), 14, 1, 0.0)
+	# Stitched airline monogram line across antimacassar
+	draw_line(Vector2(-36.0, -76.0), Vector2(36.0, -76.0), Color(P.PEACH_DEEP.r, P.PEACH_DEEP.g, P.PEACH_DEEP.b, 0.45), 2.0, true)
+
+	# 3. Sculpted Side Armrests
+	P.draw_card(self, Rect2(-82.0, -12.0, 18.0, 80.0), arm_col, seat_border, 9, 2, 0.05)
+	P.draw_card(self, Rect2(64.0, -12.0, 18.0, 80.0), arm_col, seat_border, 9, 2, 0.05)
+
+	# 4. Seat Cushion Pan
+	P.draw_card(self, Rect2(-70.0, 42.0, 140.0, 34.0), seat_fill.darkened(0.05), seat_border, 12, 2, 0.04)
+
+	if occupied:
 		var p: Dictionary = players[i]
 		var id := int(p["cast_id"])
-		var cc: Color = CAST.col(id)
-		P.draw_card(self, b, P.PAPER, P.INK if on else cc.darkened(0.18), 24, 3 if on else 2, 0.14 if on else 0.08)
-		P.draw_card(self, Rect2(b.position + Vector2(10, 10), Vector2(b.size.x - 20, 168)), cc.lightened(0.28), Color(0, 0, 0, 0), 18, 0, 0.0)
 		var m := _mood(id)
-		CAST.draw(self, id, x * Transform2D(0.0, Vector2(0.92, 0.92), 0.0, Vector2(0, -36)), t, int(m[0]), float(m[1]))
+		CAST.draw(self, id, x * Transform2D(0.0, Vector2(0.84, 0.84), 0.0, Vector2(0, -14)), t, int(m[0]), float(m[1]))
 		draw_set_transform_matrix(x)
-		_badge(Vector2(b.position.x + 24, b.position.y + 24), str(i + 1))
-		P.draw_text_centered(self, P.font_display(), Vector2(0, b.end.y - 36), str(p["nick"]), 40, P.INK)
-	elif i == players.size():
+		# Buckled Commercial Seatbelt Strap gently hugging passenger's lap!
+		draw_line(Vector2(-62.0, 46.0), Vector2(62.0, 46.0), Color("584a68"), 7.0, true)
+		P.draw_card(self, Rect2(-13.0, 39.0, 26.0, 14.0), P.BUTTER, P.INK, 4, 2, 0.0)
+		draw_line(Vector2(-5.0, 46.0), Vector2(5.0, 46.0), P.INK, 2.0, true)
+		# Seat code tag pinned at top-left headrest
+		_seat_badge(Vector2(-54.0, -86.0), seat_lbl, true)
+		# Crisp Boarding-Pass Nameplate below seat pan
+		var tag_r := Rect2(-68.0, 74.0, 136.0, 38.0)
+		P.draw_pill(self, tag_r, P.PAPER, P.INK if on else seat_border, 2)
+		P.draw_text_centered(self, P.font_display(), tag_r.get_center(), str(p["nick"]), 30, P.INK)
+	elif next_open:
 		var pulse := 0.5 + 0.5 * sin(t * 3.5)
-		var bg := P.MINT_SOFT if on else Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.85)
-		P.draw_card(self, b, bg, P.MINT_DEEP if on else P.MINT, 24, 3 if on else 2, 0.12 if on else 0.06)
-		var pc := Vector2(0, -34)
-		draw_circle(pc, 42.0 + (2.0 * pulse if on else 0.0), P.BUTTER if on else P.MINT_SOFT)
-		draw_arc(pc, 42.0, 0.0, TAU, 28, P.MINT_DEEP, 2.5, true)
-		draw_rect(Rect2(pc - Vector2(22, 5), Vector2(44, 10)), P.INK)
-		draw_rect(Rect2(pc - Vector2(5, 22), Vector2(10, 44)), P.INK)
-		P.draw_text_centered(self, P.font_display(), Vector2(0, b.end.y - 68), "Add", 28, P.INK)
-		P.draw_text_centered(self, P.font_display(), Vector2(0, b.end.y - 34), "player", 28, P.INK)
+		_seat_badge(Vector2(-54.0, -86.0), seat_lbl, false)
+		var pc := Vector2(0, -14)
+		draw_circle(pc, 34.0 + (2.0 * pulse if on else 0.0), P.BUTTER if on else P.PAPER)
+		draw_arc(pc, 34.0, 0.0, TAU, 28, P.MINT_DEEP, 2.5, true)
+		draw_rect(Rect2(pc - Vector2(18, 4), Vector2(36, 8)), P.INK)
+		draw_rect(Rect2(pc - Vector2(4, 18), Vector2(8, 36)), P.INK)
+		var tag_r := Rect2(-68.0, 74.0, 136.0, 38.0)
+		P.draw_pill(self, tag_r, P.BUTTER if on else P.MINT_SOFT, P.INK if on else P.MINT_DEEP, 2)
+		P.draw_text_centered(self, P.font_ui(), tag_r.get_center(), "+ Board %s" % seat_lbl, 19, P.INK)
 	else:
-		P.draw_card(self, b, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.42), Color(P.BORDER_SOFT.r, P.BORDER_SOFT.g, P.BORDER_SOFT.b, 0.65), 24, 1, 0.0)
-		P.draw_text_centered(self, P.font_display(), Vector2(0, 6), str(i + 1), 36, P.INK_FAINT)
+		_seat_badge(Vector2(-54.0, -86.0), seat_lbl, false)
+		P.draw_text_centered(self, P.font_display(), Vector2(0, -10), seat_lbl, 30, Color(P.INK_SOFT.r, P.INK_SOFT.g, P.INK_SOFT.b, 0.55))
+		P.draw_text_centered(self, P.font_ui(), Vector2(0, 22), "Open Seat", 14, Color(P.INK_SOFT.r, P.INK_SOFT.g, P.INK_SOFT.b, 0.62))
+		var tag_r := Rect2(-60.0, 76.0, 120.0, 32.0)
+		P.draw_pill(self, tag_r, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.72), P.BORDER_SOFT, 1)
+		P.draw_text_centered(self, P.font_ui(), tag_r.get_center(), "Seat %s" % seat_lbl, 15, P.INK_FAINT)
 
 
-func _badge(c: Vector2, s: String) -> void:
-	draw_circle(c, 16, P.BUTTER)
-	draw_arc(c, 16, 0.0, TAU, 20, P.BUTTER_DEEP, 2.0, true)
-	P.draw_text_centered(self, P.font_ui(), c, s, 17, P.INK)
+func _seat_badge(c: Vector2, s: String, booked: bool) -> void:
+	var br := Rect2(c - Vector2(20.0, 13.0), Vector2(40.0, 26.0))
+	P.draw_pill(self, br, P.BUTTER if booked else P.PAPER, P.BUTTER_DEEP if booked else P.BORDER_SOFT, 1)
+	P.draw_text_centered(self, P.font_ui(), c, s, 14, P.INK if booked else P.INK_SOFT)
 
 
 func _draw_buttons() -> void:
@@ -913,10 +1120,10 @@ func _draw_buttons() -> void:
 			P.draw_text_centered(self, P.font_ui(), Vector2(0, 0), "← Back", 28, tc)
 	draw_set_transform_matrix(_fit())
 	if players.size() < MAX_PLAYERS:
-		P.draw_text_centered(self, P.font_ui(), Vector2(930, 750), "Pass the controller!", 22, P.INK)
-		P.draw_text_centered(self, P.font_body(), Vector2(930, 782), "1 to 12 players", 19, P.INK_SOFT)
+		P.draw_text_centered(self, P.font_ui(), Vector2(930, 748), "Board Flight TSI-26!", 22, P.INK)
+		P.draw_text_centered(self, P.font_body(), Vector2(930, 780), "Pass the controller  •  1 to 12 seats", 18, P.INK_SOFT)
 	else:
-		P.draw_text_centered(self, P.font_ui(), Vector2(930, 766), "The island lounge is full!", 22, P.MINT_DEEP)
+		P.draw_text_centered(self, P.font_ui(), Vector2(930, 766), "All 12 cabin seats booked!", 22, P.MINT_DEEP)
 
 
 # ---- name: the pastel letter wheel
@@ -960,25 +1167,63 @@ func _draw_name(t: float) -> void:
 	P.draw_text_centered(self, P.font_body(), Vector2(800, 694), "Up / down changes the letter.   Keyboard?  Just type it!", 22, P.INK_SOFT)
 
 
-# ---- pick: the pastel character select
+# ---- pick: the pastel character select + live 11-animation preview strip!
+
+func _active_pick_mood(t: float) -> Array:
+	if _preview_mood >= 0:
+		return [_preview_mood, t - _preview_t]
+	var m := _mood(pick)
+	if int(m[0]) != CAST.IDLE:
+		return m
+	return [CAST.HAPPY, t - _pick_t]
+
 
 func _draw_pick(t: float, fit: Transform2D) -> void:
 	var nk := nick() if not _recast else str(players[edit]["nick"])
-	var hdr := Rect2(440, 48, 720, 66)
+	var hdr := Rect2(440, 42, 720, 62)
 	P.draw_pill(self, hdr, P.PAPER, P.LAVENDER, 2)
-	P.draw_text_centered(self, P.font_display(), hdr.get_center(), "%s, pick your character!" % nk, 36, P.INK)
+	P.draw_text_centered(self, P.font_display(), hdr.get_center(), "%s, choose your passenger!" % nk, 34, P.INK)
 	for i in CAST.count():
 		if i != pick:
 			_draw_cell(i, t, fit)
 	_draw_cell(pick, t, fit)
 	draw_set_transform_matrix(fit)
-	var ir := Rect2(250, 666, 1100, 148)
+
+	# Bottom deluxe character bio + live animation preview stage
+	var ir := Rect2(70, 646, 1460, 186)
 	P.draw_card(self, ir, P.PAPER, P.LAVENDER, 28, 3, 0.16)
+	# Live enlarged character stage medallion on the left of the bio card
+	var stage_c := Vector2(174.0, 742.0)
+	draw_circle(stage_c, 74.0, CAST.col(pick).lightened(0.32))
+	draw_arc(stage_c, 74.0, 0.0, TAU, 36, CAST.col(pick).darkened(0.16), 2.5, true)
+	var pm: Array = _active_pick_mood(t)
+	CAST.draw(self, pick, fit * Transform2D(0.0, Vector2(0.86, 0.86), 0.0, stage_c + Vector2(0.0, 12.0)), t, int(pm[0]), float(pm[1]))
+	draw_set_transform_matrix(fit)
+
 	if t - _nope_t < 1.8:
-		P.draw_text_centered(self, P.font_display(), Vector2(800, 740), "Taken by %s! Pick another." % _nope_by, 38, P.ROSE_DEEP)
+		P.draw_text(self, P.font_display(), Vector2(284.0, 718.0), "Taken by %s! Pick another passenger." % _nope_by, 34, P.ROSE_DEEP)
 	else:
-		P.draw_text_centered(self, P.font_display(), Vector2(800, 718), CAST.cast_name(pick), 38, P.INK)
-		P.draw_text_centered(self, P.font_body(), Vector2(800, 770), CAST.blurb(pick), 24, P.INK_SOFT)
+		var nm: String = CAST.cast_name(pick)
+		P.draw_text(self, P.font_display(), Vector2(284.0, 696.0), nm, 34, P.INK)
+		var nw: float = P.font_display().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x
+		var cast_tag := Rect2(298.0 + nw, 668.0, 198.0 if pick >= 8 else 148.0, 30.0)
+		P.draw_pill(self, cast_tag, P.PERIWINKLE_SOFT if pick >= 8 else P.PEACH_SOFT, P.PERIWINKLE_DEEP if pick >= 8 else P.PEACH_DEEP, 1)
+		P.draw_text_centered(self, P.font_ui(), cast_tag.get_center(), "❄ Winter Holiday Cast" if pick >= 8 else "✦ Classic Cast", 14, P.INK)
+		P.draw_text(self, P.font_body(), Vector2(284.0, 732.0), CAST.blurb(pick), 21, P.INK_SOFT)
+
+	# Animation Preview Strip (click any pill to watch live animations!)
+	P.draw_text(self, P.font_ui(), Vector2(284.0, 764.0), "PREVIEW ANIMATION (click to test on %s):" % CAST.cast_name(pick), 13, P.INK_SOFT)
+	var cur_m: int = _preview_mood if _preview_mood >= 0 else CAST.IDLE
+	for k in CAST.ANIM_PREVIEW.size():
+		var item: Dictionary = CAST.ANIM_PREVIEW[k]
+		var mid: int = int(item["id"])
+		var pr := _anim_pill_rect(k)
+		var active := mid == cur_m and _preview_mood >= 0
+		var hov := k == _hover_anim
+		var bg := P.BUTTER if active else (P.MINT_SOFT if hov else P.PAPER_ALT)
+		var bd := P.INK if active else (P.MINT_DEEP if hov else P.BORDER_SOFT)
+		P.draw_pill(self, pr, bg, bd, 2 if (active or hov) else 1)
+		P.draw_text_centered(self, P.font_ui(), pr.get_center(), str(item["label"]), 15, P.INK if (active or hov) else P.INK_SOFT)
 
 
 func _draw_cell(i: int, t: float, fit: Transform2D) -> void:
@@ -986,20 +1231,27 @@ func _draw_cell(i: int, t: float, fit: Transform2D) -> void:
 	var on := i == pick
 	var owner := taken_by(i)
 	var taken := owner >= 0 and not (_recast and owner == edit)
-	var x := fit * Transform2D(0.0, Vector2.ONE * (1.06 if on else 1.0), 0.0, r.get_center())
+	var x := fit * Transform2D(0.0, Vector2.ONE * (1.055 if on else 1.0), 0.0, r.get_center())
 	draw_set_transform_matrix(x)
 	var b := Rect2(-r.size * 0.5, r.size)
 	var bg := CAST.col(i).lightened(0.28) if not taken else P.PAPER_ALT
 	P.draw_card(self, b, bg, P.INK if on else P.BORDER_SOFT, 22, 3 if on else 2, 0.15 if on else 0.08)
+	# Subtle snowflake sparkle in top-right corner of Winter Holiday Cast cards
+	if i >= 8 and not taken:
+		P.draw_text_centered(self, P.font_ui(), Vector2(b.end.x - 18.0, b.position.y + 18.0), "❄", 15, P.PERIWINKLE_DEEP)
 	var m := _mood(i)
 	var mood := int(m[0])
 	var mt := float(m[1])
-	if on and mood == CAST.IDLE and not taken:
-		mood = CAST.HAPPY
-		mt = t - _pick_t
-	CAST.draw(self, i, x * Transform2D(0.0, Vector2(0.88, 0.88), 0.0, Vector2(0, -24)), t, mood, mt)
+	if on and not taken:
+		if _preview_mood >= 0:
+			mood = _preview_mood
+			mt = t - _preview_t
+		elif mood == CAST.IDLE:
+			mood = CAST.HAPPY
+			mt = t - _pick_t
+	CAST.draw(self, i, x * Transform2D(0.0, Vector2(0.86, 0.86), 0.0, Vector2(0, -24)), t, mood, mt)
 	draw_set_transform_matrix(x)
-	var fs := 22
+	var fs := 21
 	var nm := CAST.cast_name(i)
 	while P.font_ui().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 154.0:
 		fs -= 1
@@ -1009,9 +1261,9 @@ func _draw_cell(i: int, t: float, fit: Transform2D) -> void:
 		P.draw_pill(self, Rect2(-66, -22, 132, 42), P.ROSE_SOFT, P.ROSE_DEEP, 2)
 		P.draw_text_centered(self, P.font_ui(), Vector2.ZERO, "TAKEN", 24, P.ROSE_DEEP)
 		draw_set_transform_matrix(x)
-		P.draw_text_centered(self, P.font_ui(), Vector2(0, b.end.y - 24), "by " + str(players[owner]["nick"]), 20, P.INK_SOFT)
+		P.draw_text_centered(self, P.font_ui(), Vector2(0, b.end.y - 22), "by " + str(players[owner]["nick"]), 19, P.INK_SOFT)
 	else:
-		P.draw_text_centered(self, P.font_ui(), Vector2(0, b.end.y - 24), nm, fs, P.INK)
+		P.draw_text_centered(self, P.font_ui(), Vector2(0, b.end.y - 22), nm, fs, P.INK)
 
 
 # ---- a player's menu

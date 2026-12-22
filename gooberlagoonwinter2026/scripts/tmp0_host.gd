@@ -19,21 +19,21 @@ const NAME := "Sir Gravesby"   # WRITING NEEDED: placeholder host name
 ## {nick} = the player's 3-letter nickname, {who} = their character's name,
 ## {n} = number of players. A list = one picked at random each time.
 const LINES := {
-	"hello": ["Welcome to the island, friends! Sign the pastel guest book.", "Ah, sunlit contestants! Add your names to the roster."],
-	"empty": ["The cabana is empty. Even the seagulls went for iced tea."],
-	"join": ["{nick} arrives as {who}! Simply marvelous.", "Welcome ashore, {nick}! Enjoy the seafoam breeze.", "{nick} has checked in! {who} looks ready for trivia."],
-	"rename": ["{nick}! A fresh postcard signature.", "Very well. From now on you are {nick}."],
-	"recast": ["{nick} is now {who}! A lovely island wardrobe change!"],
-	"remove": ["{nick} hopped on the ferry home. Bon voyage!", "Farewell, {nick}! We'll save you a lemonade."],
-	"full": ["Twelve players! The island lounge is full. The thirteenth chair is reserved for a pelican.", "No more room! Even the palm trees are cheering."],
-	"need_one": ["I need at least ONE contestant before we begin. Add a player first!"],
-	"leave_ask": ["Heading back to port so soon? Everyone in the lobby will be forgotten!"],
-	"back": ["Back again! Your postcards are still pinned to the board."],
+	"hello": ["Welcome aboard Flight TSI-26 to Trivia Survival Island! Pick an open seat.", "Now boarding for Trivia Survival Island! Claim a window seat and buckle up."],
+	"empty": ["The cabin is empty! Even the flight attendants went for pretzels."],
+	"join": ["{nick} is buckled in as {who}! Tray tables up and smiles on.", "Welcome aboard, {nick}! {who} gets extra ginger ale.", "{nick} has boarded as {who}! Smooth skies ahead."],
+	"rename": ["{nick}! Boarding pass reprinted.", "Very well! Seat manifest updated to {nick}."],
+	"recast": ["{nick} switched into {who}! A splendid cabin upgrade."],
+	"remove": ["{nick} deplaned at the gate. Safe travels!", "Farewell, {nick}! We'll save your window seat."],
+	"full": ["Twelve passengers! Every seat on Flight TSI-26 is booked. The thirteenth seat is on the wing!", "Full cabin! Prepare for takeoff to Trivia Survival Island!"],
+	"need_one": ["I need at least ONE passenger buckled in before takeoff. Board a seat first!"],
+	"leave_ask": ["Deplaning so soon? Everyone on this flight manifest will be forgotten!"],
+	"back": ["Welcome back to the cabin! Your boarding passes are still warm."],
 	# the Start beat: a greeting for every player, then the gag
-	"greet_intro": ["LADIES! GENTLEMEN! ISLANDERS! Welcome to TRIVIA SURVIVAL ISLAND!"],
-	"greet_player": ["Give it up for {nick}, starring as {who}!", "And here comes {nick}, the one and only {who}!", "Behold! {nick} as {who}! Charming. Brilliant. Mostly charming."],
-	"greet_gag": ["And now, the first island question is...", "...", "Hm. The live round is still under construction, though the Question Bank is open below!", "Our builders are painting the stage. Browse the Question Bank in the meantime!"],
-	"greet_outro": ["Back to the sunlit lobby with you! Don't wander off."],
+	"greet_intro": ["LADIES! GENTLEMEN! PASSENGERS! Welcome aboard FLIGHT TSI-26 to TRIVIA SURVIVAL ISLAND!"],
+	"greet_player": ["Seated and buckled: {nick}, flying as {who}!", "Give a cabin cheer for {nick}, the one and only {who}!", "Behold! {nick} as {who}! Charming. Brilliant. Mostly charming."],
+	"greet_gag": ["Captain Gravesby speaking! Prepare for our island drop in 3... 2...", "...", "Hm. The live island adventure is still under construction, though the Question Bank & UL Topic Map are open below!", "Our mechanics are polishing the parachutes. Browse the Question Bank in the meantime!"],
+	"greet_outro": ["Back to your seats in the cabin! Keep those seatbelts fastened."],
 }
 ## ---------------------------------------------------------------------------
 

@@ -3,6 +3,8 @@ extends Node
 ## Run: godot --headless --audio-driver Dummy --path gooberlagoonwinter2026 res://scenes/tsi_bank_test.tscn
 
 const BANK := preload("res://scripts/tsi_question_bank.gd")
+const UL := preload("res://scripts/tsi_ul_engine.gd")
+const CAST := preload("res://scripts/tmp0_cast.gd")
 
 var _pass: int = 0
 var _fail: int = 0
@@ -140,6 +142,49 @@ func _run() -> void:
 	var p1: Dictionary = hbank2.prepare_question(q_a, 98765)
 	var p2: Dictionary = hbank2.prepare_question(q_a, 98765)
 	_check(p1["choices"] == p2["choices"], "deterministic prepare_question keeps stable A-D choice order")
+
+	# Test Unsupervised Learning NLP Engine (TF-IDF + Cosine K-Means++ + 2D MDS + emergent keyword clusters)
+	var sample_recs: Array = UL.build_sample_records(all_q)
+	_check(sample_recs.size() == 30, "UL.build_sample_records generates 30 non-destructive sample records (%d)" % sample_recs.size())
+	var dates_seen: Dictionary = {}
+	for sr_v in sample_recs:
+		dates_seen[str((sr_v as Dictionary).get("answered_date", ""))] = true
+	_check(dates_seen.size() == 3, "UL sample records span 3 distinct answered dates (%s)" % str(dates_seen.keys()))
+
+	var ul_res: Dictionary = UL.analyze(sample_recs, 2026)
+	var ul_nodes: Array = ul_res.get("nodes", [])
+	var ul_clusters: Array = ul_res.get("clusters", [])
+	_check(ul_nodes.size() == 30, "UL.analyze projects all 30 answered questions to 2D (%d)" % ul_nodes.size())
+	_check(ul_clusters.size() >= 3, "UL.analyze discovers >= 3 emergent NLP topic clusters (%d)" % ul_clusters.size())
+	var coords_ok := true
+	for n_v in ul_nodes:
+		var nd: Dictionary = n_v
+		var nx: float = float(nd.get("x", -1.0))
+		var ny: float = float(nd.get("y", -1.0))
+		if nx < -0.001 or nx > 1.001 or ny < -0.001 or ny > 1.001:
+			coords_ok = false
+	_check(coords_ok, "all 2D projected MDS coordinates are cleanly normalized in [0..1]")
+	var labels_ok := true
+	for c_v in ul_clusters:
+		var cd: Dictionary = c_v
+		if str(cd.get("label", "")).strip_edges() == "":
+			labels_ok = false
+	_check(labels_ok, "every emergent NLP cluster has a non-empty TF-IDF keyword label")
+
+	# Test UL snapshot persistence roundtrip
+	var snap_tmp := "user://tsi_ul_snap_test_tmp.json"
+	if FileAccess.file_exists(snap_tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(snap_tmp))
+	UL.save_snapshot(ul_res, snap_tmp)
+	var loaded_snap: Dictionary = UL.load_snapshot(snap_tmp)
+	_check((loaded_snap.get("nodes", []) as Array).size() == 30 and (loaded_snap.get("clusters", []) as Array).size() == ul_clusters.size(), "UL snapshot save/load roundtrips cleanly")
+	if FileAccess.file_exists(snap_tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(snap_tmp))
+
+	# Test Deluxe 16-Character Cast (including Tusk-Tusk & Buddy!) + 11 Animation States
+	_check(CAST.count() == 16, "deluxe cast has exactly 16 characters (got %d)" % CAST.count())
+	_check(CAST.cast_name(8) == "Tusk-Tusk" and CAST.cast_name(9) == "Buddy", "winter cast includes Tusk-Tusk (#8) and Buddy (#9)")
+	_check(CAST.ANIM_PREVIEW.size() == 10 and CAST.SAD == 10 and CAST.IN_LOVE == 9 and CAST.POISONED == 7 and CAST.CONFUSED == 8, "all 11 animation constants & 10 preview strip entries present")
 
 	# Clean up temp files
 	if FileAccess.file_exists(seen_tmp):
