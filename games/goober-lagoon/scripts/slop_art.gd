@@ -381,6 +381,11 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		c.draw_circle(pos, 32.0 * s, Color(1.0, 0.85, 0.25, 0.28))
 		c.draw_arc(pos, 31.0 * s, 0.0, TAU, 16, Color("ffe866"), 3.2)
 
+	# Crisp Melee Ledge-Invulnerability Halo (instantly shows active vs decayed ledge invuln!)
+	if f.state == "ledge" and float(f.invuln) > 0.0:
+		c.draw_circle(pos, 29.0 * s, Color(1.0, 0.96, 0.72, 0.22))
+		c.draw_arc(pos, 28.0 * s, 0.0, TAU, 18, Color("fff088"), 3.0)
+
 	if float(f.invuln) > 0.0 and int(floorf(float(f.invuln) * 24.0)) % 2 == 0:
 		c1 = c1.lightened(0.45)
 		c2 = c2.lightened(0.45)
@@ -965,9 +970,16 @@ static func draw_vfx(c: CanvasItem, v: Dictionary) -> void:
 			var font := ThemeDB.fallback_font
 			if font != null:
 				var txt: String = str(v.get("txt", ""))
-				var tp := pos + Vector2(-85.0, -38.0 * prog)
-				c.draw_string(font, tp + Vector2(2, 2), txt, HORIZONTAL_ALIGNMENT_CENTER, 340.0, 18, Color(0, 0, 0, inv))
-				c.draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_CENTER, 340.0, 18, Color(col.r, col.g, col.b, inv))
+				var pop := 1.0 + maxf(0.0, 0.18 - prog) * 1.4
+				var fs := int(round(17.0 * pop))
+				var tw := clampf(font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 18.0, 48.0, 260.0)
+				var center_x := pos.x + 44.0
+				var base_y := pos.y - 38.0 * prog
+				var bg_r := Rect2(center_x - tw * 0.5, base_y - float(fs) - 2.0, tw, float(fs) + 8.0)
+				c.draw_rect(bg_r, Color(0.05, 0.07, 0.14, inv * 0.72), true)
+				c.draw_rect(bg_r, Color(col.r, col.g, col.b, inv * 0.78), false, 1.6)
+				c.draw_string(font, Vector2(bg_r.position.x + 2.0, base_y + 1.0), txt, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, Color(0, 0, 0, inv))
+				c.draw_string(font, Vector2(bg_r.position.x, base_y), txt, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, Color(col.r, col.g, col.b, inv))
 
 
 static func draw_master_hand(c: CanvasItem, b: Dictionary, t: float) -> void:

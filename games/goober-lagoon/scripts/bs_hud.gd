@@ -866,20 +866,33 @@ func _draw_style_rank(vs: Vector2) -> void:
 	if tier <= 0:
 		return
 	var dr := deaths_rect(vs)
-	var r := Rect2(dr.end.x + 10.0, dr.position.y, 168.0, 34.0)
+	var r := Rect2(dr.end.x + 14.0, dr.position.y, 178.0, 34.0)
 	var col: Color = st["col"]
 	if tier >= 5:
 		col = Color.from_hsv(fmod(_t * 0.9, 1.0), 0.78, 1.0)
-	UI.draw_rr(root, r.grow(2.0), Color(col, 0.85), 17)
-	UI.draw_rr(root, r, Color(0.06, 0.05, 0.16, 0.88), 16)
-	var frac := clampf(float(st.get("frac", 0.0)), 0.04, 1.0)
-	root.draw_rect(Rect2(r.position.x + 14.0, r.end.y - 5.0, (r.size.x - 28.0) * frac, 3.0), col, true)
+	var bump_s := float(main.get("style_bump")) if main.get("style_bump") != null else 0.0
+	var sc := 1.0 + bump_s * 0.14
+	var piv := r.get_center()
+	root.draw_set_transform(piv * (1.0 - sc), 0.0, Vector2(sc, sc))
+	UI.draw_rr(root, r.grow(2.0), Color(col, 0.90), 17)
+	UI.draw_rr(root, r, Color(0.06, 0.05, 0.16, 0.92), 16)
+	# Sleek rounded style decay meter tucked inside the right half of the pill
+	var frac := clampf(float(st.get("frac", 0.0)), 0.05, 1.0)
+	var bar_r := Rect2(r.position.x + 42.0, r.end.y - 7.0, r.size.x - 54.0, 4.0)
+	UI.draw_rr(root, bar_r, Color(1, 1, 1, 0.14), 2)
+	UI.draw_rr(root, Rect2(bar_r.position, Vector2(bar_r.size.x * frac, bar_r.size.y)), col, 2)
+	# Bold circular arcade rank stamp badge on the left end!
 	var code := str(st.get("code", ""))
 	var mult := float(st.get("mult", 1.0))
 	var lbl := str(st.get("label", ""))
-	var tx_off := 36.0 if code.length() <= 1 else 54.0
-	UI.draw_text(root, UI.font_title(), r.position + Vector2(12.0, 24.0), code, 23 if code.length() <= 1 else 18, col, 6)
-	UI.draw_text(root, UI.font(), r.position + Vector2(tx_off, 22.0), "%s %.1fx" % [lbl, mult], 13, Color("fff8dc"), 4)
+	var bc := Vector2(r.position.x + 18.0, r.get_center().y)
+	root.draw_circle(bc, 20.5, UI.INK)
+	root.draw_circle(bc, 18.0, col)
+	root.draw_circle(bc, 14.5, Color(0.08, 0.06, 0.18, 0.88))
+	var cfs := 22 if code.length() <= 1 else 13
+	UI.draw_text(root, UI.font_title(), Vector2(bc.x - 20.0, bc.y + float(cfs) * 0.38), code, cfs, col.lightened(0.22), 5, HORIZONTAL_ALIGNMENT_CENTER, 40.0)
+	UI.draw_text(root, UI.font_title(), Vector2(r.position.x + 42.0, r.position.y + 21.0), "%s  %.1fx" % [lbl, mult], 14, Color("fff8dc"), 4, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 50.0)
+	root.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Radio barks sit at the top centre, clear of the playfield: between the P1 and P2 panels

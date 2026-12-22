@@ -172,6 +172,10 @@ func explosion(at: Vector3, radius: float = 2.0) -> void:
 	for i in int(clampf(radius * 3.0, 4.0, 10.0)):
 		var ev := _rv(radius * 5.0) + Vector3(0, 3.5, 0)
 		chip(at, ev, _rng.randf_range(0.09, 0.16), _rng.randf_range(0.45, 0.85), Color(1.5, 1.35, 0.72), 13.0)
+	if radius >= 2.2:
+		# Classic Metal Slug sideways ground-skimming blast dust waves!
+		for sd in [-1.0, 1.0]:
+			blob(at + Vector3(sd * radius * 0.35, -radius * 0.22, -0.15), Vector3(sd * radius * 2.5, 0.7, 0.0), radius * 0.24, 0.42, Color(0.95, 0.90, 0.80, 0.52), 0.0, radius * 0.05, 3.2)
 	confetti(at, int(n * 0.6))
 
 
@@ -180,6 +184,8 @@ func goo(at: Vector3, n: int = 12, col: Color = Color(0.45, 0.95, 0.3)) -> void:
 		var v := _rv(9.0) + Vector3(0, 5.0, 0)
 		blob(at, v, _rng.randf_range(0.16, 0.34), _rng.randf_range(0.5, 0.9), col.lerp(Color.WHITE, _rng.randf() * 0.2), 22.0, 0.04)
 	blob(at, Vector3.ZERO, 0.5, 0.18, col.lerp(Color.WHITE, 0.5), 0.0, 1.0)
+	if n >= 16:
+		ring(at, 0.24, 1.55, 0.22, Color(col.r * 1.25, col.g * 1.25, col.b * 1.25, 0.62))
 
 
 func confetti(at: Vector3, n: int = 16) -> void:

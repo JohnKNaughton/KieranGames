@@ -640,16 +640,26 @@ static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t:
 				var col_r := Color.from_hsv(fmod(float(ri) / 6.0 + t * 0.18, 1.0), 0.88, 1.0)
 				c.draw_arc(arch_c, vp_size.x * 0.44 - float(ri) * 16.0, PI * 1.05, PI * 1.95, 40, Color(col_r.r, col_r.g, col_r.b, 0.24), 14.0)
 		_:
-			c.draw_circle(Vector2(vp_size.x * 0.5, vp_size.y * 0.24), 104.0, Color(acc.r, acc.g, acc.b, 0.14))
+			# Radiant golden-twilight Battlefield sun halo + sculpted fluted temple pillars!
+			var bf_c := Vector2(vp_size.x * 0.5, vp_size.y * 0.25)
+			c.draw_circle(bf_c, 165.0, Color(acc.r, acc.g, acc.b, 0.08))
+			c.draw_circle(bf_c, 112.0, Color(acc.r, acc.g, acc.b, 0.16))
+			c.draw_circle(bf_c, 68.0, Color(1.0, 0.94, 0.72, 0.24))
+			c.draw_arc(bf_c, 92.0, 0.0, TAU, 36, Color(acc.r, acc.g, acc.b, 0.28), 2.6)
 			for px_k in [0.14, 0.86]:
 				var px := vp_size.x * float(px_k)
-				c.draw_rect(Rect2(px - 22.0, vp_size.y * 0.42, 44.0, 140.0), Color(0.22, 0.3, 0.52, 0.35), true)
-				c.draw_rect(Rect2(px - 30.0, vp_size.y * 0.40, 60.0, 16.0), Color(0.32, 0.42, 0.68, 0.45), true)
+				c.draw_rect(Rect2(px - 22.0, vp_size.y * 0.42, 44.0, 175.0), Color(0.20, 0.28, 0.50, 0.45), true)
+				c.draw_line(Vector2(px - 9.0, vp_size.y * 0.43), Vector2(px - 9.0, vp_size.y * 0.42 + 170.0), Color(0.45, 0.58, 0.88, 0.25), 3.0)
+				c.draw_line(Vector2(px + 9.0, vp_size.y * 0.43), Vector2(px + 9.0, vp_size.y * 0.42 + 170.0), Color(0.10, 0.14, 0.28, 0.35), 3.0)
+				c.draw_rect(Rect2(px - 32.0, vp_size.y * 0.40, 64.0, 16.0), Color(0.36, 0.48, 0.76, 0.58), true)
+				c.draw_line(Vector2(px - 32.0, vp_size.y * 0.40), Vector2(px + 32.0, vp_size.y * 0.40), Color(acc.r, acc.g, acc.b, 0.42), 2.5)
 			for i in 7:
 				var cx := fmod(float(i) * 265.0 + t * 12.0, vp_size.x + 220.0) - 110.0
 				var cy := vp_size.y * 0.72 + float(i % 2) * 45.0
-				c.draw_circle(Vector2(cx, cy), 48.0, Color(1, 1, 1, 0.18))
-				c.draw_circle(Vector2(cx + 38.0, cy + 6.0), 36.0, Color(1, 1, 1, 0.18))
+				c.draw_circle(Vector2(cx, cy), 48.0, Color(0.95, 0.96, 1.0, 0.20))
+				c.draw_circle(Vector2(cx + 38.0, cy + 6.0), 36.0, Color(0.95, 0.96, 1.0, 0.20))
+				c.draw_circle(Vector2(cx - 34.0, cy + 10.0), 32.0, Color(0.95, 0.96, 1.0, 0.16))
+				c.draw_arc(Vector2(cx, cy), 48.0, PI * 1.15, PI * 1.85, 14, Color(acc.r, acc.g, acc.b, 0.24), 2.5)
 
 
 static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards_on: bool = true) -> void:
@@ -704,19 +714,30 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 					var sp_p := fmod(t * 1.4 + float(sp_i) * 0.33 + absf(px) * 0.01, 1.0)
 					c.draw_circle(Vector2(px + sin(t * 7.0 + float(sp_i) * 2.0) * 12.0, ty - 92.0 - sp_p * 72.0), 2.8 * (1.0 - sp_p), Color(1.0, 0.85, 0.35, 1.0 - sp_p))
 		"fountain":
-			# Shimmering central water fountain column + cascading spray droplets!
+			# Shimmering central water fountain column + cascading side-platform waterfalls!
 			var ty := main_r.position.y
-			c.draw_rect(Rect2(-24.0, ty - 92.0, 48.0, 92.0), Color(0.55, 0.92, 1.0, 0.35), true)
-			c.draw_rect(Rect2(-34.0, ty - 14.0, 68.0, 14.0), Color("9af6ff"), true)
+			c.draw_rect(Rect2(-24.0, ty - 92.0, 48.0, 92.0), Color(0.55, 0.92, 1.0, 0.38), true)
+			c.draw_rect(Rect2(-12.0, ty - 92.0, 24.0, 92.0), Color(0.88, 0.98, 1.0, 0.28), true)
+			c.draw_rect(Rect2(-38.0, ty - 14.0, 76.0, 14.0), Color("9af6ff"), true)
 			for bi in 7:
 				var fy := ty - fmod(t * 86.0 + float(bi) * 16.0, 98.0)
-				c.draw_circle(Vector2(sin(t * 5.0 + float(bi)) * 16.0, fy), 5.5, Color(0.88, 0.99, 1.0, 0.68))
+				c.draw_circle(Vector2(sin(t * 5.0 + float(bi)) * 16.0, fy), 5.5, Color(0.88, 0.99, 1.0, 0.72))
 			for si in 6:
 				var sph := fmod(t * 1.2 + float(si) * 0.17, 1.0)
 				var sdir := -1.0 if si % 2 == 0 else 1.0
 				var spx := sdir * (16.0 + sph * 52.0)
 				var spy := ty - 86.0 + sph * sph * 86.0 - sph * 18.0
-				c.draw_circle(Vector2(spx, spy), 3.6 * (1.0 - sph * 0.4), Color(0.82, 0.98, 1.0, (1.0 - sph) * 0.72))
+				c.draw_circle(Vector2(spx, spy), 3.6 * (1.0 - sph * 0.4), Color(0.82, 0.98, 1.0, (1.0 - sph) * 0.76))
+			# Shimmering waterfall ribbons cascading from the rising/sinking side platforms!
+			for pi_f in mini(2, plats.size()):
+				var pfr := platform_rect(plats[pi_f], t, hazards_on)
+				var wh := maxf(0.0, ty - pfr.end.y)
+				if wh > 4.0:
+					c.draw_rect(Rect2(pfr.position.x + 24.0, pfr.end.y, pfr.size.x - 48.0, wh), Color(0.45, 0.88, 1.0, 0.22), true)
+					for wi in 3:
+						var wy := pfr.end.y + fmod(t * 120.0 + float(wi) * 32.0, wh)
+						c.draw_line(Vector2(pfr.position.x + 32.0, wy), Vector2(pfr.end.x - 32.0, wy), Color(1.0, 1.0, 1.0, 0.42), 2.4)
+					c.draw_circle(Vector2(pfr.get_center().x, ty - 2.0), 18.0 + sin(t * 10.0 + float(pi_f)) * 4.0, Color(0.75, 0.96, 1.0, 0.35))
 		"temple":
 			# Ornate carved stone pillars + glowing Triforce-Slop crest in the Fight Club Basement!
 			for px in [-200.0, 200.0]:
@@ -849,7 +870,13 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 				top_col = Color.from_hsv(fmod(t * 0.35, 1.0), 0.85, 1.0); body_col = Color("262252"); under_col = Color("161238")
 
 		if (theme != "temple" or r == solids[solids.size() - 1]) and not (theme == "starship" and r != main_r):
+			# Faceted 3D-shaded floating island underside with left light & right shadow facets!
 			c.draw_colored_polygon(under, under_col)
+			var u_left := PackedVector2Array([under[0], Vector2(r.get_center().x, r.end.y - 6.0), under[3], under[4]])
+			var u_right := PackedVector2Array([Vector2(r.get_center().x, r.end.y - 6.0), under[1], under[2], under[3]])
+			c.draw_colored_polygon(u_left, under_col.lightened(0.14))
+			c.draw_colored_polygon(u_right, under_col.darkened(0.20))
+			c.draw_polyline(PackedVector2Array([under[0], under[4], under[3], under[2], under[1]]), ink, 3.0)
 		elif theme == "starship" and r != main_r:
 			# Sleek angled wing-fin strut joining the upper Star-Ship fin deck to the main hull!
 			c.draw_colored_polygon(PackedVector2Array([
@@ -858,7 +885,20 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 			]), Color("2a364e"))
 		c.draw_rect(r.grow(3.0), ink, true)
 		c.draw_rect(r, body_col, true)
+		# Architectural deck bevels, recessed masonry/hull ribs, and bottom shadow lip!
+		c.draw_rect(Rect2(r.position.x, r.end.y - 16.0, r.size.x, 16.0), body_col.darkened(0.24), true)
+		var rib_n := maxi(3, int(r.size.x / 115.0))
+		for ri_b in range(1, rib_n):
+			var rx_b := r.position.x + r.size.x * float(ri_b) / float(rib_n)
+			c.draw_line(Vector2(rx_b, r.position.y + 20.0), Vector2(rx_b, r.end.y - 4.0), body_col.darkened(0.32), 2.5)
+			c.draw_line(Vector2(rx_b + 2.5, r.position.y + 20.0), Vector2(rx_b + 2.5, r.end.y - 4.0), body_col.lightened(0.12), 1.5)
 		c.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 18.0), top_col, true)
+		c.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 5.0), top_col.lightened(0.26), true)
+		if theme == "fountain":
+			# Shimmering starlit reflection glints across the Fountain of Slop water surface!
+			for gl in 6:
+				var gx := r.position.x + 40.0 + fmod(float(gl) * 98.0 + t * 22.0, maxf(40.0, r.size.x - 80.0))
+				c.draw_line(Vector2(gx, r.position.y + 7.0), Vector2(gx + 26.0, r.position.y + 7.0), Color(1.0, 1.0, 1.0, 0.55), 2.4)
 		if theme == "rainbow":
 			for ri in 6:
 				var rw := r.size.x / 6.0
@@ -876,10 +916,21 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 							Vector2(cx_p - 6.0 * bdir, cy_p - 5.5), Vector2(cx_p + 5.0 * bdir, cy_p), Vector2(cx_p - 6.0 * bdir, cy_p + 5.5),
 						]), Color.WHITE, 3.0)
 		c.draw_line(Vector2(r.position.x, r.position.y + 18.0), Vector2(r.end.x, r.position.y + 18.0), ink, 2.5)
-		var pulse := 0.65 + 0.35 * sin(t * 3.5)
-		c.draw_rect(Rect2(r.get_center().x - 46.0, r.position.y + 34.0, 92.0, 12.0), Color(acc.r, acc.g, acc.b, pulse), true)
-		c.draw_circle(Vector2(r.position.x, r.position.y + 6.0), 8.0, acc)
-		c.draw_circle(Vector2(r.end.x, r.position.y + 6.0), 8.0, acc)
+		var pulse := 0.68 + 0.32 * sin(t * 3.5)
+		var crest_r := Rect2(r.get_center().x - 52.0, r.position.y + 32.0, 104.0, 16.0)
+		c.draw_rect(crest_r.grow(2.0), ink, true)
+		c.draw_rect(crest_r, Color(acc.r, acc.g, acc.b, pulse), true)
+		c.draw_rect(Rect2(crest_r.position.x + 6.0, crest_r.position.y + 3.0, crest_r.size.x - 12.0, 4.0), Color(1, 1, 1, 0.55), true)
+		# Crisp Melee Ledge-Grab Corner Brackets (makes edgeguard sweetspots immediately readable!)
+		for side_l in [-1.0, 1.0]:
+			var sl_f: float = float(side_l)
+			var lx: float = r.position.x if sl_f < 0.0 else r.end.x
+			var l_in: float = -sl_f
+			c.draw_colored_polygon(PackedVector2Array([
+				Vector2(lx, r.position.y), Vector2(lx + l_in * 24.0, r.position.y),
+				Vector2(lx + l_in * 14.0, r.position.y + 18.0), Vector2(lx, r.position.y + 24.0),
+			]), acc)
+			c.draw_circle(Vector2(lx + l_in * 5.0, r.position.y + 8.0), 4.2, Color.WHITE)
 
 	if theme == "cloudperch":
 		for prop_p in [Vector2(main_r.position.x + 80.0, main_r.end.y + 38.0), Vector2(0.0, main_r.end.y + 92.0), Vector2(main_r.end.x - 80.0, main_r.end.y + 38.0)]:
@@ -891,13 +942,17 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 
 	for pl in plats:
 		var pr := platform_rect(pl, t, hazards_on)
+		c.draw_rect(Rect2(pr.position.x + 6.0, pr.end.y + 1.0, pr.size.x - 12.0, 6.0), Color(0, 0, 0, 0.24), true)
 		c.draw_rect(pr.grow(2.2), ink, true)
-		c.draw_rect(pr, Color("3c4864"), true)
-		c.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 5.5), acc, true)
+		c.draw_rect(pr, Color("34405c"), true)
+		c.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 6.0), acc, true)
+		c.draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 1.0, pr.size.x - 4.0, 2.0), Color(1, 1, 1, 0.65), true)
+		c.draw_circle(Vector2(pr.position.x + 4.0, pr.position.y + 7.0), 3.0, acc.lightened(0.2))
+		c.draw_circle(Vector2(pr.end.x - 4.0, pr.position.y + 7.0), 3.0, acc.lightened(0.2))
 		for k in 3:
 			var cx := pr.position.x + pr.size.x * (0.25 + float(k) * 0.25)
-			c.draw_line(Vector2(cx - 5.0, pr.position.y + 8.0), Vector2(cx, pr.position.y + 11.5), Color(1, 1, 1, 0.45), 1.6)
-			c.draw_line(Vector2(cx, pr.position.y + 11.5), Vector2(cx + 5.0, pr.position.y + 8.0), Color(1, 1, 1, 0.45), 1.6)
+			c.draw_line(Vector2(cx - 5.0, pr.position.y + 8.0), Vector2(cx, pr.position.y + 11.5), Color(1, 1, 1, 0.55), 1.7)
+			c.draw_line(Vector2(cx, pr.position.y + 11.5), Vector2(cx + 5.0, pr.position.y + 8.0), Color(1, 1, 1, 0.55), 1.7)
 
 	var wf2 := wind_force(stage, t, hazards_on)
 	if absf(wf2) > 5.0:
@@ -912,16 +967,53 @@ static func draw_thumbnail(c: CanvasItem, stage: Dictionary, rect: Rect2) -> voi
 	var top: Color = stage["sky_top"]
 	var bot: Color = stage["sky_bot"]
 	var acc: Color = stage["accent"]
-	c.draw_rect(rect, top.lerp(bot, 0.55), true)
-	c.draw_rect(Rect2(rect.position.x, rect.position.y, rect.size.x, rect.size.y * 0.45), top, true)
+	var theme: String = str(stage.get("theme", "battlefield"))
+	var bands := 6
+	var bh := rect.size.y / float(bands) + 1.0
+	for bi in bands:
+		var k := float(bi) / float(bands - 1)
+		c.draw_rect(Rect2(rect.position.x, rect.position.y + float(bi) * (rect.size.y / float(bands)), rect.size.x, bh), top.lerp(bot, k), true)
+	# Miniature iconic celestial/theme accent in each stage card!
+	var cc := rect.get_center()
+	match theme:
+		"space", "rainbow", "starship", "asteroid":
+			for si in 10:
+				var sx := rect.position.x + fmod(float(si * 73 + 17), rect.size.x - 8.0) + 4.0
+				var sy := rect.position.y + fmod(float(si * 41 + 9), rect.size.y * 0.65) + 4.0
+				c.draw_circle(Vector2(sx, sy), 1.3, Color(1, 1, 1, 0.7))
+			if theme == "space":
+				c.draw_arc(cc + Vector2(0.0, -6.0), rect.size.y * 0.34, 0.0, TAU, 18, Color(acc.r, acc.g, acc.b, 0.35), 2.2)
+			elif theme == "rainbow":
+				c.draw_arc(Vector2(cc.x, rect.end.y), rect.size.x * 0.38, PI * 1.1, PI * 1.9, 18, Color(1.0, 0.45, 0.9, 0.35), 4.0)
+		"fountain":
+			c.draw_circle(Vector2(cc.x, rect.position.y + rect.size.y * 0.32), 14.0, Color(0.85, 0.97, 1.0, 0.72))
+		"goober", "bioslop", "castle":
+			c.draw_circle(Vector2(rect.end.x - 36.0, rect.position.y + 28.0), 13.0, Color(1.0, 0.92, 0.55, 0.78))
+		"cantina":
+			c.draw_circle(Vector2(rect.position.x + 56.0, rect.position.y + 30.0), 12.0, Color("ffd866"))
+			c.draw_circle(Vector2(rect.position.x + 76.0, rect.position.y + 42.0), 8.5, Color("ff7c3a"))
+		"stadium":
+			c.draw_rect(Rect2(cc.x - 32.0, rect.position.y + 12.0, 64.0, 20.0), Color("0c1828"), true)
+			c.draw_rect(Rect2(cc.x - 32.0, rect.position.y + 12.0, 64.0, 20.0), acc, false, 1.5)
+		"shard":
+			c.draw_circle(Vector2(rect.end.x - 38.0, rect.position.y + 26.0), 12.0, Color("ffcf78"))
+			c.draw_circle(Vector2(rect.end.x - 42.0, rect.position.y + 24.0), 10.0, top)
+		_:
+			c.draw_circle(Vector2(cc.x, rect.position.y + rect.size.y * 0.32), 20.0, Color(acc.r, acc.g, acc.b, 0.25))
 	var sc := rect.size.x / 1240.0
 	var org := rect.get_center() + Vector2(0.0, 2.0)
 	for s in stage["solids"]:
 		var r: Rect2 = s
 		var mr := Rect2(org + r.position * sc, r.size * sc)
+		var u_pts := PackedVector2Array([
+			Vector2(mr.position.x + 4.0, mr.end.y), Vector2(mr.end.x - 4.0, mr.end.y),
+			Vector2(mr.get_center().x, mr.end.y + maxf(8.0, 65.0 * sc)),
+		])
+		c.draw_colored_polygon(u_pts, Color("20283c"))
 		c.draw_rect(mr, Color("3c4660"), true)
 		c.draw_rect(Rect2(mr.position.x, mr.position.y, mr.size.x, maxf(3.0, 16.0 * sc)), acc, true)
 	for pl in stage["plats"]:
 		var pr := platform_rect(pl, 0.0)
 		var mr := Rect2(org + pr.position * sc, Vector2(pr.size.x * sc, maxf(3.0, 12.0 * sc)))
-		c.draw_rect(mr, Color.WHITE, true)
+		c.draw_rect(mr, Color("2a344c"), true)
+		c.draw_rect(Rect2(mr.position.x, mr.position.y, mr.size.x, 2.0), Color.WHITE, true)

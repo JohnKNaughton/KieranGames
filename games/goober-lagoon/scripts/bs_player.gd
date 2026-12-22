@@ -918,6 +918,9 @@ func _physics_process(delta: float) -> void:
 			streak = 0
 	if overcharge_t > 0.0:
 		overcharge_t = maxf(0.0, overcharge_t - delta)
+		if alive and in_vehicle == null and main != null and main.fx != null and Engine.get_physics_frames() % 7 == 0:
+			var sp_at := muzzle_pos() + Vector3(_rng.randf_range(-0.25, 0.25), _rng.randf_range(-0.2, 0.25), -0.1)
+			main.fx.blob(sp_at, Vector3(_rng.randf_range(-0.6, 0.6), _rng.randf_range(1.2, 2.5), 0.0), 0.12, 0.28, Color(1.55, 1.42, 0.55, 0.82), 0.0, 0.02)
 	if in_vehicle != null:
 		if not is_instance_valid(in_vehicle):
 			in_vehicle = null
@@ -1472,7 +1475,9 @@ func _shoot() -> void:
 		main.bullets.spawn(mp, vel, String(w["bullet"]), 0, self, float(w["dmg"]) * oc_dmg)
 	_hook("shot", {"weapon": weapon, "dir": aim, "pos": mp, "count": n})
 	if main.fx != null:
-		main.fx.muzzle(mp, Vector3(aim.x, aim.y, 0), Color("ffe866") if oc_rate > 1.0 else w["color"])
+		var low_mag := (weapon != "pistol" and ammo > 0 and ammo <= 5)
+		var mcol: Color = Color("ffe866") if oc_rate > 1.0 else (Color("ff7a28") if low_mag else w["color"])
+		main.fx.muzzle(mp, Vector3(aim.x, aim.y, 0), mcol)
 		if weapon != "flame" and weapon != "laser":
 			var ej := Vector3(-facing * _rng.randf_range(2.2, 4.2), _rng.randf_range(3.5, 5.8), _rng.randf_range(-0.5, 0.5))
 			var ccol := Color("ff4f4f") if weapon == "spread" else Color("f5cc58")
@@ -1651,6 +1656,14 @@ func _ring_step() -> void:
 	ring.global_position = Vector3(global_position.x, gy + 0.05, global_position.z)
 	var k := clampf(1.0 - (global_position.y - gy) / 10.0, 0.45, 1.0)   # a bit smaller the higher you are
 	ring.scale = Vector3(k, 1.0, k)
+	var rmat := ring.material_override as ShaderMaterial
+	if rmat != null:
+		if overcharge_t > 0.0:
+			var pulse := 0.5 + 0.5 * sin(anim_t * 16.0)
+			var gcol := color.lerp(Color("ffe855"), 0.55 + pulse * 0.4)
+			rmat.set_shader_parameter("col", Color(gcol.r, gcol.g, gcol.b, 0.92))
+		else:
+			rmat.set_shader_parameter("col", Color(color.r, color.g, color.b, 0.8))
 
 
 ## Invuln blink: the hero fades to ~40% on the "off" beats instead of vanishing, so you can

@@ -74,6 +74,7 @@ var mods: Dictionary = {}
 var revives_used := 0        # "revive" mod charges used this mission
 var total_deaths := 0        # whole group, whole run: +1 every time any hero goes down (both difficulties)
 var style_pts := 0.0         # Arcade Style/Hype meter (0..100 -> C / B / A / S / SSS SLOP KING!)
+var style_bump := 0.0        # HUD emblem scale bounce on style gain / rank up
 var run_stats := {}          # filled just before run_finished: total_deaths, player_deaths {slot: n}, scores
 var world_env: WorldEnvironment
 var sun: DirectionalLight3D
@@ -608,6 +609,7 @@ func _physics_process(delta: float) -> void:
 	if paused:
 		return
 	_enemy_shot_cd = maxf(0.0, _enemy_shot_cd - delta)
+	style_bump = maxf(0.0, style_bump - delta * 3.8)
 	if not brawl and state == "playing" and style_pts > 0.0:
 		var decay := 3.6 if style_pts >= 62.0 else (2.6 if style_pts >= 25.0 else 1.8)
 		style_pts = maxf(0.0, style_pts - decay * delta)
@@ -715,11 +717,19 @@ func add_style(pts: float) -> void:
 		return
 	var prev_t := int(style_rank()["tier"])
 	style_pts = clampf(style_pts + pts, 0.0, 100.0)
+	style_bump = minf(1.0, style_bump + 0.55)
 	var cur: Dictionary = style_rank()
-	if int(cur["tier"]) > prev_t and int(cur["tier"]) >= 3 and fx != null:
+	var new_t := int(cur["tier"])
+	if new_t > prev_t and new_t >= 3:
+		style_bump = 1.0
 		var lead = lead_player()
 		if lead != null:
-			fx.ring((lead as Node3D).global_position + Vector3(0, 1.0, 0), 0.4, 2.4, 0.30, (cur["col"] as Color).lightened(0.15))
+			var lp: Vector3 = (lead as Node3D).global_position
+			play_sfx("oneup" if new_t >= 5 else "pickup", lp)
+			if fx != null:
+				fx.ring(lp + Vector3(0, 1.0, 0), 0.4, 2.5, 0.30, (cur["col"] as Color).lightened(0.15))
+				var rtxt := "SLOP KING!!" if new_t >= 5 else ("RANK %s!" % str(cur["code"]))
+				fx.text(lp + Vector3(0, 2.6, 0), rtxt, cur["col"], 1.15)
 
 
 func drop_style(amount: float = 24.0) -> void:

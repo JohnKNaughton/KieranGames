@@ -2110,8 +2110,12 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2, font: Font) -> void:
 		var pcol := ART.slot_color(f.slot, team_mode, f.team)
 		var jolt := Vector2(randf_range(-4.0, 4.0), randf_range(-4.0, 4.0)) if f.hit_flash > 0.0 else Vector2.ZERO
 		var dr := Rect2(r.position + jolt, r.size)
-		c.draw_rect(dr, Color(0.08, 0.11, 0.2, 0.88) if f.stocks > 0 else Color(0.06, 0.07, 0.12, 0.62), true)
-		c.draw_rect(dr, pcol if f.stocks > 0 else Color("3a4258"), false, 2.8)
+		var danger_pulse: bool = (int(f.stocks) > 0 and float(f.percent) >= 120.0 and rule_mode != "stamina")
+		c.draw_rect(Rect2(dr.position + Vector2(3.0, 4.0), dr.size), Color(0, 0, 0, 0.42), true)
+		c.draw_rect(dr, Color(0.08, 0.11, 0.2, 0.90) if f.stocks > 0 else Color(0.06, 0.07, 0.12, 0.62), true)
+		c.draw_rect(Rect2(dr.position.x, dr.position.y + 6.0, dr.size.x, 18.0), Color(1, 1, 1, 0.05), true)
+		var b_col := Color("ff3238") if (danger_pulse and int(battle_t * 10.0) % 2 == 0) else (pcol if f.stocks > 0 else Color("3a4258"))
+		c.draw_rect(dr, b_col, false, 3.2 if danger_pulse else 2.8)
 		c.draw_rect(Rect2(dr.position.x, dr.position.y, dr.size.x, 6.0), pcol, true)
 
 		var pr := minf(24.0, card_w * 0.16)
@@ -2145,7 +2149,9 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2, font: Font) -> void:
 				c.draw_rect(Rect2(hbx, dr.position.y + 47.0, hbw, 8.0), Color("161c2e"), true)
 				c.draw_rect(Rect2(hbx, dr.position.y + 47.0, hbw * hp_f, 8.0), hp_col, true)
 			else:
-				c.draw_string(font, Vector2(dr.position.x + pr * 2.0 + 10.0, dr.position.y + 48.0), "%d%%" % int(f.percent), HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - pr * 2.0 - 20.0, pct_fs, pct_col)
+				var pct_str := "%d%%" % int(f.percent)
+				c.draw_string(font, Vector2(dr.position.x + pr * 2.0 + 12.0, dr.position.y + 50.0), pct_str, HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - pr * 2.0 - 20.0, pct_fs, Color(0, 0, 0, 0.78))
+				c.draw_string(font, Vector2(dr.position.x + pr * 2.0 + 10.0, dr.position.y + 48.0), pct_str, HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - pr * 2.0 - 20.0, pct_fs, pct_col)
 		else:
 			var out_lbl := "START: SHARE" if (team_mode and not f.is_cpu) else "OUT"
 			c.draw_string(font, Vector2(dr.position.x + pr * 2.0 + 10.0, dr.position.y + 46.0), out_lbl, HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - pr * 2.0 - 20.0, 14 if team_mode else 22, Color("9ec5ff") if team_mode else Color("7c869e"))

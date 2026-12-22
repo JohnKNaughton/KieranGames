@@ -1947,6 +1947,19 @@ func _sfx(ctx: Dictionary, id: String, vol: float = -4.0, pitch: float = 1.0) ->
 
 func _vfx(ctx: Dictionary, kind: String, p: Vector2, dur: float, col: Color, rad: float = 24.0, dir: Vector2 = Vector2.UP, txt: String = "") -> void:
 	var vfxs: Array = ctx["vfx"]
+	if kind == "text":
+		# Smart vertical stagger so rapid Melee tech popups never collide!
+		for _step in 5:
+			var clash := false
+			for ex in vfxs:
+				if str(ex.get("kind", "")) == "text":
+					var ep: Vector2 = ex["pos"]
+					if absf(ep.x - p.x) < 110.0 and absf(ep.y - p.y) < 28.0:
+						p.y -= 28.0
+						clash = true
+						break
+			if not clash:
+				break
 	vfxs.append({
 		"kind": kind, "pos": p, "t": 0.0, "dur": dur,
 		"col": col, "rad": rad, "dir": dir, "txt": txt, "seed": randf() * TAU,
