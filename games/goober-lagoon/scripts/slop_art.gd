@@ -314,6 +314,20 @@ static func _draw_weapon(c: CanvasItem, weapon: String, hand: Vector2, facing: f
 			c.draw_line(hand, tip, ink, 11.0 * s)
 			c.draw_line(hand, tip, Color("ffe066"), 7.2 * s)
 			c.draw_circle(tip, 5.8 * s, Color.WHITE)
+		"beam_sword":
+			var tip := hand + dir * (44.0 * s)
+			c.draw_line(hand, hand + dir * (10.0 * s), Color("3c4660"), 6.5 * s)
+			c.draw_line(hand + dir * (9.0 * s), tip, Color(0.35, 0.94, 1.0, 0.42), 14.0 * s)
+			c.draw_line(hand + dir * (9.0 * s), tip, Color("7ceeff"), 7.5 * s)
+			c.draw_line(hand + dir * (9.0 * s), tip, Color.WHITE, 3.2 * s)
+		"gold_hammer":
+			var tip := hand + dir * (34.0 * s)
+			c.draw_line(hand, tip, ink, 7.0 * s)
+			c.draw_line(hand, tip, Color("d89a38"), 4.2 * s)
+			var h_perp := Vector2(-dir.y, dir.x)
+			c.draw_line(tip - h_perp * (13.0 * s), tip + h_perp * (13.0 * s), ink, 17.5 * s)
+			c.draw_line(tip - h_perp * (11.0 * s), tip + h_perp * (11.0 * s), Color("ffd43b"), 13.0 * s)
+			c.draw_line(tip - h_perp * (4.0 * s), tip + h_perp * (4.0 * s), Color("ff4448"), 13.0 * s)
 
 
 static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_boxes: bool = false) -> void:
@@ -329,6 +343,10 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 	var arch: String = str(data.get("arch", "plumber"))
 	if str(f.held_item) == "bat":
 		weapon = "homerun"
+	elif str(f.held_item) == "beam_sword":
+		weapon = "beam_sword"
+	if float(f.hammer_t) > 0.0:
+		weapon = "gold_hammer"
 	var ink := Color("10131c")
 	var pcol := slot_color(f.slot, team_mode, f.team)
 	var anim_t: float = float(f.anim_t)
@@ -373,12 +391,16 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		c1 = c1.lerp(Color("ffe866"), 0.58)
 		c.draw_arc(pos, 30.0 * s, 0.0, TAU, 16, Color("ffe866"), 2.5)
 
-	# Speedster / Side-B / Up-B Flame Trail afterimages!
-	if (f.state == "attack" and (str(f.move_name) == "side_b" or str(f.move_name) == "up_b")) or (arch == "speedster" and f.state == "run" and absf((f.vel as Vector2).x) > 420.0):
-		var tr_col := Color("ff6e24") if str(f.move_name) == "up_b" and arch == "spacie" else c1
-		for gi in [1, 2]:
-			var gp := pos - (f.vel as Vector2) * (0.022 * float(gi))
-			c.draw_circle(gp, 15.0 * s, Color(tr_col.r, tr_col.g, tr_col.b, 0.28 / float(gi)))
+	# Speedster / Side-B / Up-B / High-Velocity Knockback Motion Trails!
+	var spd_now: float = (f.vel as Vector2).length()
+	if (f.state == "attack" and (str(f.move_name) == "side_b" or str(f.move_name) == "up_b")) \
+			or (arch == "speedster" and f.state == "run" and absf((f.vel as Vector2).x) > 420.0) \
+			or (f.state == "hitstun" and spd_now > 420.0) \
+			or f.state == "dodge":
+		var tr_col := Color("ff6e24") if (str(f.move_name) == "up_b" and arch == "spacie") else (Color("ffe088") if f.state == "hitstun" else c1)
+		for gi in [1, 2, 3]:
+			var gp := pos - (f.vel as Vector2) * (0.018 * float(gi))
+			c.draw_circle(gp, (16.0 - float(gi) * 2.5) * s, Color(tr_col.r, tr_col.g, tr_col.b, 0.28 / float(gi)))
 
 	var sx := 1.0
 	var sy := 1.0
@@ -408,11 +430,32 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 			sy = 1.10
 
 	if float(f.respawn_t) > 0.0:
+		# Glowing Golden Angel Halo Respawn Platform!
 		var rp := pos + Vector2(0.0, 26.0 * s)
 		c.draw_colored_polygon(PackedVector2Array([
-			rp + Vector2(-30.0, 0.0), rp + Vector2(30.0, 0.0), rp + Vector2(20.0, 10.0), rp + Vector2(-20.0, 10.0),
-		]), Color("dce8ff"))
-		c.draw_line(rp + Vector2(-30.0, 0.0), rp + Vector2(30.0, 0.0), pcol, 3.2)
+			rp + Vector2(-24.0, 10.0), rp + Vector2(24.0, 10.0), rp + Vector2(10.0, 52.0), rp + Vector2(-10.0, 52.0),
+		]), Color(1.0, 0.92, 0.55, 0.16))
+		c.draw_colored_polygon(PackedVector2Array([
+			rp + Vector2(-34.0, 0.0), rp + Vector2(34.0, 0.0), rp + Vector2(22.0, 11.0), rp + Vector2(-22.0, 11.0),
+		]), Color("f4f6ff"))
+		c.draw_line(rp + Vector2(-34.0, 0.0), rp + Vector2(34.0, 0.0), Color("ffe466"), 4.0)
+		c.draw_line(rp + Vector2(-30.0, 4.0), rp + Vector2(30.0, 4.0), pcol, 2.4)
+
+	# Joyful Taunt Sparkle & Tagline Comic Speech Bubble!
+	if float(f.taunt_t) > 0.0:
+		for ti in 4:
+			var ta := anim_t * 7.0 + float(ti) * PI * 0.5
+			var tp_s := pos + Vector2(cos(ta) * 34.0 * s, sin(ta) * 24.0 * s - 8.0 * s)
+			c.draw_circle(tp_s, 4.2, Color("ffe866"))
+		var t_font := ThemeDB.fallback_font
+		var tline: String = str(data.get("tagline", ""))
+		if t_font != null and tline != "":
+			var tw_b := clampf(t_font.get_string_size(tline, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 20.0, 100.0, 260.0)
+			var br_t := Rect2(pos.x - tw_b * 0.5, pos.y - 92.0 * s, tw_b, 24.0)
+			c.draw_rect(br_t.grow(2.0), ink, true)
+			c.draw_rect(br_t, Color("fffcf0"), true)
+			c.draw_rect(br_t, pcol, false, 2.0)
+			c.draw_string(t_font, Vector2(br_t.position.x + 6.0, br_t.position.y + 16.0), tline, HORIZONTAL_ALIGNMENT_CENTER, br_t.size.x - 12.0, 12, Color("141828"))
 
 	if bool(f.on_ground):
 		c.draw_colored_polygon(_ellipse_pts(pos + Vector2(0.0, 22.0 * s), 20.0 * s, 5.4 * s, 12), Color(0, 0, 0, 0.3))
@@ -537,6 +580,10 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 				arm_ang = -0.15 + (prog - 0.5) * 1.55
 	elif f.state == "grab":
 		hand_off = Vector2(24.0 * facing * s, 2.0 * s)
+	if float(f.hammer_t) > 0.0:
+		var hsw := sin(anim_t * 28.0)
+		arm_ang = -1.35 + hsw * 1.45
+		hand_off = Vector2((14.0 + cos(anim_t * 28.0) * 10.0) * facing * s, (-6.0 + hsw * 14.0) * s)
 
 	var hand_p := center + hand_off
 	if weapon != "none":
@@ -688,6 +735,19 @@ static func draw_item(c: CanvasItem, it: Dictionary, t: float) -> void:
 			c.draw_line(p + Vector2(-12.5, 0.0), p + Vector2(12.5, 0.0), ink, 3.0)
 			c.draw_circle(p, 4.2, ink)
 			c.draw_circle(p, 2.4, Color("7ceeff"))
+		"hammer":
+			# Golden Slop Hammer!!
+			c.draw_line(p + Vector2(-10.0, 14.0), p + Vector2(10.0, -10.0), ink, 8.0)
+			c.draw_line(p + Vector2(-10.0, 14.0), p + Vector2(10.0, -10.0), Color("d89a38"), 4.5)
+			c.draw_line(p + Vector2(0.0, -18.0), p + Vector2(18.0, -2.0), ink, 17.0)
+			c.draw_line(p + Vector2(2.0, -16.0), p + Vector2(16.0, -4.0), Color("ffd43b"), 12.5)
+			c.draw_line(p + Vector2(6.0, -13.0), p + Vector2(12.0, -7.0), Color("ff4448"), 12.5)
+		"beam_sword":
+			# Glowing Cyan Plasma Beam Sword!
+			c.draw_line(p + Vector2(-15.0, 13.0), p + Vector2(-6.0, 5.0), Color("3c4660"), 6.5)
+			c.draw_line(p + Vector2(-6.0, 5.0), p + Vector2(18.0, -16.0), Color(0.35, 0.94, 1.0, 0.45), 14.0)
+			c.draw_line(p + Vector2(-6.0, 5.0), p + Vector2(18.0, -16.0), Color("7ceeff"), 7.5)
+			c.draw_line(p + Vector2(-6.0, 5.0), p + Vector2(18.0, -16.0), Color.WHITE, 3.0)
 
 
 static func draw_assist(c: CanvasItem, a: Dictionary, t: float) -> void:
@@ -721,6 +781,27 @@ static func draw_assist(c: CanvasItem, a: Dictionary, t: float) -> void:
 				c.draw_line(base_p, top_p, ink, 26.0)
 				c.draw_line(base_p, top_p, Color("8a34b8"), 20.0)
 				c.draw_circle(top_p, 13.0, Color("ff66a8"))
+		"xwing":
+			# Goober X-Wing Starfighter Squadron flyby!
+			c.draw_colored_polygon(PackedVector2Array([
+				pos + Vector2(44.0 * dir, 0.0),
+				pos + Vector2(-34.0 * dir, -14.0),
+				pos + Vector2(-34.0 * dir, 14.0),
+			]), Color("dce6f5"))
+			c.draw_line(pos + Vector2(-24.0 * dir, -32.0), pos + Vector2(8.0 * dir, -8.0), Color("e6423c"), 7.0)
+			c.draw_line(pos + Vector2(-24.0 * dir, 32.0), pos + Vector2(8.0 * dir, 8.0), Color("e6423c"), 7.0)
+			c.draw_circle(pos + Vector2(-36.0 * dir, -8.0), 7.0, Color("ff8038"))
+			c.draw_circle(pos + Vector2(-36.0 * dir, 8.0), 7.0, Color("ff8038"))
+			c.draw_circle(pos + Vector2(4.0 * dir, -2.0), 7.5, Color("3c6ea8"))
+		"aurelion":
+			# Aurelion Sun-Stag leaping across the arena with radiant golden antlers!
+			c.draw_circle(pos, 56.0, Color(1.0, 0.88, 0.35, 0.24))
+			c.draw_colored_polygon(_ellipse_pts(pos, 42.0, 22.0, 14), Color("ffe066"))
+			var hp_a := pos + Vector2(32.0 * dir, -26.0)
+			c.draw_circle(hp_a, 15.0, Color("fff4b0"))
+			c.draw_line(hp_a + Vector2(0.0, -10.0), hp_a + Vector2(12.0 * dir, -40.0), Color("ffd43b"), 5.5)
+			c.draw_line(hp_a + Vector2(0.0, -10.0), hp_a + Vector2(-10.0 * dir, -38.0), Color("ffd43b"), 5.5)
+			c.draw_arc(pos, 58.0, 0.0, TAU, 24, Color("ffe866"), 3.2)
 
 
 static func draw_projectile(c: CanvasItem, p: Dictionary) -> void:

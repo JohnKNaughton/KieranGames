@@ -29,6 +29,7 @@ func _ready() -> void:
 	_bgm_tracks["space"] = _build_bgm_space()
 	_bgm_tracks["tropical"] = _build_bgm_tropical()
 	_bgm_tracks["fountain"] = _build_bgm_fountain()
+	_bgm_tracks["epic"] = _build_bgm_epic()
 
 
 func _safe_bus(prefer: String) -> String:
@@ -84,6 +85,8 @@ func _build_sfx_bank() -> void:
 	_sfx_bank["final_smash"] = _synth_chord([261.63, 392.0, 523.25, 659.25, 1046.5], 0.65, 0.78)
 	_sfx_bank["tipper"] = _synth_chord([1046.5, 1568.0, 2093.0], 0.14, 0.55)
 	_sfx_bank["charge"] = _synth_tone(0.18, 440.0, 980.0, 0.42, "tri")
+	_sfx_bank["taunt"] = _synth_chord([587.33, 880.0, 1174.66], 0.22, 0.46)
+	_sfx_bank["hammer"] = _synth_hit(0.22, 195.0, 52.0, 0.92)
 	_sfx_bank["shine"] = _synth_tone(0.11, 1320.0, 1760.0, 0.55, "tri")
 	_sfx_bank["laser"] = _synth_tone(0.10, 1180.0, 310.0, 0.45, "saw")
 	_sfx_bank["jump"] = _synth_tone(0.11, 240.0, 560.0, 0.36, "tri")
@@ -407,3 +410,18 @@ static func _build_bgm_fountain() -> AudioStreamWAV:
 		46, 53, 58, 48, 55, 60, 50, 57, 62, 48, 55, 60, 46, 53, 58, 45,
 		46, 53, 58, 48, 55, 60, 45, 52, 57, 45, 52, 57, 50, 57, 62, 50,
 	], 0.48, 5050)
+
+
+static func _build_bgm_epic() -> AudioStreamWAV:
+	# Shard of Eternity Spire & Boss Showdown 160 BPM dark heroic orchestral rock!
+	return _build_seq(160.0, [
+		62, 0, 65, 69, 74, 0, 73, 74, 77, 0, 76, 74, 73, 0, 69, 0,
+		62, 0, 65, 69, 77, 0, 76, 74, 70, 72, 74, 76, 77, 76, 74, 73,
+		74, 74, 77, 81, 82, 0, 81, 79, 77, 0, 74, 72, 70, 72, 73, 0,
+		74, 76, 77, 81, 86, 84, 81, 79, 77, 76, 74, 73, 74, 0, 69, 0,
+	], [
+		38, 38, 45, 38, 38, 38, 45, 38, 34, 34, 41, 34, 33, 33, 40, 33,
+		38, 38, 45, 38, 38, 38, 45, 38, 34, 34, 41, 34, 33, 33, 37, 40,
+		34, 34, 41, 34, 36, 36, 43, 36, 38, 38, 45, 38, 34, 34, 33, 33,
+		34, 34, 36, 36, 38, 38, 41, 41, 34, 34, 33, 33, 38, 38, 45, 38,
+	], 0.22, 6060)

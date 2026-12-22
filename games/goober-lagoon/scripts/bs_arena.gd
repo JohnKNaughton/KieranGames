@@ -22,6 +22,7 @@ const ARENAS := [
 	["SUNKEN BALLROOM", "trench"],
 	["SLOP VOLCANO", "core"],
 	["CLOUDPERCH SKYDECK", "launch"],
+	["GOOBER GALLEON", "beach"],
 ]
 const X0 := -1.0
 const X1 := 31.0
@@ -188,6 +189,25 @@ func _build_arena() -> void:
 			pads = [Vector3(4.5, 0, 0), Vector3(25.5, 0, 0), Vector3(7.0, 4.0, 0), Vector3(23.0, 4.0, 0), Vector3(15.0, 7.6, 0), Vector3(15.0, 0, 0), Vector3(9.5, 0, 0)]
 			hills = [Rect2(12.0, 0.0, 6.0, 3.0), Rect2(10.5, 7.6, 9.0, 3.0), Rect2(4.2, 4.0, 5.8, 3.0)]
 			hill_routes = [[], [11.2, 18.8], [2.1]]
+		7:
+			# GOOBER GALLEON: pirate ship battle deck with raised bow/stern, dual masts & rigging crow's nest!
+			Kit.ground(self, X0 - 2.0, X1 + 2.0, 0.0, st)
+			Kit.block(self, X0 - 1.0, 0.0, 6.2, 2.1, st)
+			Kit.block(self, 24.8, 0.0, 7.2, 2.1, st)
+			Kit.platform(self, 7.2, 4.6, 5.6, st)
+			Kit.platform(self, 17.2, 4.6, 5.6, st)
+			Kit.platform(self, 11.0, 8.5, 8.0, st)
+			Play.spring(self, 4.5, 2.1, 8.8, st)
+			Play.spring(self, 25.5, 2.1, 8.8, st)
+			Play.swing_bar(self, 15.0, 12.4, 2.4, st)
+			Kit.prop(self, "column", 10.0, 0.0, -2.6, 1.4)
+			Kit.prop(self, "column", 20.0, 0.0, -2.6, 1.4)
+			Kit.prop(self, "flag", 2.0, 2.1, -2.4, 1.3)
+			Kit.prop(self, "flag", 28.0, 2.1, -2.4, 1.3)
+			Kit.prop(self, "barrel", 15.0, 0.0, -2.4, 1.1)
+			pads = [Vector3(2.2, 2.1, 0), Vector3(27.8, 2.1, 0), Vector3(10.0, 4.6, 0), Vector3(20.0, 4.6, 0), Vector3(15.0, 8.5, 0), Vector3(11.5, 0, 0), Vector3(18.5, 0, 0)]
+			hills = [Rect2(12.0, 0.0, 6.0, 3.0), Rect2(11.0, 8.5, 8.0, 3.0), Rect2(7.2, 4.6, 5.6, 3.0)]
+			hill_routes = [[], [4.5, 25.5], [4.5]]
 		_:
 			# MOON BOUNCE: low gravity, two seesaws, high ledges, a fan by each wall. Narrower
 			# than the others (walls at 3 / 27): low gravity spreads fights out on a wide screen.

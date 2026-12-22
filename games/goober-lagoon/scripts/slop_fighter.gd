@@ -79,6 +79,9 @@ var grab_t: float = 0.0
 var held_item: String = ""
 var star_t: float = 0.0
 var star_hit_cds: Dictionary = {}
+var hammer_t: float = 0.0
+var hammer_hit_cds: Dictionary = {}
+var taunt_t: float = 0.0
 var final_ready: bool = false
 var stored_charge: float = 0.0
 var jab_step: int = 0
@@ -165,6 +168,9 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 	held_item = ""
 	star_t = 0.0
 	star_hit_cds.clear()
+	hammer_t = 0.0
+	hammer_hit_cds.clear()
+	taunt_t = 0.0
 	final_ready = false
 	stored_charge = 0.0
 	hitbox_active = false
@@ -195,6 +201,9 @@ func respawn(spawn_pos: Vector2) -> void:
 	held_item = ""
 	star_t = 0.0
 	star_hit_cds.clear()
+	hammer_t = 0.0
+	hammer_hit_cds.clear()
+	taunt_t = 0.0
 	final_ready = false
 	stored_charge = 0.0
 	jab_step = 0
@@ -239,6 +248,16 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 			star_hit_cds.erase(k_cd)
 		else:
 			star_hit_cds[k_cd] = nv
+	if hammer_t > 0.0:
+		hammer_t = maxf(0.0, hammer_t - dt)
+	for h_cd in hammer_hit_cds.keys():
+		var hnv: float = float(hammer_hit_cds[h_cd]) - dt
+		if hnv <= 0.0:
+			hammer_hit_cds.erase(h_cd)
+		else:
+			hammer_hit_cds[h_cd] = hnv
+	if taunt_t > 0.0:
+		taunt_t = maxf(0.0, taunt_t - dt)
 	if last_hit_t > 0.0:
 		last_hit_t = maxf(0.0, last_hit_t - dt)
 		if last_hit_t <= 0.0:
@@ -450,6 +469,11 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 					shield_age = 0.0 # Opens crisp 5-frame Powershield parry window!
 				elif grb_p:
 					_start_grab(ctx)
+				elif bool(inp.get("taunt_p", false)) and taunt_t <= 0.0 and hammer_t <= 0.0:
+					taunt_t = 1.15
+					vel.x *= 0.2
+					_sfx(ctx, "taunt", -4.5, randf_range(0.95, 1.12))
+					_vfx(ctx, "ring", pos, 0.35, Color("ffe866"), 36.0)
 				elif spc_p and special_cd <= 0.0:
 					_start_special(mx, my, ctx)
 				elif atk_p:
@@ -523,7 +547,8 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 			g_eff *= 0.72
 			f_max = maxf(f_max, 900.0)
 		vel.y = minf(vel.y + g_eff * dt, f_max)
-	var wf := STAGES.wind_force(stage, stage_t)
+	var haz_on: bool = bool(ctx.get("hazards", true))
+	var wf := STAGES.wind_force(stage, stage_t, haz_on)
 	if absf(wf) > 1.0 and state != "ledge":
 		vel.x += wf * dt
 
@@ -531,8 +556,28 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 	pos += vel * dt
 	if star_t > 0.0:
 		_check_starman_ram(ctx)
+	if hammer_t > 0.0:
+		_check_hammer_swing(ctx)
 	_resolve_stage_collisions(prev_pos, stage, stage_t, mx, ctx)
 	_check_blast_zones(stage, ctx)
+
+
+func _check_hammer_swing(ctx: Dictionary) -> void:
+	var team_mode: bool = bool(ctx.get("team_mode", false))
+	var hpos := pos + Vector2(facing * 32.0, -4.0)
+	for other in ctx["fighters"]:
+		if other == self or other.state in ["ko", "dodge", "held"] or other.invuln > 0.0:
+			continue
+		if team_mode and other.team == team:
+			continue
+		if hammer_hit_cds.has(other.slot):
+			continue
+		if hpos.distance_to(other.pos) < 52.0:
+			hammer_hit_cds[other.slot] = 0.42
+			var dx := signf(other.pos.x - pos.x) if absf(other.pos.x - pos.x) > 4.0 else facing
+			_sfx(ctx, "hammer", -1.5, randf_range(0.92, 1.08))
+			_vfx(ctx, "hit", other.pos, 0.36, Color("ffd43b"), 52.0)
+			other.apply_hit(self, 21.0, 315.0, 1.50, 44.0, dx, false, true, ctx)
 
 
 func _check_starman_ram(ctx: Dictionary) -> void:
@@ -577,8 +622,9 @@ func _resolve_stage_collisions(prev_pos: Vector2, stage: Dictionary, stage_t: fl
 				vel.x = maxf(0.0, vel.x)
 
 	if not on_ground and drop_thru_t <= 0.0 and vel.y >= 0.0 and state != "hitstun":
+		var haz_p: bool = bool(ctx.get("hazards", true))
 		for pl in stage["plats"]:
-			var pr := STAGES.platform_rect(pl, stage_t)
+			var pr := STAGES.platform_rect(pl, stage_t, haz_p)
 			if pos.x + half_w * 0.75 > pr.position.x and pos.x - half_w * 0.75 < pr.end.x:
 				if prev_pos.y + foot_h <= pr.position.y + 14.0 and pos.y + foot_h >= pr.position.y:
 					pos.y = pr.position.y - foot_h
@@ -769,15 +815,20 @@ func _release_smash(ctx: Dictionary) -> void:
 		charge_t = 0.0
 		_sfx(ctx, "dodge", -6.0, 0.72)
 		return
+	var bs_bonus := 1.0
+	if held_item == "beam_sword":
+		reach = 78.0
+		bs_bonus = 1.25
+		_sfx(ctx, "laser", -4.0, 1.35)
 	if arch == "heavy":
 		armored = true # Super-Armor on Heavy Smashes!
 	match charge_kind:
 		"usmash":
-			_begin_move("usmash", "up", 0.40, 0.07, 0.20, 15.0 * c_bonus, 235.0, 1.18 * c_bonus, 84.0, Vector2(8.0 * facing, -34.0), reach, false, c_bonus > 1.12, false)
+			_begin_move("usmash", "up", 0.40, 0.07, 0.20, 15.0 * c_bonus * bs_bonus, 235.0, 1.18 * c_bonus, 84.0, Vector2(8.0 * facing, -34.0), reach, false, c_bonus > 1.12 or bs_bonus > 1.0, false)
 		"dsmash":
-			_begin_move("dsmash", "down", 0.38, 0.06, 0.20, 13.5 * c_bonus, 215.0, 1.12 * c_bonus, 28.0, Vector2(0.0, 12.0), reach * 1.22, false, c_bonus > 1.12, false)
+			_begin_move("dsmash", "down", 0.38, 0.06, 0.20, 13.5 * c_bonus * bs_bonus, 215.0, 1.12 * c_bonus, 28.0, Vector2(0.0, 12.0), reach * 1.22, false, c_bonus > 1.12 or bs_bonus > 1.0, false)
 		_:
-			_begin_move("fsmash", "fwd", 0.42, 0.08, 0.22, 16.5 * c_bonus, 245.0, 1.24 * c_bonus, 38.0, Vector2(36.0 * facing, -2.0), reach, false, c_bonus > 1.12, false)
+			_begin_move("fsmash", "fwd", 0.42, 0.08, 0.22, 16.5 * c_bonus * bs_bonus, 245.0, 1.24 * c_bonus, 38.0, Vector2(36.0 * facing, -2.0), reach, false, c_bonus > 1.12 or bs_bonus > 1.0, false)
 	charge_t = 0.0
 	_sfx(ctx, "dodge", -8.0, 0.85)
 

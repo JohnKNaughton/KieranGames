@@ -1072,6 +1072,7 @@ func _move(delta: float) -> void:
 					main.play_sfx("jump", global_position)
 					if main.fx != null:
 						main.fx.puff(global_position + Vector3(0, 0.1, 0), Color(1.0, 0.92, 0.4), 9)
+						main.fx.confetti(global_position + Vector3(0, 0.6, 0), 8)
 						main.fx.text(global_position + Vector3(0, 2.4, 0), "WAHOO!", Color(1.0, 0.92, 0.4), 0.7)
 				_hook("triple_jump", {"pos": global_position})
 		elif air_jumps > 0 and (medium == "air" or medium == "lowgrav") and not on_ground:
@@ -1163,6 +1164,9 @@ func _move(delta: float) -> void:
 	if now_ground and not was_ground and _peak_fall < -9.0 and main != null:
 		if main.fx != null:
 			main.fx.puff(global_position, Color(0.9, 0.85, 0.75), 5)
+			if _peak_fall < -14.0:
+				main.fx.puff(global_position + Vector3(-0.45, 0.05, 0.0), Color(0.95, 0.9, 0.82), 4)
+				main.fx.puff(global_position + Vector3(0.45, 0.05, 0.0), Color(0.95, 0.9, 0.82), 4)
 		main.play_sfx("land", global_position)
 	if now_ground:
 		_peak_fall = 0.0

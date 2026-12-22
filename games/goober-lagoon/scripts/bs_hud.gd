@@ -445,7 +445,10 @@ func _draw_panel(p: Node, vs: Vector2) -> void:
 		var hp := int(ceil(float(p.get("hp"))))
 		var mx := maxi(int(p.get("max_hp")), 1)
 		for i in mini(mx, 6):
-			_heart(Vector2(tx + 12 + i * 28, y), 11.0, i < hp)
+			var hs := 11.0
+			if hp == 1 and i == 0:
+				hs = 11.0 + sin(_t * 11.0) * 2.2
+			_heart(Vector2(tx + 12 + i * 28, y), hs, i < hp)
 	# weapon letter + ammo, bombs (right column)
 	var rx := r.end.x - 78
 	var wid := str(p.get("weapon"))

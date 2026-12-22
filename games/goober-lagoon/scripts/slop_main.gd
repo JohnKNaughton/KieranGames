@@ -21,6 +21,7 @@ var pause_sel: int = 0
 # Match rules
 var team_mode: bool = false
 var items_enabled: bool = false
+var hazards_on: bool = true
 var training_mode: bool = false
 var show_hitboxes: bool = false
 var dummy_mode: int = 0 # 0=STAND, 1=JUMP, 2=EVADE, 3=FIGHT
@@ -244,7 +245,7 @@ func _read_device(dev: int) -> Dictionary:
 	var cur := {
 		"mx": 0.0, "my": 0.0, "cx": 0.0, "cy": 0.0,
 		"jump": false, "atk": false, "spc": false, "grb": false, "shd": false,
-		"start": false, "back": false, "lb": false, "rb": false,
+		"taunt": false, "start": false, "back": false, "lb": false, "rb": false,
 	}
 	if dev == -1:
 		var lx := (1.0 if Input.is_physical_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_A) else 0.0)
@@ -259,6 +260,7 @@ func _read_device(dev: int) -> Dictionary:
 		cur["spc"] = Input.is_physical_key_pressed(KEY_G) or Input.is_physical_key_pressed(KEY_K) or Input.is_physical_key_pressed(KEY_X)
 		cur["grb"] = Input.is_physical_key_pressed(KEY_H) or Input.is_physical_key_pressed(KEY_L) or Input.is_physical_key_pressed(KEY_C)
 		cur["shd"] = Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_E)
+		cur["taunt"] = Input.is_physical_key_pressed(KEY_1) or (not training_mode and Input.is_physical_key_pressed(KEY_T))
 		cur["start"] = Input.is_physical_key_pressed(KEY_ENTER) or Input.is_physical_key_pressed(KEY_KP_ENTER)
 		cur["back"] = Input.is_physical_key_pressed(KEY_ESCAPE) or Input.is_physical_key_pressed(KEY_BACKSPACE)
 		cur["lb"] = Input.is_physical_key_pressed(KEY_Q)
@@ -303,6 +305,7 @@ func _read_device(dev: int) -> Dictionary:
 			or Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_LEFT) > 0.45 \
 			or Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT) > 0.45
 		cur["start"] = Input.is_joy_button_pressed(dev, JOY_BUTTON_START)
+		cur["taunt"] = Input.is_joy_button_pressed(dev, JOY_BUTTON_LEFT_STICK) or Input.is_joy_button_pressed(dev, JOY_BUTTON_RIGHT_STICK)
 		cur["back"] = Input.is_joy_button_pressed(dev, JOY_BUTTON_BACK)
 		cur["lb"] = Input.is_joy_button_pressed(dev, JOY_BUTTON_LEFT_SHOULDER)
 		cur["rb"] = Input.is_joy_button_pressed(dev, JOY_BUTTON_RIGHT_SHOULDER)
@@ -314,6 +317,7 @@ func _read_device(dev: int) -> Dictionary:
 		"spc_p": bool(cur["spc"]) and not bool(prev.get("spc", false)),
 		"grb_p": bool(cur["grb"]) and not bool(prev.get("grb", false)),
 		"shd_h": bool(cur["shd"]), "shd_p": bool(cur["shd"]) and not bool(prev.get("shd", false)),
+		"taunt_p": bool(cur["taunt"]) and not bool(prev.get("taunt", false)),
 		"start_p": bool(cur["start"]) and not bool(prev.get("start", false)),
 		"back_p": bool(cur["back"]) and not bool(prev.get("back", false)),
 		"lb_p": bool(cur["lb"]) and not bool(prev.get("lb", false)),
@@ -493,6 +497,9 @@ func _handle_click(mp: Vector2) -> void:
 				start_match(val)
 			"stage_random":
 				start_match(randi() % STAGES.count())
+			"hazards_toggle":
+				hazards_on = not hazards_on
+				audio.play_sfx("ui_ok", -5.0, 1.15 if hazards_on else 0.92)
 			"back_css":
 				go_to_css()
 			"pause_resume":
@@ -781,6 +788,7 @@ func _step_battle(dt: float) -> void:
 		"projs": projs,
 		"vfx": vfx,
 		"team_mode": team_mode,
+		"hazards": hazards_on,
 		"audio": audio,
 		"shake": shake_mag,
 		"kill_flash": kill_flash,
@@ -848,16 +856,33 @@ func _step_sudden_death(dt: float, stage: Dictionary) -> void:
 
 
 func _spawn_assist(owner_f: RefCounted) -> void:
-	var kinds := ["biplane", "whale", "kraken"]
+	var kinds := ["biplane", "whale", "kraken", "xwing", "aurelion"]
 	var k: String = str(kinds[randi() % kinds.size()])
 	var pcol := ART.slot_color(owner_f.slot, team_mode, owner_f.team)
-	var start_p := Vector2(-620.0 * owner_f.facing, -40.0) if k == "biplane" else (Vector2(-520.0 * owner_f.facing, -120.0) if k == "whale" else Vector2(owner_f.pos.x + owner_f.facing * 120.0, 110.0))
+	var start_p := Vector2(-620.0 * owner_f.facing, -40.0)
+	if k == "whale":
+		start_p = Vector2(-520.0 * owner_f.facing, -120.0)
+	elif k == "kraken":
+		start_p = Vector2(owner_f.pos.x + owner_f.facing * 120.0, 110.0)
+	elif k == "xwing":
+		start_p = Vector2(-660.0 * owner_f.facing, -135.0)
+	elif k == "aurelion":
+		start_p = Vector2(-520.0 * owner_f.facing, 60.0)
 	assists.append({
 		"kind": k, "owner": owner_f.slot, "team": owner_f.team,
 		"pos": start_p, "dir": owner_f.facing, "life": 4.2,
 		"col": pcol, "fire_cd": 0.2, "hit_cds": {},
 	})
-	var label := "CAPT. BARNABY!" if k == "biplane" else ("MOBY CLOUD!" if k == "whale" else "PINCH-A-KRAKEN!")
+	var label := "CAPT. BARNABY!"
+	match k:
+		"whale":
+			label = "MOBY CLOUD!"
+		"kraken":
+			label = "PINCH-A-KRAKEN!"
+		"xwing":
+			label = "GOOBER X-WING!"
+		"aurelion":
+			label = "AURELION SUN-STAG!"
 	vfx.append({"kind": "text", "pos": owner_f.pos + Vector2(-70.0, -48.0), "t": 0.0, "dur": 1.1, "col": pcol, "rad": 22.0, "txt": label})
 	audio.play_sfx("item_get", -2.0, 0.85)
 
@@ -894,8 +919,24 @@ func _step_assists(dt: float, ctx: Dictionary) -> void:
 				pos.y = 65.0 - absf(sin(battle_t * 3.8)) * 165.0
 			"kraken":
 				pos.y = 85.0 + sin(battle_t * 6.0) * 28.0
+			"xwing":
+				pos.x += dir * 480.0 * dt
+				pos.y = -130.0 + sin(battle_t * 4.0) * 24.0
+				a["fire_cd"] = float(a["fire_cd"]) - dt
+				if float(a["fire_cd"]) <= 0.0:
+					a["fire_cd"] = 0.20
+					projs.append({"owner": owner_slot, "team": a_team, "kind": "laser", "pos": pos + Vector2(dir * 38.0, 16.0), "vel": Vector2(dir * 260.0, 560.0), "dmg": 12.0, "bkb": 220.0, "kbg": 1.12, "ang": 54.0, "rad": 14.0, "life": 1.2, "col": Color("ff4448")})
+					audio.play_sfx("laser", -6.0, 1.2)
+			"aurelion":
+				pos.x += dir * 320.0 * dt
+				pos.y = 95.0 - absf(sin(battle_t * 4.5)) * 185.0
+				a["fire_cd"] = float(a["fire_cd"]) - dt
+				if float(a["fire_cd"]) <= 0.0:
+					a["fire_cd"] = 0.42
+					projs.append({"owner": owner_slot, "team": a_team, "kind": "thunder", "pos": Vector2(pos.x, 120.0), "vel": Vector2.ZERO, "dmg": 14.0, "bkb": 240.0, "kbg": 1.22, "ang": 76.0, "rad": 28.0, "life": 0.28, "col": Color("ffe066")})
+					audio.play_sfx("tipper", -5.0, 0.95)
 		a["pos"] = pos
-		var hit_r := 76.0 if kind == "whale" else (68.0 if kind == "kraken" else 42.0)
+		var hit_r := 76.0 if kind == "whale" else (68.0 if kind == "kraken" else (58.0 if kind == "aurelion" else 42.0))
 		var owner_f: RefCounted = null
 		for cand in fighters:
 			if cand.slot == owner_slot:
@@ -937,7 +978,7 @@ func _step_items(dt: float, ctx: Dictionary) -> void:
 	item_spawn_t -= dt
 	if item_spawn_t <= 0.0 and items.size() < 3:
 		item_spawn_t = randf_range(5.0, 8.5)
-		var kinds := ["tomato", "bat", "star", "bomb", "capsule", "slopball"]
+		var kinds := ["tomato", "bat", "star", "bomb", "capsule", "slopball", "hammer", "beam_sword"]
 		var k: String = str(kinds[randi() % kinds.size()])
 		items.append({
 			"kind": k,
@@ -994,6 +1035,14 @@ func _step_items(dt: float, ctx: Dictionary) -> void:
 						f.held_item = "bat"
 						audio.play_sfx("item_get", -3.0, 0.95)
 						vfx.append({"kind": "text", "pos": f.pos + Vector2(-60.0, -34.0), "t": 0.0, "dur": 0.9, "col": Color("ffe066"), "rad": 22.0, "txt": "HOME-RUN BAT!"})
+					"hammer":
+						f.hammer_t = 5.5
+						audio.play_sfx("hammer", -2.0, 1.0)
+						vfx.append({"kind": "text", "pos": f.pos + Vector2(-60.0, -34.0), "t": 0.0, "dur": 1.0, "col": Color("ffd43b"), "rad": 22.0, "txt": "GOLDEN HAMMER!!"})
+					"beam_sword":
+						f.held_item = "beam_sword"
+						audio.play_sfx("laser", -3.0, 1.35)
+						vfx.append({"kind": "text", "pos": f.pos + Vector2(-60.0, -34.0), "t": 0.0, "dur": 0.9, "col": Color("7ceeff"), "rad": 22.0, "txt": "BEAM SWORD!"})
 					"bomb":
 						# BOB-SLOP EXPLOSION!!
 						audio.play_sfx("ko", -3.5, 1.25)
@@ -1205,7 +1254,7 @@ func _draw() -> void:
 		STAGES.draw_backdrop(self, stage, vp, battle_t, _jumbo_feed())
 		var shk := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake_mag if shake_mag > 0.2 else Vector2.ZERO
 		draw_set_transform(vp * 0.5 + Vector2(0.0, -34.0) + shk - cam_pos * cam_zoom, 0.0, Vector2(cam_zoom, cam_zoom))
-		STAGES.draw_stage_world(self, stage, battle_t)
+		STAGES.draw_stage_world(self, stage, battle_t, hazards_on)
 		for it in items:
 			ART.draw_item(self, it, battle_t)
 		for a in assists:
@@ -1410,7 +1459,7 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2, font: Font) -> void:
 	c.draw_string(font, Vector2(sp_r.position.x + 12.0, ctl_y + 55.0), "R-Stick: Instant Smash/Aerial • Start: Share Stock", HORIZONTAL_ALIGNMENT_LEFT, 306.0, 11, Color("dbe6ff"))
 	c.draw_string(font, Vector2(sp_r.position.x + 12.0, ctl_y + 76.0), "KEYBOARD 1 (WASD)", HORIZONTAL_ALIGNMENT_LEFT, 300.0, 12, Color("ffd43b"))
 	c.draw_string(font, Vector2(sp_r.position.x + 12.0, ctl_y + 93.0), "Space/W: Jump • F/J: Attack • G/K: Special", HORIZONTAL_ALIGNMENT_LEFT, 306.0, 11, Color("dbe6ff"))
-	c.draw_string(font, Vector2(sp_r.position.x + 12.0, ctl_y + 109.0), "H/L: Grab • Shift: Shield / Parry / Tech / Wavedash", HORIZONTAL_ALIGNMENT_LEFT, 306.0, 11, Color("dbe6ff"))
+	c.draw_string(font, Vector2(sp_r.position.x + 12.0, ctl_y + 109.0), "H/L: Grab • Shift: Shield/Parry/Tech • T/1: Taunt", HORIZONTAL_ALIGNMENT_LEFT, 306.0, 11, Color("dbe6ff"))
 
 	# Bottom 8 Player Slot Strip
 	var sy := vp.y - 188.0
@@ -1460,6 +1509,7 @@ func _draw_stage_ui(c: CanvasItem, vp: Vector2, font: Font) -> void:
 	c.draw_rect(Rect2(0.0, 0.0, vp.x, 66.0), Color("10162c"), true)
 	c.draw_line(Vector2(0.0, 66.0), Vector2(vp.x, 66.0), Color("ffd43b"), 3.0)
 	c.draw_string(font, Vector2(24.0, 42.0), "SELECT BATTLE STAGE", HORIZONTAL_ALIGNMENT_LEFT, 480.0, 30, Color("ffd43b"))
+	_btn(c, font, Rect2(vp.x - 498.0, 13.0, 156.0, 40.0), "HAZARDS: ON" if hazards_on else "HAZARDS: OFF", Color("26824a") if hazards_on else Color("58323e"), Color("9bff6a") if hazards_on else Color("ff9292"), "hazards_toggle", 0, 14)
 	_btn(c, font, Rect2(vp.x - 330.0, 13.0, 154.0, 40.0), "? RANDOM STAGE", Color("7a34b8"), Color("ffd43b"), "stage_random", 0, 15)
 	_btn(c, font, Rect2(vp.x - 162.0, 13.0, 140.0, 40.0), "< FIGHTERS", Color("2c3654"), Color("7c92c4"), "back_css", 0, 15)
 
@@ -1492,17 +1542,24 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2, font: Font) -> void:
 		c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.95, 0.08, 0.14, ka * 0.28), true)
 		c.draw_rect(Rect2(6.0, 6.0, vp.x - 12.0, vp.y - 12.0), Color(1.0, 0.25, 0.25, ka * 0.85), false, 12.0)
 
-	# Offscreen Magnifying Glass Indicators
+	# Offscreen Magnifying Glass Indicators (with direction pointer & live %)
 	for f in fighters:
 		if f.state == "ko":
 			continue
 		var scr: Vector2 = vp * 0.5 + Vector2(0.0, -34.0) + (f.pos - cam_pos) * cam_zoom
 		if scr.x < 16.0 or scr.x > vp.x - 16.0 or scr.y < 16.0 or scr.y > vp.y - 125.0:
-			var edge := Vector2(clampf(scr.x, 38.0, vp.x - 38.0), clampf(scr.y, 38.0, vp.y - 140.0))
+			var edge := Vector2(clampf(scr.x, 42.0, vp.x - 42.0), clampf(scr.y, 44.0, vp.y - 148.0))
 			var pcol := ART.slot_color(f.slot, team_mode, f.team)
-			c.draw_circle(edge, 28.0, Color(0.08, 0.1, 0.18, 0.85))
+			var odir := (scr - edge).normalized() if scr.distance_to(edge) > 1.0 else Vector2.UP
+			var operp := Vector2(-odir.y, odir.x)
+			c.draw_colored_polygon(PackedVector2Array([
+				edge + odir * 40.0, edge + odir * 25.0 + operp * 11.0, edge + odir * 25.0 - operp * 11.0
+			]), pcol)
+			c.draw_circle(edge, 28.0, Color(0.08, 0.1, 0.18, 0.88))
 			c.draw_arc(edge, 28.0, 0.0, TAU, 20, pcol, 3.5)
 			ART.draw_portrait(c, f.data, edge, 19.0, int(f.alt_idx))
+			c.draw_rect(Rect2(edge.x - 24.0, edge.y + 22.0, 48.0, 16.0), Color(0.06, 0.08, 0.14, 0.9), true)
+			c.draw_string(font, Vector2(edge.x - 24.0, edge.y + 34.0), "%d%%" % int(f.percent), HORIZONTAL_ALIGNMENT_CENTER, 48.0, 11, Color("ffd43b") if f.percent < 100.0 else Color("ff4448"))
 
 	# Top-Left Training Lab Telemetry Overlay!
 	if training_mode:

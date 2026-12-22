@@ -38,12 +38,13 @@ const HILL_EVERY := 20.0
 const CRATE_ITEMS := ["heavy", "flame", "laser", "rocket", "spread", "goo", "heart"]
 const RIDES := ["slop_camel", "hop_mech", "slop_camel", "hop_mech", "slop_camel"]
 const AWARDS_PATH := "res://scripts/bs_awards.gd"
-const MODE_IDS := ["brawl", "potato", "hill", "crown"]
+const MODE_IDS := ["brawl", "potato", "hill", "crown", "coins"]
 const MODES := {
 	"brawl": {"name": "PILLOW BRAWL", "win": 10, "word": "BONKS", "dmg": 1.0, "tip": "Bonk your buddies!"},
 	"potato": {"name": "HOT POTATO", "win": 5, "word": "POINTS", "dmg": 0.0, "tip": "Touch someone to pass the goo bomb!"},
 	"hill": {"name": "KING OF THE SLOP HILL", "win": 15, "word": "POINTS", "dmg": 1.0, "tip": "Stand alone in the glowing zone!"},
 	"crown": {"name": "GOLDEN SLOP CROWN", "win": 15, "word": "POINTS", "dmg": 1.0, "tip": "Grab the crown & keep it on your head to score!"},
+	"coins": {"name": "GOLDEN COIN RUSH", "win": 25, "word": "COINS", "dmg": 1.0, "tip": "Grab coins & rubies — bonk rivals to spill their stash!"},
 }
 const HOT_RING := """
 shader_type spatial;
@@ -132,6 +133,8 @@ var _crown_vel := Vector3.ZERO
 var _crown_cd := 0.0
 var _crown_dropper: Node = null
 var _crown_acc := {}
+var _coins: Array = []          # GOLDEN COIN RUSH: [{n: Node3D, p: Vector3, v: Vector3, val: int, life: float}]
+var _coin_t := 0.6
 var timer_a := 1.0             # the round timer's fade (down while a hero is behind it)
 var _base_y := {}              # KING OF THE SLOP HILL bots: slot -> the y they last stood on
 var _flee := {}                # HOT POTATO bots: slot -> [goal Vector2, re-pick at _t]
@@ -292,6 +295,8 @@ func _reset_round() -> void:
 	_crown_cd = 0.0
 	_crown_dropper = null
 	_crown_acc = {}
+	_clear_coins()
+	_coin_t = 0.5
 	_mode_props()
 	if ResourceLoader.exists(AWARDS_PATH):
 		load(AWARDS_PATH).begin(main, party)   # AWARDS' stat tracker for this round
@@ -370,6 +375,8 @@ func _physics_process(dt: float) -> void:
 			_hill_step(dt)
 		"crown":
 			_crown_step(dt)
+		"coins":
+			_coins_step(dt)
 	for p in main.players:
 		p.score = int(bonks.get(int(p.slot), 0))
 	_crate_step(dt)
@@ -454,6 +461,71 @@ func _setup_input() -> void:
 			choose("back")
 		else:
 			setup_change(row, 1)
+
+
+func _input(event: InputEvent) -> void:
+	if _ui == null or not _ui.visible or _cv == null:
+		return
+	var vs := _cv.get_viewport_rect().size
+	if state == "setup" and _setup_t >= 0.3:
+		var w := 900.0
+		var x0 := vs.x * 0.5 - w * 0.5
+		if event is InputEventMouseMotion:
+			var mp: Vector2 = (event as InputEventMouseMotion).position
+			var y := 200.0
+			for i in SETUP_ROWS.size():
+				var rr := Rect2(x0, y, w, 82.0)
+				if rr.has_point(mp):
+					if setup_sel != i:
+						setup_sel = i
+						main.play_sfx("ui_move")
+					break
+				y += (148.0 if SETUP_ROWS[i] == "mode" else 98.0)
+		elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			var mp: Vector2 = (event as InputEventMouseButton).position
+			var y := 200.0
+			for i in SETUP_ROWS.size():
+				var rr := Rect2(x0, y, w, 82.0)
+				if rr.has_point(mp):
+					setup_sel = i
+					var row: String = SETUP_ROWS[i]
+					if row == "start":
+						main.play_sfx("ui_ok")
+						begin()
+					elif row == "back":
+						choose("back")
+					else:
+						var step_d := -1 if mp.x < x0 + w * 0.58 else 1
+						setup_change(row, step_d)
+					get_viewport().set_input_as_handled()
+					break
+				y += (148.0 if SETUP_ROWS[i] == "mode" else 98.0)
+	elif state == "over" and _over_t >= 1.0:
+		var w2 := 820.0
+		var n_rows: int = (main.players as Array).size() if main != null else 4
+		var h2 := 250.0 + float(n_rows) * 74.0
+		var r2 := Rect2(vs.x * 0.5 - w2 * 0.5, vs.y * 0.5 - h2 * 0.5, w2, h2)
+		var mx := r2.position.x + 30.0
+		var mw := (w2 - 60.0) / float(MENU.size())
+		if event is InputEventMouseMotion:
+			var mp2: Vector2 = (event as InputEventMouseMotion).position
+			for i in MENU.size():
+				var br := Rect2(mx + i * mw + 6.0, r2.end.y - 92.0, mw - 12.0, 60.0)
+				if br.has_point(mp2):
+					if menu_sel != i:
+						menu_sel = i
+						main.play_sfx("ui_move")
+					break
+		elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			var mp2: Vector2 = (event as InputEventMouseButton).position
+			for i in MENU.size():
+				var br := Rect2(mx + i * mw + 6.0, r2.end.y - 92.0, mw - 12.0, 60.0)
+				if br.has_point(mp2):
+					menu_sel = i
+					main.play_sfx("ui_ok")
+					choose(str(MENU[i][0]))
+					get_viewport().set_input_as_handled()
+					break
 
 
 ## Setup screen: step a row's value (mode / arena / bots).
@@ -640,6 +712,16 @@ func _on_hook(nm: String, d: Dictionary) -> void:
 				_drop_bomb()
 			if p == crown_holder:
 				_drop_crown(p, Vector3(randf_range(-4.5, 4.5), 9.5, 0.0))
+			if mode == "coins":
+				var cur_c := int(bonks.get(sl, 0))
+				var spill := mini(6, cur_c / 2)
+				if spill > 0:
+					bonks[sl] = cur_c - spill
+					p.score = int(bonks[sl])
+					for _si in spill:
+						_spawn_coin(at + Vector3(0.0, 0.5, 0.0), Vector3(randf_range(-7.5, 7.5), randf_range(6.5, 11.5), 0.0), 1, p)
+					if main.fx != null:
+						main.fx.text(at + Vector3(0.0, 2.0, 0.0), "-%d COINS!" % spill, Color("ffd23f"), 1.1)
 		"respawn":
 			_place(p, _best_pad(p))
 
@@ -1087,6 +1169,123 @@ func _crown_step(dt: float) -> void:
 			break
 
 
+func _clear_coins() -> void:
+	for c in _coins:
+		if is_instance_valid(c["n"]):
+			(c["n"] as Node).queue_free()
+	_coins.clear()
+
+
+func _spawn_coin(at: Vector3, vel: Vector3, val: int = 1, ignore_p: Node = null) -> void:
+	if main == null or main.mission == null:
+		return
+	var nd := Node3D.new()
+	nd.name = "BrawlCoin"
+	main.mission.add_child(nd)
+	var mesh_i := MeshInstance3D.new()
+	var mat := StandardMaterial3D.new()
+	if val >= 3:
+		var sm := SphereMesh.new()
+		sm.radius = 0.42
+		sm.height = 0.84
+		mesh_i.mesh = sm
+		mesh_i.scale = Vector3(0.85, 1.2, 0.85)
+		mat.albedo_color = Color("ff3264")
+		mat.emission_enabled = true
+		mat.emission = Color("ff4880")
+		mat.emission_energy_multiplier = 0.85
+	else:
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.36
+		cm.bottom_radius = 0.36
+		cm.height = 0.14
+		mesh_i.mesh = cm
+		mesh_i.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		mat.albedo_color = Color("ffd23f")
+		mat.metallic = 0.5
+		mat.roughness = 0.25
+		mat.emission_enabled = true
+		mat.emission = Color("ffb820")
+		mat.emission_energy_multiplier = 0.65
+	mesh_i.material_override = mat
+	nd.add_child(mesh_i)
+	nd.global_position = at
+	_coins.append({"n": nd, "p": at, "v": vel, "val": val, "life": 14.0, "ign": ignore_p, "ign_t": 0.6 if ignore_p != null else 0.0})
+
+
+func _coins_step(dt: float) -> void:
+	_coin_t -= dt
+	if _coin_t <= 0.0 and _coins.size() < 9:
+		_coin_t = randf_range(0.85, 1.45)
+		var x := randf_range(ax0() + 2.5, ax1() - 2.5)
+		var ruby := randf() < 0.20
+		_spawn_coin(Vector3(x, 12.5, 0.0), Vector3(randf_range(-3.0, 3.0), -1.5, 0.0), 3 if ruby else 1)
+	var lx := ax0() + 1.0
+	var rx := ax1() - 1.0
+	var keep: Array = []
+	for c in _coins:
+		if not is_instance_valid(c["n"]):
+			continue
+		c["life"] = float(c["life"]) - dt
+		if float(c["life"]) <= 0.0:
+			(c["n"] as Node).queue_free()
+			continue
+		c["ign_t"] = maxf(0.0, float(c["ign_t"]) - dt)
+		var nd: Node3D = c["n"]
+		var pos: Vector3 = c["p"]
+		var vel: Vector3 = c["v"]
+		vel.y -= 16.0 * dt
+		var nxt := pos + vel * dt
+		if nxt.x < lx:
+			nxt.x = lx
+			vel.x = absf(vel.x) * 0.65
+		elif nxt.x > rx:
+			nxt.x = rx
+			vel.x = -absf(vel.x) * 0.65
+		if vel.y < 0.0:
+			_ray.from = pos + Vector3(0, 0.2, 0)
+			_ray.to = nxt + Vector3(0, -0.4, 0)
+			var hit := nd.get_world_3d().direct_space_state.intersect_ray(_ray)
+			if not hit.is_empty():
+				nxt.y = (hit["position"] as Vector3).y + 0.45
+				if absf(vel.y) > 2.2:
+					vel.y = absf(vel.y) * 0.52
+					vel.x *= 0.72
+				else:
+					vel = Vector3.ZERO
+		if nxt.y < -5.0:
+			(nd as Node).queue_free()
+			continue
+		c["p"] = nxt
+		c["v"] = vel
+		nd.global_position = nxt + Vector3(0.0, sin(_t * 6.0 + nxt.x) * 0.1, 0.0)
+		nd.rotation.y += dt * (5.2 if int(c["val"]) >= 3 else 4.0)
+		var cbox := Rect2(nxt.x - 0.7, nxt.y - 0.7, 1.4, 1.4)
+		var got := false
+		for q in main.players:
+			if not q.alive:
+				continue
+			if float(c["ign_t"]) > 0.0 and q == c["ign"]:
+				continue
+			if cbox.intersects(q.bs_box()):
+				var sl := int(q.slot)
+				var vv := int(c["val"])
+				bonks[sl] = int(bonks.get(sl, 0)) + vv
+				q.score = int(bonks[sl])
+				main.play_sfx("coin", nxt)
+				if main.fx != null:
+					main.fx.spark(nxt, Color("ff4880") if vv >= 3 else Color("ffd23f"))
+					if vv >= 3:
+						main.fx.text(nxt + Vector3(0, 1.0, 0), "+3 RUBY!", Color("ff5c92"), 1.05)
+				got = true
+				break
+		if got:
+			nd.queue_free()
+		else:
+			keep.append(c)
+	_coins = keep
+
+
 ## BOTS: where a bot should head in this mode (Vector2), or null = just fight.
 func bot_goal(p: Node) -> Variant:
 	if state != "play" or main == null:
@@ -1142,6 +1341,19 @@ func bot_goal(p: Node) -> Variant:
 				var chp: Vector3 = (crown_holder as Node3D).global_position
 				return Vector2(chp.x, chp.y)
 			return Vector2(_crown_pos.x, _crown_pos.y)
+		"coins":
+			var me4: Vector3 = (p as Node3D).global_position
+			var best_c: Variant = null
+			var bc_s := 1e9
+			for c in _coins:
+				if not is_instance_valid(c["n"]):
+					continue
+				var cp: Vector3 = c["p"]
+				var sc_c := cp.distance_to(me4) - (4.0 if int(c["val"]) >= 3 else 0.0)
+				if sc_c < bc_s:
+					bc_s = sc_c
+					best_c = Vector2(cp.x, cp.y)
+			return best_c
 	return null
 
 
@@ -1185,6 +1397,8 @@ func win_target() -> int:
 		w = clampi(w - (4 - main.players.size()) * 2, 6, w)   # 2 heroes: 6, 3: 8, 4: 10 (a 1-on-1 trades ~1 bonk / 6 s)
 	elif (mode == "hill" or mode == "crown") and main != null:
 		w = int(w - maxi(0, main.players.size() - 2) * 1.5)   # 2 heroes: 15, 3: 13, 4: 12 (more pile-ups)
+	elif mode == "coins" and main != null:
+		w = clampi(w - (4 - main.players.size()) * 3, 18, w)
 	return w
 
 
@@ -1312,6 +1526,7 @@ func _ride_step(dt: float) -> void:
 
 
 func _clear_drops() -> void:
+	_clear_coins()
 	for c in _crates:
 		if is_instance_valid(c["n"]):
 			(c["n"] as Node).queue_free()

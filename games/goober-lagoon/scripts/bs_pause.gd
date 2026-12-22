@@ -260,6 +260,33 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var vs := size
+	var c := Vector2(vs.x * 0.5, vs.y * 0.5)
+	var box := Rect2(c.x - 380.0, c.y - 250.0, 760.0, 500.0)
+	if event is InputEventMouseMotion:
+		var mp: Vector2 = (event as InputEventMouseMotion).position
+		for i in ENTRIES.size():
+			var y := box.position.y + 210.0 + i * 66.0
+			if Rect2(box.position.x + 70.0, y - 44.0, box.size.x - 140.0, 58.0).has_point(mp):
+				if sel != i:
+					sel = i
+					_ui("ui_move")
+				break
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mp: Vector2 = (event as InputEventMouseButton).position
+		for i in ENTRIES.size():
+			var y := box.position.y + 210.0 + i * 66.0
+			if Rect2(box.position.x + 70.0, y - 44.0, box.size.x - 140.0, 58.0).has_point(mp):
+				sel = i
+				_ui("ui_ok")
+				_choose(str(ENTRIES[i][0]))
+				get_viewport().set_input_as_handled()
+				break
+
+
 func _choose(id: String) -> void:
 	chosen.emit(id)
 	if main != null:
