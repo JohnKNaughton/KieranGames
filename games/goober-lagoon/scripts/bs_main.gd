@@ -195,6 +195,13 @@ func after_hit(tn: Node, was_alive: bool, by: Node, kind: String, dmg: float, at
 	var team := int(tm) if tm != null else 1
 	if team == 1:
 		stats["kills"] = int(stats.get("kills", 0)) + 1
+		if by != null and is_instance_valid(by):
+			if by.has_method("on_kill_streak"):
+				by.on_kill_streak(at)
+			else:
+				var drv = by.get("driver")
+				if drv is Node and is_instance_valid(drv) and (drv as Node).has_method("on_kill_streak"):
+					(drv as Node).on_kill_streak(at)
 		emit_hook("kill", {"target": tn, "by": by, "kind": kind, "pos": at, "boss": tn == (mission.get("boss") if mission != null else null)})
 	elif team == -1 and tn.get("freed") != null:
 		notify_captive(tn, by)
@@ -904,7 +911,11 @@ func _prewarm() -> void:
 				for g in (v as Node).get_groups():
 					(v as Node).remove_from_group(g)
 				(v as Node3D).global_position = at + Vector3(0, 0, -10.0)
-				get_tree().create_timer(0.25, true, false, true).timeout.connect(func(): if is_instance_valid(v): v.queue_free())
+				var vid := (v as Node).get_instance_id()
+				get_tree().create_timer(0.25, true, false, true).timeout.connect(func():
+					var obj := instance_from_id(vid)
+					if obj != null and is_instance_valid(obj):
+						(obj as Node).queue_free())
 	for id in bosses.keys():
 		var path := "res://scripts/bs_boss_%s.gd" % id
 		if not ResourceLoader.exists(path) or _prebuilt_bosses.has(id):

@@ -135,6 +135,8 @@ var shots_fired := 0       # for tests
 var shots := 0             # stats for SHELL's tally
 var hits := 0
 var kills := 0
+var streak := 0              # rapid kill-streak counter (decays after 3.6 s)
+var streak_t := 0.0
 var rescues := 0
 var jumps := 0
 var base_max_hp := 5       # max_hp before the "max_hp" mod
@@ -888,6 +890,10 @@ func _physics_process(delta: float) -> void:
 	_revive_t = maxf(0.0, _revive_t - delta)
 	_flip_t = maxf(0.0, _flip_t - delta)
 	_dj_t = maxf(0.0, _dj_t - delta)
+	if streak_t > 0.0:
+		streak_t = maxf(0.0, streak_t - delta)
+		if streak_t <= 0.0:
+			streak = 0
 	if in_vehicle != null:
 		if not is_instance_valid(in_vehicle):
 			in_vehicle = null
@@ -1300,7 +1306,29 @@ func _melee(tgt: Node) -> void:
 		main.shake(0.2)
 		if main.fx != null:
 			main.fx.spark(at, Color(1, 1, 0.6))
+			for _mi in 4:
+				main.fx.chip(at, Vector3(facing * _rng.randf_range(3.5, 7.5), _rng.randf_range(1.5, 5.5), 0.0), 0.18, 0.35, Color("ffe866"), 14.0)
 			main.fx.text(at + Vector3(0, 0.8, 0), "BONK!", Color(1, 0.95, 0.4), 0.9)
+
+
+func on_kill_streak(at: Vector3) -> void:
+	streak += 1
+	streak_t = 3.6
+	if main == null or main.brawl:
+		return
+	if streak in [3, 5, 8, 12, 20]:
+		main.add_score(slot, streak * 50, at + Vector3(0, 1.1, 0))
+		if main.fx != null:
+			var label := "%dx STREAK!" % streak
+			if streak >= 12:
+				label = "%dx UNSTOPPABLE!" % streak
+			elif streak >= 8:
+				label = "%dx SLOP LEGEND!" % streak
+			elif streak >= 5:
+				label = "%dx ON FIRE!" % streak
+			main.fx.text(at + Vector3(0, 1.8, 0), label, Color("ffd23f"), 1.05)
+			if streak >= 5:
+				main.fx.confetti(at + Vector3(0, 1.0, 0), 14)
 
 
 func _shoot() -> void:
@@ -1326,6 +1354,10 @@ func _shoot() -> void:
 	_hook("shot", {"weapon": weapon, "dir": aim, "pos": mp, "count": n})
 	if main.fx != null:
 		main.fx.muzzle(mp, Vector3(aim.x, aim.y, 0), w["color"])
+		if weapon != "flame" and weapon != "laser":
+			var ej := Vector3(-facing * _rng.randf_range(2.2, 4.2), _rng.randf_range(3.5, 5.8), _rng.randf_range(-0.5, 0.5))
+			var ccol := Color("ff4f4f") if weapon == "spread" else Color("f5cc58")
+			main.fx.chip(mp - Vector3(facing * 0.25, 0.05, 0.0), ej, 0.14, 0.52, ccol, 18.0)
 	main.play_sfx(String(w["sfx"]), mp)
 	if float(w["kick"]) > 0.0:
 		main.shake(float(w["kick"]))

@@ -1,7 +1,7 @@
 extends RefCounted
-## SUPER SLOP BROS — Pass 2 Enriched 8 Competitive & Fun Stages!
-## Each stage features unique animated world landmarks, parallax scenery, stage-matched music,
-## and live match-reactive touches (Slop Stadium's live Jumbotron, Cloudperch's biplane, etc.)!
+## SUPER SLOP BROS — Pass 3 Expanded 12 Competitive & Party Stages!
+## Includes 4 brand-new iconic stages: Fountain of Slop (Melee Fountain of Dreams),
+## Temple of Hy-Slop (8P Hyrule Temple cavern!), Bioslop Beachfront, & Shard of Eternity Spire!
 
 const STAGES := [
 	{
@@ -44,6 +44,51 @@ const STAGES := [
 		"spawns": [
 			Vector2(-260.0, 115.0), Vector2(260.0, 115.0), Vector2(-140.0, 115.0), Vector2(140.0, 115.0),
 			Vector2(-320.0, 115.0), Vector2(320.0, 115.0), Vector2(-45.0, 115.0), Vector2(45.0, 115.0),
+		],
+	},
+	{
+		"id": "fountain",
+		"name": "Fountain of Slop",
+		"subtitle": "Melee Sanctuary  •  Rising & Sinking Water Plats",
+		"tag": "COMPETITIVE",
+		"music": "fountain",
+		"sky_top": Color("10103a"),
+		"sky_bot": Color("483284"),
+		"accent": Color("8af4ff"),
+		"theme": "fountain",
+		"solids": [Rect2(-310.0, 142.0, 620.0, 92.0)],
+		"plats": [
+			{"x": -185.0, "y": 55.0, "w": 140.0, "ax": 0.0, "ay": 58.0, "spd": 0.55, "ph": 0.0},
+			{"x": 185.0, "y": 55.0, "w": 140.0, "ax": 0.0, "ay": 58.0, "spd": 0.48, "ph": 2.4},
+			{"x": 0.0, "y": -82.0, "w": 155.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+		],
+		"blast": Rect2(-760.0, -515.0, 1520.0, 985.0),
+		"wind": false,
+		"spawns": [
+			Vector2(-200.0, 112.0), Vector2(200.0, 112.0), Vector2(-100.0, 112.0), Vector2(100.0, 112.0),
+			Vector2(0.0, -116.0), Vector2(-260.0, 112.0), Vector2(260.0, 112.0), Vector2(0.0, 112.0),
+		],
+	},
+	{
+		"id": "stadium",
+		"name": "Slop Stadium",
+		"subtitle": "Melee Counterpick  •  Live Jumbotron Arena",
+		"tag": "COUNTERPICK",
+		"music": "battle",
+		"sky_top": Color("122238"),
+		"sky_bot": Color("2a5680"),
+		"accent": Color("7eff42"),
+		"theme": "stadium",
+		"solids": [Rect2(-395.0, 148.0, 790.0, 90.0)],
+		"plats": [
+			{"x": -220.0, "y": 32.0, "w": 165.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": 220.0, "y": 32.0, "w": 165.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+		],
+		"blast": Rect2(-870.0, -530.0, 1740.0, 1010.0),
+		"wind": false,
+		"spawns": [
+			Vector2(-280.0, 118.0), Vector2(280.0, 118.0), Vector2(-220.0, -4.0), Vector2(220.0, -4.0),
+			Vector2(-120.0, 118.0), Vector2(120.0, 118.0), Vector2(-40.0, 118.0), Vector2(40.0, 118.0),
 		],
 	},
 	{
@@ -117,7 +162,7 @@ const STAGES := [
 	{
 		"id": "asteroid",
 		"name": "Asteroid B-613",
-		"subtitle": "The Little Prince's Rose & Orbiting Satellites",
+		"subtitle": "The Little Prince's Rose & Low-G Satellites",
 		"tag": "LOW-G FUN",
 		"music": "space",
 		"sky_top": Color("070c22"),
@@ -138,25 +183,77 @@ const STAGES := [
 		],
 	},
 	{
-		"id": "stadium",
-		"name": "Slop Stadium",
-		"subtitle": "Melee Counterpick  •  Live Jumbotron Arena",
-		"tag": "COUNTERPICK",
-		"music": "battle",
-		"sky_top": Color("122238"),
-		"sky_bot": Color("2a5680"),
-		"accent": Color("7eff42"),
-		"theme": "stadium",
-		"solids": [Rect2(-395.0, 148.0, 790.0, 90.0)],
+		"id": "bioslop_beach",
+		"name": "Bioslop Beachfront",
+		"subtitle": "Slop Tank Deck  •  Bouncing Ocean Buoys",
+		"tag": "BIOSLOP",
+		"music": "tropical",
+		"sky_top": Color("1a6ed4"),
+		"sky_bot": Color("92ecff"),
+		"accent": Color("9bff3a"),
+		"theme": "bioslop",
+		"solids": [Rect2(-350.0, 146.0, 700.0, 92.0)],
 		"plats": [
-			{"x": -220.0, "y": 32.0, "w": 165.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
-			{"x": 220.0, "y": 32.0, "w": 165.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": -250.0, "y": 40.0, "w": 135.0, "ax": 0.0, "ay": 16.0, "spd": 2.2, "ph": 0.0},
+			{"x": 250.0, "y": 40.0, "w": 135.0, "ax": 0.0, "ay": 16.0, "spd": 2.2, "ph": 3.14},
+			{"x": 0.0, "y": -45.0, "w": 180.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
 		],
-		"blast": Rect2(-870.0, -530.0, 1740.0, 1010.0),
+		"blast": Rect2(-820.0, -530.0, 1640.0, 1010.0),
 		"wind": false,
 		"spawns": [
-			Vector2(-280.0, 118.0), Vector2(280.0, 118.0), Vector2(-220.0, -4.0), Vector2(220.0, -4.0),
-			Vector2(-120.0, 118.0), Vector2(120.0, 118.0), Vector2(-40.0, 118.0), Vector2(40.0, 118.0),
+			Vector2(-240.0, 116.0), Vector2(240.0, 116.0), Vector2(0.0, -78.0), Vector2(-115.0, 116.0),
+			Vector2(115.0, 116.0), Vector2(-250.0, 5.0), Vector2(250.0, 5.0), Vector2(0.0, 116.0),
+		],
+	},
+	{
+		"id": "shard_spire",
+		"name": "Shard of Eternity Spire",
+		"subtitle": "Lee Tessler's Twilight Battlements & Fire Beacons",
+		"tag": "GRIMDARK",
+		"music": "fountain",
+		"sky_top": Color("0d0a1a"),
+		"sky_bot": Color("3a1e38"),
+		"accent": Color("ff8832"),
+		"theme": "shard",
+		"solids": [Rect2(-340.0, 146.0, 680.0, 96.0)],
+		"plats": [
+			{"x": -205.0, "y": 24.0, "w": 150.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": 205.0, "y": 24.0, "w": 150.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": 0.0, "y": -92.0, "w": 155.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+		],
+		"blast": Rect2(-800.0, -525.0, 1600.0, 1000.0),
+		"wind": false,
+		"spawns": [
+			Vector2(-220.0, 116.0), Vector2(220.0, 116.0), Vector2(-205.0, -10.0), Vector2(205.0, -10.0),
+			Vector2(-95.0, 116.0), Vector2(95.0, 116.0), Vector2(0.0, -126.0), Vector2(0.0, 116.0),
+		],
+	},
+	{
+		"id": "temple",
+		"name": "Temple of Hy-Slop",
+		"subtitle": "Legendary Multi-Level Party Cavern + Fight Club Basement!",
+		"tag": "8-PLAYER",
+		"music": "fountain",
+		"sky_top": Color("1e3a6e"),
+		"sky_bot": Color("a4c8ec"),
+		"accent": Color("ffe066"),
+		"theme": "temple",
+		"solids": [
+			Rect2(-460.0, 65.0, 920.0, 64.0),   # Upper Grand Temple Deck!
+			Rect2(-240.0, 245.0, 480.0, 74.0),  # The Legendary Underground Fight Club Basement!
+		],
+		"plats": [
+			{"x": -340.0, "y": -60.0, "w": 165.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": 340.0, "y": -60.0, "w": 165.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": 0.0, "y": -140.0, "w": 180.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": -295.0, "y": 172.0, "w": 120.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": 295.0, "y": 172.0, "w": 120.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+		],
+		"blast": Rect2(-1060.0, -600.0, 2120.0, 1180.0),
+		"wind": false,
+		"spawns": [
+			Vector2(-350.0, 32.0), Vector2(350.0, 32.0), Vector2(-120.0, 212.0), Vector2(120.0, 212.0),
+			Vector2(-150.0, 32.0), Vector2(150.0, 32.0), Vector2(0.0, -172.0), Vector2(0.0, 212.0),
 		],
 	},
 	{
@@ -227,7 +324,6 @@ static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t:
 	var acc: Color = stage["accent"]
 	var theme: String = str(stage["theme"])
 
-	# Silky-smooth 36-band sky gradient
 	var bands := 36
 	var bh := vp_size.y / float(bands) + 1.5
 	for i in bands:
@@ -236,19 +332,16 @@ static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t:
 
 	match theme:
 		"space", "asteroid":
-			# Deep starfield + shooting stars
 			for i in 56:
 				var sx := fmod(float(i * 197 + 41) * 13.7, vp_size.x)
 				var sy := fmod(float(i * 113 + 29) * 19.3, vp_size.y * 0.88)
 				var tw := 0.5 + 0.5 * sin(t * 2.8 + float(i))
 				c.draw_circle(Vector2(sx, sy), 1.3 + float(i % 3) * 0.7, Color(1.0, 0.98, 0.9, tw))
-			# Shooting star streak
 			var s_prog := fmod(t * 0.25, 1.0)
 			if s_prog < 0.28:
 				var sp := Vector2(vp_size.x * (0.15 + s_prog * 2.6), vp_size.y * (0.12 + s_prog * 0.7))
 				c.draw_line(sp - Vector2(65.0, 18.0), sp, Color(1, 1, 1, 0.65), 2.4)
 			if theme == "space":
-				# Swirling cosmic Final Sloppination vortex!
 				var vc := Vector2(vp_size.x * 0.5, vp_size.y * 0.42)
 				c.draw_circle(vc, 240.0, Color(acc.r, acc.g, acc.b, 0.08))
 				c.draw_circle(vc, 145.0, Color(0.65, 0.25, 1.0, 0.14))
@@ -256,14 +349,36 @@ static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t:
 					var rr := 120.0 + float(ri) * 58.0 + sin(t * 1.4 + float(ri)) * 12.0
 					c.draw_arc(vc, rr, t * (0.35 if ri % 2 == 0 else -0.25), t * (0.35 if ri % 2 == 0 else -0.25) + 4.4, 32, Color(acc.r, acc.g, acc.b, 0.22), 3.0)
 			else:
-				# Distant Goober Water-Planet with rings!
 				var gp := Vector2(vp_size.x * 0.80, vp_size.y * 0.26)
 				c.draw_circle(gp, 68.0, Color("3898e8"))
 				c.draw_circle(gp + Vector2(-18.0, -12.0), 18.0, Color("5cd458"))
 				c.draw_circle(gp + Vector2(22.0, 16.0), 13.0, Color("52c44e"))
 				c.draw_arc(gp, 96.0, -0.25, 3.4, 24, Color(1.0, 0.88, 0.58, 0.36), 4.5)
-		"goober":
-			# Bright tropical sun + distant Goober islands + Gullhaven Lighthouse + sparkling sea
+		"fountain":
+			# Starry dream sanctuary + glowing twin crystalline waterfalls!
+			for i in 44:
+				var sx := fmod(float(i * 173 + 19) * 17.3, vp_size.x)
+				var sy := fmod(float(i * 97 + 13) * 14.1, vp_size.y * 0.72)
+				c.draw_circle(Vector2(sx, sy), 1.5 + float(i % 2), Color(0.82, 0.96, 1.0, 0.4 + 0.5 * sin(t * 3.0 + float(i))))
+			c.draw_circle(Vector2(vp_size.x * 0.5, vp_size.y * 0.28), 115.0, Color(0.55, 0.88, 1.0, 0.14))
+			c.draw_circle(Vector2(vp_size.x * 0.5, vp_size.y * 0.28), 54.0, Color("e8f8ff"))
+			for wx_k in [0.22, 0.78]:
+				var wx := vp_size.x * float(wx_k)
+				c.draw_rect(Rect2(wx - 28.0, vp_size.y * 0.42, 56.0, vp_size.y * 0.6), Color(0.45, 0.86, 1.0, 0.22), true)
+				for ri in 6:
+					var ry := fmod(t * 140.0 + float(ri) * 75.0, vp_size.y * 0.6) + vp_size.y * 0.42
+					c.draw_line(Vector2(wx - 18.0, ry), Vector2(wx + 18.0, ry), Color(1, 1, 1, 0.35), 3.0)
+		"shard":
+			# Twilight crimson crescent moon + gothic castle spires!
+			var mp := Vector2(vp_size.x * 0.78, vp_size.y * 0.22)
+			c.draw_circle(mp, 62.0, Color("ffcf78"))
+			c.draw_circle(mp + Vector2(-18.0, -10.0), 54.0, Color("140d22"))
+			for i in 7:
+				var sx := vp_size.x * (0.08 + float(i) * 0.14)
+				var sh := 160.0 + float((i * 37) % 110)
+				c.draw_rect(Rect2(sx - 24.0, vp_size.y - sh, 48.0, sh), Color("191224"), true)
+				c.draw_colored_polygon(PackedVector2Array([Vector2(sx - 28.0, vp_size.y - sh), Vector2(sx, vp_size.y - sh - 55.0), Vector2(sx + 28.0, vp_size.y - sh)]), Color("120c1c"))
+		"goober", "bioslop":
 			c.draw_circle(Vector2(vp_size.x * 0.82, vp_size.y * 0.19), 54.0, Color("fff088"))
 			c.draw_circle(Vector2(vp_size.x * 0.82, vp_size.y * 0.19), 82.0, Color(1.0, 0.94, 0.55, 0.22))
 			var sea_y := vp_size.y * 0.74
@@ -272,18 +387,17 @@ static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t:
 				var wx := fmod(float(i) * 165.0 + t * 26.0, vp_size.x + 120.0) - 60.0
 				var wy := sea_y + 16.0 + float(i % 4) * 28.0
 				c.draw_line(Vector2(wx, wy), Vector2(wx + 58.0, wy), Color(1, 1, 1, 0.32), 3.0)
-			# Distant Gullhaven islands + tiny striped lighthouse
 			c.draw_colored_polygon(PackedVector2Array([
 				Vector2(vp_size.x * 0.06, sea_y), Vector2(vp_size.x * 0.16, sea_y - 62.0), Vector2(vp_size.x * 0.27, sea_y)
 			]), Color("4aa06e"))
-			c.draw_rect(Rect2(vp_size.x * 0.15, sea_y - 102.0, 14.0, 46.0), Color("f4f2eb"), true)
-			c.draw_rect(Rect2(vp_size.x * 0.15, sea_y - 90.0, 14.0, 12.0), Color("e03c3c"), true)
-			c.draw_circle(Vector2(vp_size.x * 0.15 + 7.0, sea_y - 105.0), 7.0, Color("ffe866"))
+			if theme == "goober":
+				c.draw_rect(Rect2(vp_size.x * 0.15, sea_y - 102.0, 14.0, 46.0), Color("f4f2eb"), true)
+				c.draw_rect(Rect2(vp_size.x * 0.15, sea_y - 90.0, 14.0, 12.0), Color("e03c3c"), true)
+				c.draw_circle(Vector2(vp_size.x * 0.15 + 7.0, sea_y - 105.0), 7.0, Color("ffe866"))
 			c.draw_colored_polygon(PackedVector2Array([
 				Vector2(vp_size.x * 0.72, sea_y), Vector2(vp_size.x * 0.83, sea_y - 74.0), Vector2(vp_size.x * 0.95, sea_y)
 			]), Color("3c8e62"))
 		"cloudperch":
-			# Fluffy passing cloud sea + Captain Barnaby's WW1 Biplane looping overhead!!
 			for i in 9:
 				var cx := fmod(float(i) * 215.0 + t * (16.0 + float(i % 3) * 8.0), vp_size.x + 260.0) - 130.0
 				var cy := vp_size.y * (0.62 + float(i % 3) * 0.12)
@@ -297,21 +411,17 @@ static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t:
 			c.draw_rect(Rect2(bx - 4.0, by - 13.0, 14.0, 26.0), Color("f5e6c8"), true)
 			c.draw_circle(Vector2(bx + 18.0, by), 5.0, Color("ffd43b"))
 		"cantina":
-			# Twin sunset suns + desert dunes + adobe skyline + zipping Starfighter silhouette!
 			c.draw_circle(Vector2(vp_size.x * 0.24, vp_size.y * 0.30), 50.0, Color("ffd866"))
 			c.draw_circle(Vector2(vp_size.x * 0.33, vp_size.y * 0.41), 35.0, Color("ff7c3a"))
 			var dune_y := vp_size.y * 0.76
 			c.draw_rect(Rect2(0.0, dune_y, vp_size.x, vp_size.y - dune_y), Color("a85c34"), true)
-			# Distant adobe dome silhouettes
 			c.draw_circle(Vector2(vp_size.x * 0.14, dune_y), 48.0, Color("7c4428"))
 			c.draw_circle(Vector2(vp_size.x * 0.85, dune_y), 56.0, Color("7c4428"))
-			# Zipping X-Wing silhouette!
 			var xw := vp_size.x + 120.0 - fmod(t * 240.0, vp_size.x + 280.0)
 			var yw := vp_size.y * 0.20 + sin(t * 2.5) * 18.0
 			c.draw_line(Vector2(xw + 18.0, yw), Vector2(xw + 54.0, yw), Color("ff6644"), 3.0)
 			c.draw_colored_polygon(PackedVector2Array([Vector2(xw - 18.0, yw), Vector2(xw + 14.0, yw - 9.0), Vector2(xw + 14.0, yw + 9.0)]), Color("dce4f2"))
 		"stadium":
-			# Floodlights + LIVE MELEE JUMBOTRON!!
 			for sx in [0.14, 0.86]:
 				var px := vp_size.x * float(sx)
 				c.draw_line(Vector2(px, vp_size.y), Vector2(px, vp_size.y * 0.16), Color(1, 1, 1, 0.14), 10.0)
@@ -329,14 +439,12 @@ static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t:
 				var jt := jumbo_text if jumbo_text != "" else "SUPER SLOP BROS CHAMPIONSHIP"
 				c.draw_string(font, Vector2(jr.position.x + 10.0, jr.position.y + 74.0), jt, HORIZONTAL_ALIGNMENT_CENTER, jw - 20.0, 22, Color.WHITE)
 		"colosseum":
-			# Roman Colosseum arches + flickering torches + cheering crowd silhouettes!
 			var arch_y := vp_size.y * 0.72
 			c.draw_rect(Rect2(0.0, arch_y, vp_size.x, vp_size.y - arch_y), Color("3c1c30"), true)
 			for i in 10:
 				var ax := float(i) * (vp_size.x / 10.0) + 24.0
 				c.draw_rect(Rect2(ax, arch_y - 95.0, 96.0, 95.0), Color("4e263c"), true)
 				c.draw_circle(Vector2(ax + 48.0, arch_y - 45.0), 28.0, Color("241022"))
-				# Bouncing cheering spectator heads!
 				var hop := absf(sin(t * 6.0 + float(i) * 1.3)) * 10.0
 				c.draw_circle(Vector2(ax + 36.0, arch_y - 16.0 - hop), 8.0, Color("1a0d1a"))
 				c.draw_circle(Vector2(ax + 60.0, arch_y - 16.0 - absf(cos(t * 5.5 + float(i))) * 10.0), 8.0, Color("1a0d1a"))
@@ -345,8 +453,14 @@ static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t:
 				c.draw_line(Vector2(px, vp_size.y), Vector2(px, vp_size.y * 0.18), Color(1, 1, 1, 0.14), 10.0)
 				c.draw_circle(Vector2(px, vp_size.y * 0.18), 28.0 + sin(t * 9.0) * 4.0, Color("ff9232") * Color(1, 1, 1, 0.28))
 				c.draw_circle(Vector2(px, vp_size.y * 0.18), 11.0, Color("ffe875"))
+		"temple":
+			# High sunlit clouds + majestic distant castle mountains
+			for i in 8:
+				var cx := fmod(float(i) * 240.0 + t * 9.0, vp_size.x + 260.0) - 130.0
+				var cy := vp_size.y * (0.22 + float(i % 3) * 0.14)
+				c.draw_circle(Vector2(cx, cy), 48.0, Color(1, 1, 1, 0.34))
+				c.draw_circle(Vector2(cx + 38.0, cy + 8.0), 36.0, Color(1, 1, 1, 0.34))
 		_:
-			# Battlefield majestic floating sky-temple pillars & sunbeams
 			c.draw_circle(Vector2(vp_size.x * 0.5, vp_size.y * 0.24), 104.0, Color(acc.r, acc.g, acc.b, 0.14))
 			for px_k in [0.14, 0.86]:
 				var px := vp_size.x * float(px_k)
@@ -369,26 +483,51 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float) -> void
 	var br: Rect2 = stage["blast"]
 	c.draw_rect(br, Color(1.0, 0.32, 0.32, 0.18), false, 3.0)
 
-	# Stage-specific deck landmarks BEHIND fighters!
 	var main_r: Rect2 = solids[0]
 	match theme:
 		"goober":
-			# Whispy-style grinning Goober Palm Tree puffing the ocean breeze!
 			var tx := 0.0
 			var ty := main_r.position.y
 			c.draw_rect(Rect2(tx - 22.0, ty - 155.0, 44.0, 155.0), Color("8a552c"), true)
 			c.draw_rect(Rect2(tx - 22.0, ty - 155.0, 44.0, 155.0), ink, false, 2.5)
-			# Lush palm crown swaying with wind
 			var wf := wind_force(stage, t)
 			var sway := wf * 0.12 + sin(t * 2.2) * 5.0
 			for ox in [-58.0, -28.0, 0.0, 28.0, 58.0]:
 				c.draw_circle(Vector2(tx + float(ox) + sway, ty - 165.0 + absf(float(ox)) * 0.22), 34.0, Color("38b44c"))
-			# Cute sleepy/blowing Whispy eyes on trunk!
 			c.draw_circle(Vector2(tx - 9.0, ty - 88.0), 5.0, ink)
 			c.draw_circle(Vector2(tx + 9.0, ty - 88.0), 5.0, ink)
 			c.draw_circle(Vector2(tx + signf(wf) * 4.0, ty - 68.0), 8.0 if absf(wf) > 5.0 else 4.5, ink)
+		"bioslop":
+			# Parked Green SLOP TANK silhouette on Bioslop Beachfront!
+			var ty := main_r.position.y
+			c.draw_rect(Rect2(-64.0, ty - 34.0, 128.0, 26.0), Color("2c4a24"), true)
+			c.draw_rect(Rect2(-46.0, ty - 56.0, 92.0, 24.0), Color("4ea836"), true)
+			c.draw_line(Vector2(30.0, ty - 46.0), Vector2(88.0, ty - 56.0), Color("367a26"), 10.0)
+			for wx in [-46.0, -16.0, 16.0, 46.0]:
+				c.draw_circle(Vector2(float(wx), ty - 10.0), 11.0, Color("1a221c"))
+		"shard":
+			# Flickering Twin Fire Beacons on Shard of Eternity Spire!
+			var ty := main_r.position.y
+			for bx in [-265.0, 265.0]:
+				var px := float(bx)
+				c.draw_rect(Rect2(px - 14.0, ty - 70.0, 28.0, 70.0), Color("342e42"), true)
+				c.draw_rect(Rect2(px - 22.0, ty - 78.0, 44.0, 12.0), Color("4c445e"), true)
+				var fl := sin(t * 14.0 + px) * 5.0
+				c.draw_circle(Vector2(px, ty - 92.0 + fl * 0.4), 24.0, Color(1.0, 0.45, 0.14, 0.32))
+				c.draw_circle(Vector2(px, ty - 90.0), 14.0, Color("ff6e24"))
+				c.draw_circle(Vector2(px, ty - 94.0 + fl * 0.5), 8.0, Color("ffe866"))
+		"fountain":
+			# Shimmering central water fountain column!
+			var ty := main_r.position.y
+			c.draw_rect(Rect2(-24.0, ty - 90.0, 48.0, 90.0), Color(0.55, 0.92, 1.0, 0.35), true)
+			for bi in 5:
+				var fy := ty - fmod(t * 80.0 + float(bi) * 20.0, 95.0)
+				c.draw_circle(Vector2(sin(t * 5.0 + float(bi)) * 14.0, fy), 6.0, Color(0.85, 0.98, 1.0, 0.6))
+		"temple":
+			# Stone pillars connecting Upper Deck & Fight Club Basement!
+			for px in [-200.0, 200.0]:
+				c.draw_rect(Rect2(float(px) - 18.0, 125.0, 36.0, 122.0), Color("585468"), true)
 		"asteroid":
-			# The Little Prince's Glass-Domed Red Rose right at center deck!
 			var rx := 0.0
 			var ry := main_r.position.y
 			c.draw_line(Vector2(rx, ry), Vector2(rx, ry - 44.0), Color("46b848"), 3.5)
@@ -398,81 +537,66 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float) -> void
 			c.draw_line(Vector2(rx - 26.0, ry - 32.0), Vector2(rx - 26.0, ry), Color(0.75, 0.92, 1.0, 0.5), 2.2)
 			c.draw_line(Vector2(rx + 26.0, ry - 32.0), Vector2(rx + 26.0, ry), Color(0.75, 0.92, 1.0, 0.5), 2.2)
 		"cantina":
-			# Glowing Neon "MOS GOOBER CANTINA" Sign above deck!
 			var sr := Rect2(-120.0, main_r.position.y - 120.0, 240.0, 42.0)
 			c.draw_rect(sr, Color(0.14, 0.08, 0.22, 0.72), true)
 			c.draw_rect(sr, Color("ff7832"), false, 3.0)
 			var font := ThemeDB.fallback_font
 			if font != null:
 				c.draw_string(font, Vector2(sr.position.x, sr.position.y + 28.0), "MOS GOOBER CANTINA", HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 18, Color("ffba42"))
-		"cloudperch":
-			pass
 
-	# Main solid stage geometry
 	for s in solids:
 		var r: Rect2 = s
 		var under := PackedVector2Array([
 			Vector2(r.position.x + 14.0, r.end.y - 6.0),
 			Vector2(r.end.x - 14.0, r.end.y - 6.0),
-			Vector2(r.end.x - 95.0, r.end.y + 85.0),
-			Vector2(r.get_center().x, r.end.y + 115.0),
-			Vector2(r.position.x + 95.0, r.end.y + 85.0),
+			Vector2(r.end.x - minf(95.0, r.size.x * 0.2), r.end.y + 72.0),
+			Vector2(r.get_center().x, r.end.y + 98.0),
+			Vector2(r.position.x + minf(95.0, r.size.x * 0.2), r.end.y + 72.0),
 		])
 		var under_col := Color("2b344c")
 		var top_col := Color("58b84c")
 		var body_col := Color("46506c")
 		match theme:
 			"space":
-				top_col = Color("6ae4ff")
-				body_col = Color("242646")
-				under_col = Color("171630")
-			"goober":
-				top_col = Color("f0cf7a")
-				body_col = Color("8a5832")
-				under_col = Color("5c3a20")
+				top_col = Color("6ae4ff"); body_col = Color("242646"); under_col = Color("171630")
+			"fountain":
+				top_col = Color("86e8ff"); body_col = Color("3a3872"); under_col = Color("24204c")
+			"goober", "bioslop":
+				top_col = Color("f0cf7a"); body_col = Color("8a5832"); under_col = Color("5c3a20")
 			"cloudperch":
-				top_col = Color("d8563c")
-				body_col = Color("8c725a")
-				under_col = Color("5a483a")
+				top_col = Color("d8563c"); body_col = Color("8c725a"); under_col = Color("5a483a")
 			"cantina":
-				top_col = Color("e2aa68")
-				body_col = Color("9c6440")
-				under_col = Color("6b422a")
+				top_col = Color("e2aa68"); body_col = Color("9c6440"); under_col = Color("6b422a")
 			"asteroid":
-				top_col = Color("c87686")
-				body_col = Color("5a4668")
-				under_col = Color("342842")
+				top_col = Color("c87686"); body_col = Color("5a4668"); under_col = Color("342842")
 			"stadium":
-				top_col = Color("4cd858")
-				body_col = Color("3a4a64")
-				under_col = Color("242e42")
+				top_col = Color("4cd858"); body_col = Color("3a4a64"); under_col = Color("242e42")
 			"colosseum":
-				top_col = Color("e6c88a")
-				body_col = Color("7a5846")
-				under_col = Color("4c342a")
+				top_col = Color("e6c88a"); body_col = Color("7a5846"); under_col = Color("4c342a")
+			"shard":
+				top_col = Color("6c627e"); body_col = Color("322c42"); under_col = Color("1e182a")
+			"temple":
+				top_col = Color("d8cfa8"); body_col = Color("747082"); under_col = Color("484458")
 
-		c.draw_colored_polygon(under, under_col)
+		if theme != "temple" or r == solids[solids.size() - 1]:
+			c.draw_colored_polygon(under, under_col)
 		c.draw_rect(r.grow(3.0), ink, true)
 		c.draw_rect(r, body_col, true)
 		c.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 18.0), top_col, true)
 		c.draw_line(Vector2(r.position.x, r.position.y + 18.0), Vector2(r.end.x, r.position.y + 18.0), ink, 2.5)
-		# Center glowing emblem
 		var pulse := 0.65 + 0.35 * sin(t * 3.5)
 		c.draw_rect(Rect2(r.get_center().x - 46.0, r.position.y + 34.0, 92.0, 12.0), Color(acc.r, acc.g, acc.b, pulse), true)
-		# Crisp grab-ledge corner jewels!
 		c.draw_circle(Vector2(r.position.x, r.position.y + 6.0), 8.0, acc)
 		c.draw_circle(Vector2(r.end.x, r.position.y + 6.0), 8.0, acc)
 
 	if theme == "cloudperch":
-		# Spinning brass sky-carrier propellers clearly visible below deck!
-		for prop_p in [Vector2(main_r.position.x + 80.0, main_r.end.y + 38.0), Vector2(0.0, main_r.end.y + 108.0), Vector2(main_r.end.x - 80.0, main_r.end.y + 38.0)]:
+		for prop_p in [Vector2(main_r.position.x + 80.0, main_r.end.y + 38.0), Vector2(0.0, main_r.end.y + 92.0), Vector2(main_r.end.x - 80.0, main_r.end.y + 38.0)]:
 			var pp: Vector2 = prop_p
 			var bw := 42.0 * absf(cos(t * 18.0 + pp.x))
 			c.draw_line(pp - Vector2(bw, 0.0), pp + Vector2(bw, 0.0), Color("ffe070"), 7.0)
 			c.draw_circle(pp, 8.0, Color("b87838"))
 			c.draw_circle(pp, 4.0, Color("fff0a0"))
 
-	# Soft drop-through platforms
 	for pl in plats:
 		var pr := platform_rect(pl, t)
 		c.draw_rect(pr.grow(2.2), ink, true)
@@ -483,7 +607,6 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float) -> void
 			c.draw_line(Vector2(cx - 5.0, pr.position.y + 8.0), Vector2(cx, pr.position.y + 11.5), Color(1, 1, 1, 0.45), 1.6)
 			c.draw_line(Vector2(cx, pr.position.y + 11.5), Vector2(cx + 5.0, pr.position.y + 8.0), Color(1, 1, 1, 0.45), 1.6)
 
-	# Gentle breeze streaks on Goober Dreamland
 	var wf2 := wind_force(stage, t)
 	if absf(wf2) > 5.0:
 		var dir := signf(wf2)
@@ -499,8 +622,8 @@ static func draw_thumbnail(c: CanvasItem, stage: Dictionary, rect: Rect2) -> voi
 	var acc: Color = stage["accent"]
 	c.draw_rect(rect, top.lerp(bot, 0.55), true)
 	c.draw_rect(Rect2(rect.position.x, rect.position.y, rect.size.x, rect.size.y * 0.45), top, true)
-	var sc := rect.size.x / 1180.0
-	var org := rect.get_center() + Vector2(0.0, 4.0)
+	var sc := rect.size.x / 1240.0
+	var org := rect.get_center() + Vector2(0.0, 2.0)
 	for s in stage["solids"]:
 		var r: Rect2 = s
 		var mr := Rect2(org + r.position * sc, r.size * sc)

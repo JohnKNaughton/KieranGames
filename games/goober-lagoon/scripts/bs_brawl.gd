@@ -38,11 +38,12 @@ const HILL_EVERY := 20.0
 const CRATE_ITEMS := ["heavy", "flame", "laser", "rocket", "spread", "goo", "heart"]
 const RIDES := ["slop_camel", "hop_mech", "slop_camel", "hop_mech", "slop_camel"]
 const AWARDS_PATH := "res://scripts/bs_awards.gd"
-const MODE_IDS := ["brawl", "potato", "hill"]
+const MODE_IDS := ["brawl", "potato", "hill", "crown"]
 const MODES := {
 	"brawl": {"name": "PILLOW BRAWL", "win": 10, "word": "BONKS", "dmg": 1.0, "tip": "Bonk your buddies!"},
 	"potato": {"name": "HOT POTATO", "win": 5, "word": "POINTS", "dmg": 0.0, "tip": "Touch someone to pass the goo bomb!"},
 	"hill": {"name": "KING OF THE SLOP HILL", "win": 15, "word": "POINTS", "dmg": 1.0, "tip": "Stand alone in the glowing zone!"},
+	"crown": {"name": "GOLDEN SLOP CROWN", "win": 15, "word": "POINTS", "dmg": 1.0, "tip": "Grab the crown & keep it on your head to score!"},
 }
 const HOT_RING := """
 shader_type spatial;
@@ -101,6 +102,7 @@ var podium: Control = null     # AWARDS' trophy podium while it's up (state "awa
 var holder: Node = null        # HOT POTATO: who has the bomb
 var fuse := 0.0
 var pops := 0
+var crown_holder: Node = null  # GOLDEN SLOP CROWN: who wears the crown
 
 var _t := 0.0                  # round clock (s, counts while not paused)
 var _intro := 0.0
@@ -124,6 +126,12 @@ var _hill_acc := {}
 var _hill: Node3D = null
 var _hill_mat: ShaderMaterial = null    # pad + posts (glow, marching stripes)
 var _hill_beam: ShaderMaterial = null   # the soft light column behind the zone
+var _crown: Node3D = null
+var _crown_pos := Vector3(15.0, 7.0, 0.0)
+var _crown_vel := Vector3.ZERO
+var _crown_cd := 0.0
+var _crown_dropper: Node = null
+var _crown_acc := {}
 var timer_a := 1.0             # the round timer's fade (down while a hero is behind it)
 var _base_y := {}              # KING OF THE SLOP HILL bots: slot -> the y they last stood on
 var _flee := {}                # HOT POTATO bots: slot -> [goal Vector2, re-pick at _t]
@@ -278,6 +286,12 @@ func _reset_round() -> void:
 	_hill_t = HILL_EVERY
 	_hill_acc = {}
 	_hill_owner = -1
+	crown_holder = null
+	_crown_pos = Vector3(15.0, 7.5, 0.0)
+	_crown_vel = Vector3.ZERO
+	_crown_cd = 0.0
+	_crown_dropper = null
+	_crown_acc = {}
 	_mode_props()
 	if ResourceLoader.exists(AWARDS_PATH):
 		load(AWARDS_PATH).begin(main, party)   # AWARDS' stat tracker for this round
@@ -354,6 +368,8 @@ func _physics_process(dt: float) -> void:
 			_potato_step(dt)
 		"hill":
 			_hill_step(dt)
+		"crown":
+			_crown_step(dt)
 	for p in main.players:
 		p.score = int(bonks.get(int(p.slot), 0))
 	_crate_step(dt)
@@ -598,6 +614,9 @@ func _on_hook(nm: String, d: Dictionary) -> void:
 			var att := _hero_of(d.get("from"))
 			if att != null and att != p:
 				_last_by[sl] = [att, _t]
+			if mode == "crown" and p == crown_holder and _crown_cd <= 0.0:
+				var push_dir := 1.0 if (att == null or (p as Node3D).global_position.x >= (att as Node3D).global_position.x) else -1.0
+				_drop_crown(p, Vector3(push_dir * 6.5, 9.2, 0.0))
 		"down":
 			kos[sl] = int(kos.get(sl, 0)) + 1
 			var at: Vector3 = (p as Node3D).global_position + Vector3(0, 1.0, 0.5)
@@ -619,6 +638,8 @@ func _on_hook(nm: String, d: Dictionary) -> void:
 				main.emit_hook("brawl_bonk", {"by": att2, "target": p})
 			if p == holder:
 				_drop_bomb()
+			if p == crown_holder:
+				_drop_crown(p, Vector3(randf_range(-4.5, 4.5), 9.5, 0.0))
 		"respawn":
 			_place(p, _best_pad(p))
 
@@ -659,6 +680,9 @@ func _mode_props() -> void:
 	if _hill != null and is_instance_valid(_hill):
 		_hill.queue_free()
 	_hill = null
+	if _crown != null and is_instance_valid(_crown):
+		_crown.queue_free()
+	_crown = null
 	var ms = main.mission
 	if mode == "potato":
 		_bomb = Node3D.new()
@@ -761,6 +785,51 @@ func _mode_props() -> void:
 		_hill.add_child(lbl)
 		_set_hill_col(Color(1.0, 0.85, 0.25))
 		_place_hill()
+	elif mode == "crown":
+		_crown = Node3D.new()
+		_crown.name = "SlopCrown"
+		ms.add_child(_crown)
+		var gmat := StandardMaterial3D.new()
+		gmat.albedo_color = Color("ffd23f")
+		gmat.metallic = 0.55
+		gmat.roughness = 0.25
+		gmat.emission_enabled = true
+		gmat.emission = Color("ffb81c")
+		gmat.emission_energy_multiplier = 0.55
+		var band := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.42
+		bm.bottom_radius = 0.36
+		bm.height = 0.34
+		band.mesh = bm
+		band.material_override = gmat
+		_crown.add_child(band)
+		for k in 5:
+			var ang := float(k) * TAU / 5.0
+			var sp := MeshInstance3D.new()
+			var sm := CylinderMesh.new()
+			sm.top_radius = 0.03
+			sm.bottom_radius = 0.12
+			sm.height = 0.32
+			sp.mesh = sm
+			sp.position = Vector3(cos(ang) * 0.34, 0.28, sin(ang) * 0.34)
+			sp.material_override = gmat
+			_crown.add_child(sp)
+			var gem := MeshInstance3D.new()
+			var gm := SphereMesh.new()
+			gm.radius = 0.08
+			gm.height = 0.16
+			gem.mesh = gm
+			gem.position = Vector3(cos(ang) * 0.34, 0.44, sin(ang) * 0.34)
+			var jmat := StandardMaterial3D.new()
+			jmat.albedo_color = Color("ff3b6b") if k % 2 == 0 else Color("5af0ff")
+			jmat.emission_enabled = true
+			jmat.emission = jmat.albedo_color
+			jmat.emission_energy_multiplier = 0.9
+			gem.material_override = jmat
+			_crown.add_child(gem)
+		_crown_pos = Vector3((ax0() + ax1()) * 0.5, 7.2, 0.0)
+		_crown.global_position = _crown_pos
 
 
 func _set_hill_col(c: Color) -> void:
@@ -938,6 +1007,86 @@ func _drop_bomb() -> void:
 		_bomb.visible = false
 
 
+func _drop_crown(who: Node, vel: Vector3) -> void:
+	crown_holder = null
+	_crown_dropper = who
+	_crown_cd = 0.75
+	if who != null and is_instance_valid(who):
+		_crown_pos = (who as Node3D).global_position + Vector3(0.0, 2.0, 0.0)
+	_crown_vel = vel
+	main.play_sfx("spring_boing", _crown_pos)
+	if main.fx != null:
+		main.fx.text(_crown_pos + Vector3(0, 1.0, 0), "CROWN LOOSE!", Color("ffd23f"), 1.2)
+		main.fx.confetti(_crown_pos, 10)
+
+
+func _crown_step(dt: float) -> void:
+	if _crown == null or not is_instance_valid(_crown):
+		return
+	_crown_cd = maxf(0.0, _crown_cd - dt)
+	if crown_holder != null and (not is_instance_valid(crown_holder) or not crown_holder.alive):
+		_drop_crown(crown_holder, Vector3(0.0, 7.0, 0.0))
+	if crown_holder != null and is_instance_valid(crown_holder):
+		var hp3: Vector3 = (crown_holder as Node3D).global_position
+		_crown_pos = hp3 + Vector3(0.0, 2.2 + sin(_t * 7.0) * 0.08, 0.0)
+		_crown.global_position = _crown_pos
+		_crown.rotation.y += dt * 3.0
+		_crown.rotation.z = sin(_t * 6.0) * 0.1
+		var sl := int(crown_holder.slot)
+		_crown_acc[sl] = float(_crown_acc.get(sl, 0.0)) + dt * 1.25
+		var before := int(bonks.get(sl, 0))
+		bonks[sl] = int(floor(float(_crown_acc[sl])))
+		if int(bonks[sl]) > before:
+			main.play_sfx("coin", hp3)
+			if main.fx != null:
+				main.fx.spark(_crown_pos, Color("ffd23f"))
+		return
+	# loose crown physics + bounce
+	_crown_vel.y -= 15.0 * dt
+	var nxt := _crown_pos + _crown_vel * dt
+	var lx := ax0() + 1.2
+	var rx := ax1() - 1.2
+	if nxt.x < lx:
+		nxt.x = lx
+		_crown_vel.x = absf(_crown_vel.x) * 0.65
+	elif nxt.x > rx:
+		nxt.x = rx
+		_crown_vel.x = -absf(_crown_vel.x) * 0.65
+	if _crown_vel.y < 0.0:
+		_ray.from = _crown_pos + Vector3(0, 0.25, 0)
+		_ray.to = nxt + Vector3(0, -0.45, 0)
+		var hit := _crown.get_world_3d().direct_space_state.intersect_ray(_ray)
+		if not hit.is_empty():
+			nxt.y = (hit["position"] as Vector3).y + 0.55
+			if absf(_crown_vel.y) > 2.2:
+				_crown_vel.y = absf(_crown_vel.y) * 0.5
+				_crown_vel.x *= 0.72
+			else:
+				_crown_vel = Vector3.ZERO
+	if nxt.y < -4.0:
+		nxt = Vector3((lx + rx) * 0.5, 8.0, 0.0)
+		_crown_vel = Vector3.ZERO
+	_crown_pos = nxt
+	_crown.global_position = _crown_pos + Vector3(0, sin(_t * 4.5) * 0.14, 0)
+	_crown.rotation.y += dt * 4.2
+	_crown.rotation.z = 0.0
+	var cbox := Rect2(_crown_pos.x - 0.85, _crown_pos.y - 0.85, 1.7, 1.7)
+	for q in main.players:
+		if not q.alive:
+			continue
+		if _crown_cd > 0.0 and q == _crown_dropper:
+			continue
+		if cbox.intersects(q.bs_box()):
+			crown_holder = q
+			_crown_dropper = null
+			_crown_cd = 0.35
+			main.play_sfx("pickup", (q as Node3D).global_position)
+			if main.fx != null:
+				main.fx.text((q as Node3D).global_position + Vector3(0, 3.0, 0), "GOT THE CROWN!", Color("ffd23f"), 1.25)
+				main.fx.confetti(_crown_pos, 12)
+			break
+
+
 ## BOTS: where a bot should head in this mode (Vector2), or null = just fight.
 func bot_goal(p: Node) -> Variant:
 	if state != "play" or main == null:
@@ -976,6 +1125,23 @@ func bot_goal(p: Node) -> Variant:
 					if absf(bx - me2.x) > 0.8 and float(_base_y[sl2]) < r.position.y - 2.6:
 						return Vector2(bx, me2.y)   # a raised hill: the step / spring first
 			return r.get_center()
+		"crown":
+			if crown_holder == p:
+				var near: Node3D = null
+				var bd2 := 1e9
+				var me3: Vector3 = (p as Node3D).global_position
+				for q in main.players:
+					if q == p or not q.alive:
+						continue
+					var dd2: float = (q as Node3D).global_position.distance_to(me3)
+					if dd2 < bd2:
+						bd2 = dd2
+						near = q
+				return _flee_goal(p, near.global_position) if near != null else null
+			elif crown_holder != null and is_instance_valid(crown_holder):
+				var chp: Vector3 = (crown_holder as Node3D).global_position
+				return Vector2(chp.x, chp.y)
+			return Vector2(_crown_pos.x, _crown_pos.y)
 	return null
 
 
@@ -1017,7 +1183,7 @@ func win_target() -> int:
 		w = clampi(main.players.size() + 1, 3, w)          # 2 heroes: 3, 3: 4, 4: 5
 	elif mode == "brawl" and main != null:
 		w = clampi(w - (4 - main.players.size()) * 2, 6, w)   # 2 heroes: 6, 3: 8, 4: 10 (a 1-on-1 trades ~1 bonk / 6 s)
-	elif mode == "hill" and main != null:
+	elif (mode == "hill" or mode == "crown") and main != null:
 		w = int(w - maxi(0, main.players.size() - 2) * 1.5)   # 2 heroes: 15, 3: 13, 4: 12 (more pile-ups)
 	return w
 
@@ -1226,6 +1392,20 @@ func _draw_ui() -> void:
 			var tab := Rect2(pr.get_center().x - 78, pr.end.y - 6, 156, 32)
 			UI.draw_rr(_cv, tab, hc, 12)
 			UI.draw_text(_cv, f, Vector2(tab.position.x, tab.position.y + 24), "GOO BOMB! %d" % int(ceil(fuse)), 20, Color(0.1, 0.05, 0.1), 0, HORIZONTAL_ALIGNMENT_CENTER, tab.size.x)
+		elif state == "play" and mode == "crown" and crown_holder != null and is_instance_valid(crown_holder) and main.hud != null and main.hud.has_method("panel_rect"):
+			var pr2: Rect2 = main.hud.panel_rect(int(crown_holder.slot), vs)
+			var gl := 0.5 + 0.5 * sin(_t * 8.0)
+			var cc := Color("ffd23f").lerp(Color("fff8c4"), gl)
+			var sb2 := StyleBoxFlat.new()
+			sb2.draw_center = false
+			sb2.border_color = cc
+			sb2.set_border_width_all(6)
+			sb2.set_corner_radius_all(24)
+			_cv.draw_style_box(sb2, pr2.grow(4.0))
+			var kh_c := str(main.hud.key_hint(crown_holder)) if main.hud.has_method("key_hint") else ""
+			var tab2 := Rect2(pr2.get_center().x - 68, pr2.end.y + (32.0 if kh_c != "" else -6.0), 136, 30)
+			UI.draw_rr(_cv, tab2, cc, 12)
+			UI.draw_text(_cv, f, Vector2(tab2.position.x, tab2.position.y + 22), "★ CROWN ★", 19, Color(0.12, 0.07, 0.02), 0, HORIZONTAL_ALIGNMENT_CENTER, tab2.size.x)
 		if state == "play" and _t < 0.9:
 			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.45), "GO!" if mode != "brawl" else "BONK!", 120, Color("ff7a5a"), 16, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 		if state == "intro":

@@ -92,6 +92,12 @@ const WEAPONS := {
 	"duck": {"name": "DUCKY TURRET", "short": "DUCKY", "badge": "DUK", "col": Color("ffd84a"), "col2": Color("ff8a2a"),
 		"uses": 3, "cd": 0.6, "w": 9, "reach": 14.0, "call": "QUACK SQUAD!", "sfx": "hat_pop",
 		"how": "plant: set down a rubber duck that shoots the nearest foe for 8 s"},
+	"gumball": {"name": "GUMBALL GATLING", "short": "GUMBALL", "badge": "GUM", "col": Color("ff4f7a"), "col2": Color("5af0ff"),
+		"uses": 5, "cd": 0.38, "w": 11, "reach": 12.0, "call": "SWEET TOOTH!", "sfx": "spring_boing",
+		"how": "spread: blasts a 5-ball rainbow fan of bouncy gumballs across the arena"},
+	"anvil": {"name": "SKY ANVIL", "short": "ANVIL", "badge": "ANV", "col": Color("6a7088"), "col2": Color("ffd23f"),
+		"uses": 4, "cd": 0.55, "w": 10, "reach": 14.0, "call": "WATCH OUT BELOW!", "sfx": "boom_m",
+		"how": "drop: summons a 16-ton cartoon anvil over the nearest foe ahead for a giant ground slam"},
 	# ---- rare and overpowered
 	"disco": {"name": "DISCO DOOM BALL", "short": "DISCO", "badge": "DSC", "col": Color("dff0ff"), "col2": Color("ff4fd8"),
 		"uses": 2, "cd": 0.8, "rare": true, "w": 4, "reach": 30.0, "call": "BOOGIE TIME!", "sfx": "unlock_fanfare",
@@ -541,6 +547,10 @@ func _use(p: Node, s: Dictionary) -> bool:
 			return _use_cannon(p)
 		"duck":
 			return _use_duck(p)
+		"gumball":
+			return _use_gumball(p)
+		"anvil":
+			return _use_anvil(p)
 		"disco":
 			return _use_disco(p)
 		"nado":
@@ -758,6 +768,62 @@ func _use_duck(p: Node) -> bool:
 	return true
 
 
+func _use_gumball(p: Node) -> bool:
+	var a := _aim(p)
+	var base := a.angle()
+	var hand: Vector3 = p.muzzle_pos()
+	var cols := [Color("ff4f7a"), Color("ffd23f"), Color("5ed46a"), Color("4fd8ff"), Color("c870ff")]
+	for i in 5:
+		var ang := base + deg_to_rad((float(i) - 2.0) * 7.5)
+		var d2 := Vector2(cos(ang), sin(ang))
+		var nd := Node3D.new()
+		_mx(nd, Toon.sphere_mesh(0.24, -1.0, 12, 6), cols[i], Vector3.ZERO, Vector3.ZERO, 0.5)
+		_mx(nd, Toon.sphere_mesh(0.07, -1.0, 6, 3), Color.WHITE, Vector3(-0.08, 0.1, 0.18), Vector3.ZERO, 1.0, false)
+		_mission().add_child(nd)
+		_add({"k": "ball", "o": p, "p": hand + Vector3(d2.x, d2.y, 0) * 0.35, "v": Vector3(d2.x * 16.0, d2.y * 14.0 + 2.8, 0),
+			"t": 0.0, "n": 0, "cool": {}, "node": nd, "r": 0.44, "dmg": 2.0, "max_b": 6, "kind": "fun_gumball"})
+	if main.fx != null:
+		main.fx.muzzle(hand, Vector3(a.x, a.y, 0), Color("ff4f7a"))
+	_play("spring_boing", hand)
+	return true
+
+
+func _use_anvil(p: Node) -> bool:
+	var pp: Vector3 = (p as Node3D).global_position
+	var f := float(p.facing)
+	var tx := pp.x + f * 5.5
+	var ty := pp.y
+	var best_d := 14.5
+	for n in _targets():
+		var c := _center(n)
+		var dx := (c.x - pp.x) * f
+		if dx > 0.3 and dx < best_d and absf(c.y - pp.y) < 8.0:
+			best_d = dx
+			tx = c.x
+			ty = (n.bs_box() as Rect2).position.y
+	var nd := Node3D.new()
+	var body_c := Color("4e556b")
+	var hi_c := Color("8b94ad")
+	_mx(nd, Toon.box_mesh(Vector3(1.5, 0.34, 0.9)), body_c, Vector3(0, -0.35, 0), Vector3.ZERO, 0.15)
+	_mx(nd, Toon.box_mesh(Vector3(0.95, 0.42, 0.72)), body_c, Vector3(0, 0.0, 0), Vector3.ZERO, 0.15)
+	_mx(nd, Toon.box_mesh(Vector3(1.75, 0.36, 0.96)), hi_c, Vector3(0, 0.36, 0), Vector3.ZERO, 0.22)
+	_mx(nd, Toon.cyl_mesh(0.06, 0.24, 0.75, 10), hi_c, Vector3(1.12, 0.36, 0), Vector3(0, 0, -90), 0.2)
+	var lbl := Label3D.new()
+	lbl.text = "16T"
+	lbl.font_size = 54
+	lbl.outline_size = 14
+	lbl.pixel_size = 0.0085
+	lbl.modulate = Color("ffd23f")
+	lbl.outline_modulate = Toon.INK
+	lbl.position = Vector3(0, 0.34, 0.52)
+	nd.add_child(lbl)
+	_mission().add_child(nd)
+	var start_at := Vector3(tx, ty + 8.5, 0)
+	_add({"k": "anvil", "o": p, "p": start_at, "vy": 0.0, "wait": 0.12, "floor_y": ty, "hit": {}, "node": nd})
+	_play("swing_fling", start_at)
+	return true
+
+
 func _use_disco(p: Node) -> bool:
 	var node := _holder(build_model("disco"), 0.5)
 	node.scale = Vector3.ONE * 1.8
@@ -913,6 +979,8 @@ func _tick_ents(delta: float) -> void:
 					alive = _step_disco(e, delta, r)
 				"nado":
 					alive = _step_nado(e, delta, r)
+				"anvil":
+					alive = _step_anvil(e, delta)
 		if alive and nd != null and is_instance_valid(nd):
 			var p3: Vector3 = e["p"]
 			if p3.x < r.position.x - 6.0 or p3.y < r.position.y - 8.0:
@@ -985,17 +1053,19 @@ func _step_rang(e: Dictionary, dt: float) -> bool:
 
 func _step_ball(e: Dictionary, dt: float, r: Rect2) -> bool:
 	e["t"] = float(e["t"]) + dt
-	if float(e["t"]) > 4.5 or int(e["n"]) > 9:
+	var max_b := int(e.get("max_b", 9))
+	if float(e["t"]) > 4.5 or int(e["n"]) > max_b:
 		return false
 	var p3: Vector3 = e["p"]
 	var v: Vector3 = e["v"]
 	v.y -= 22.0 * dt
 	var step := v * dt
+	var rad := float(e.get("r", 0.65))
 	var mask := 1 | (2 if v.y < 0.0 else 0)
-	var hit := _wall(p3, p3 + step + step.normalized() * 0.5, mask)
+	var hit := _wall(p3, p3 + step + step.normalized() * minf(0.5, rad), mask)
 	if not hit.is_empty():
 		var nrm: Vector3 = hit["normal"]
-		p3 = (hit["position"] as Vector3) + nrm * 0.52
+		p3 = (hit["position"] as Vector3) + nrm * minf(0.52, rad + 0.02)
 		v = v.bounce(nrm) * 0.85
 		if nrm.y > 0.5 and v.y < 8.0:
 			v.y = 9.0   # always a good bounce off the floor
@@ -1008,15 +1078,57 @@ func _step_ball(e: Dictionary, dt: float, r: Rect2) -> bool:
 	e["v"] = v
 	(e["node"] as Node3D).rotation.z -= v.x * dt * 1.6
 	var cool: Dictionary = e["cool"]
+	var dmg := float(e.get("dmg", 3.0))
+	var bkind := String(e.get("kind", "fun_ball"))
 	for n in _targets():
 		if float(cool.get(n, -1.0)) > _t:
 			continue
-		if _circle_hits(p3, 0.65, n.bs_box()):
-			cool[n] = _t + 0.4
-			_hit(e["o"], n, 3.0, "fun_ball", p3)
+		if _circle_hits(p3, rad, n.bs_box()):
+			cool[n] = _t + 0.35
+			_hit(e["o"], n, dmg, bkind, p3)
 			v.y = maxf(v.y, 6.0)
 			e["v"] = v
 	return r.grow(4.0).has_point(Vector2(p3.x, p3.y))
+
+
+func _step_anvil(e: Dictionary, dt: float) -> bool:
+	var p3: Vector3 = e["p"]
+	var wait := float(e["wait"])
+	if wait > 0.0:
+		e["wait"] = wait - dt
+		(e["node"] as Node3D).rotation.z = sin(_t * 48.0) * 0.12
+		return true
+	(e["node"] as Node3D).rotation.z = 0.0
+	var vy := minf(float(e["vy"]) + 90.0 * dt, 36.0)
+	e["vy"] = vy
+	var nxt := p3 - Vector3(0.0, vy * dt, 0.0)
+	var hit_map: Dictionary = e["hit"]
+	for n in _targets():
+		if hit_map.has(n):
+			continue
+		var bx: Rect2 = n.bs_box()
+		if bx.intersects(Rect2(nxt.x - 1.1, nxt.y - 0.8, 2.2, 1.8)):
+			hit_map[n] = true
+			_hit(e["o"], n, 4.5, "fun_anvil", Vector3(nxt.x, nxt.y, 0.3))
+	var wh := _wall(p3, nxt - Vector3(0.0, 0.55, 0.0))
+	var slammed := not wh.is_empty() or nxt.y <= float(e["floor_y"]) + 0.45
+	if slammed:
+		var land := (wh["position"] as Vector3) if not wh.is_empty() else Vector3(nxt.x, float(e["floor_y"]), 0.0)
+		var rect := Rect2(land.x - 2.8, land.y - 0.4, 5.6, 2.6)
+		for n in _targets():
+			if not hit_map.has(n) and (n.bs_box() as Rect2).intersects(rect):
+				hit_map[n] = true
+				_hit(e["o"], n, 4.0, "fun_anvil", _center(n))
+		if main.fx != null:
+			for dx in [-1.8, -0.7, 0.7, 1.8]:
+				main.fx.puff(land + Vector3(dx, 0.15, 0.35), Color(0.95, 0.92, 0.85), 4)
+			main.fx.confetti(land + Vector3(0, 0.8, 0), 10)
+			main.fx.text(land + Vector3(0, 2.2, 0), "CLANG!!", Color("ffd23f"), 1.25)
+		main.shake(0.45)
+		_play("boom_m", land)
+		return false
+	e["p"] = nxt
+	return true
 
 
 func _step_plunger(e: Dictionary, dt: float) -> bool:
@@ -2001,6 +2113,23 @@ static func build_model(id: String) -> Node3D:
 			_mx(n, Toon.box_mesh(Vector3(0.2, 0.07, 0.16)), c2, Vector3(0.84, 0.27, 0), Vector3.ZERO, 0.3)
 			_mx(n, Toon.sphere_mesh(0.04, -1.0, 6, 3), Toon.INK, Vector3(0.72, 0.38, 0.14), Vector3.ZERO, 0.0, false)
 			_mx(n, Toon.cyl_mesh(0.06, 0.06, 0.35, 6), Color("8a8a9a"), Vector3(0.3, 0.32, 0), Vector3(0, 0, 70), 0.0)
+		"gumball":
+			_mx(n, Toon.box_mesh(Vector3(0.46, 0.28, 0.28)), c, Vector3(0.32, -0.04, 0), Vector3.ZERO, 0.35)
+			_mx(n, Toon.cyl_mesh(0.09, 0.11, 0.5, 10), c2, Vector3(0.78, -0.02, 0), Vector3(0, 0, 90), 0.3)
+			var globe := MeshInstance3D.new()
+			globe.mesh = Toon.sphere_mesh(0.32, -1.0, 12, 6)
+			globe.material_override = Toon.flat(Color(0.9, 0.96, 1.0, 0.38))
+			globe.position = Vector3(0.34, 0.34, 0)
+			n.add_child(globe)
+			var gcols := [Color("ff4f7a"), Color("ffd23f"), Color("5ed46a"), Color("4fd8ff"), Color("c870ff")]
+			for k in 5:
+				var a2 := float(k) * TAU / 5.0
+				_mx(n, Toon.sphere_mesh(0.1, -1.0, 8, 4), gcols[k], Vector3(0.34 + cos(a2) * 0.14, 0.3 + sin(a2) * 0.12, (k % 2 - 0.5) * 0.14), Vector3.ZERO, 0.6, false)
+		"anvil":
+			_mx(n, Toon.box_mesh(Vector3(0.6, 0.18, 0.36)), c2, Vector3(0.42, -0.1, 0), Vector3.ZERO, 0.35)
+			_mx(n, Toon.box_mesh(Vector3(0.46, 0.18, 0.28)), c, Vector3(0.45, 0.12, 0), Vector3.ZERO, 0.2)
+			_mx(n, Toon.box_mesh(Vector3(0.68, 0.18, 0.34)), c.lightened(0.2), Vector3(0.45, 0.28, 0), Vector3.ZERO, 0.28)
+			_mx(n, Toon.cyl_mesh(0.03, 0.1, 0.28, 8), c.lightened(0.2), Vector3(0.88, 0.28, 0), Vector3(0, 0, -90), 0.2)
 		"disco":
 			_mx(n, Toon.sphere_mesh(0.42, -1.0, 12, 6), c, Vector3(0.5, 0, 0), Vector3.ZERO, 0.7)
 			var cols := [Color("ff4fd8"), Color("5af0ff"), Color("ffd23f"), Color("7dff4f")]

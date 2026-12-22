@@ -464,15 +464,32 @@ func _draw_panel(p: Node, vs: Vector2) -> void:
 		var fb: Array = _funw.badge(fid)
 		letter = str(fb[0])
 		wc = fb[1]
+	var ammo := int(p.get("ammo"))
+	var low_ammo := false
+	if fid == "" and letter != "" and ammo > 0 and _weapons != null:
+		var mx_a := int(_weapons.get_w(wid).get("ammo", 0))
+		low_ammo = mx_a > 0 and ammo <= maxi(3, int(ceil(float(mx_a) * 0.18)))
 	var wr := Rect2(rx, r.position.y + 12, 64, 52)
-	UI.draw_rr(root, wr.grow(3), Color.WHITE if fid != "" and fmod(_t, 0.5) < 0.25 else UI.INK, 12)
+	var border_col := UI.INK
+	if fid != "" and fmod(_t, 0.5) < 0.25:
+		border_col = Color.WHITE
+	elif low_ammo and fmod(_t, 0.44) < 0.22:
+		border_col = Color("ff9f1c")
+	UI.draw_rr(root, wr.grow(3), border_col, 12)
 	UI.draw_rr(root, wr, wc if letter != "" else Color(0.35, 0.35, 0.45), 10)
 	UI.draw_text(root, UI.font_title(), Vector2(wr.position.x, wr.position.y + 42), letter if letter != "" else "PEA", (40 if letter.length() <= 1 else 22) if letter != "" else 22, Color.WHITE, 8, HORIZONTAL_ALIGNMENT_CENTER, wr.size.x)
-	var ammo := int(p.get("ammo"))
 	var at := "∞" if (letter == "" or ammo < 0) else str(ammo)
 	if fid != "":
 		at = "x%d" % int(p.get("fun_uses"))
-	UI.draw_text(root, UI.font_title(), Vector2(rx - 70, r.position.y + 50), at, 28, Color.WHITE, 7, HORIZONTAL_ALIGNMENT_RIGHT, 64)
+	var acol := Color("ffb347") if low_ammo else Color.WHITE
+	UI.draw_text(root, UI.font_title(), Vector2(rx - 70, r.position.y + 50), at, 28, acol, 7, HORIZONTAL_ALIGNMENT_RIGHT, 64)
+	# rapid kill-streak badge (tucked cleanly inside panel under ammo count)
+	var st_cnt := int(p.get("streak")) if p.get("streak") != null else 0
+	if st_cnt >= 3 and alive and not out:
+		var sr := Rect2(r.position.x + 214, r.position.y + 58, 72, 24)
+		var scol := Color("ff5a36") if st_cnt >= 8 else Color("ff9f1c")
+		UI.draw_rr(root, sr, Color(scol, 0.92), 8)
+		UI.draw_text(root, UI.font_title(), Vector2(sr.position.x, sr.position.y + 19), "%dx!" % st_cnt, 19, Color("fff6c4"), 5, HORIZONTAL_ALIGNMENT_CENTER, sr.size.x)
 	# goo bombs
 	var bc := Vector2(rx + 14, r.position.y + 92)
 	root.draw_circle(bc, 13, UI.INK)
@@ -567,11 +584,18 @@ func _draw_boss(vs: Vector2) -> void:
 	var r := Rect2(vs.x * 0.5 - w * 0.5, vs.y - 64 + (1.0 - slide) * 120.0, w, 34)
 	UI.draw_backing(root, Rect2(r.position - Vector2(16, 52), r.size + Vector2(32, 64)))
 	UI.draw_text(root, UI.font_title(), Vector2(r.position.x, r.position.y - 12), boss_name.to_upper(), 34, Color("ff5a5a"), 8, HORIZONTAL_ALIGNMENT_CENTER, w)
+	if boss_frac <= 0.33 and fmod(_t, 0.45) < 0.22:
+		UI.draw_rr(root, r.grow(4), Color(1.0, 0.32, 0.35, 0.85), 16)
 	UI.draw_rr(root, r, Color(0.18, 0.08, 0.12), 14)
 	if boss_lag > boss_frac:
 		UI.draw_rr(root, Rect2(r.position, Vector2(w * boss_lag, r.size.y)), Color(1, 1, 1, 0.85), 14)
 	UI.draw_rr(root, Rect2(r.position, Vector2(maxf(w * boss_frac, 14.0), r.size.y)), Color("ff4fb0") if boss_frac > 0.3 else Color("ff5a5a"), 14)
 	UI.draw_rr(root, Rect2(r.position + Vector2(10, 5), Vector2(maxf(w * boss_frac - 20.0, 0.0), 7)), Color(1, 1, 1, 0.35), 4)
+	# phase threshold ticks at 66% and 33%
+	for pf in [0.33, 0.66]:
+		var tx_p := r.position.x + w * float(pf)
+		root.draw_line(Vector2(tx_p, r.position.y + 2), Vector2(tx_p, r.end.y - 2), Color(0.08, 0.03, 0.08, 0.78), 3.0)
+		root.draw_line(Vector2(tx_p + 2, r.position.y + 4), Vector2(tx_p + 2, r.end.y - 4), Color(1.0, 0.9, 0.7, 0.35), 1.5)
 
 
 func _draw_bark(vs: Vector2) -> void:

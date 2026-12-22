@@ -26,7 +26,7 @@ const LOBBY := preload("res://scripts/bs_lobby.gd")
 const CARDS := preload("res://scripts/bs_cards.gd")
 const PAUSE := preload("res://scripts/bs_pause.gd")
 # WRITING NEEDED (user): the line under the BIOSLOP logo. Blank = no tagline.
-const TAGLINE := ""
+const TAGLINE := "4-PLAYER RUN-AND-GUN SLOP MAYHEM!"
 ## Every title row; rows whose screen isn't in the project yet are left out (see menu()).
 const MENU_ALL := [["start", "Start Bioslop"], ["slopbros", "Super Slop Bros (8P Melee!)"], ["brawl", "Pillow Brawl"], ["lab", "The Slop Lab"], ["select", "Mission Select"], ["friends", "Friends"], ["scores", "High Scores"], ["goober", "Back to Goober Lagoon"]]
 const SLOP_BROS_SCENE := "res://scenes/slop_bros.tscn"
@@ -631,34 +631,90 @@ func _title_input() -> void:
 		sel = (sel + 1) % n
 		sfx("ui_move")
 	elif pads.any_p("ok") != -99:
-		sfx("ui_ok")
-		match str(rows[sel][0]):
-			"start":
-				_open_lobby(1)
-			"slopbros":
-				open_slop_bros()
-			"brawl":
-				_open_lobby(0)
-				brawl_lobby = true
-			"lab":
-				screen.visible = false
-				lab.open()
-				_set_state("lab")
-				music("lab")
-			"friends":
-				gallery = load(GALLERY_PATH).new()
-				add_child(gallery)
-				gallery.closed.connect(_on_friends_closed)
-				screen.visible = false
-				_set_state("friends")
-			"select":
-				sel_mission = clampi(SAVE.unlocked() - 1, 0, SAVE.count() - 1)
-				_set_state("select")
-			"scores":
-				scores_page = 0
-				_set_state("scores")
-			"goober":
-				back_to_goober()
+		_activate_title_row(str(rows[sel][0]))
+
+
+func _activate_title_row(id: String) -> void:
+	sfx("ui_ok")
+	match id:
+		"start":
+			_open_lobby(1)
+		"slopbros":
+			open_slop_bros()
+		"brawl":
+			_open_lobby(0)
+			brawl_lobby = true
+		"lab":
+			screen.visible = false
+			lab.open()
+			_set_state("lab")
+			music("lab")
+		"friends":
+			gallery = load(GALLERY_PATH).new()
+			add_child(gallery)
+			gallery.closed.connect(_on_friends_closed)
+			screen.visible = false
+			_set_state("friends")
+		"select":
+			sel_mission = clampi(SAVE.unlocked() - 1, 0, SAVE.count() - 1)
+			_set_state("select")
+		"scores":
+			scores_page = 0
+			_set_state("scores")
+		"goober":
+			back_to_goober()
+
+
+func _input(event: InputEvent) -> void:
+	if screen == null or not screen.visible or _intro < 0.5:
+		return
+	if state == "title":
+		var rows := menu()
+		if rows.is_empty():
+			return
+		var vs := screen.size
+		var step := 70.0 if rows.size() <= 4 else (56.0 if rows.size() <= 5 else (50.0 if rows.size() <= 7 else 44.0))
+		var y0 := 600.0 if rows.size() <= 4 else (548.0 if rows.size() <= 5 else (522.0 if rows.size() <= 7 else 510.0))
+		if event is InputEventMouseMotion:
+			var mp: Vector2 = (event as InputEventMouseMotion).position
+			for i in rows.size():
+				var ry := y0 + i * step
+				if Rect2(vs.x * 0.5 - 380.0, ry - step * 0.75, 760.0, step).has_point(mp):
+					if sel != i:
+						sel = i
+						sfx("ui_move")
+					break
+		elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			var mp: Vector2 = (event as InputEventMouseButton).position
+			for i in rows.size():
+				var ry := y0 + i * step
+				if Rect2(vs.x * 0.5 - 380.0, ry - step * 0.75, 760.0, step).has_point(mp):
+					sel = i
+					_activate_title_row(str(rows[sel][0]))
+					get_viewport().set_input_as_handled()
+					break
+	elif state == "select":
+		var vs := screen.size
+		var un := SAVE.unlocked()
+		if event is InputEventMouseMotion:
+			var mp: Vector2 = (event as InputEventMouseMotion).position
+			for i in un:
+				var ry := 410.0 + i * 70.0
+				if Rect2(vs.x * 0.5 - 400.0, ry - 50.0, 800.0, 64.0).has_point(mp):
+					if sel_mission != i:
+						sel_mission = i
+						sfx("ui_move")
+					break
+		elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			var mp: Vector2 = (event as InputEventMouseButton).position
+			for i in un:
+				var ry := 410.0 + i * 70.0
+				if Rect2(vs.x * 0.5 - 400.0, ry - 50.0, 800.0, 64.0).has_point(mp):
+					sel_mission = i
+					sfx("ui_ok")
+					_open_lobby(SAVE.id_at(sel_mission + 1))
+					get_viewport().set_input_as_handled()
+					break
 
 
 func _select_input() -> void:
@@ -744,6 +800,9 @@ func show_mission_card(idx: int, title: String, sub: String) -> void:
 	if title == "" and idx >= 1 and idx <= SAVE.MISSION_NAMES.size():   # names by ID
 		title = SAVE.MISSION_NAMES[idx - 1][0]
 		sub = SAVE.MISSION_NAMES[idx - 1][1]
+	if idx == 0 and (title == "PILLOW BRAWL" or (main != null and main.has_meta("brawl_arena"))):
+		cards.hide_card()   # PILLOW BRAWL draws its own mode/arena intro banner (never show TEST ZONE START!)
+		return
 	_card_for = idx
 	cards.mission_start(idx, title, sub)
 
@@ -1046,7 +1105,7 @@ func _draw_screen() -> void:
 	if _intro > 0.45 and _intro < 0.85:
 		var k := (0.85 - _intro) * 30.0
 		shake = Vector2(sin(_intro * 97.0) * k, cos(_intro * 83.0) * k)
-	var c := Vector2(vs.x * 0.5, 330) + shake
+	var c := Vector2(vs.x * 0.5, 310) + shake
 	_base_xf = Transform2D(0.0, Vector2(sc, sc), 0.0, c * (1.0 - sc))
 	_draw_logo(c, 210)
 	_base_xf = Transform2D.IDENTITY
@@ -1054,24 +1113,29 @@ func _draw_screen() -> void:
 	if _intro > 0.45:
 		_splats(c, _intro - 0.45)
 	if TAGLINE != "":
-		UI.draw_text(screen, UI.font_title(), Vector2(0, 470), TAGLINE, 34, Color("ffd23f"), 10, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+		UI.draw_text(screen, UI.font_title(), Vector2(0, 456), TAGLINE, 26, Color("ffd23f"), 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	var ma := clampf((_intro - 0.6) * 4.0, 0.0, 1.0)
 	var rows := menu()
 	var step := 70.0 if rows.size() <= 4 else (56.0 if rows.size() <= 5 else (50.0 if rows.size() <= 7 else 44.0))
-	var y0 := 600.0 if rows.size() <= 4 else (548.0 if rows.size() <= 5 else (522.0 if rows.size() <= 7 else 498.0))
+	var y0 := 600.0 if rows.size() <= 4 else (548.0 if rows.size() <= 5 else (522.0 if rows.size() <= 7 else 510.0))
 	var meta = _meta()
 	if meta != null:
 		_draw_jars(vs, int(meta.jars()), ma)
 	for i in rows.size():
 		var y := y0 + i * step
 		var on := i == sel
+		var row_id := str(rows[i][0])
 		var txt := str(rows[i][1]).to_upper()
 		var fs := (50 if on else 40) if step >= 70.0 else ((44 if on else 34) if step >= 56.0 else ((40 if on else 31) if step >= 50.0 else (36 if on else 28)))
-		if str(rows[i][0]) == "lab" and meta != null and bool(meta.has_new()):
+		if row_id == "lab" and meta != null and bool(meta.has_new()):
 			var tw := UI.font_title().get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			var pulse := 1.0 + sin(_t * 6.0) * 0.12
 			var nfs := int(26 * pulse)
 			UI.draw_text(screen, UI.font_title(), Vector2(vs.x * 0.5 + tw * 0.5 + 64, y - 8), "NEW!", nfs, Color(Color("ff4fb0"), ma), 8)
+		elif row_id == "slopbros":
+			var tw2 := UI.font_title().get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var sp_col := Color("5af0ff") if fmod(_t, 1.2) < 0.6 else Color("ffd23f")
+			UI.draw_text(screen, UI.font_title(), Vector2(vs.x * 0.5 + tw2 * 0.5 + (66 if on else 18), y - 6), "★", 24, Color(sp_col, ma), 6)
 		if on:
 			var w := UI.font_title().get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 120.0
 			var bh := 66.0 if step >= 70.0 else (56.0 if step >= 56.0 else (50.0 if step >= 50.0 else 44.0))
@@ -1080,8 +1144,9 @@ func _draw_screen() -> void:
 			var bob := sin(_t * 8.0) * 6.0
 			UI.draw_text(screen, UI.font_title(), Vector2(vs.x * 0.5 - w * 0.5 + 18 + bob, y), ">", fs, Color(SLIME, ma), 10)
 			UI.draw_text(screen, UI.font_title(), Vector2(vs.x * 0.5 + w * 0.5 - 50 - bob, y), "<", fs, Color(SLIME, ma), 10)
-		UI.draw_text(screen, UI.font_title(), Vector2(0, y), txt, fs, Color(Color("ffd23f") if on else Color.WHITE, ma), 10, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
-	UI.draw_text(screen, UI.font(), Vector2(0, vs.y - 24), "✕ / Enter  choose", 26, Color(1, 1, 1, 0.55 * ma), 5, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+		var base_col := Color("ffd23f") if on else (Color("a8f6ff") if row_id == "slopbros" else Color.WHITE)
+		UI.draw_text(screen, UI.font_title(), Vector2(0, y), txt, fs, Color(base_col, ma), 10, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	UI.draw_text(screen, UI.font(), Vector2(0, vs.y - 24), "✕ / Enter / Click  choose", 26, Color(1, 1, 1, 0.55 * ma), 5, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 
 
 ## Goo Jar count (META) in the title's top-right corner.

@@ -79,6 +79,8 @@ var grab_t: float = 0.0
 var held_item: String = ""
 var star_t: float = 0.0
 var star_hit_cds: Dictionary = {}
+var final_ready: bool = false
+var stored_charge: float = 0.0
 var jab_step: int = 0
 var jab_win_t: float = 0.0
 
@@ -163,6 +165,8 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 	held_item = ""
 	star_t = 0.0
 	star_hit_cds.clear()
+	final_ready = false
+	stored_charge = 0.0
 	hitbox_active = false
 
 
@@ -191,6 +195,8 @@ func respawn(spawn_pos: Vector2) -> void:
 	held_item = ""
 	star_t = 0.0
 	star_hit_cds.clear()
+	final_ready = false
+	stored_charge = 0.0
 	jab_step = 0
 	grab_victim = null
 	grab_holder = null
@@ -361,15 +367,26 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 				state = "air"
 				vel = Vector2(ledge_side * 65.0, 80.0)
 				ledge_cd = 0.48
-			elif atk_p or spc_p or shd_p or (mx * (-ledge_side) > 0.55):
+			elif shd_p:
+				# Invulnerable Melee Ledge Roll onto stage!
+				pos = ledge_pos + Vector2(-ledge_side * 28.0, -24.0)
+				state = "dodge"
+				dodge_t = 0.28
+				invuln = maxf(invuln, 0.24)
+				dodge_vel = Vector2(-ledge_side * 420.0, 0.0)
+				on_ground = true
+				ledge_cd = 0.48
+				_sfx(ctx, "dodge", -6.0, 1.1)
+			elif atk_p or spc_p or (mx * (-ledge_side) > 0.55):
 				pos = ledge_pos + Vector2(-ledge_side * 24.0, -24.0)
 				vel = Vector2(-ledge_side * 160.0, 0.0)
 				on_ground = true
-				invuln = maxf(invuln, 0.25)
+				invuln = maxf(invuln, 0.26)
 				state = "idle"
 				ledge_cd = 0.45
 				if atk_p:
-					_start_normal_attack(mx, my, ctx)
+					_begin_move("ledge_atk", "fwd", 0.28, 0.04, 0.16, 9.5, 200.0, 0.9, 44.0, Vector2(32.0 * facing, 0.0), 38.0, false, false, false)
+					_sfx(ctx, "dodge", -8.0, 1.15)
 			return
 		"dodge":
 			dodge_t -= dt
@@ -392,7 +409,7 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 			if not atk_h or charge_t >= 0.85:
 				_release_smash(ctx)
 		"attack":
-			_step_attack(dt, mx, my, jump_p, ctx)
+			_step_attack(dt, mx, my, jump_p, spc_p, ctx)
 		"shield":
 			shield_age += dt
 			vel.x = move_toward(vel.x, 0.0, 1500.0 * dt)
@@ -747,12 +764,13 @@ func _release_smash(ctx: Dictionary) -> void:
 	var c_bonus := 1.0 + clampf(charge_t, 0.0, 0.85) * 0.45
 	var reach := 47.0 if arch == "swordie" else (43.0 if arch == "heavy" else 37.0)
 	if held_item == "bat" and charge_kind == "fsmash":
-		# HOME-RUN BAT SWING!!
 		held_item = ""
 		_begin_move("homerun", "fwd", 0.48, 0.09, 0.22, 32.0, 460.0, 2.35, 36.0, Vector2(40.0 * facing, -2.0), 48.0, false, true, true)
 		charge_t = 0.0
 		_sfx(ctx, "dodge", -6.0, 0.72)
 		return
+	if arch == "heavy":
+		armored = true # Super-Armor on Heavy Smashes!
 	match charge_kind:
 		"usmash":
 			_begin_move("usmash", "up", 0.40, 0.07, 0.20, 15.0 * c_bonus, 235.0, 1.18 * c_bonus, 84.0, Vector2(8.0 * facing, -34.0), reach, false, c_bonus > 1.12, false)
@@ -837,6 +855,21 @@ func _start_special(mx: float, my: float, ctx: Dictionary) -> void:
 	if absf(mx) > 0.25:
 		facing = 1.0 if mx > 0.0 else -1.0
 
+	# SUPER SLOP FINAL SMASH (when holding a smashed Slop Ball!!)!
+	if final_ready:
+		final_ready = false
+		invuln = maxf(invuln, 1.0)
+		vel = Vector2.ZERO
+		var pcol := ART.slot_color(slot, bool(ctx.get("team_mode", false)), team)
+		_spawn_proj(ctx, "final_beam", pos + Vector2(facing * 26.0, -4.0), Vector2(facing * 12.0, 0.0), 38.0, 380.0, 1.95, 32.0, 46.0, 0.65, pcol)
+		_begin_move("final_smash", "fwd", 0.68, 0.99, 0.99, 0.0, 0.0, 0.0, 32.0, Vector2.ZERO, 0.0, false, true, false)
+		_sfx(ctx, "final_smash", -1.0, 1.0)
+		_vfx(ctx, "killspark", pos, 0.55, Color("ffe855"), 95.0)
+		_vfx(ctx, "text", pos + Vector2(-75.0, -48.0), 1.1, Color("ffe855"), 20.0, Vector2.UP, "SUPER SLOP SMASH!!")
+		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 20.0)
+		ctx["kill_flash"] = 0.24
+		return
+
 	if my < -0.52:
 		var up_v := -jump_v * 1.32
 		var side_v := clampf(mx, -1.0, 1.0) * 340.0
@@ -910,11 +943,35 @@ func _start_special(mx: float, my: float, ctx: Dictionary) -> void:
 			_spawn_proj(ctx, "wave", pos + Vector2(facing * 30.0, 0.0), Vector2(facing * 620.0, 0.0), 9.5, 180.0, 0.85, 45.0, 22.0, 0.65, col.lightened(0.2))
 			_sfx(ctx, "dodge", -5.0, 1.15)
 			_begin_move("neu_b", "fwd", 0.30, 0.05, 0.16, 10.0, 195.0, 0.95, 44.0, Vector2(30.0 * facing, 0.0), 38.0, false, false, false)
-		"zoner", "heavy":
-			_spawn_proj(ctx, "orb", pos + Vector2(facing * 28.0, -2.0), Vector2(facing * 680.0, 0.0), 13.5, 225.0, 1.12, 40.0, 18.0, 1.1, Color("5ce8ff") if arch == "zoner" else Color("ff7828"))
+		"zoner":
+			# Storable Charge Shot! First press builds/stores charge; charged press fires MEGA ORB!
+			if stored_charge < 0.95:
+				stored_charge = minf(1.0, stored_charge + 0.52)
+				_sfx(ctx, "charge", -5.0, 0.85 + stored_charge * 0.4)
+				_vfx(ctx, "ring", pos + Vector2(facing * 20.0, 0.0), 0.22, Color("5ce8ff"), 22.0)
+				_begin_move("neu_b", "fwd", 0.22, 0.99, 0.99, 0.0, 0.0, 0.0, 45.0, Vector2.ZERO, 0.0, false, false, false)
+			else:
+				stored_charge = 0.0
+				_spawn_proj(ctx, "orb", pos + Vector2(facing * 32.0, -2.0), Vector2(facing * 760.0, 0.0), 21.0, 270.0, 1.42, 38.0, 26.0, 1.25, Color("5ce8ff"))
+				_sfx(ctx, "hit_heavy", -3.0, 1.2)
+				_vfx(ctx, "hit", pos + Vector2(facing * 26.0, 0.0), 0.24, Color("5ce8ff"), 32.0)
+				_begin_move("neu_b", "fwd", 0.36, 0.99, 0.99, 0.0, 0.0, 0.0, 45.0, Vector2.ZERO, 0.0, false, false, false)
+		"heavy":
+			_spawn_proj(ctx, "orb", pos + Vector2(facing * 28.0, -2.0), Vector2(facing * 680.0, 0.0), 13.5, 225.0, 1.12, 40.0, 18.0, 1.1, Color("ff7828"))
 			_sfx(ctx, "laser", -4.0, 0.72)
 			_begin_move("neu_b", "fwd", 0.36, 0.99, 0.99, 0.0, 0.0, 0.0, 45.0, Vector2.ZERO, 0.0, false, false, false)
-		"creature", "wildcard":
+		"wildcard":
+			# Wildcard Mystery Toss: random explosive bomb, heavy anvil-arc, or rapid bolt!
+			var roll := randi() % 3
+			if roll == 0:
+				_spawn_proj(ctx, "bomb", pos + Vector2(facing * 20.0, -6.0), Vector2(facing * 320.0, -280.0), 15.0, 240.0, 1.24, 52.0, 17.0, 1.4, Color("ff8c2e"))
+			elif roll == 1:
+				_spawn_proj(ctx, "arc", pos + Vector2(facing * 22.0, -10.0), Vector2(facing * 450.0, -340.0), 12.0, 210.0, 1.06, 48.0, 16.0, 1.35, col)
+			else:
+				_spawn_proj(ctx, "laser", pos + Vector2(facing * 26.0, -4.0), Vector2(facing * 860.0, 0.0), 9.0, 150.0, 0.85, 42.0, 13.0, 0.8, Color("ffd43b"))
+			_sfx(ctx, "jump", -5.0, 1.25)
+			_begin_move("neu_b", "fwd", 0.28, 0.99, 0.99, 0.0, 0.0, 0.0, 45.0, Vector2.ZERO, 0.0, false, false, false)
+		"creature":
 			_spawn_proj(ctx, "arc", pos + Vector2(facing * 22.0, -10.0), Vector2(facing * 420.0, -340.0), 10.5, 190.0, 0.95, 50.0, 15.0, 1.35, col)
 			_sfx(ctx, "jump", -6.0, 1.35)
 			_begin_move("neu_b", "fwd", 0.28, 0.99, 0.99, 0.0, 0.0, 0.0, 45.0, Vector2.ZERO, 0.0, false, false, false)
@@ -946,8 +1003,13 @@ func _begin_move(mname: String, mdir: String, dur: float, st: float, en: float, 
 	move_hit_ids.clear()
 
 
-func _step_attack(dt: float, mx: float, _my: float, jump_p: bool, ctx: Dictionary) -> void:
+func _step_attack(dt: float, mx: float, my: float, jump_p: bool, spc_p: bool, ctx: Dictionary) -> void:
 	move_t += dt
+	# Brawler fighting-game Special-Cancel on hit!
+	if arch == "brawler" and spc_p and not move_hit_ids.is_empty() and not move_name.ends_with("_b"):
+		hitbox_active = false
+		_start_special(mx, my, ctx)
+		return
 	if move_name == "down_b_shine" and move_t >= 0.06 and jump_p:
 		hitbox_active = false
 		if on_ground:
@@ -1001,6 +1063,8 @@ func _check_melee_hits(ctx: Dictionary) -> void:
 				d_final *= 1.28
 				kb_final *= 1.24
 				sw = true
+				_sfx(ctx, "tipper", -4.0, 1.05)
+				_vfx(ctx, "text", other.pos + Vector2(-42.0, -38.0), 0.55, Color("ffe866"), 16.0, Vector2.UP, "TIPPER!")
 			other.apply_hit(self, d_final, move_bkb, kb_final, move_angle, dir_x, hitbox_meteor, sw, ctx, hitbox_homerun)
 
 
@@ -1064,8 +1128,13 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 		if meteor:
 			attacker.spikes_landed += 1
 
-	var kb_raw := (((percent + dmg) * (dmg + 4.0) / 14.5) + 1.4) * (200.0 / (weight + 100.0)) * kbg + bkb
+	var rage_k := 1.0 + clampf((attacker.percent - 100.0) / 50.0, 0.0, 1.0) * 0.12 if (attacker != null and attacker.percent >= 100.0) else 1.0
+	var kb_raw := (((percent + dmg) * (dmg + 4.0) / 14.5) + 1.4) * (200.0 / (weight + 100.0)) * kbg * rage_k + bkb
 	var kb_speed := clampf(kb_raw * 1.38, 120.0, 1520.0)
+	if ctx.has("last_launch"):
+		ctx["last_launch"] = kb_speed
+		ctx["last_combo"] = combo_victim_hits
+		ctx["last_combo_dmg"] = float(ctx.get("last_combo_dmg", 0.0)) + dmg if combo_victim_hits > 1 else dmg
 	var rad := deg_to_rad(angle_deg)
 	var vx := cos(rad) * kb_speed * (1.0 if dir_x >= 0.0 else -1.0)
 	var vy := -sin(rad) * kb_speed

@@ -20,6 +20,8 @@ const ARENAS := [
 	["MOON BOUNCE", "moon"],
 	["RING STATION", "station"],
 	["SUNKEN BALLROOM", "trench"],
+	["SLOP VOLCANO", "core"],
+	["CLOUDPERCH SKYDECK", "launch"],
 ]
 const X0 := -1.0
 const X1 := 31.0
@@ -149,6 +151,43 @@ func _build_arena() -> void:
 			pads = [Vector3(2, 0, 0), Vector3(28, 0, 0), Vector3(3, 5.5, 0), Vector3(26, 5.5, 0), Vector3(15, 7, 0), Vector3(13, 1.2, 0), Vector3(17, 1.2, 0)]
 			hills = [Rect2(11.0, 1.2, 8.0, 3.0), Rect2(11.5, 7.0, 7.0, 3.0), Rect2(1.0, 5.5, 5.0, 3.0)]
 			hill_routes = [[], [10.2, 19.8], [7.5]]   # the deck: a spring by the stage; the left balcony: the mushroom
+		5:
+			# SLOP VOLCANO: twin volcanic shelves over a bouncy magma crater + obsidian bridge & high summit
+			Kit.ground(self, X0 - 2.0, 9.5, 0.0, st)
+			Kit.ground(self, 20.5, X1 + 2.0, 0.0, st)
+			Kit.ground(self, 9.5, 20.5, -2.6, st)
+			Play.bounce_goo(self, 9.5, 20.5, -2.6, st, 8.8)
+			Kit.platform(self, 10.5, 2.8, 9.0, st)
+			Kit.platform(self, 1.5, 5.2, 5.5, st)
+			Kit.platform(self, 23.0, 5.2, 5.5, st)
+			Kit.platform(self, 11.5, 8.2, 7.0, st)
+			Play.spring(self, 8.2, 0.0, 10.5, st)
+			Play.spring(self, 21.8, 0.0, 10.5, st)
+			Kit.prop(self, "rock", 3.5, 0.0, -2.8, 1.3)
+			Kit.prop(self, "rock", 26.5, 0.0, -2.8, 1.3)
+			Kit.prop(self, "pipe", 15.0, 2.8, -2.8)
+			pads = [Vector3(2.5, 0, 0), Vector3(27.5, 0, 0), Vector3(4.0, 5.2, 0), Vector3(26.0, 5.2, 0), Vector3(15.0, 8.2, 0), Vector3(15.0, 2.8, 0), Vector3(6.5, 0, 0)]
+			hills = [Rect2(10.5, 2.8, 9.0, 3.0), Rect2(11.5, 8.2, 7.0, 3.0), Rect2(2.0, 0.0, 6.0, 3.0)]
+			hill_routes = [[8.2, 21.8], [8.2, 21.8], []]
+		6:
+			# CLOUDPERCH SKYDECK: high-altitude carrier deck with corner jet updrafts, bounce shrooms & sky swing
+			Kit.ground(self, X0 - 2.0, X1 + 2.0, 0.0, st)
+			Kit.platform(self, 4.2, 4.0, 5.8, st)
+			Kit.platform(self, 20.0, 4.0, 5.8, st)
+			Kit.platform(self, 10.5, 7.6, 9.0, st)
+			Play.updraft(self, 1.2, 0.0, 1.8, 8.4, st)
+			Play.updraft(self, 27.0, 0.0, 1.8, 8.4, st)
+			Play.mushroom(self, 11.2, 0.0, st, 6.4)
+			Play.mushroom(self, 18.8, 0.0, st, 6.4)
+			Play.swing_bar(self, 15.0, 12.2, 2.5, st)
+			Kit.prop(self, "flag", 3.5, 0.0, -2.6, 1.2)
+			Kit.prop(self, "flag", 26.5, 0.0, -2.6, 1.2)
+			Kit.prop(self, "antenna", 15.0, 7.6, -2.6)
+			Kit.prop(self, "girder", 8.0, 0.0, -3.0)
+			Kit.prop(self, "girder", 22.0, 0.0, -3.0)
+			pads = [Vector3(4.5, 0, 0), Vector3(25.5, 0, 0), Vector3(7.0, 4.0, 0), Vector3(23.0, 4.0, 0), Vector3(15.0, 7.6, 0), Vector3(15.0, 0, 0), Vector3(9.5, 0, 0)]
+			hills = [Rect2(12.0, 0.0, 6.0, 3.0), Rect2(10.5, 7.6, 9.0, 3.0), Rect2(4.2, 4.0, 5.8, 3.0)]
+			hill_routes = [[], [11.2, 18.8], [2.1]]
 		_:
 			# MOON BOUNCE: low gravity, two seesaws, high ledges, a fan by each wall. Narrower
 			# than the others (walls at 3 / 27): low gravity spreads fights out on a wide screen.

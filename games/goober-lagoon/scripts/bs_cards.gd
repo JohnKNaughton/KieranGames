@@ -21,7 +21,7 @@ const UI := preload("res://scripts/ui_kit.gd")
 const SAVE := preload("res://scripts/bs_save.gd")
 # WRITING NEEDED (user): the ending card shown after The Slop Core.
 const ENDING_TITLE := "THE SLOP IS STOPPED!"
-const ENDING_TEXT := "[ENDING TEXT GOES HERE]"
+const ENDING_TEXT := "The Slop Core is toast and every beach is sparkling again!"
 const LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?-. "
 const SLIME := Color("9bff3a")
 const SLIME_DK := Color("1d5a12")

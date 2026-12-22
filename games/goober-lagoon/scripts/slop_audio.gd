@@ -28,6 +28,7 @@ func _ready() -> void:
 	_bgm_tracks["battle"] = _build_bgm_battle()
 	_bgm_tracks["space"] = _build_bgm_space()
 	_bgm_tracks["tropical"] = _build_bgm_tropical()
+	_bgm_tracks["fountain"] = _build_bgm_fountain()
 
 
 func _safe_bus(prefer: String) -> String:
@@ -80,6 +81,9 @@ func _build_sfx_bank() -> void:
 	_sfx_bank["star_ko"] = _synth_star_ko()
 	_sfx_bank["item_get"] = _synth_chord([659.25, 880.0, 1318.5], 0.18, 0.52)
 	_sfx_bank["heal"] = _synth_chord([523.25, 659.25, 783.99, 1046.5], 0.25, 0.5)
+	_sfx_bank["final_smash"] = _synth_chord([261.63, 392.0, 523.25, 659.25, 1046.5], 0.65, 0.78)
+	_sfx_bank["tipper"] = _synth_chord([1046.5, 1568.0, 2093.0], 0.14, 0.55)
+	_sfx_bank["charge"] = _synth_tone(0.18, 440.0, 980.0, 0.42, "tri")
 	_sfx_bank["shine"] = _synth_tone(0.11, 1320.0, 1760.0, 0.55, "tri")
 	_sfx_bank["laser"] = _synth_tone(0.10, 1180.0, 310.0, 0.45, "saw")
 	_sfx_bank["jump"] = _synth_tone(0.11, 240.0, 560.0, 0.36, "tri")
@@ -388,3 +392,18 @@ static func _build_bgm_tropical() -> AudioStreamWAV:
 		53, 53, 60, 53, 48, 48, 55, 48, 50, 50, 57, 50, 55, 55, 48, 48,
 		48, 48, 53, 53, 55, 55, 57, 57, 55, 55, 50, 50, 48, 48, 55, 48,
 	], 0.42, 4040)
+
+
+static func _build_bgm_fountain() -> AudioStreamWAV:
+	# Fountain of Slop / Hy-Slop / Shard Spire sweeping magical orchestral waltz!
+	return _build_seq(138.0, [
+		74, 77, 81, 86, 0, 84, 81, 79, 77, 79, 81, 77, 76, 0, 74, 0,
+		74, 77, 81, 86, 88, 86, 84, 81, 79, 81, 84, 81, 79, 77, 76, 0,
+		81, 0, 84, 86, 88, 0, 86, 84, 81, 0, 79, 77, 79, 81, 76, 0,
+		77, 79, 81, 84, 86, 84, 81, 77, 76, 77, 79, 76, 74, 0, 0, 0,
+	], [
+		50, 57, 62, 50, 57, 62, 48, 55, 60, 48, 55, 60, 46, 53, 58, 45,
+		50, 57, 62, 50, 57, 62, 48, 55, 60, 45, 52, 57, 45, 52, 57, 45,
+		46, 53, 58, 48, 55, 60, 50, 57, 62, 48, 55, 60, 46, 53, 58, 45,
+		46, 53, 58, 48, 55, 60, 45, 52, 57, 45, 52, 57, 50, 57, 62, 50,
+	], 0.48, 5050)

@@ -191,8 +191,12 @@ func part_hit(p: Node3D, dmg: float, at: Vector3, _kind: String, _from: Node) ->
 		phase = want
 		_on_phase(phase)
 		phase_changed.emit(phase)
-		_shake(0.5)
+		_shake(0.55)
 		_sfx("boss_roar")
+		if main != null and main.get("fx") != null:
+			var ptxt := "FINAL PHASE!" if phase >= phase_at.size() else ("PHASE %d!" % (phase + 1))
+			main.fx.text(at + Vector3(0, 2.2, 0), ptxt, Color("ff7a4a"), 1.35)
+			main.fx.goo(at + Vector3(0, 0.8, 0), 14, Color("ff5a5a"))
 	if hp <= 0.0:
 		_die()
 

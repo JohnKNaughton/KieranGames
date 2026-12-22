@@ -1,7 +1,6 @@
 extends RefCounted
-## SUPER SLOP BROS — Pass 2 Upgraded Procedural Vector Art, Slash Crescents, Costumes, Items & VFX!
-## Expressive character details (capes, tails, wings, mustaches, speed afterimages, 4 alt palettes),
-## directional melee slash arcs, crimson kill-spark lightning, Star-KOs, and Smash items!
+## SUPER SLOP BROS — Pass 3 Ultimate Vector Art, Expressive Faces, Tails, Rage Embers,
+## Final Smash Cinematics, Assist Summons, Training Hitboxes, & 4 Alt Costumes!
 
 const PLAYER_COLORS := [
 	Color("ff4448"), # P1 Red
@@ -33,13 +32,10 @@ static func slot_color(slot_idx: int, team_mode: bool = false, team_idx: int = 0
 static func alt_palette(base1: Color, base2: Color, alt_idx: int) -> Array:
 	match posmod(alt_idx, 4):
 		1:
-			# Swap + vibrant shift (Alt 2)
 			return [base2.lightened(0.06), base1.lightened(0.08)]
 		2:
-			# Golden Champion / Sunburst (Alt 3)
 			return [Color.from_hsv(fmod(base1.h + 0.36, 1.0), clampf(base1.s * 1.05, 0.45, 0.95), clampf(base1.v, 0.65, 1.0)), Color("ffd43b")]
 		3:
-			# Shadow / Dark Rival (Alt 4)
 			return [base1.darkened(0.52).lerp(Color("1c162e"), 0.45), Color("ff4468") if base2.h > 0.25 else Color("4cf2ff")]
 		_:
 			return [base1, base2]
@@ -58,37 +54,32 @@ static func draw_portrait(c: CanvasItem, fighter: Dictionary, center: Vector2, r
 	var s := radius / 26.0
 	var head_p := center + Vector2(0.0, 2.0 * s)
 
-	# Archetype subtle portrait flare (cape / wings / aura)
 	if arch == "swordie" or arch == "mage":
-		var cape := PackedVector2Array([
+		c.draw_colored_polygon(PackedVector2Array([
 			head_p + Vector2(-10.0 * s, 8.0 * s),
 			head_p + Vector2(-20.0 * s, 20.0 * s),
 			head_p + Vector2(-2.0 * s, 21.0 * s),
-		])
-		c.draw_colored_polygon(cape, c2.darkened(0.18))
-	elif arch == "puff":
-		c.draw_colored_polygon(_ellipse_pts(head_p + Vector2(-14.0 * s, 4.0 * s), 6.5 * s, 4.0 * s, 10), Color(1, 1, 1, 0.85))
+		]), c2.darkened(0.18))
+	elif arch == "puff" or hat == "halo":
+		c.draw_colored_polygon(_ellipse_pts(head_p + Vector2(-14.0 * s, 4.0 * s), 6.8 * s, 4.2 * s, 10), Color(1, 1, 1, 0.88))
 
 	if weapon != "none":
 		_draw_weapon(c, weapon, head_p + Vector2(14.5 * s, 2.0 * s), 1.0, -0.55, s * 0.75, c2)
 
-	# Shoulders
 	c.draw_circle(head_p + Vector2(0.0, 12.5 * s), 12.0 * s, ink)
 	c.draw_circle(head_p + Vector2(0.0, 12.5 * s), 9.6 * s, c2)
 
-	# Head shape
 	_draw_head_shape(c, shape, head_p, s, c1, c2, ink)
 
-	# Rosy cheeks for puff / critters!
 	if arch == "puff" or arch == "creature":
 		c.draw_circle(head_p + Vector2(-4.5 * s, 3.8 * s), 2.8 * s, Color(1.0, 0.45, 0.58, 0.65))
 		c.draw_circle(head_p + Vector2(9.2 * s, 3.8 * s), 2.8 * s, Color(1.0, 0.45, 0.58, 0.65))
-
-	# Mustache for plumber cap characters!
 	if arch == "plumber" and hat == "cap":
 		c.draw_colored_polygon(_ellipse_pts(head_p + Vector2(4.0 * s, 5.2 * s), 7.8 * s, 2.8 * s, 10), Color("2c1a12"))
+	elif hat != "beak" and hat != "vader":
+		# Confident little smirk
+		c.draw_arc(head_p + Vector2(3.5 * s, 4.2 * s), 3.6 * s, 0.2, 2.5, 8, ink, 1.6 * s)
 
-	# Crisp expressive eyes with highlight dot
 	var ex := 4.4 * s
 	var ey := -1.5 * s
 	for ox in [-ex * 0.45 + 3.0 * s, ex + 3.0 * s]:
@@ -136,10 +127,8 @@ static func _draw_hat(c: CanvasItem, hat: String, head: Vector2, facing: float, 
 			c.draw_colored_polygon(_ellipse_pts(top, 13.5 * s, 6.2 * s, 12), ink)
 			c.draw_colored_polygon(_ellipse_pts(top, 11.5 * s, 4.6 * s, 12), c1.darkened(0.08))
 			var brim := PackedVector2Array([
-				top + Vector2(-2.0 * f * s, 0.5 * s),
-				top + Vector2(17.5 * f * s, 1.5 * s),
-				top + Vector2(15.0 * f * s, 4.8 * s),
-				top + Vector2(-2.0 * f * s, 3.8 * s),
+				top + Vector2(-2.0 * f * s, 0.5 * s), top + Vector2(17.5 * f * s, 1.5 * s),
+				top + Vector2(15.0 * f * s, 4.8 * s), top + Vector2(-2.0 * f * s, 3.8 * s),
 			])
 			c.draw_colored_polygon(brim, ink)
 			c.draw_line(top + Vector2(0.0, 2.2 * s), top + Vector2(15.0 * f * s, 2.7 * s), c2, 2.5 * s)
@@ -147,13 +136,8 @@ static func _draw_hat(c: CanvasItem, hat: String, head: Vector2, facing: float, 
 		"crown":
 			var b := head + Vector2(0.0, -11.0 * s)
 			var pts := PackedVector2Array([
-				b + Vector2(-9.5 * s, 2.0 * s),
-				b + Vector2(-11.0 * s, -9.5 * s),
-				b + Vector2(-4.5 * s, -3.5 * s),
-				b + Vector2(0.0, -12.0 * s),
-				b + Vector2(4.5 * s, -3.5 * s),
-				b + Vector2(11.0 * s, -9.5 * s),
-				b + Vector2(9.5 * s, 2.0 * s),
+				b + Vector2(-9.5 * s, 2.0 * s), b + Vector2(-11.0 * s, -9.5 * s), b + Vector2(-4.5 * s, -3.5 * s),
+				b + Vector2(0.0, -12.0 * s), b + Vector2(4.5 * s, -3.5 * s), b + Vector2(11.0 * s, -9.5 * s), b + Vector2(9.5 * s, 2.0 * s),
 			])
 			c.draw_colored_polygon(pts, Color("ffd43b"))
 			c.draw_polyline(pts, ink, 2.0 * s)
@@ -193,10 +177,8 @@ static func _draw_hat(c: CanvasItem, hat: String, head: Vector2, facing: float, 
 				c.draw_colored_polygon(PackedVector2Array([b + Vector2(-2.2 * s, 1.0 * s), tip.lerp(b, 0.28), b + Vector2(2.2 * s, 1.0 * s)]), c1)
 		"hood":
 			var pts := PackedVector2Array([
-				head + Vector2(-13.0 * f * s, -5.0 * s),
-				head + Vector2(-21.0 * f * s, -11.0 * s),
-				head + Vector2(-3.0 * f * s, -14.5 * s),
-				head + Vector2(10.5 * f * s, -8.5 * s),
+				head + Vector2(-13.0 * f * s, -5.0 * s), head + Vector2(-21.0 * f * s, -11.0 * s),
+				head + Vector2(-3.0 * f * s, -14.5 * s), head + Vector2(10.5 * f * s, -8.5 * s),
 			])
 			c.draw_colored_polygon(pts, c1.darkened(0.1))
 			c.draw_polyline(pts, ink, 2.0 * s)
@@ -205,9 +187,7 @@ static func _draw_hat(c: CanvasItem, hat: String, head: Vector2, facing: float, 
 			c.draw_rect(r.grow(1.4 * s), ink, true)
 			c.draw_rect(r, c2, true)
 			c.draw_colored_polygon(PackedVector2Array([
-				head + Vector2(-12.0 * f * s, -7.0 * s),
-				head + Vector2(-22.5 * f * s, -3.5 * s),
-				head + Vector2(-20.5 * f * s, -9.5 * s),
+				head + Vector2(-12.0 * f * s, -7.0 * s), head + Vector2(-22.5 * f * s, -3.5 * s), head + Vector2(-20.5 * f * s, -9.5 * s),
 			]), c2)
 		"horns":
 			for sx in [-1.0, 1.0]:
@@ -226,9 +206,7 @@ static func _draw_hat(c: CanvasItem, hat: String, head: Vector2, facing: float, 
 			c.draw_circle(b + Vector2(0.0, -7.0 * s), 2.4 * s, Color("ffe866"))
 		"beak":
 			var bk := PackedVector2Array([
-				head + Vector2(8.0 * f * s, -2.0 * s),
-				head + Vector2(20.5 * f * s, 1.5 * s),
-				head + Vector2(8.0 * f * s, 5.2 * s),
+				head + Vector2(8.0 * f * s, -2.0 * s), head + Vector2(20.5 * f * s, 1.5 * s), head + Vector2(8.0 * f * s, 5.2 * s),
 			])
 			c.draw_colored_polygon(bk, Color("ffb822"))
 			c.draw_polyline(bk, ink, 1.8 * s)
@@ -338,7 +316,7 @@ static func _draw_weapon(c: CanvasItem, weapon: String, hand: Vector2, facing: f
 			c.draw_circle(tip, 5.8 * s, Color.WHITE)
 
 
-static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool) -> void:
+static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_boxes: bool = false) -> void:
 	if f.state == "ko":
 		return
 	var data: Dictionary = f.data
@@ -354,14 +332,37 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool) -> void:
 	var ink := Color("10131c")
 	var pcol := slot_color(f.slot, team_mode, f.team)
 	var anim_t: float = float(f.anim_t)
+	var s: float = float(f.scale_vis)
+
+	# Hitstop SDI Shudder!
+	var shudder := Vector2(sin(anim_t * 140.0) * 4.5, cos(anim_t * 120.0) * 3.0) if float(f.hitstop_t) > 0.0 else Vector2.ZERO
+	var pos: Vector2 = (f.pos as Vector2) + shudder
+	var facing: float = float(f.facing)
+
+	# Rainbow Final Smash Aura!!
+	if bool(f.final_ready):
+		var rc := Color.from_hsv(fmod(anim_t * 1.8, 1.0), 0.9, 1.0)
+		c.draw_circle(pos, 38.0 * s, Color(rc.r, rc.g, rc.b, 0.24))
+		c.draw_arc(pos, 34.0 * s + sin(anim_t * 14.0) * 3.0, 0.0, TAU, 20, rc, 3.6)
+
+	# Rage Embers above 100% damage!!
+	if float(f.percent) >= 100.0:
+		for ri in 3:
+			var ph := fmod(anim_t * 2.2 + float(ri) * 0.33, 1.0)
+			var ep := pos + Vector2(sin(anim_t * 5.0 + float(ri) * 2.1) * 16.0 * s, 10.0 * s - ph * 46.0 * s)
+			c.draw_circle(ep, (4.2 - ph * 3.0) * s, Color(1.0, 0.35, 0.14, (1.0 - ph) * 0.72))
 
 	# Starman rainbow glow!
 	if float(f.star_t) > 0.0:
 		c1 = Color.from_hsv(fmod(anim_t * 3.8, 1.0), 0.85, 1.0)
 		c2 = Color.from_hsv(fmod(anim_t * 3.8 + 0.45, 1.0), 0.9, 1.0)
-		c.draw_circle(f.pos, 34.0 * float(f.scale_vis), Color(c1.r, c1.g, c1.b, 0.25))
+		c.draw_circle(pos, 34.0 * s, Color(c1.r, c1.g, c1.b, 0.28))
 
-	# Invincibility / Hit / Smash Charge flashes
+	# Golden Super-Armor aura
+	if bool(f.armored):
+		c.draw_circle(pos, 32.0 * s, Color(1.0, 0.85, 0.25, 0.28))
+		c.draw_arc(pos, 31.0 * s, 0.0, TAU, 16, Color("ffe866"), 3.2)
+
 	if float(f.invuln) > 0.0 and int(floorf(float(f.invuln) * 24.0)) % 2 == 0:
 		c1 = c1.lightened(0.45)
 		c2 = c2.lightened(0.45)
@@ -370,19 +371,15 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool) -> void:
 		c2 = Color("fff2a0")
 	if float(f.charge_t) > 0.0 and int(floorf(anim_t * 24.0)) % 2 == 0:
 		c1 = c1.lerp(Color("ffe866"), 0.58)
-		c.draw_arc(f.pos, 30.0 * float(f.scale_vis), 0.0, TAU, 16, Color("ffe866"), 2.5)
+		c.draw_arc(pos, 30.0 * s, 0.0, TAU, 16, Color("ffe866"), 2.5)
 
-	var pos: Vector2 = f.pos
-	var facing: float = float(f.facing)
-	var s: float = float(f.scale_vis)
-
-	# Speedster / Side-B motion afterimage trail!
-	if (f.state == "attack" and str(f.move_name) == "side_b") or (arch == "speedster" and f.state == "run" and absf((f.vel as Vector2).x) > 420.0):
+	# Speedster / Side-B / Up-B Flame Trail afterimages!
+	if (f.state == "attack" and (str(f.move_name) == "side_b" or str(f.move_name) == "up_b")) or (arch == "speedster" and f.state == "run" and absf((f.vel as Vector2).x) > 420.0):
+		var tr_col := Color("ff6e24") if str(f.move_name) == "up_b" and arch == "spacie" else c1
 		for gi in [1, 2]:
 			var gp := pos - (f.vel as Vector2) * (0.022 * float(gi))
-			c.draw_circle(gp, 15.0 * s, Color(c1.r, c1.g, c1.b, 0.24 / float(gi)))
+			c.draw_circle(gp, 15.0 * s, Color(tr_col.r, tr_col.g, tr_col.b, 0.28 / float(gi)))
 
-	# Squash & stretch by state
 	var sx := 1.0
 	var sy := 1.0
 	var tilt := 0.0
@@ -410,16 +407,13 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool) -> void:
 			sx = 0.92
 			sy = 1.10
 
-	# Respawn platform halo
 	if float(f.respawn_t) > 0.0:
 		var rp := pos + Vector2(0.0, 26.0 * s)
 		c.draw_colored_polygon(PackedVector2Array([
-			rp + Vector2(-30.0, 0.0), rp + Vector2(30.0, 0.0),
-			rp + Vector2(20.0, 10.0), rp + Vector2(-20.0, 10.0),
+			rp + Vector2(-30.0, 0.0), rp + Vector2(30.0, 0.0), rp + Vector2(20.0, 10.0), rp + Vector2(-20.0, 10.0),
 		]), Color("dce8ff"))
 		c.draw_line(rp + Vector2(-30.0, 0.0), rp + Vector2(30.0, 0.0), pcol, 3.2)
 
-	# Ground shadow
 	if bool(f.on_ground):
 		c.draw_colored_polygon(_ellipse_pts(pos + Vector2(0.0, 22.0 * s), 20.0 * s, 5.4 * s, 12), Color(0, 0, 0, 0.3))
 
@@ -430,7 +424,14 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool) -> void:
 		c2.a = 0.42
 		ink.a = 0.42
 
-	# Flowing Cape / Wings / Tail behind fighter!
+	# Animated tails, capes, wings, & shells behind body!
+	if hat in ["ears_fox", "ears_cat", "ears_dog"] or shape == "quad" or arch == "creature":
+		var wag := sin(anim_t * 12.0) * 6.0 * s
+		var t_base := center + Vector2(-12.0 * facing * s, 10.0 * s)
+		var t_tip := t_base + Vector2(-14.0 * facing * s, -6.0 * s + wag)
+		c.draw_line(t_base, t_tip, ink, 7.5 * s)
+		c.draw_line(t_base, t_tip, c1, 4.5 * s)
+		c.draw_circle(t_tip, 4.0 * s, c2)
 	if arch == "swordie" or arch == "mage":
 		var flutter := sin(anim_t * 11.0) * 5.0 * s
 		var cape := PackedVector2Array([
@@ -440,11 +441,10 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool) -> void:
 		])
 		c.draw_colored_polygon(cape, c2.darkened(0.15))
 		c.draw_polyline(cape, ink, 1.8 * s)
-	elif arch == "puff":
+	elif arch == "puff" or hat == "halo":
 		var flap := sin(anim_t * 16.0) * 6.0 * s
-		c.draw_colored_polygon(_ellipse_pts(center + Vector2(-14.0 * facing * s, -2.0 * s + flap), 8.0 * s, 4.5 * s, 10), Color(1, 1, 1, 0.85))
+		c.draw_colored_polygon(_ellipse_pts(center + Vector2(-14.0 * facing * s, -2.0 * s + flap), 8.2 * s, 4.6 * s, 10), Color(1, 1, 1, 0.88))
 	elif arch == "heavy":
-		# Spiky armored back-shell!
 		c.draw_colored_polygon(_ellipse_pts(center + Vector2(-8.0 * facing * s, 2.0 * s), 11.0 * s, 14.0 * s, 10), c2.darkened(0.2))
 
 	# Legs
@@ -474,27 +474,35 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool) -> void:
 		c.draw_colored_polygon(_ellipse_pts(torso_p, torso_w + 2.2 * s, torso_h + 2.2 * s, 14), ink)
 		c.draw_colored_polygon(_ellipse_pts(torso_p, torso_w, torso_h, 14), c2)
 
-	# Head position
 	var head_p := center + Vector2(sin(tilt) * 14.0 * s, (-11.0 if shape != "tall" else -15.5) * s * sy)
 	if shape != "round" and shape != "float" and shape != "blocky" and shape != "box":
 		_draw_head_shape(c, shape, head_p, s * 0.92, c1, c2, ink)
 	else:
 		head_p = center + Vector2(0.0, -3.5 * s * sy)
 
-	# Rosy cheeks / Mustache
 	if arch == "puff" or arch == "creature":
 		c.draw_circle(head_p + Vector2((4.2 * facing - 4.0) * s, 3.2 * s), 2.6 * s, Color(1.0, 0.45, 0.58, 0.6))
 		c.draw_circle(head_p + Vector2((4.2 * facing + 6.0) * s, 3.2 * s), 2.6 * s, Color(1.0, 0.45, 0.58, 0.6))
 	elif arch == "plumber" and hat == "cap":
 		c.draw_colored_polygon(_ellipse_pts(head_p + Vector2(5.0 * facing * s, 4.6 * s), 7.2 * s, 2.5 * s, 10), Color("2c1a12"))
 
-	# Expressive eyes
+	# Expressive Eyes + Mouths!
 	var eye_base := head_p + Vector2(4.2 * facing * s, -1.5 * s)
-	if f.state == "hitstun" or f.state == "dizzy":
+	var is_sleeping: bool = (str(f.state) == "attack" and str(f.move_name) == "down_b_rest" and float(f.move_t) > 0.14)
+	if is_sleeping:
+		for ex in [-3.5 * s, 4.2 * s]:
+			var ep := eye_base + Vector2(float(ex), 0.5 * s)
+			c.draw_line(ep + Vector2(-2.6, 0.0) * s, ep + Vector2(2.6, 0.0) * s, ink, 2.2 * s)
+		var font_z := ThemeDB.fallback_font
+		if font_z != null:
+			c.draw_string(font_z, head_p + Vector2(12.0 * facing * s, -18.0 * s - fmod(anim_t * 16.0, 12.0)), "Zzz", HORIZONTAL_ALIGNMENT_LEFT, 40.0, 13, Color("ff9ae8"))
+	elif f.state == "hitstun" or f.state == "dizzy":
 		for ex in [-4.5 * s, 4.5 * s]:
 			var ep := eye_base + Vector2(float(ex), 0.0)
 			c.draw_line(ep + Vector2(-2.8, -2.8) * s, ep + Vector2(2.8, 2.8) * s, ink, 2.3 * s)
 			c.draw_line(ep + Vector2(-2.8, 2.8) * s, ep + Vector2(2.8, -2.8) * s, ink, 2.3 * s)
+		if hat != "beak" and hat != "vader":
+			c.draw_circle(head_p + Vector2(4.2 * facing * s, 5.2 * s), 3.0 * s, ink)
 	else:
 		for ex in [-3.2 * s, 4.4 * s]:
 			var ep := eye_base + Vector2(float(ex), 0.0)
@@ -503,10 +511,12 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool) -> void:
 			c.draw_circle(ep + Vector2(0.3 * facing * s, -0.8 * s), 0.75 * s, Color.WHITE)
 		if f.state == "attack" or float(f.charge_t) > 0.0:
 			c.draw_line(eye_base + Vector2(-6.2 * s, -4.6 * s), eye_base + Vector2(7.2 * s, -2.4 * s), ink, 2.3 * s)
+			if hat != "beak" and hat != "vader" and not (arch == "plumber" and hat == "cap"):
+				c.draw_colored_polygon(_ellipse_pts(head_p + Vector2(4.5 * facing * s, 4.8 * s), 3.6 * s, 2.4 * s, 8), Color("8a1e2e"))
 
 	_draw_hat(c, hat, head_p, facing, s * 0.92, c1, c2, ink)
 
-	# Attacking fist / weapon arm
+	# Attacking fist / weapon arm + Stored Zoner Charge Glow!
 	var arm_ang := -0.35
 	var hand_off := Vector2(14.0 * facing * s, 4.0 * s)
 	if f.state == "attack":
@@ -533,34 +543,40 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool) -> void:
 		_draw_weapon(c, weapon, hand_p, facing, arm_ang, s, c2)
 	c.draw_circle(hand_p, 5.5 * s, ink)
 	c.draw_circle(hand_p, 3.8 * s, Color("ffe5c4") if c1.v < 0.4 else c1.lightened(0.22))
+	if float(f.stored_charge) > 0.15:
+		var cr := lerpf(5.0, 14.0, clampf(float(f.stored_charge), 0.0, 1.0)) * s
+		c.draw_circle(hand_p, cr * 1.35, Color(0.35, 0.92, 1.0, 0.35))
+		c.draw_circle(hand_p, cr, Color("6cf2ff"))
+		c.draw_circle(hand_p, cr * 0.5, Color.WHITE)
 
-	# CRISP DIRECTIONAL MELEE SLASH CRESCENT!! (Super communicable & stylish!)
 	if bool(f.hitbox_active):
 		_draw_slash_crescent(c, pos, f.hitbox_off as Vector2, float(f.hitbox_rad), str(f.move_dir), facing, bool(f.hitbox_meteor), bool(f.hitbox_sweet), pcol)
 
-	# Shine / Counter / Reflector hexagon glow
+	# Training Mode Hurtbox / Hitbox visualizer!
+	if show_boxes:
+		c.draw_arc(f.pos, 20.0 * s, 0.0, TAU, 18, Color("38ff68"), 2.0)
+		if bool(f.hitbox_active):
+			c.draw_arc((f.pos as Vector2) + (f.hitbox_off as Vector2), float(f.hitbox_rad), 0.0, TAU, 18, Color("ff3238"), 2.4)
+
 	if float(f.reflect_t) > 0.0:
 		var hex := _ellipse_pts(pos, 30.0 * s, 30.0 * s, 6)
 		c.draw_colored_polygon(hex, Color(0.28, 0.86, 1.0, 0.34))
 		c.draw_polyline(_ellipse_pts(pos, 30.0 * s, 30.0 * s, 6, true), Color("72f2ff"), 3.4)
 
-	# Bubble Shield (with Powershield bright white flash in first 0.085s!)
 	if f.state == "shield" and float(f.shield_hp) > 0.0:
 		var sr := lerpf(13.0, 34.0, clampf(float(f.shield_hp) / 100.0, 0.0, 1.0)) * s
-		var is_ps := float(f.shield_age) < 0.09
+		var is_ps := float(f.shield_age) < 0.095
 		var sc := Color(1.0, 1.0, 1.0, 0.52) if is_ps else Color(pcol.r, pcol.g, pcol.b, 0.32)
 		c.draw_circle(pos, sr, sc)
 		c.draw_arc(pos, sr, 0.0, TAU, 24, Color.WHITE if is_ps else Color(pcol.r, pcol.g, pcol.b, 0.94), 3.6 if is_ps else 3.0)
 		c.draw_arc(pos + Vector2(-sr * 0.25, -sr * 0.25), sr * 0.35, -2.5, -0.7, 10, Color(1, 1, 1, 0.72), 2.4)
 
-	# Dizzy stars after Shield Break
 	if f.state == "dizzy":
 		for i in 3:
 			var a: float = anim_t * 5.2 + float(i) * TAU / 3.0
 			var sp := head_p + Vector2(cos(a) * 16.0 * s, -15.0 * s + sin(a) * 4.5 * s)
 			c.draw_circle(sp, 4.0 * s, Color("ffe844"))
 
-	# Crisp Player Tag Chevron above head
 	var tag_p := pos + Vector2(0.0, -42.0 * s)
 	var tri := PackedVector2Array([
 		tag_p + Vector2(-8.0, -7.0), tag_p + Vector2(8.0, -7.0), tag_p + Vector2(0.0, 2.0),
@@ -581,9 +597,7 @@ static func _draw_slash_crescent(c: CanvasItem, pos: Vector2, off: Vector2, rad:
 		col = Color("ff581a")
 	elif sweet:
 		col = Color("ffe855")
-	# Base translucent hitbox read
 	c.draw_circle(hb_p, rad * 0.86, Color(col.r, col.g, col.b, 0.22))
-	# Swooping stylized melee crescent arc!
 	var a0 := -1.15
 	var a1 := 1.15
 	match mdir:
@@ -634,13 +648,11 @@ static func draw_item(c: CanvasItem, it: Dictionary, t: float) -> void:
 	c.draw_circle(p, 22.0, Color(1.0, 0.92, 0.55, 0.18))
 	match kind:
 		"tomato":
-			# Maxim Goober Tomato (-35% damage heal!)
 			c.draw_circle(p, 14.0, ink)
 			c.draw_circle(p, 11.6, Color("ff3b48"))
 			c.draw_colored_polygon(_ellipse_pts(p + Vector2(0.0, -11.0), 8.0, 3.5, 8), Color("46d84c"))
 			c.draw_circle(p + Vector2(-3.5, -3.0), 3.0, Color(1, 1, 1, 0.65))
 		"bomb":
-			# Bob-Slop (explosive!)
 			c.draw_circle(p, 13.5, ink)
 			c.draw_circle(p, 11.2, Color("262c3e"))
 			c.draw_circle(p + Vector2(0.0, -13.0), 4.5, Color("ff922e"))
@@ -648,7 +660,6 @@ static func draw_item(c: CanvasItem, it: Dictionary, t: float) -> void:
 			c.draw_circle(p + Vector2(-4.0, -2.0), 2.4, Color.WHITE)
 			c.draw_circle(p + Vector2(4.0, -2.0), 2.4, Color.WHITE)
 		"star":
-			# Invincible Starman!
 			var pts := PackedVector2Array()
 			for i in 10:
 				var a := float(i) * TAU / 10.0 - PI * 0.5 + t * 2.4
@@ -657,10 +668,59 @@ static func draw_item(c: CanvasItem, it: Dictionary, t: float) -> void:
 			c.draw_colored_polygon(pts, Color("ffe838"))
 			c.draw_polyline(pts, ink, 2.0)
 		"bat":
-			# Home-Run Bat (instant mega launch!)
 			c.draw_line(p + Vector2(-15.0, 12.0), p + Vector2(15.0, -12.0), ink, 11.0)
 			c.draw_line(p + Vector2(-15.0, 12.0), p + Vector2(15.0, -12.0), Color("ffe066"), 7.0)
 			c.draw_circle(p + Vector2(15.0, -12.0), 5.0, Color.WHITE)
+		"slopball":
+			# Floating Glowing Rainbow SLOP BALL (Final Smash Orb!!)!
+			var rc := Color.from_hsv(fmod(t * 0.8, 1.0), 0.9, 1.0)
+			c.draw_circle(p, 28.0 + sin(t * 8.0) * 3.0, Color(rc.r, rc.g, rc.b, 0.28))
+			c.draw_circle(p, 19.0, ink)
+			c.draw_circle(p, 16.5, rc)
+			c.draw_line(p + Vector2(-16.0, 4.0), p + Vector2(16.0, 4.0), ink, 4.0)
+			c.draw_line(p + Vector2(-5.0, -16.0), p + Vector2(-5.0, 16.0), ink, 6.0)
+			c.draw_arc(p, 19.0, 0.0, TAU, 20, Color.WHITE, 2.2)
+		"capsule":
+			# Poké-Slop Assist Summon Capsule!
+			c.draw_circle(p, 15.0, ink)
+			c.draw_circle(p, 12.6, Color.WHITE)
+			c.draw_arc(p, 9.0, PI, TAU, 12, Color("ff3b48"), 7.5)
+			c.draw_line(p + Vector2(-12.5, 0.0), p + Vector2(12.5, 0.0), ink, 3.0)
+			c.draw_circle(p, 4.2, ink)
+			c.draw_circle(p, 2.4, Color("7ceeff"))
+
+
+static func draw_assist(c: CanvasItem, a: Dictionary, t: float) -> void:
+	var kind: String = str(a["kind"])
+	var pos: Vector2 = a["pos"]
+	var dir: float = float(a.get("dir", 1.0))
+	var col: Color = a.get("col", Color("ffd43b"))
+	var ink := Color("12151f")
+	match kind:
+		"biplane":
+			# Captain Barnaby's WW1 Red Biplane strafing run!
+			c.draw_rect(Rect2(pos + Vector2(-34.0, -10.0), Vector2(68.0, 20.0)), ink, true)
+			c.draw_rect(Rect2(pos + Vector2(-31.0, -7.5), Vector2(62.0, 15.0)), Color("df3630"), true)
+			c.draw_rect(Rect2(pos + Vector2(-8.0, -24.0), Vector2(22.0, 48.0)), Color("f6e4c4"), true)
+			c.draw_circle(pos + Vector2(4.0 * dir, -10.0), 8.0, Color("b8783a")) # Cute beagle pilot!
+			c.draw_line(pos + Vector2(34.0 * dir, -16.0), pos + Vector2(34.0 * dir, 16.0), Color("ffe066"), 4.0)
+		"whale":
+			# Moby Cloud the Giant Sky Whale belly-bouncing across the arena!
+			c.draw_colored_polygon(_ellipse_pts(pos, 72.0, 44.0, 18), ink)
+			c.draw_colored_polygon(_ellipse_pts(pos, 68.0, 40.0, 18), Color("4ea8e8"))
+			c.draw_colored_polygon(_ellipse_pts(pos + Vector2(0.0, 14.0), 54.0, 18.0, 14), Color("e6f4ff"))
+			c.draw_circle(pos + Vector2(32.0 * dir, -8.0), 7.0, Color.WHITE)
+			c.draw_circle(pos + Vector2(34.0 * dir, -8.0), 3.6, ink)
+			c.draw_arc(pos, 74.0, 0.0, TAU, 24, col, 3.0)
+		"kraken":
+			# King Pinch-a-Kraken purple tentacle slam!
+			var sway := sin(t * 9.0) * 18.0
+			for oi in [-42.0, 0.0, 42.0]:
+				var base_p := pos + Vector2(float(oi), 120.0)
+				var top_p := pos + Vector2(float(oi) + sway, -95.0)
+				c.draw_line(base_p, top_p, ink, 26.0)
+				c.draw_line(base_p, top_p, Color("8a34b8"), 20.0)
+				c.draw_circle(top_p, 13.0, Color("ff66a8"))
 
 
 static func draw_projectile(c: CanvasItem, p: Dictionary) -> void:
@@ -687,6 +747,12 @@ static func draw_projectile(c: CanvasItem, p: Dictionary) -> void:
 			c.draw_line(pos + Vector2(0.0, -300.0), pos, Color("64e8ff"), 18.0)
 			c.draw_line(pos + Vector2(0.0, -300.0), pos, Color.WHITE, 7.5)
 			c.draw_circle(pos, r * 1.3, Color(0.45, 0.92, 1.0, 0.65))
+		"final_beam":
+			var dir: Vector2 = p.get("vel", Vector2.RIGHT).normalized()
+			var p1 := pos + dir * 1200.0
+			c.draw_line(pos, p1, Color(col.r, col.g, col.b, 0.42), r * 2.6)
+			c.draw_line(pos, p1, col.lightened(0.25), r * 1.4)
+			c.draw_line(pos, p1, Color.WHITE, r * 0.65)
 		_:
 			c.draw_circle(pos, r + 3.5, Color(col.r, col.g, col.b, 0.38))
 			c.draw_circle(pos, r, col)
@@ -709,7 +775,6 @@ static func draw_vfx(c: CanvasItem, v: Dictionary) -> void:
 				var a := float(i) * TAU / 7.0 + float(v.get("seed", 0.0))
 				c.draw_line(pos + Vector2(cos(a), sin(a)) * (r * 0.32), pos + Vector2(cos(a), sin(a)) * (r * 1.42), Color(1.0, 0.95, 0.72, inv), 3.4 * inv + 0.8)
 		"killspark":
-			# DRAMATIC CRIMSON KILL-LIGHTNING FLASH!!
 			var kr: float = 95.0 * (0.4 + prog * 1.45)
 			c.draw_circle(pos, kr * 0.45, Color(1.0, 0.14, 0.16, inv * 0.55))
 			for i in 8:
@@ -722,7 +787,6 @@ static func draw_vfx(c: CanvasItem, v: Dictionary) -> void:
 				c.draw_line(p1, p2, Color(1.0, 0.18, 0.22, inv), 4.5 * inv + 1.0)
 				c.draw_line(pos, p1, Color(1.0, 1.0, 1.0, inv), 2.5 * inv)
 		"star_ko":
-			# Classic Smash Star-KO spinning off into the sky + twinkle ping!
 			if prog < 0.78:
 				var k := prog / 0.78
 				var sp := pos.lerp(pos + Vector2(0.0, 150.0), k)
@@ -760,9 +824,9 @@ static func draw_vfx(c: CanvasItem, v: Dictionary) -> void:
 			var font := ThemeDB.fallback_font
 			if font != null:
 				var txt: String = str(v.get("txt", ""))
-				var tp := pos + Vector2(0.0, -38.0 * prog)
-				c.draw_string(font, tp + Vector2(2, 2), txt, HORIZONTAL_ALIGNMENT_CENTER, 150.0, 18, Color(0, 0, 0, inv))
-				c.draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_CENTER, 150.0, 18, Color(col.r, col.g, col.b, inv))
+				var tp := pos + Vector2(-85.0, -38.0 * prog)
+				c.draw_string(font, tp + Vector2(2, 2), txt, HORIZONTAL_ALIGNMENT_CENTER, 340.0, 18, Color(0, 0, 0, inv))
+				c.draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_CENTER, 340.0, 18, Color(col.r, col.g, col.b, inv))
 
 
 static func _ellipse_pts(center: Vector2, rx: float, ry: float, segs: int, close: bool = false) -> PackedVector2Array:
