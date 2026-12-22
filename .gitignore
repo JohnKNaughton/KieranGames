@@ -1,2 +1,6 @@
-content.json.bak
 __pycache__/
+.godot/
+*.import
+*.bak
+.DS_Store
+Thumbs.db

@@ -1,6 +1,6 @@
 extends Node
 ## Driven round trip: Goober Lagoon title -> Shard of Eternity -> back to Goober Lagoon title.
-## Run: godot --headless --audio-driver Dummy --path games/goober-lagoon res://scenes/soe_roundtrip_test.tscn
+## Run: godot --headless --audio-driver Dummy --path gooberlagoonwinter2026 res://scenes/soe_roundtrip_test.tscn
 
 var driver := false
 var passes := 0

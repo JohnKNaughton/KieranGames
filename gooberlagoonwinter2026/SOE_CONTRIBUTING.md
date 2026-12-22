@@ -21,12 +21,12 @@ git merge origin/main
 
 To keep merges into `main` completely conflict-free, keep all edits on `TesslerGame` inside Shard of Eternity's files (enforced automatically by `.github/workflows/tessler-branch-guard.yml`):
 
-- `games/goober-lagoon/scenes/shard_of_eternity.tscn` (main scene)
-- `games/goober-lagoon/scenes/soe_*.tscn` (test & shot scenes)
-- `games/goober-lagoon/scripts/soe_*.gd` (all Shard of Eternity GDScript code)
-- `games/goober-lagoon/assets/soe/**` (3D `.glb` models, textures, and `game_meta.json`)
-- `games/goober-lagoon/assets/soe_voices/**` (spoken `.mp3` dialogue & combat clips)
-- `games/goober-lagoon/assets/launcher_previews/shard_1.webp` & `shard_2.webp` (the 2 animated 10-frame 296x166 preview strips on the launcher info card)
+- `gooberlagoonwinter2026/scenes/shard_of_eternity.tscn` (main scene)
+- `gooberlagoonwinter2026/scenes/soe_*.tscn` (test & shot scenes)
+- `gooberlagoonwinter2026/scripts/soe_*.gd` (all Shard of Eternity GDScript code)
+- `gooberlagoonwinter2026/assets/soe/**` (3D `.glb` models, textures, and `game_meta.json`)
+- `gooberlagoonwinter2026/assets/soe_voices/**` (spoken `.mp3` dialogue & combat clips)
+- `gooberlagoonwinter2026/assets/launcher_previews/shard_1.webp` & `shard_2.webp` (the 2 animated 10-frame 296x166 preview strips on the launcher info card)
 
 > **Please do not edit** shared Goober Lagoon, JohnBox, or BIOSLOP files (such as `hud.gd`, `main.gd`, or `project.godot`) on `TesslerGame`—if you ever need a shared launcher change, just ask Kieran!
 
@@ -34,7 +34,7 @@ To keep merges into `main` completely conflict-free, keep all edits on `TesslerG
 
 You can update your game's launcher card **without touching `hud.gd`** by editing:
 
-`games/goober-lagoon/assets/soe/game_meta.json`
+`gooberlagoonwinter2026/assets/soe/game_meta.json`
 
 ```json
 {
@@ -50,21 +50,21 @@ The top-level launcher automatically reads `assets/soe/game_meta.json` and displ
 
 - **Launch the full multi-game suite**:
   ```bash
-  godot --path games/goober-lagoon
+  godot --path gooberlagoonwinter2026
   ```
 - **Launch Shard of Eternity directly**:
   ```bash
-  godot --path games/goober-lagoon res://scenes/shard_of_eternity.tscn
+  godot --path gooberlagoonwinter2026 res://scenes/shard_of_eternity.tscn
   ```
 - **Run the Shard of Eternity automated roundtrip test suite**:
   ```bash
-  godot --headless --audio-driver Dummy --path games/goober-lagoon res://scenes/soe_roundtrip_test.tscn
+  godot --headless --audio-driver Dummy --path gooberlagoonwinter2026 res://scenes/soe_roundtrip_test.tscn
   ```
 
 ## 5. Publishing Your Update
 
 ```bash
-git add games/goober-lagoon/
+git add gooberlagoonwinter2026/
 git commit -m "Shard of Eternity: <summary of your update>"
 git push origin TesslerGame
 ```

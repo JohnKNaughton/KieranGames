@@ -1,6 +1,6 @@
 extends Node
 ## Muted Forward Plus desktop screenshot tour verifying ALL 10 v2 upgrades across the 5 Realms!
-## Run: godot --audio-driver Dummy --path games/goober-lagoon res://scenes/soe_shots.tscn -- --out=<dir>
+## Run: godot --audio-driver Dummy --path gooberlagoonwinter2026 res://scenes/soe_shots.tscn -- --out=<dir>
 
 var _driver := false
 var _out_dir := ""

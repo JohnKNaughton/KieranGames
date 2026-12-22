@@ -5,7 +5,7 @@ Goober Lagoon ("Goober" for short; it was called Zeldo Air Amplifier / ZAA until
 ## Folders and the pipeline
 - `VIBECODINGFRIENDS/GooberLagoon_dev`: the only place agents edit. It is not a git repo.
 - `VIBECODINGFRIENDS/GooberLagoon`: the playtest copy. The Desktop shortcut "Goober Playtest" runs it. Only the lead copies tested builds into it.
-- `KieranGames/games/goober-lagoon`: the git home, on `main`. Never commit `Play.bat` (it contains a local user path), `.godot/` or `*.import`.
+- `KieranGames/gooberlagoonwinter2026`: the git home, on `main`. Never commit `Play.bat` (it contains a local user path), `.godot/` or `*.import`.
 - To ship a build:
   1. Copy dev to a scratch snapshot and rename `config/name` to "... STAGE" so it doesn't touch real saves.
   2. Import, then run the parse check.

@@ -8,7 +8,7 @@ Goober Lagoon itself is built from code (`scripts/`); Shard of Eternity loads it
 
 ## Run it
 1. Install [Godot 4.6](https://godotengine.org/download).
-2. Open `project.godot` in Godot, or run: `godot --path games/goober-lagoon`
+2. Open `project.godot` in Godot, or run: `godot --path gooberlagoonwinter2026`
 
 Keyboard/mouse and PS5/Xbox controllers are supported, including couch co-op for up to 8 players.
 

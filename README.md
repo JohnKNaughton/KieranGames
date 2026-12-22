@@ -1,39 +1,30 @@
-# POLYREME and other games by Kieran
+# KieranGames
 
-Live at https://johnknaughton.github.io/KieranGames/
+A home for games built by Kieran, friends, and family.
 
-All text, links, screenshots and clips live in `content.json`.
+## Projects
 
-To edit with drag and drop: run `python editor.py` in this folder, open
-http://127.0.0.1:8765/?edit, then commit and push to publish.
+### [`gooberlagoonwinter2026/`](gooberlagoonwinter2026/) — Goober Lagoon (and more!)
+Our Winter 2026 holiday collection of vibecoded Godot 4.6 games, all launched from one couch-friendly desktop suite supporting **keyboard/mouse** and **up to 8 PlayStation / Xbox controllers**:
 
-## The Arcade (`games/`)
+- **Goober Lagoon** — A toon-shaded Wind Waker-style sailing & flying adventure across an archipelago of islands conjured by friends and family, complete with Old Rudder the talking boat, a WW1 biplane with Captain Barnaby the beagle copilot, the floating avian sky-island of Cloudperch & zipline, and an orbital X-Wing spacecraft to explore neighboring planets.
+- **Trivia Survival Island** — Work-in-progress Jackbox-style multiplayer party games.
+- **BIOSLOP & Super Slop Bros** — Two full arcade games in one:
+  - **BIOSLOP**: 4-player Metal Slug-style co-op run-and-gun shooter with 10 arenas, Style Rank combos, Weapon Overcharge, vehicles, and bosses.
+  - **Super Slop Bros**: Up to 8-player competitive Super Smash Bros. Melee-inspired platform fighter featuring **240 playable knockoff characters** milling live on an 8-tier stage, 16 stages, wavedashing/parries/L-cancels, Free-For-All, Teams, Boss Raid, and Training Lab.
+- **Shard of Eternity by Lee Tessler** — A grimdark 5-realm 3D action-adventure inspired by *King's Quest: Mask of Eternity* with voiced characters & bosses, side-quest dungeons, puzzles, and custom Blender assets (maintained on the [`TesslerGame`](gooberlagoonwinter2026/SOE_CONTRIBUTING.md) branch).
 
-Quick games made in an afternoon live in `games/`, one folder per game, and
-are listed at https://johnknaughton.github.io/KieranGames/games/
+---
 
-Start a new one:
+## Quick Start
 
-    python new_game.py "Space Goats" --by "Sam, Alex" --tags "action,2-player" --desc "Goats. In space."
+1. Install **[Godot 4.6](https://godotengine.org/download)** (Standard / Forward+).
+2. Launch the full game suite:
+   ```bash
+   godot --path gooberlagoonwinter2026
+   ```
+   Or open `gooberlagoonwinter2026/project.godot` directly in the Godot editor.
 
-That copies `games/_template/` into `games/space-goats/` and adds it to
-`games/games.json`. Build the game in `games/space-goats/index.html` (add any
-other files it needs to that folder), preview with `python editor.py` at
-http://127.0.0.1:8765/games/, then commit and push.
+## Contributing to Shard of Eternity
 
-Each entry in `games/games.json` can have:
-
-| field    | what it does                                                     |
-|----------|------------------------------------------------------------------|
-| `title`  | name on the card                                                 |
-| `folder` | folder inside `games/` (the Play link)                           |
-| `url`    | use instead of `folder` to link a game hosted somewhere else     |
-| `date`   | `YYYY-MM-DD`; newest is shown first                              |
-| `by`     | shown as "made with ..."                                         |
-| `desc`   | one-line description                                             |
-| `tags`   | list of tags; these become the filter chips                      |
-| `thumb`  | screenshot path relative to `games/`, e.g. `space-goats/thumb.png` |
-| `emoji`  | big character on the card when there's no thumbnail              |
-| `hidden` | `true` to keep it off the arcade while it's unfinished           |
-
-`_template/` starts with an underscore so GitHub Pages doesn't publish it.
+See [`gooberlagoonwinter2026/SOE_CONTRIBUTING.md`](gooberlagoonwinter2026/SOE_CONTRIBUTING.md) for the `TesslerGame` branch workflow.

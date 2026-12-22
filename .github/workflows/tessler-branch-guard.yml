@@ -33,13 +33,13 @@ jobs:
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             case "$file" in
-              games/goober-lagoon/scenes/shard_of_eternity.tscn|\
-              games/goober-lagoon/scenes/soe_*.tscn|\
-              games/goober-lagoon/scripts/soe_*.gd|\
-              games/goober-lagoon/assets/soe/*|\
-              games/goober-lagoon/assets/soe_voices/*|\
-              games/goober-lagoon/assets/launcher_previews/shard_*.webp|\
-              games/goober-lagoon/SOE_CONTRIBUTING.md)
+              gooberlagoonwinter2026/scenes/shard_of_eternity.tscn|\
+              gooberlagoonwinter2026/scenes/soe_*.tscn|\
+              gooberlagoonwinter2026/scripts/soe_*.gd|\
+              gooberlagoonwinter2026/assets/soe/*|\
+              gooberlagoonwinter2026/assets/soe_voices/*|\
+              gooberlagoonwinter2026/assets/launcher_previews/shard_*.webp|\
+              gooberlagoonwinter2026/SOE_CONTRIBUTING.md)
                 echo "OK   $file"
                 ;;
               *)
