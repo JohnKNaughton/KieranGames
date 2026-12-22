@@ -624,9 +624,11 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 	if f.state == "shield" and float(f.shield_hp) > 0.0:
 		var sr := lerpf(13.0, 34.0, clampf(float(f.shield_hp) / 100.0, 0.0, 1.0)) * s
 		var is_ps := float(f.shield_age) < 0.095
-		var sc := Color(1.0, 1.0, 1.0, 0.52) if is_ps else Color(pcol.r, pcol.g, pcol.b, 0.32)
+		var is_low := float(f.shield_hp) < 28.0
+		var s_base := Color("ff3b38") if (is_low and int(anim_t * 14.0) % 2 == 0) else pcol
+		var sc := Color(1.0, 1.0, 1.0, 0.52) if is_ps else Color(s_base.r, s_base.g, s_base.b, 0.34)
 		c.draw_circle(pos, sr, sc)
-		c.draw_arc(pos, sr, 0.0, TAU, 24, Color.WHITE if is_ps else Color(pcol.r, pcol.g, pcol.b, 0.94), 3.6 if is_ps else 3.0)
+		c.draw_arc(pos, sr, 0.0, TAU, 24, Color.WHITE if is_ps else Color(s_base.r, s_base.g, s_base.b, 0.94), 3.6 if is_ps else 3.0)
 		c.draw_arc(pos + Vector2(-sr * 0.25, -sr * 0.25), sr * 0.35, -2.5, -0.7, 10, Color(1, 1, 1, 0.72), 2.4)
 
 	if f.state == "dizzy":

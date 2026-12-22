@@ -137,6 +137,8 @@ var hits := 0
 var kills := 0
 var streak := 0              # rapid kill-streak counter (decays after 3.6 s)
 var streak_t := 0.0
+var overcharge_t := 0.0      # golden rapid-fire overdrive on duplicate weapon pickup!
+var rescue_chain := 0        # classic Metal Slug unbroken no-death captive rescue chain!
 var rescues := 0
 var jumps := 0
 var base_max_hp := 5       # max_hp before the "max_hp" mod
@@ -327,8 +329,22 @@ func give_weapon(id: String) -> void:
 		return
 	if not W.is_weapon(id):
 		return
+	var full_ammo := maxi(1, int(round(float(W.get_w(id)["ammo"]) * float(_mod("ammo", 1.0)))))
+	if weapon == id and id != "pistol":
+		# WEAPON OVERCHARGE!! Picking up a duplicate of your held gun grants bonus ammo + 6s golden overdrive!
+		ammo = mini(int(round(float(full_ammo) * 1.8)), ammo + int(round(float(full_ammo) * 0.65)))
+		overcharge_t = 6.0
+		if main != null:
+			if main.has_method("add_style"):
+				main.add_style(10.0)
+			if main.fx != null:
+				if main.fx.has_method("ring"):
+					main.fx.ring(global_position + Vector3(0, 1.0, 0), 0.35, 2.5, 0.30, Color(1.55, 1.38, 0.45, 0.90))
+				main.fx.confetti(global_position + Vector3(0, 1.2, 0), 16)
+				main.fx.text(global_position + Vector3(0, 2.5, 0), "OVERCHARGED!!", Color("ffe855"), 1.15)
+		return
 	weapon = id
-	ammo = maxi(1, int(round(float(W.get_w(id)["ammo"]) * float(_mod("ammo", 1.0)))))
+	ammo = full_ammo
 
 
 func give_bombs(n: int) -> void:
@@ -793,6 +809,8 @@ func bs_hit(dmg: float, at: Vector3, kind: String, from: Node) -> void:
 		main.play_sfx("hurt", global_position)
 		main.shake(0.35)
 		main.hitstop(0.05)
+		if main.has_method("drop_style"):
+			main.drop_style(24.0)
 	if main != null and main.difficulty == "arcade":
 		_down()
 		return
@@ -829,6 +847,8 @@ func _down() -> void:
 	velocity = Vector3(-float(facing) * 3.0, 12.0, 0)
 	weapon = "pistol"
 	ammo = -1
+	overcharge_t = 0.0
+	rescue_chain = 0
 	if main != null:
 		main.play_sfx("death", global_position)
 		if main.fx != null:
@@ -896,6 +916,8 @@ func _physics_process(delta: float) -> void:
 		streak_t = maxf(0.0, streak_t - delta)
 		if streak_t <= 0.0:
 			streak = 0
+	if overcharge_t > 0.0:
+		overcharge_t = maxf(0.0, overcharge_t - delta)
 	if in_vehicle != null:
 		if not is_instance_valid(in_vehicle):
 			in_vehicle = null
@@ -1337,10 +1359,14 @@ func _parry_bullet() -> bool:
 		_fire_cd = 0.10
 		_shoot_t = 0.24
 		main.add_score(slot, 150, bp + Vector3(0, 0.6, 0))
+		if main.has_method("add_style"):
+			main.add_style(14.0)
 		main.play_sfx("hit", bp)
 		main.hitstop(0.055)
 		main.shake(0.18)
 		if main.fx != null:
+			if main.fx.has_method("ring"):
+				main.fx.ring(bp, 0.25, 2.1, 0.26, Color(1.55, 1.42, 0.55, 0.90))
 			main.fx.spark(bp, Color("ffe855"))
 			main.fx.confetti(bp, 8)
 			main.fx.text(bp + Vector3(0, 1.0, 0), "PARRY!", Color("ffe855"), 1.05)
@@ -1362,8 +1388,12 @@ func _check_buddy_revive() -> void:
 			q._down_t = 0.08
 			rescues += 1
 			main.add_score(slot, 200, global_position + Vector3(0, 2.0, 0))
+			if main.has_method("add_style"):
+				main.add_style(12.0)
 			main.play_sfx("pickup", global_position)
 			if main.fx != null:
+				if main.fx.has_method("ring"):
+					main.fx.ring(global_position + Vector3(0, 1.0, 0), 0.3, 2.0, 0.28, Color(0.55, 1.45, 0.72, 0.85))
 				main.fx.confetti(global_position + Vector3(0, 1.2, 0), 12)
 				main.fx.text(global_position + Vector3(0, 2.4, 0), "GOTCHA! +200", Color("7dff8a"), 1.05)
 
@@ -1380,6 +1410,8 @@ func _melee(tgt: Node) -> void:
 	if main != null and main.has_method("after_hit"):
 		main.after_hit(tgt, al == null or bool(al), self, "melee", mdmg, at, false)
 	if main != null:
+		if main.has_method("add_style"):
+			main.add_style(5.0)
 		main.play_sfx("hit", at)
 		main.hitstop(0.06)
 		main.shake(0.2)
@@ -1418,7 +1450,9 @@ func on_kill_streak(at: Vector3) -> void:
 
 func _shoot() -> void:
 	var w: Dictionary = W.get_w(weapon)
-	_fire_cd = float(w["rate"]) / maxf(0.1, float(_mod("fire_rate", 1.0)))
+	var oc_rate := 1.30 if (overcharge_t > 0.0 and weapon != "pistol") else 1.0
+	var oc_dmg := 1.20 if (overcharge_t > 0.0 and weapon != "pistol") else 1.0
+	_fire_cd = float(w["rate"]) / maxf(0.1, float(_mod("fire_rate", 1.0)) * oc_rate)
 	_shoot_t = 0.22
 	shots_fired += 1
 	shots += 1
@@ -1435,10 +1469,10 @@ func _shoot() -> void:
 		var vel := dir * spd
 		if weapon == "flame":
 			vel += Vector3(velocity.x * 0.5, 0, 0)
-		main.bullets.spawn(mp, vel, String(w["bullet"]), 0, self, float(w["dmg"]))
+		main.bullets.spawn(mp, vel, String(w["bullet"]), 0, self, float(w["dmg"]) * oc_dmg)
 	_hook("shot", {"weapon": weapon, "dir": aim, "pos": mp, "count": n})
 	if main.fx != null:
-		main.fx.muzzle(mp, Vector3(aim.x, aim.y, 0), w["color"])
+		main.fx.muzzle(mp, Vector3(aim.x, aim.y, 0), Color("ffe866") if oc_rate > 1.0 else w["color"])
 		if weapon != "flame" and weapon != "laser":
 			var ej := Vector3(-facing * _rng.randf_range(2.2, 4.2), _rng.randf_range(3.5, 5.8), _rng.randf_range(-0.5, 0.5))
 			var ccol := Color("ff4f4f") if weapon == "spread" else Color("f5cc58")

@@ -229,7 +229,7 @@ func bs_hit(dmg: float, at: Vector3, hit_kind: String, from: Node) -> void:
 		_assist_slots[_slot_of(from)] = t
 	hp -= dmg
 	_hit_flash(0.09)
-	_wob = 1.0
+	_wob = 1.25
 	var push := 1.0 if at.x < global_position.x else -1.0
 	if not bool(spec.get("heavy", false)) and anchor != "hang" and ai != "turret":
 		_kb = push * (2.5 if dmg < 3.0 else 5.0)
@@ -349,6 +349,8 @@ func _pop_fx(c: Vector3) -> void:
 		var fx = main.get("fx")
 		if fx and fx.has_method("goo"):
 			fx.goo(c, 18 if big else 11, col)
+			if fx.has_method("ring") and (big or elite):
+				fx.ring(c, 0.35, 2.5 if big else 1.85, 0.28, Color(1.45, 1.25, 0.42, 0.85) if elite else Color(0.65, 1.45, 0.45, 0.78))
 			if fx.has_method("confetti"):
 				fx.confetti(c, 22 if big else 12)
 			if big and main.has_method("shake"):

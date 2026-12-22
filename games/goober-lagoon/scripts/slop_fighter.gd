@@ -24,6 +24,9 @@ var falls: int = 0
 var dmg_dealt: float = 0.0
 var spikes_landed: int = 0
 var parries_landed: int = 0
+var techs_landed: int = 0
+var lcancels_landed: int = 0
+var wavedashes_landed: int = 0
 var max_combo: int = 0
 var last_hit_by: int = -1
 var last_hit_t: float = 0.0
@@ -32,6 +35,7 @@ var active_combo_n: int = 0    # Attacker's live combo HUD display
 var active_combo_dmg: float = 0.0
 var active_combo_t: float = 0.0
 var stale_q: Array = []        # 6-move stale-move queue (rewards creative combos!)
+var last_move_info: Dictionary = {} # Live frame data for Training Lab!
 
 # Physics & kinematics
 var pos: Vector2 = Vector2.ZERO
@@ -45,9 +49,14 @@ var max_jumps: int = 2
 var fast_falling: bool = false
 var scale_vis: float = 1.0
 var dash_t: float = 0.0        # Initial dash-dance burst window
+var wavedash_t: float = 0.0    # Low-friction Melee wavedash/waveland slide window
 var wall_side: float = 0.0     # Stage wall-jump normal (+1 kicks right, -1 kicks left)
 var wall_coyote: float = 0.0
 var wall_jumped: bool = false
+var in_meteor_hitstun: bool = false
+var meteor_cancel_t: float = 0.0
+var squat_wavedash: bool = false
+var squat_wd_dir: Vector2 = Vector2.ZERO
 # 6-frame (0.10s) Action Input Buffer!
 var buf_act: String = ""
 var buf_t: float = 0.0
@@ -165,6 +174,9 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 	dmg_dealt = 0.0
 	spikes_landed = 0
 	parries_landed = 0
+	techs_landed = 0
+	lcancels_landed = 0
+	wavedashes_landed = 0
 	max_combo = 0
 	last_hit_by = -1
 	last_hit_t = 0.0
@@ -173,7 +185,13 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 	active_combo_dmg = 0.0
 	active_combo_t = 0.0
 	stale_q.clear()
+	last_move_info = {}
 	dash_t = 0.0
+	wavedash_t = 0.0
+	in_meteor_hitstun = false
+	meteor_cancel_t = 0.0
+	squat_wavedash = false
+	squat_wd_dir = Vector2.ZERO
 	wall_coyote = 0.0
 	wall_jumped = false
 	ledge_grabs = 0
@@ -256,6 +274,11 @@ func respawn(spawn_pos: Vector2) -> void:
 	last_hit_by = -1
 	combo_victim_hits = 0
 	dash_t = 0.0
+	wavedash_t = 0.0
+	in_meteor_hitstun = false
+	meteor_cancel_t = 0.0
+	squat_wavedash = false
+	squat_wd_dir = Vector2.ZERO
 	wall_coyote = 0.0
 	wall_jumped = false
 	ledge_grabs = 0
@@ -316,6 +339,8 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 		taunt_t = maxf(0.0, taunt_t - dt)
 	if dash_t > 0.0:
 		dash_t = maxf(0.0, dash_t - dt)
+	if wavedash_t > 0.0:
+		wavedash_t = maxf(0.0, wavedash_t - dt)
 	if wall_coyote > 0.0:
 		wall_coyote = maxf(0.0, wall_coyote - dt)
 	if buf_t > 0.0:
@@ -431,12 +456,32 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 		buf_act = ""
 		buf_t = 0.0
 
-	# Jumpsquat short-hop vs full-hop window
+	# Jumpsquat short-hop vs full-hop window (plus Melee Frame-1 Wavedash air-dodge!)
 	if squat_t > 0.0:
 		squat_t -= dt
 		if not jump_h:
 			squat_hold = false
+		if shd_p and not squat_wavedash:
+			var wd_v := Vector2(mx, my)
+			if wd_v.y <= 0.05:
+				wd_v.y = 0.55 # Gentle downward angle when pressing side + shield out of jumpsquat!
+			if wd_v.length() > 0.15:
+				squat_wavedash = true
+				squat_wd_dir = wd_v.normalized()
 		if squat_t <= 0.0:
+			if squat_wavedash:
+				squat_wavedash = false
+				pos.y -= 3.0
+				on_ground = false
+				on_soft_plat = false
+				fast_falling = false
+				state = "dodge"
+				dodge_t = 0.16
+				invuln = maxf(invuln, 0.08)
+				dodge_vel = Vector2(squat_wd_dir.x * 540.0, maxf(180.0, squat_wd_dir.y * 460.0))
+				vel = dodge_vel
+				_sfx(ctx, "dodge", -9.0, 1.25)
+				return
 			var jmul := 1.0 if squat_hold else 0.72
 			vel.y = -jump_v * jmul
 			vel.x = lerpf(vel.x, mx * air_spd, 0.45)
@@ -449,9 +494,10 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 			_vfx(ctx, "smoke", pos + Vector2(0.0, 20.0), 0.22, Color.WHITE, 11.0)
 		return
 
-	# Brief aerial landing lag (halved / cleared by L-Cancel!)
+	# Brief aerial landing lag (halved / cleared by L-Cancel; still conserves wavedash glide!)
 	if landing_lag_t > 0.0:
-		vel.x = move_toward(vel.x, 0.0, 1600.0 * dt)
+		var ll_fric := 680.0 if wavedash_t > 0.0 else 1600.0
+		vel.x = move_toward(vel.x, 0.0, ll_fric * dt)
 		var stage_ll: Dictionary = ctx["stage"]
 		var prev_ll := pos
 		pos += vel * dt
@@ -467,6 +513,31 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 				shield_hp = 55.0
 		"hitstun":
 			hitstun_t -= dt
+			if in_meteor_hitstun:
+				meteor_cancel_t += dt
+				# MELEE METEOR CANCEL!! After 8 frames (0.13s) of spike hitstun, Jump or Up-B cancels plummet!
+				if meteor_cancel_t >= 0.13 and not on_ground and vel.y > 180.0:
+					if jump_p and jumps_left > 0:
+						in_meteor_hitstun = false
+						hitstun_t = 0.0
+						combo_victim_hits = 0
+						jumps_left -= 1
+						fast_falling = false
+						vel = Vector2(mx * air_spd * 0.85, -jump_v * 0.94)
+						state = "air"
+						_sfx(ctx, "tech", -3.0, 1.18)
+						_crowd(ctx, "gasp")
+						_vfx(ctx, "ring", pos, 0.30, Color("72f2ff"), 38.0)
+						_vfx(ctx, "text", pos + Vector2(-62.0, -34.0), 0.68, Color("72f2ff"), 16.0, Vector2.UP, "METEOR CANCEL!")
+						return
+					elif spc_p and my < -0.40 and special_cd <= 0.0:
+						in_meteor_hitstun = false
+						hitstun_t = 0.0
+						combo_victim_hits = 0
+						_start_special(mx, -1.0, ctx)
+						_crowd(ctx, "gasp")
+						_vfx(ctx, "text", pos + Vector2(-62.0, -34.0), 0.68, Color("72f2ff"), 16.0, Vector2.UP, "METEOR CANCEL!")
+						return
 			var h_spd := vel.length()
 			if h_spd > 340.0:
 				smoke_cd -= dt
@@ -476,6 +547,7 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 					_vfx(ctx, "smoke", pos, 0.36, sm_col, 18.0 if h_spd > 640.0 else 12.0)
 			if hitstun_t <= 0.0:
 				combo_victim_hits = 0
+				in_meteor_hitstun = false
 				state = "idle" if on_ground else "air"
 		"ledge":
 			vel = Vector2.ZERO
@@ -634,10 +706,10 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 					state = "air"
 				elif my > 0.62:
 					state = "crouch"
-					vel.x = move_toward(vel.x, 0.0, 1800.0 * dt)
+					vel.x = move_toward(vel.x, 0.0, (680.0 if wavedash_t > 0.0 else 1800.0) * dt)
 				else:
 					var st_m := STAGES.stadium_mode(ctx["stage"], float(ctx["time"]), bool(ctx.get("hazards", true)))
-					var ice_k := 0.26 if st_m == "ice" else 1.0
+					var ice_k := 0.26 if st_m == "ice" else (0.34 if wavedash_t > 0.0 else 1.0)
 					if absf(mx) > 0.16:
 						var new_f := 1.0 if mx > 0.0 else -1.0
 						if state == "idle" or (dash_t > 0.0 and new_f != facing):
@@ -811,13 +883,16 @@ func _resolve_stage_collisions(prev_pos: Vector2, stage: Dictionary, stage_t: fl
 					if tech_buf_t > 0.0:
 						tech_buf_t = 0.0
 						hitstun_t = 0.0
+						in_meteor_hitstun = false
 						combo_victim_hits = 0
+						techs_landed += 1
 						invuln = maxf(invuln, 0.24)
 						wall_jumped = false
 						state = "air"
 						facing = hit_w_norm
 						if jump_h or my < -0.45:
 							vel = Vector2(hit_w_norm * 240.0, -jump_v * 0.96)
+							_crowd(ctx, "cheer")
 							_vfx(ctx, "text", pos + Vector2(-58.0, -34.0), 0.65, Color("72f2ff"), 16.0, Vector2.UP, "WALL TECH JUMP!")
 						else:
 							vel = Vector2(hit_w_norm * 85.0, -140.0)
@@ -872,8 +947,18 @@ func _resolve_stage_collisions(prev_pos: Vector2, stage: Dictionary, stage_t: fl
 					_sfx(ctx, "grab", -7.0, 1.25)
 					break
 
-	if was_ground and not on_ground and state in ["idle", "run", "crouch"]:
-		state = "air"
+	if was_ground and not on_ground:
+		if landing_lag_t > 0.0 or (state == "attack" and move_t > move_end and move_name != "up_b"):
+			# MELEE EDGE-CANCEL!! Sliding off a platform/ledge clears landing & attack endlag!
+			landing_lag_t = 0.0
+			hitbox_active = false
+			armored = false
+			state = "air"
+			_sfx(ctx, "lcancel", -7.0, 1.25)
+			_vfx(ctx, "ring", pos + Vector2(0.0, 16.0), 0.20, Color("84f4ff"), 22.0)
+			_vfx(ctx, "text", pos + Vector2(-50.0, -32.0), 0.52, Color("84f4ff"), 14.0, Vector2.UP, "EDGE CANCEL!")
+		elif state in ["idle", "run", "crouch"]:
+			state = "air"
 
 
 func _on_land(soft: bool, mx: float, ctx: Dictionary) -> void:
@@ -902,7 +987,9 @@ func _on_land(soft: bool, mx: float, ctx: Dictionary) -> void:
 		if tech_buf_t > 0.0:
 			tech_buf_t = 0.0
 			hitstun_t = 0.0
+			in_meteor_hitstun = false
 			combo_victim_hits = 0
+			techs_landed += 1
 			invuln = maxf(invuln, 0.24)
 			vel.y = 0.0
 			if absf(mx) > 0.35:
@@ -924,24 +1011,38 @@ func _on_land(soft: bool, mx: float, ctx: Dictionary) -> void:
 		return
 	vel.y = 0.0
 	if state == "dodge":
-		# MELEE WAVEDASH!!
-		vel.x = dodge_vel.x * 1.15
+		# TRUE MELEE WAVEDASH & PLATFORM WAVELAND!!
+		var wd_vx := dodge_vel.x * 1.42
+		vel.x = wd_vx
 		dodge_t = 0.0
 		state = "idle"
-		_vfx(ctx, "smoke", pos + Vector2(0.0, 20.0), 0.2, Color("b8f0ff"), 15.0)
+		if absf(wd_vx) > 95.0:
+			wavedash_t = 0.16
+			landing_lag_t = 0.06
+			wavedashes_landed += 1
+			_sfx(ctx, "wavedash", -5.5, 1.06 if soft else 0.96)
+			_vfx(ctx, "smoke", pos + Vector2(-signf(wd_vx) * 8.0, 20.0), 0.24, Color("a8f0ff"), 16.0)
+			_vfx(ctx, "ring", pos + Vector2(0.0, 18.0), 0.18, Color("84f4ff"), 20.0)
+			if soft:
+				_vfx(ctx, "text", pos + Vector2(-46.0, -30.0), 0.48, Color("84f4ff"), 13.0, Vector2.UP, "WAVELAND!")
+			elif absf(wd_vx) > 360.0:
+				_vfx(ctx, "text", pos + Vector2(-48.0, -30.0), 0.45, Color("a8f0ff"), 12.0, Vector2.UP, "WAVEDASH!")
+		else:
+			_vfx(ctx, "smoke", pos + Vector2(0.0, 20.0), 0.2, Color("b8f0ff"), 14.0)
 	elif state == "attack" and move_name.begins_with("air_"):
 		hitbox_active = false
 		armored = false
 		state = "idle"
 		if lcancel_buf_t > 0.0:
-			# MELEE L-CANCEL!! Zero landing lag + crisp white flash!
+			# MELEE L-CANCEL!! Zero landing lag + crisp white flash + audio tick!
 			lcancel_buf_t = 0.0
 			landing_lag_t = 0.0
+			lcancels_landed += 1
 			hit_flash = 0.08
-			_sfx(ctx, "tech", -8.0, 1.35)
+			_sfx(ctx, "lcancel", -5.5, 1.1)
 			_vfx(ctx, "ring", pos + Vector2(0.0, 18.0), 0.18, Color.WHITE, 24.0)
 		else:
-			landing_lag_t = 0.08
+			landing_lag_t = 0.085
 			if was_air:
 				_vfx(ctx, "smoke", pos + Vector2(0.0, 20.0), 0.16, Color.WHITE, 10.0)
 	elif state == "freefall":
@@ -994,10 +1095,11 @@ func _check_blast_zones(stage: Dictionary, ctx: Dictionary) -> void:
 # ========================== ATTACKS & SPECIALS ==========================
 
 func _start_normal_attack(mx: float, my: float, ctx: Dictionary) -> void:
+	var is_pivot := dash_t > 0.0 and absf(mx) > 0.25 and signf(mx) != facing
 	if absf(mx) > 0.25:
 		facing = 1.0 if mx > 0.0 else -1.0
-	# Sliding Dash Attack when sprinting fast!
-	if state == "run" and absf(vel.x) > run_spd * 0.72 and absf(my) < 0.45 and held_item != "bat":
+	# Sliding Dash Attack when sprinting fast forward (pivoting cancels into crisp F-Tilt/F-Smash!)
+	if not is_pivot and state == "run" and absf(vel.x) > run_spd * 0.72 and absf(my) < 0.45 and held_item != "bat":
 		vel.x = facing * (run_spd * 1.15)
 		_begin_move("dash_atk", "fwd", 0.32, 0.05, 0.19, 9.5, 200.0, 0.96, 46.0, Vector2(30.0 * facing, 2.0), 34.0, false, false, false)
 		_sfx(ctx, "dodge", -9.0, 1.15)
@@ -1027,6 +1129,9 @@ func _start_normal_attack(mx: float, my: float, ctx: Dictionary) -> void:
 		_begin_move("utilt", "up", 0.26, 0.05, 0.16, 8.0, 195.0, 0.92, 82.0, Vector2(10.0 * facing, -30.0), rng_reach, false, false, false)
 	elif my > 0.35:
 		_begin_move("dtilt", "down", 0.24, 0.05, 0.15, 7.5, 165.0, 0.85, 34.0, Vector2(26.0 * facing, 14.0), rng_reach * 0.92, false, false, false)
+	elif absf(mx) > 0.22:
+		# Crisp Forward-Tilt (spacers & Pivot F-Tilt!)
+		_begin_move("ftilt", "fwd", 0.25, 0.05, 0.15, 9.0, 185.0, 0.90, 38.0, Vector2(34.0 * facing, 0.0), rng_reach * 1.05, false, is_pivot, false)
 	else:
 		# 3-Hit Jab Combo!
 		jab_step = (jab_step % 3) + 1
@@ -1130,11 +1235,14 @@ func _start_grab(ctx: Dictionary) -> void:
 		return
 	if _try_catch_item(ctx):
 		return
+	var is_dash_grab := (state == "run" and absf(vel.x) > run_spd * 0.68)
 	state = "grab"
-	grab_t = 0.24
+	grab_t = 0.28 if is_dash_grab else 0.24
+	if is_dash_grab:
+		vel.x = facing * run_spd * 1.08
 	grab_victim = null
 	_sfx(ctx, "dodge", -10.0, 1.4)
-	var reach := 64.0 if str(data.get("name", "")).begins_with("Marf") else 48.0
+	var reach := (64.0 if str(data.get("name", "")).begins_with("Marf") else 48.0) + (12.0 if is_dash_grab else 0.0)
 	var gpos := pos + Vector2(facing * (reach * 0.55), 0.0)
 	var team_mode: bool = bool(ctx.get("team_mode", false))
 	for other in ctx["fighters"]:
@@ -1435,6 +1543,18 @@ func _begin_move(mname: String, mdir: String, dur: float, st: float, en: float, 
 	hitbox_suplex = false
 	hitbox_active = false
 	move_hit_ids.clear()
+	var st_f := maxi(1, int(round(st * 60.0)))
+	var en_f := maxi(st_f, int(round(en * 60.0)))
+	var tot_f := maxi(en_f, int(round(dur * 60.0)))
+	last_move_info = {
+		"name": mname.to_upper(),
+		"startup": st_f,
+		"active": maxi(1, en_f - st_f + 1),
+		"endlag": maxi(0, tot_f - en_f),
+		"total": tot_f,
+		"dmg": move_dmg * _stale_mult(mname),
+		"stale": _stale_mult(mname),
+	}
 
 
 func _stale_mult(mname: String) -> float:
@@ -1560,6 +1680,7 @@ func _check_melee_hits(ctx: Dictionary) -> void:
 				hitstop_t = maxf(hitstop_t, 0.09)
 				other.hitstop_t = maxf(other.hitstop_t, 0.09)
 				_sfx(ctx, "parry", -2.5, 1.15)
+				_crowd(ctx, "gasp")
 				_vfx(ctx, "ring", mid, 0.26, Color.WHITE, 44.0)
 				_vfx(ctx, "hit", mid, 0.24, Color("ffe866"), 36.0)
 				_vfx(ctx, "text", mid + Vector2(-42.0, -34.0), 0.55, Color.WHITE, 16.0, Vector2.UP, "CLANK!")
@@ -1585,6 +1706,7 @@ func _check_melee_hits(ctx: Dictionary) -> void:
 					sw = false
 					is_elec = false
 				else:
+					_crowd(ctx, "cheer")
 					_vfx(ctx, "text", other.pos + Vector2(-42.0, -40.0), 0.65, Color("64e8ff"), 18.0, Vector2.UP, "KNEE!!")
 			elif arch == "swordie" and dist > hitbox_rad * 0.65:
 				d_final *= 1.28
@@ -1615,7 +1737,8 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 		attacker.apply_hit(self, clampf(dmg * 1.4, 12.0, 26.0), 255.0, 1.25, 42.0, facing, false, true, ctx)
 		return
 
-	# Shield Block + POWERSHIELD PARRY (first 0.085s)!
+	# Shield Block + POWERSHIELD PARRY (first 0.095s) + MELEE SHIELD-POKE (< 28% HP)!
+	var shield_poked := false
 	if state == "shield" and shield_hp > 0.0:
 		if shield_age <= 0.095:
 			# PERFECT POWERSHIELD PARRY!! Zero shield drain + crisp clang!
@@ -1625,17 +1748,24 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 			if attacker != null:
 				attacker.hitstop_t = maxf(attacker.hitstop_t, 0.14)
 			_sfx(ctx, "parry", -2.0, 1.0)
+			_crowd(ctx, "gasp")
 			_vfx(ctx, "ring", pos, 0.28, Color.WHITE, 42.0)
 			_vfx(ctx, "text", pos + Vector2(-50.0, -36.0), 0.6, Color("ffe866"), 16.0, Vector2.UP, "PARRY!")
 			return
-		shield_hp -= (dmg * 2.4 + 6.0) * shield_mul
-		vel.x += dir_x * (120.0 + dmg * 8.0)
-		hitstop_t = 0.055
-		_sfx(ctx, "shield_hit", -5.0, 1.0)
-		_vfx(ctx, "ring", pos, 0.18, Color("84d8ff"), 32.0)
-		if shield_hp <= 0.0:
-			_trigger_shield_break(ctx)
-		return
+		elif shield_hp < 28.0 and (sweet or dmg >= 11.0):
+			# SHIELD POKE!! Tiny worn-down shield fails to protect extremities!
+			shield_poked = true
+			_crowd(ctx, "gasp")
+			_vfx(ctx, "text", pos + Vector2(-52.0, -40.0), 0.68, Color("ff7855"), 15.0, Vector2.UP, "SHIELD POKE!")
+		else:
+			shield_hp -= (dmg * 2.4 + 6.0) * shield_mul
+			vel.x += dir_x * (120.0 + dmg * 8.0)
+			hitstop_t = 0.055
+			_sfx(ctx, "shield_hit", -5.0, 1.0)
+			_vfx(ctx, "ring", pos, 0.18, Color("84d8ff"), 32.0)
+			if shield_hp <= 0.0:
+				_trigger_shield_break(ctx)
+			return
 
 	if armored and dmg < 18.0 and not homerun:
 		percent = minf(999.0, percent + dmg)
@@ -1662,6 +1792,8 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 			attacker.active_combo_dmg = dmg
 	if combo_victim_hits >= 3:
 		_vfx(ctx, "text", pos + Vector2(-55.0, -48.0), 0.72, Color("ffe855"), 16.0, Vector2.UP, "%d HIT COMBO!" % combo_victim_hits)
+		if combo_victim_hits >= 4:
+			_crowd(ctx, "cheer")
 
 	percent = minf(999.0, percent + dmg)
 	ledge_grabs = 0
@@ -1693,10 +1825,18 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 			ko_timer = 1.15
 			return
 
+	var crouch_canceled := (on_ground and state == "crouch" and percent < 75.0 and not meteor and not homerun)
 	var rage_k := 1.0 + clampf((attacker.percent - 100.0) / 50.0, 0.0, 1.0) * 0.12 if (attacker != null and attacker.percent >= 100.0) else 1.0
 	var kb_pct := 28.0 if rule_mode == "stamina" else percent
 	var kb_raw := (((kb_pct + dmg) * (dmg + 4.0) / 14.5) + 1.4) * (200.0 / (weight + 100.0)) * kbg * rage_k + bkb
 	var kb_speed := clampf(kb_raw * 1.38, 120.0, 1520.0)
+	if shield_poked:
+		kb_speed *= 0.85
+	if crouch_canceled:
+		# MELEE CROUCH-CANCELING!! Cuts knockback & hitstun for instant counter-punish!
+		kb_speed *= 0.62
+		_vfx(ctx, "smoke", pos + Vector2(0.0, 20.0), 0.22, Color("a8f0ff"), 14.0)
+		_vfx(ctx, "text", pos + Vector2(-28.0, -34.0), 0.45, Color("7ceeff"), 14.0, Vector2.UP, "CC!")
 	if ctx.has("last_launch"):
 		ctx["last_launch"] = kb_speed
 		ctx["last_combo"] = combo_victim_hits
@@ -1709,6 +1849,11 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 		vy = absf(sin(deg_to_rad(78.0)) * kb_speed)
 
 	vel = Vector2(vx, vy)
+	if ctx.has("last_launch_v"):
+		ctx["last_launch_v"] = vel
+		ctx["last_launch_p"] = pos
+	in_meteor_hitstun = meteor
+	meteor_cancel_t = 0.0
 	on_ground = false
 	on_soft_plat = false
 	fast_falling = false
@@ -1729,6 +1874,7 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 22.0)
 		_vfx(ctx, "killspark", pos, 0.42, Color("64e8ff") if elec else Color("ff2430"), 85.0)
 		_sfx(ctx, "homerun" if homerun else "killspark", -1.0, 1.0)
+		_crowd(ctx, "cheer")
 		if homerun:
 			_vfx(ctx, "text", pos + Vector2(-60.0, -40.0), 0.85, Color("ffe855"), 18.0, Vector2.UP, "HOME RUN!!")
 	elif elec:
@@ -1739,6 +1885,7 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 12.0)
 	elif meteor:
 		_sfx(ctx, "hit_spike", -2.5, 1.0)
+		_crowd(ctx, "cheer")
 		_vfx(ctx, "hit", pos, 0.34, Color("ff6622"), 42.0)
 		_vfx(ctx, "text", pos + Vector2(-42.0, -30.0), 0.60, Color("ff8833"), 16.0, Vector2.UP, "SPIKE!")
 		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 13.0)
@@ -1757,7 +1904,7 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 	hitstop_t = freeze
 	if attacker != null:
 		attacker.hitstop_t = maxf(attacker.hitstop_t, freeze * 0.78)
-	hitstun_t = clampf(kb_speed * 0.00072, 0.14, 0.92)
+	hitstun_t = clampf(kb_speed * 0.00072 * (0.55 if crouch_canceled else 1.0), 0.10, 0.92)
 	hit_flash = 0.14
 	state = "hitstun"
 
@@ -1769,9 +1916,17 @@ func _trigger_shield_break(ctx: Dictionary) -> void:
 	vel = Vector2(0.0, -480.0)
 	on_ground = false
 	_sfx(ctx, "shield_break", -2.0, 1.0)
+	_crowd(ctx, "gasp")
 	_vfx(ctx, "hit", pos, 0.42, Color("72e8ff"), 48.0)
 	_vfx(ctx, "text", pos + Vector2(-58.0, -34.0), 0.9, Color("ff5c5c"), 16.0, Vector2.UP, "SHIELD BREAK!")
 	ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 12.0)
+
+
+func _crowd(ctx: Dictionary, kind: String) -> void:
+	if float(ctx.get("crowd_cd", 0.0)) > 0.0:
+		return
+	ctx["crowd_cd"] = 2.6
+	_sfx(ctx, "crowd_cheer" if kind == "cheer" else "crowd_gasp", -5.5, randf_range(0.95, 1.06))
 
 
 func _spawn_proj(ctx: Dictionary, kind: String, p_pos: Vector2, p_vel: Vector2, dmg: float, bkb: float, kbg: float, ang: float, rad: float, life: float, col: Color) -> void:
@@ -1814,7 +1969,11 @@ func compute_ai_input(dt: float, ctx: Dictionary) -> Dictionary:
 	var main_r: Rect2 = stage["solids"][0]
 	var aggro := lerpf(0.28, 0.96, float(cpu_level - 1) / 8.0)
 
-	# Smart Melee Tech attempt at high CPU levels!
+	# Smart Melee Tech & Meteor Cancel at high CPU levels!
+	if state == "hitstun" and in_meteor_hitstun and meteor_cancel_t >= 0.15 and jumps_left > 0 and randf() < aggro * 0.18:
+		out["jump_p"] = true
+		out["jump_h"] = true
+		return out
 	if state == "hitstun" and vel.y > 220.0 and pos.y > main_r.position.y - 60.0 and randf() < aggro * 0.14:
 		out["shd_p"] = true
 		out["mx"] = -1.0 if pos.x > 0.0 else 1.0

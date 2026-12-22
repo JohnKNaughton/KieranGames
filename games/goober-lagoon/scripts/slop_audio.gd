@@ -80,6 +80,10 @@ func _build_sfx_bank() -> void:
 	_sfx_bank["homerun"] = _synth_homerun()
 	_sfx_bank["parry"] = _synth_chord([1174.66, 1760.0, 2349.32], 0.16, 0.62)
 	_sfx_bank["tech"] = _synth_tone(0.12, 680.0, 1440.0, 0.48, "tri")
+	_sfx_bank["wavedash"] = _synth_wavedash()
+	_sfx_bank["lcancel"] = _synth_tone(0.075, 1680.0, 2240.0, 0.36, "tri")
+	_sfx_bank["crowd_cheer"] = _synth_crowd(0.95, true)
+	_sfx_bank["crowd_gasp"] = _synth_crowd(0.46, false)
 	_sfx_bank["star_ko"] = _synth_star_ko()
 	_sfx_bank["item_get"] = _synth_chord([659.25, 880.0, 1318.5], 0.18, 0.52)
 	_sfx_bank["heal"] = _synth_chord([523.25, 659.25, 783.99, 1046.5], 0.25, 0.5)
@@ -255,6 +259,52 @@ static func _synth_whoosh(dur: float) -> AudioStreamWAV:
 		var env := sin(k * PI) * 0.42
 		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.25)
 		buf[i] = lp * env
+	return _pack_wav(buf)
+
+
+static func _synth_wavedash() -> AudioStreamWAV:
+	# Iconic crisp Melee wavedash friction skid + airy snap!
+	var n := int(0.14 * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 200111
+	var lp := 0.0
+	var hp := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		var t := float(i) / float(RATE)
+		var env := minf(1.0, k * 28.0) * pow(1.0 - k, 1.7)
+		var raw := rng.randf_range(-1.0, 1.0)
+		lp = lerpf(lp, raw, 0.38)
+		hp = raw - lp
+		var snap := sin(t * TAU * lerpf(1350.0, 480.0, k)) * (1.0 - minf(1.0, k * 5.0)) * 0.28
+		buf[i] = clampf((hp * 0.52 + lp * 0.18 + snap) * env * 0.56, -1.0, 1.0)
+	return _pack_wav(buf)
+
+
+static func _synth_crowd(dur: float, cheer: bool) -> AudioStreamWAV:
+	# Exciting Melee arena crowd roar ("YEEEAH!") or dramatic gasp ("OHHH!")
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8081 if cheer else 8082
+	var lp1 := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		var t := float(i) / float(RATE)
+		var atk := minf(1.0, k * (4.5 if cheer else 9.0))
+		var rel := pow(1.0 - k, 1.15 if cheer else 1.65)
+		var env := atk * rel
+		var raw := rng.randf_range(-1.0, 1.0)
+		lp1 = lerpf(lp1, raw, 0.14 if cheer else 0.09)
+		lp2 = lerpf(lp2, lp1, 0.22)
+		var band := lp1 - lp2 * 0.55
+		var form_f := lerpf(320.0, 560.0, k) if cheer else lerpf(420.0, 260.0, k)
+		var voices := (sin(t * TAU * form_f) * 0.16 + sin(t * TAU * form_f * 1.498) * 0.12 + sin(t * TAU * form_f * 1.26) * 0.08) * (0.65 + 0.35 * sin(t * 26.0))
+		buf[i] = clampf((band * 1.45 + voices) * env * (0.48 if cheer else 0.42), -1.0, 1.0)
 	return _pack_wav(buf)
 
 

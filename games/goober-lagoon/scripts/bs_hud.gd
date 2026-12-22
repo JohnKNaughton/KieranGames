@@ -339,6 +339,7 @@ func _draw_all() -> void:
 			_draw_panel(p, vs)
 	if not (main != null and is_instance_valid(main) and bool(main.get("brawl"))):
 		_draw_deaths(vs)   # (ARENA: no skull counter in PILLOW BRAWL)
+		_draw_style_rank(vs)
 	_draw_pops()
 	if boss_visible():
 		_draw_boss(vs)
@@ -473,13 +474,19 @@ func _draw_panel(p: Node, vs: Vector2) -> void:
 		var mx_a := int(_weapons.get_w(wid).get("ammo", 0))
 		low_ammo = mx_a > 0 and ammo <= maxi(3, int(ceil(float(mx_a) * 0.18)))
 	var wr := Rect2(rx, r.position.y + 12, 64, 52)
+	var oc_t := float(p.get("overcharge_t")) if p.get("overcharge_t") != null else 0.0
 	var border_col := UI.INK
-	if fid != "" and fmod(_t, 0.5) < 0.25:
+	if oc_t > 0.0 and letter != "":
+		border_col = Color("fff066") if fmod(_t, 0.28) < 0.14 else Color.WHITE
+	elif fid != "" and fmod(_t, 0.5) < 0.25:
 		border_col = Color.WHITE
 	elif low_ammo and fmod(_t, 0.44) < 0.22:
 		border_col = Color("ff9f1c")
 	UI.draw_rr(root, wr.grow(3), border_col, 12)
 	UI.draw_rr(root, wr, wc if letter != "" else Color(0.35, 0.35, 0.45), 10)
+	if oc_t > 0.0 and letter != "":
+		var oc_f := clampf(oc_t / 6.0, 0.0, 1.0)
+		root.draw_rect(Rect2(wr.position.x + 5.0, wr.position.y + 3.0, (wr.size.x - 10.0) * oc_f, 4.0), Color("fff696"), true)
 	UI.draw_text(root, UI.font_title(), Vector2(wr.position.x, wr.position.y + 42), letter if letter != "" else "PEA", (40 if letter.length() <= 1 else 22) if letter != "" else 22, Color.WHITE, 8, HORIZONTAL_ALIGNMENT_CENTER, wr.size.x)
 	var at := "∞" if (letter == "" or ammo < 0) else str(ammo)
 	if fid != "":
@@ -849,6 +856,30 @@ func _draw_deaths(vs: Vector2) -> void:
 	UI.draw_rr(root, r, Color(0.05, 0.06, 0.17, 0.6), 17)
 	CARDS.draw_skull(root, r.position + Vector2(30, 15), 11.0)
 	UI.draw_text(root, UI.font_title(), r.position + Vector2(52, 28), str(deaths()), 26, Color(1, 1, 1, 0.9), 6)
+
+
+func _draw_style_rank(vs: Vector2) -> void:
+	if main == null or not is_instance_valid(main) or not main.has_method("style_rank"):
+		return
+	var st: Dictionary = main.style_rank()
+	var tier := int(st.get("tier", 0))
+	if tier <= 0:
+		return
+	var dr := deaths_rect(vs)
+	var r := Rect2(dr.end.x + 10.0, dr.position.y, 168.0, 34.0)
+	var col: Color = st["col"]
+	if tier >= 5:
+		col = Color.from_hsv(fmod(_t * 0.9, 1.0), 0.78, 1.0)
+	UI.draw_rr(root, r.grow(2.0), Color(col, 0.85), 17)
+	UI.draw_rr(root, r, Color(0.06, 0.05, 0.16, 0.88), 16)
+	var frac := clampf(float(st.get("frac", 0.0)), 0.04, 1.0)
+	root.draw_rect(Rect2(r.position.x + 14.0, r.end.y - 5.0, (r.size.x - 28.0) * frac, 3.0), col, true)
+	var code := str(st.get("code", ""))
+	var mult := float(st.get("mult", 1.0))
+	var lbl := str(st.get("label", ""))
+	var tx_off := 36.0 if code.length() <= 1 else 54.0
+	UI.draw_text(root, UI.font_title(), r.position + Vector2(12.0, 24.0), code, 23 if code.length() <= 1 else 18, col, 6)
+	UI.draw_text(root, UI.font(), r.position + Vector2(tx_off, 22.0), "%s %.1fx" % [lbl, mult], 13, Color("fff8dc"), 4)
 
 
 ## Radio barks sit at the top centre, clear of the playfield: between the P1 and P2 panels

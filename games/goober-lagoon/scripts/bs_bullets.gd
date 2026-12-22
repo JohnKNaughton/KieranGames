@@ -259,6 +259,12 @@ func _physics_process(delta: float) -> void:
 		d["v"] = v
 		var p0: Vector3 = d["p"]
 		var p1: Vector3 = p0 + v * delta
+		if main != null and main.fx != null:
+			var pf := Engine.get_physics_frames()
+			if kind == "rocket" and pf % 3 == 0:
+				main.fx.blob(p0 + Vector3(0, 0, -0.35), -v * 0.08 + Vector3(0, 0.6, 0), 0.17, 0.24, Color(1.2, 0.92, 1.08, 0.58), 0.0, 0.03)
+			elif kind == "goo" and pf % 4 == 0:
+				main.fx.blob(p0 + Vector3(0, 0, -0.3), Vector3(0, 0.4, 0), 0.13, 0.22, Color(0.62, 1.35, 0.36, 0.65), 4.0, 0.02)
 		var dead := false
 		# world ray
 		var wall_t := 2.0
@@ -294,7 +300,11 @@ func _physics_process(delta: float) -> void:
 					main.explode(gp, ab_boom * 1.45, ab_dmg * 1.35, 0, "m", sh_ab)
 					if sh_ab != null and sh_ab.get("slot") != null:
 						main.add_score(int(sh_ab.get("slot")), 200, gp + Vector3(0, 0.8, 0))
+					if main.has_method("add_style"):
+						main.add_style(16.0)
 					if main.fx != null:
+						if main.fx.has_method("ring"):
+							main.fx.ring(gp, 0.4, 3.8, 0.34, Color(0.75, 1.55, 0.45, 0.92))
 						main.fx.goo(gp, 20, Color("a6ff4f"))
 						main.fx.confetti(gp, 14)
 						main.fx.text(gp + Vector3(0, 1.2, 0), "AIRBURST! +200", Color("b8ff55"), 1.15)
@@ -431,6 +441,8 @@ func _hit_target(d: Dictionary, tn: Node, at: Vector3) -> void:
 	if main != null and main.fx != null:
 		main.fx.spark(at, Color("fff688") if is_crit else d["col"])
 		if is_crit:
+			if main.has_method("add_style"):
+				main.add_style(4.0)
 			var now_f := Engine.get_physics_frames()
 			var last_cf := int(tn.get_meta("bs_crit_f", -999))
 			if now_f - last_cf >= 24:
@@ -474,6 +486,9 @@ func _draw() -> void:
 		var c: Color = d["col"]
 		if String(d["kind"]) == "flame":
 			var fk := clampf(float(d["age"]) / float(d["life"]), 0.0, 1.0)
-			c = c.lerp(Color(1.0, 0.15, 0.05), fk) if int(d["team"]) == 1 else c.lerp(Color(1, 1, 1), fk * 0.6)
+			c = c.lerp(Color(1.0, 0.15, 0.05), fk) if int(d["team"]) == 1 else c.lerp(Color(1.35, 1.32, 1.15), fk * 0.65)
+		elif String(d["kind"]) == "laser" or String(d["kind"]) == "rocket":
+			var pulse := 1.18 + sin(float(d["age"]) * 40.0) * 0.18
+			c = Color(c.r * pulse, c.g * pulse, c.b * pulse, c.a)
 		c.a = 0.0 if int(d["team"]) == 1 else 1.0
 		mm.set_instance_color(i, c)

@@ -213,7 +213,11 @@ func part_broken(p: Node3D) -> void:
 		for pl in (main.players as Array):
 			if is_instance_valid(pl) and pl.alive:
 				main.add_score(int(pl.slot), 500, null)
+		if main.has_method("add_style"):
+			main.add_style(18.0)
 		if main.get("fx") != null:
+			if main.fx.has_method("ring"):
+				main.fx.ring(c, 0.4, 3.4, 0.34, Color(1.55, 1.38, 0.48, 0.92))
 			main.fx.confetti(c, 18)
 			main.fx.text(c + Vector3(0, 1.5, 0), "ARMOR BREAK! +500", Color("ffd23f"), 1.2)
 		if main.has_method("spawn_pickup"):

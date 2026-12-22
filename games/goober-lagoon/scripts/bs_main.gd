@@ -73,6 +73,7 @@ var stats := {}
 var mods: Dictionary = {}
 var revives_used := 0        # "revive" mod charges used this mission
 var total_deaths := 0        # whole group, whole run: +1 every time any hero goes down (both difficulties)
+var style_pts := 0.0         # Arcade Style/Hype meter (0..100 -> C / B / A / S / SSS SLOP KING!)
 var run_stats := {}          # filled just before run_finished: total_deaths, player_deaths {slot: n}, scores
 var world_env: WorldEnvironment
 var sun: DirectionalLight3D
@@ -195,6 +196,7 @@ func after_hit(tn: Node, was_alive: bool, by: Node, kind: String, dmg: float, at
 	var team := int(tm) if tm != null else 1
 	if team == 1:
 		stats["kills"] = int(stats.get("kills", 0)) + 1
+		add_style(6.0)
 		if by != null and is_instance_valid(by):
 			if by.has_method("on_kill_streak"):
 				by.on_kill_streak(at)
@@ -250,6 +252,7 @@ func _start_party(p_party: Array, p_difficulty: String) -> void:
 	_teardown_mission()
 	_clear_players()
 	total_deaths = 0
+	style_pts = 0.0
 	run_stats = {}
 	party = p_party.duplicate(true) if not p_party.is_empty() else default_party()
 	difficulty = p_difficulty if p_difficulty in ["easy", "arcade"] else "easy"
@@ -403,6 +406,7 @@ func _teardown_mission() -> void:
 
 func _load_mission(idx: int) -> void:
 	_teardown_mission()
+	style_pts = 0.0
 	_auto_next = -1.0
 	_auto_cont = -1.0
 	mission_idx = idx
@@ -604,6 +608,9 @@ func _physics_process(delta: float) -> void:
 	if paused:
 		return
 	_enemy_shot_cd = maxf(0.0, _enemy_shot_cd - delta)
+	if not brawl and state == "playing" and style_pts > 0.0:
+		var decay := 3.6 if style_pts >= 62.0 else (2.6 if style_pts >= 25.0 else 1.8)
+		style_pts = maxf(0.0, style_pts - decay * delta)
 	if _auto_next > 0.0:
 		_auto_next -= delta
 		if _auto_next <= 0.0:
@@ -703,7 +710,41 @@ func spawn_pickup(kind: String, at: Vector3) -> Node3D:
 	return pk
 
 
+func add_style(pts: float) -> void:
+	if brawl or state != "playing" or pts <= 0.0:
+		return
+	var prev_t := int(style_rank()["tier"])
+	style_pts = clampf(style_pts + pts, 0.0, 100.0)
+	var cur: Dictionary = style_rank()
+	if int(cur["tier"]) > prev_t and int(cur["tier"]) >= 3 and fx != null:
+		var lead = lead_player()
+		if lead != null:
+			fx.ring((lead as Node3D).global_position + Vector3(0, 1.0, 0), 0.4, 2.4, 0.30, (cur["col"] as Color).lightened(0.15))
+
+
+func drop_style(amount: float = 24.0) -> void:
+	if brawl:
+		return
+	style_pts = maxf(0.0, style_pts - amount)
+
+
+func style_rank() -> Dictionary:
+	if style_pts >= 84.0:
+		return {"tier": 5, "code": "SSS", "label": "SLOP KING!", "mult": 3.0, "col": Color("ff58e8"), "frac": clampf((style_pts - 84.0) / 16.0, 0.0, 1.0)}
+	elif style_pts >= 62.0:
+		return {"tier": 4, "code": "S", "label": "SLOPPY!", "mult": 2.5, "col": Color("ff5c8a"), "frac": (style_pts - 62.0) / 22.0}
+	elif style_pts >= 42.0:
+		return {"tier": 3, "code": "A", "label": "AWESOME", "mult": 2.0, "col": Color("ffd23f"), "frac": (style_pts - 42.0) / 20.0}
+	elif style_pts >= 25.0:
+		return {"tier": 2, "code": "B", "label": "BOLD", "mult": 1.5, "col": Color("7dff4f"), "frac": (style_pts - 25.0) / 17.0}
+	elif style_pts >= 12.0:
+		return {"tier": 1, "code": "C", "label": "COOL", "mult": 1.2, "col": Color("5ce8ff"), "frac": (style_pts - 12.0) / 13.0}
+	return {"tier": 0, "code": "", "label": "", "mult": 1.0, "col": Color.WHITE, "frac": 0.0}
+
+
 func add_score(slot: int, pts: int, at = null) -> void:
+	if not brawl and style_pts >= 12.0 and pts > 0:
+		pts = int(round(float(pts) * float(style_rank()["mult"])))
 	for p in players:
 		if p.slot == slot:
 			p.score += pts

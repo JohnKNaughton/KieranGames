@@ -84,7 +84,7 @@ static func _c(h: String) -> Color:
 
 static func style(biome: String) -> Dictionary:
 	var s := {
-		"biome": biome, "sun": Color(1.0, 0.96, 0.88), "sun_energy": 1.0, "ambient": 0.5,
+		"biome": biome, "sun": Color(1.0, 0.96, 0.88), "sun_energy": 1.02, "ambient": 0.50,
 		"sky_top": _c("3f8ff0"), "sky_bot": _c("ffd9a0"), "fog": _c("b8d4ea"),
 		"ground": _c("d9a55e"), "top": _c("7ac25a"), "rock": _c("a07850"), "plat": _c("9a6a42"),
 		"plat_top": _c("c89060"), "wall": _c("9a8a7a"), "trim": _c("ffffff"), "accent": _c("ff7a5a"),
@@ -93,12 +93,12 @@ static func style(biome: String) -> Dictionary:
 	}
 	match biome:
 		"city":
-			s.merge({"sky_top": _c("082c3a"), "sky_bot": _c("2a7f88"), "fog": _c("1f5e6a"), "sun": Color(0.8, 0.95, 1.0), "sun_energy": 0.9,
+			s.merge({"sky_top": _c("082c3a"), "sky_bot": _c("2a7f88"), "fog": _c("1f5e6a"), "sun": Color(0.84, 0.96, 1.0), "sun_energy": 1.02,
 				"ground": _c("4c5d68"), "top": _c("d2a952"), "rock": _c("3a4752"), "plat": _c("8a6a2a"), "plat_top": _c("e6c066"),
 				"wall": _c("5d6f7a"), "trim": _c("f0d58a"), "accent": _c("ffcf5a"), "water": _c("2a8fa8"),
 				"bg_near": _c("3a6a74"), "bg_mid": _c("2f5a66"), "bg_far": _c("2a5260"), "backdrop": "deco", "ambient": 0.6}, true)
 		"trench":
-			s.merge({"sky_top": _c("030716"), "sky_bot": _c("173a66"), "fog": _c("0e2848"), "sun": Color(0.6, 0.8, 1.0), "sun_energy": 0.7,
+			s.merge({"sky_top": _c("030716"), "sky_bot": _c("173a66"), "fog": _c("0e2848"), "sun": Color(0.64, 0.85, 1.0), "sun_energy": 0.84,
 				"ground": _c("3c3656"), "top": _c("7a6aa0"), "rock": _c("2c2840"), "plat": _c("4a5a70"), "plat_top": _c("8ab0c8"),
 				"wall": _c("343050"), "trim": _c("4fffd0"), "accent": _c("4fffd0"), "water": _c("1a4a80"),
 				"bg_near": _c("26305a"), "bg_mid": _c("1c2a50"), "bg_far": _c("152444"), "backdrop": "trench", "ambient": 0.7}, true)
@@ -118,7 +118,7 @@ static func style(biome: String) -> Dictionary:
 				"wall": _c("9a968c"), "trim": _c("ffd23f"), "accent": _c("ffd23f"), "water": _c("5a7aa8"),
 				"bg_near": _c("6a6860"), "bg_mid": _c("4a4a50"), "bg_far": _c("34344a"), "backdrop": "domes", "ambient": 0.6}, true)
 		"core":
-			s.merge({"sky_top": _c("1e0614"), "sky_bot": _c("7a1a40"), "fog": _c("4a1030"), "sun": Color(1.0, 0.8, 0.9), "sun_energy": 1.0,
+			s.merge({"sky_top": _c("1e0614"), "sky_bot": _c("7a1a40"), "fog": _c("4a1030"), "sun": Color(1.0, 0.82, 0.92), "sun_energy": 1.12,
 				"ground": _c("5a2a4c"), "top": _c("9aff4f"), "rock": _c("40203a"), "plat": _c("7a3a6a"), "plat_top": _c("9aff4f"),
 				"wall": _c("6a3058"), "trim": _c("9aff4f"), "accent": _c("7dff4f"), "water": _c("6acc3a"),
 				"bg_near": _c("5a2048"), "bg_mid": _c("4a1a3c"), "bg_far": _c("3a1230"), "backdrop": "rocks", "ambient": 0.65}, true)
@@ -173,11 +173,14 @@ static func make_env(st: Dictionary) -> Environment:
 	e.ambient_light_energy = float(st["ambient"])
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	e.glow_enabled = true
-	e.glow_intensity = 0.45
-	e.glow_hdr_threshold = 1.25
+	e.glow_intensity = 0.54
+	e.glow_strength = 0.88
+	e.glow_bloom = 0.09
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	e.glow_hdr_threshold = 1.24
 	e.adjustment_enabled = true
-	e.adjustment_saturation = 1.12
-	e.adjustment_contrast = 1.05
+	e.adjustment_saturation = 1.15
+	e.adjustment_contrast = 1.06
 	e.fog_enabled = true
 	e.fog_mode = Environment.FOG_MODE_DEPTH
 	e.fog_light_color = st["fog"]

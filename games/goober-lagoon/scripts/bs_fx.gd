@@ -14,6 +14,7 @@ extends Node3D
 
 const CAP_BLOB := 700
 const CAP_CHIP := 500
+const CAP_RING := 48
 const CAP_TEXT := 20
 
 const SH_BLOB := """
@@ -32,15 +33,27 @@ void fragment() {
 	ALBEDO = COLOR.rgb;
 }
 """
+const SH_RING := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
+void fragment() {
+	float f = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	ALBEDO = COLOR.rgb * mix(0.9, 1.55, f);
+	ALPHA = COLOR.a;
+}
+"""
 const CONFETTI := [Color("ff5a5a"), Color("4fa3ff"), Color("5ed46a"), Color("ffd23f"), Color("ff7ad9"), Color("ffffff")]
 
 var main: Node
 var blobs: Array = []
 var chips: Array = []
+var rings: Array = []
 var mm_b: MultiMesh
 var mm_c: MultiMesh
+var mm_r: MultiMesh
 var texts: Array = []
 var _ti := 0
+var _amb_cd := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -77,6 +90,14 @@ func _ready() -> void:
 	mm_c = _mm(bm, SH_CHIP)
 	mm_c.instance_count = CAP_CHIP
 	mm_c.visible_instance_count = 0
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.92
+	tm.outer_radius = 1.0
+	tm.rings = 24
+	tm.ring_segments = 6
+	mm_r = _mm(tm, SH_RING)
+	mm_r.instance_count = CAP_RING
+	mm_r.visible_instance_count = 0
 	for i in CAP_TEXT:
 		var l := Label3D.new()
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -96,11 +117,14 @@ func _ready() -> void:
 func clear() -> void:
 	blobs.clear()
 	chips.clear()
+	rings.clear()
 	for t in texts:
 		(t["l"] as Label3D).visible = false
 		t["life"] = 0.0
 	mm_b.visible_instance_count = 0
 	mm_c.visible_instance_count = 0
+	if mm_r != null:
+		mm_r.visible_instance_count = 0
 
 
 func _rv(spd: float) -> Vector3:
@@ -121,19 +145,33 @@ func chip(at: Vector3, vel: Vector3, size: float, life: float, col: Color, g: fl
 		"rot": Vector3(_rng.randf() * TAU, _rng.randf() * TAU, 0), "spin": Vector3(_rng.randf_range(-9, 9), _rng.randf_range(-9, 9), _rng.randf_range(-4, 4))})
 
 
+func ring(at: Vector3, r0: float, r1: float, life: float, col: Color) -> void:
+	if rings.size() >= CAP_RING:
+		rings.pop_front()
+	at.z = minf(at.z, -0.75)   # keep shockwave rings crisply behind hero silhouettes!
+	rings.append({"p": at, "r0": r0, "r1": r1, "life": maxf(0.05, life), "age": 0.0, "c": col})
+
+
 func explosion(at: Vector3, radius: float = 2.0) -> void:
 	# ART (QA7 V-1): booms sit just BEHIND the heroes' plane (heroes draw in front), are partly
 	# see-through and use a pale white-yellow / cream palette, never enemy-bullet orange
 	at.z = minf(at.z, -0.9)
-	blob(at, Vector3.ZERO, radius * 0.3, 0.14, Color(1.5, 1.45, 1.1, 0.75), 0.0, radius * 0.75)
-	var n := int(clampf(radius * 5.0, 6.0, 22.0))
+	ring(at, radius * 0.25, radius * 1.48, 0.26, Color(1.48, 1.38, 0.98, 0.64))
+	if radius >= 2.7:
+		ring(at + Vector3(0, 0, -0.1), radius * 0.35, radius * 1.82, 0.34, Color(0.92, 1.38, 1.48, 0.42))
+	blob(at, Vector3.ZERO, radius * 0.36, 0.15, Color(1.6, 1.52, 1.18, 0.78), 0.0, radius * 0.85)
+	var n := int(clampf(radius * 5.2, 7.0, 22.0))
 	for i in n:
-		var v := _rv(radius * 6.0)
-		var c := Color(1.45, 1.35, 0.9, 0.62).lerp(Color(1.25, 1.0, 0.62, 0.55), _rng.randf())
-		blob(at + v * 0.03, v, radius * _rng.randf_range(0.18, 0.32), _rng.randf_range(0.3, 0.55), c, -2.0, 0.0, 3.0)
-	for i in int(n * 0.5):
-		var v2 := _rv(radius * 2.0) + Vector3(0, 2.5, 0)
-		blob(at + Vector3(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.3, 0.5), -0.3) * radius, v2, radius * _rng.randf_range(0.25, 0.4), _rng.randf_range(0.6, 1.0), Color(0.42, 0.38, 0.45, 0.6), -1.5, radius * 0.1, 1.5)
+		var v := _rv(radius * 6.2)
+		var c := Color(1.48, 1.38, 0.94, 0.64).lerp(Color(1.26, 1.02, 0.64, 0.56), _rng.randf())
+		blob(at + v * 0.03, v, radius * _rng.randf_range(0.19, 0.34), _rng.randf_range(0.3, 0.56), c, -2.2, 0.0, 3.0)
+	for i in int(n * 0.55):
+		var v2 := _rv(radius * 2.2) + Vector3(0, 2.8, 0)
+		blob(at + Vector3(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.3, 0.5), -0.35) * radius, v2, radius * _rng.randf_range(0.26, 0.42), _rng.randf_range(0.6, 1.05), Color(0.42, 0.38, 0.46, 0.58), -1.6, radius * 0.12, 1.5)
+	# Bright sparkling ember chips & festive confetti!
+	for i in int(clampf(radius * 3.0, 4.0, 10.0)):
+		var ev := _rv(radius * 5.0) + Vector3(0, 3.5, 0)
+		chip(at, ev, _rng.randf_range(0.09, 0.16), _rng.randf_range(0.45, 0.85), Color(1.5, 1.35, 0.72), 13.0)
 	confetti(at, int(n * 0.6))
 
 
@@ -157,7 +195,11 @@ func spark(at: Vector3, col: Color) -> void:
 
 
 func muzzle(at: Vector3, dir: Vector3, col: Color) -> void:
-	blob(at + dir * 0.1, dir * 2.0, 0.3, 0.06, col.lerp(Color(1.6, 1.6, 1.4), 0.6), 0.0, 0.12)
+	var bright := col.lerp(Color(1.65, 1.62, 1.42), 0.58)
+	blob(at + dir * 0.12, dir * 2.4, 0.34, 0.065, bright, 0.0, 0.08)
+	var perp := Vector3(-dir.y, dir.x, 0.0)
+	for s in [-1.0, 1.0]:
+		blob(at + dir * 0.16, (dir * 5.5 + perp * (s * _rng.randf_range(1.6, 3.2))), 0.10, 0.08, bright, 0.0, 0.01)
 
 
 func puff(at: Vector3, col: Color = Color(0.85, 0.82, 0.8), n: int = 4) -> void:
@@ -387,8 +429,10 @@ func _clamp_text(c: Vector3, bx: Rect2) -> Vector3:
 func _physics_process(delta: float) -> void:
 	if main != null and main.get("paused"):
 		return
+	_step_ambient(delta)
 	_step_blobs(delta)
 	_step_chips(delta)
+	_step_rings(delta)
 	for t in texts:
 		if float(t["life"]) <= 0.0:
 			continue
@@ -453,3 +497,64 @@ func _step_chips(delta: float) -> void:
 		var bs := Basis.from_euler(d["rot"]).scaled(Vector3(s, s, s))
 		mm_c.set_instance_transform(i, Transform3D(bs, d["p"]))
 		mm_c.set_instance_color(i, d["c"])
+
+
+func _step_rings(delta: float) -> void:
+	if mm_r == null:
+		return
+	var keep: Array = []
+	for d in rings:
+		d["age"] = float(d["age"]) + delta
+		if float(d["age"]) >= float(d["life"]):
+			continue
+		keep.append(d)
+	rings = keep
+	var n := rings.size()
+	mm_r.visible_instance_count = n
+	var rot_xy := Basis(Vector3(1, 0, 0), PI * 0.5)
+	for i in n:
+		var d: Dictionary = rings[i]
+		var k := clampf(float(d["age"]) / float(d["life"]), 0.0, 1.0)
+		var ease_k := 1.0 - pow(1.0 - k, 2.4)
+		var r := lerpf(float(d["r0"]), float(d["r1"]), ease_k)
+		var thick := lerpf(1.0, 0.32, k)
+		var c: Color = d["c"]
+		c.a *= (1.0 - k) * (1.0 - k * 0.35)
+		mm_r.set_instance_transform(i, Transform3D(rot_xy.scaled(Vector3(r, r, thick)), d["p"]))
+		mm_r.set_instance_color(i, c)
+
+
+func _step_ambient(delta: float) -> void:
+	if main == null or str(main.get("state")) != "playing" or blobs.size() > 380:
+		return
+	_amb_cd -= delta
+	if _amb_cd > 0.0:
+		return
+	_amb_cd = 0.24
+	var ms = main.get("mission")
+	var cam = main.get("cam")
+	if ms == null or cam == null or not cam.has_method("screen_rect"):
+		return
+	var sr: Rect2 = cam.screen_rect()
+	if sr.size.x < 4.0:
+		return
+	var biome: String = str(ms.get("biome")) if "biome" in ms else "beach"
+	var px := _rng.randf_range(sr.position.x, sr.end.x)
+	var py := _rng.randf_range(sr.position.y, sr.end.y)
+	var pz := _rng.randf_range(-4.6, -2.4)
+	match biome:
+		"city":
+			var col := Color(0.55, 1.35, 1.45, 0.55) if _rng.randf() < 0.55 else Color(1.45, 1.18, 0.55, 0.55)
+			blob(Vector3(px, sr.end.y + 0.5, pz), Vector3(-1.4, _rng.randf_range(-4.5, -2.8), 0.0), _rng.randf_range(0.08, 0.15), 2.4, col, 0.0, 0.03)
+		"trench":
+			blob(Vector3(px, sr.position.y - 0.5, pz), Vector3(_rng.randf_range(-0.6, 0.6), _rng.randf_range(1.6, 3.2), 0.0), _rng.randf_range(0.11, 0.22), 2.8, Color(0.42, 1.45, 1.25, 0.52), -0.4, 0.05)
+		"core":
+			var c_core := Color(0.75, 1.55, 0.35, 0.62) if _rng.randf() < 0.6 else Color(1.5, 0.42, 0.85, 0.58)
+			blob(Vector3(px, sr.position.y - 0.5, pz), Vector3(_rng.randf_range(-1.2, 1.2), _rng.randf_range(2.2, 4.4), 0.0), _rng.randf_range(0.10, 0.20), 2.2, c_core, -0.8, 0.02)
+		"station", "moon":
+			var c_st := Color(0.65, 1.35, 1.55, 0.60) if _rng.randf() < 0.5 else Color(1.45, 1.38, 0.72, 0.55)
+			blob(Vector3(px, py, pz), Vector3(_rng.randf_range(-0.7, 0.7), _rng.randf_range(-0.5, 0.5), 0.0), _rng.randf_range(0.08, 0.16), 2.6, c_st, 0.0, 0.02)
+		"desert":
+			blob(Vector3(sr.end.x + 0.5, py, pz), Vector3(_rng.randf_range(-5.5, -3.2), _rng.randf_range(-0.6, 0.6), 0.0), _rng.randf_range(0.09, 0.17), 2.2, Color(1.38, 1.12, 0.66, 0.48), 0.0, 0.03)
+		_:
+			blob(Vector3(px, py, pz), Vector3(_rng.randf_range(-1.1, 0.8), _rng.randf_range(0.4, 1.3), 0.0), _rng.randf_range(0.08, 0.16), 2.4, Color(1.45, 1.40, 1.05, 0.52), 0.0, 0.02)

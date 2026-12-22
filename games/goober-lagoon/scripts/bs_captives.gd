@@ -240,8 +240,23 @@ class Intern extends Node3D:
 			var fx = main.get("fx")
 			if fx != null and fx.has_method("goo"):
 				fx.goo(global_position + Vector3(0, 0.8, 0), 10, Color("8bd43a"))
+			var pts := 500
+			var chain := 1
+			if from != null and from.get("rescue_chain") != null:
+				chain = int(from.get("rescue_chain")) + 1
+				from.set("rescue_chain", chain)
+				pts = 500 * mini(chain, 5)
+			if main.has_method("add_style"):
+				main.add_style(12.0)
+			if fx != null:
+				if fx.has_method("ring"):
+					fx.ring(global_position + Vector3(0, 0.9, 0), 0.3, 1.9, 0.28, Color(1.45, 1.38, 0.55, 0.85))
+				if fx.has_method("confetti"):
+					fx.confetti(global_position + Vector3(0, 1.2, 0), 10 + mini(chain * 4, 16))
+				if chain >= 2 and fx.has_method("text"):
+					fx.text(global_position + Vector3(0, 2.6, 0), "%dx RESCUE! +%d" % [chain, pts], Color("ffe855"), 1.05)
 			if from != null and "slot" in from and main.has_method("add_score"):
-				main.add_score(int(from.get("slot")), 500, global_position + Vector3(0, 2.0, 0))
+				main.add_score(int(from.get("slot")), pts, global_position + Vector3(0, 2.0, 0))
 
 	func _main() -> Node:
 		if not is_inside_tree():
