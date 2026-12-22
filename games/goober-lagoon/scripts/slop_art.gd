@@ -1,6 +1,10 @@
 extends RefCounted
-## SUPER SLOP BROS — Pass 3 Ultimate Vector Art, Expressive Faces, Tails, Rage Embers,
-## Final Smash Cinematics, Assist Summons, Training Hitboxes, & 4 Alt Costumes!
+## SUPER SLOP BROS — Deluxe Cel-Shaded Cartoon Character Art Engine!
+## 42+ bespoke iconic/comedy silhouettes, expressive articulated humanoids,
+## quadrupeds, birds, mechs, live milling-crowd renderer, large pedestal showcase,
+## matching high-contrast portraits, items, assists, Master Slop Hand, and crisp UI-font VFX!
+
+const UI := preload("res://scripts/ui_kit.gd")
 
 const PLAYER_COLORS := [
 	Color("ff4448"), # P1 Red
@@ -22,6 +26,17 @@ const TEAM_COLORS := [
 
 const TEAM_NAMES := ["RED", "BLUE", "GREEN", "GOLD"]
 
+const INK_BASE := Color("101320")
+const SKIN_LIGHT := Color("ffd6b4")
+const SKIN_WARM := Color("f2ba8c")
+const SKIN_TAN := Color("d69664")
+const SKIN_PALE := Color("f7e4d6")
+const SKIN_GREEN := Color("6ec24c")
+const SKIN_YELLOW := Color("ffd93b")
+const SKIN_GRAY := Color("c6ccd8")
+
+static var _trait_cache: Dictionary = {}
+
 
 static func slot_color(slot_idx: int, team_mode: bool = false, team_idx: int = 0) -> Color:
 	if team_mode:
@@ -41,314 +56,416 @@ static func alt_palette(base1: Color, base2: Color, alt_idx: int) -> Array:
 			return [base1, base2]
 
 
+# ==============================================================================
+# CHARACTER TRAIT & BESPOKE SILHOUETTE CLASSIFIER (O(1) CACHED FOR ALL 240!)
+# ==============================================================================
+
+static func _traits(fighter: Dictionary) -> Dictionary:
+	var fid: int = int(fighter.get("id", -1))
+	if fid >= 0 and _trait_cache.has(fid):
+		return _trait_cache[fid]
+
+	var nm: String = str(fighter.get("name", ""))
+	var low: String = nm.to_lower()
+	var shape: String = str(fighter.get("shape", "std"))
+	var hat: String = str(fighter.get("hat", "none"))
+	var arch: String = str(fighter.get("arch", "plumber"))
+	var c1: Color = fighter.get("col1", Color("5588ff"))
+	var c2: Color = fighter.get("col2", Color("ffdd44"))
+
+	var special: String = ""
+	var skin: Color = SKIN_LIGHT
+	var is_animal: bool = false
+	var is_mech: bool = false
+	var hair: String = "short"
+	var hair_col: Color = Color("3b2618")
+	var eye_style: String = "cartoon"
+	var outfit: String = "tunic"
+	var mustache: int = 0 # 0=none, 1=curvy, 2=zigzag, 3=walrus
+	var beard: bool = false
+	var blush: bool = false
+	var cape: bool = (arch == "swordie" or arch == "mage")
+	var wings: bool = (hat == "halo" or low.contains("gloamwing") or low.contains("charizardo") or low.contains("ridley") or low.contains("morrigan") or low.contains("sephi"))
+
+	# ---- 1. BESPOKE ICONIC & COMEDY SILHOUETTES ----
+	if low.contains("plumbero") or low.contains("greenigio") or low.contains("wario") or low.contains("waluigoid"):
+		special = "plumber"
+		skin = SKIN_LIGHT
+		mustache = 2 if (low.contains("wario") or low.contains("waluig")) else 1
+		outfit = "overalls"
+		hair_col = Color("3c2314")
+	elif low.contains("kirbo") or low.contains("jiggly") or low.contains("fall-bean"):
+		special = "puff"
+		eye_style = "anime_sparkle"
+		blush = true
+	elif low.contains("sonk") or low.contains("knuckz") or low.contains("tailsy") or low.contains("crashy") or low.contains("ratchet"):
+		special = "hedgehog"
+		is_animal = true
+		skin = SKIN_WARM
+	elif low.contains("puck-man"):
+		special = "puckman"
+	elif low.contains("steve-o") or low.contains("creeper") or low.contains("meat-cube"):
+		special = "blocky_hero"
+	elif low.contains("tetris"):
+		special = "tetris"
+	elif low.contains("among-sus"):
+		special = "crewmate"
+	elif low.contains("sponge-bobble"):
+		special = "sponge"
+	elif low.contains("pat-starfish"):
+		special = "starfish"
+	elif low.contains("toaster"):
+		special = "toaster"
+	elif low.contains("traffic cone"):
+		special = "cone"
+	elif low.contains("grand piano"):
+		special = "piano"
+	elif low.contains("whole taco"):
+		special = "taco"
+	elif low.contains("moon itself"):
+		special = "moon"
+	elif low.contains("banana peel"):
+		special = "banana"
+	elif low.contains("skibidi"):
+		special = "toilet"
+	elif low.contains("shark with legs"):
+		special = "shark"
+	elif low.contains("crazy taxi"):
+		special = "taxi"
+	elif low.contains("office chair"):
+		special = "chair"
+	elif low.contains("roomba"):
+		special = "roomba"
+	elif low.contains("forklift"):
+		special = "forklift"
+	elif low.contains("404 not found"):
+		special = "error404"
+	elif low.contains("old rudder"):
+		special = "sailboat"
+	elif low.contains("shai-hulud"):
+		special = "sandworm"
+	elif low.contains("sanz") or low.contains("papy") or low.contains("skeleton"):
+		special = "skeleton"
+	elif low.contains("hollow bug") or low.contains("hornet"):
+		special = "hollow"
+	elif low.contains("daft vader"):
+		special = "vader"
+		cape = true
+	elif low.contains("shrek"):
+		special = "shrek"
+		skin = Color("74b844")
+	elif low.contains("glados-spud"):
+		special = "potato"
+	elif low.contains("flowey"):
+		special = "flower"
+	elif low.contains("sack-boyo"):
+		special = "burlap"
+	elif low.contains("totoro"):
+		special = "totoro"
+	elif low.contains("moby cloud"):
+		special = "whale"
+	elif low.contains("kraken") or low.contains("octavius") or low.contains("octo-dad"):
+		special = "octopus"
+	elif low.contains("slop itself"):
+		special = "slime"
+	elif low.contains("toadstool"):
+		special = "mushroom"
+	elif low.contains("r2-goober") or low.contains("wall-beep") or low.contains("bender") or low.contains("astro-botto") or low.contains("turntable"):
+		special = "robot_dome"
+		is_mech = true
+	elif low.contains("peekachu") or low.contains("yosho") or low.contains("froggerton") or low.contains("pepe") or low.contains("wizard frog") or low.contains("kermit") or low.contains("slippy"):
+		special = "critter_iconic"
+		is_animal = true
+		blush = low.contains("peekachu")
+	elif low.contains("cup-bro") or low.contains("q-bort"):
+		special = "cup"
+	elif low.contains("groot"):
+		special = "tree"
+	elif low.contains("nyan"):
+		special = "nyan"
+	elif hat == "beak" or low.contains("goose") or low.contains("duck") or low.contains("gull") or low.contains("honk") or low.contains("falco") or low.contains("chocobob") or low.contains("chicken") or low.contains("kazoo") or low.contains("strider"):
+		if not low.contains("hiryu") and not low.contains("banjo"):
+			special = "bird"
+			is_animal = true
+	elif shape == "quad":
+		special = "quadruped"
+		is_animal = true
+
+	# ---- 2. RICH TRAITS FOR HUMANOIDS, CRITTERS, MECHS & HEROES ----
+	if special == "":
+		# Detect mechs / helmeted / full-suit heroes
+		if hat in ["visor", "helmet"] or low.contains("mega dude") or low.contains("bomber") or low.contains("meta knight") or low.contains("eva unit") or low.contains("v1-") or low.contains("robo-") or low.contains("mando") or low.contains("iron-tin") or low.contains("master chef") or low.contains("sammy aran") or low.contains("slop trooper") or low.contains("doom-guyver") or low.contains("shovel buddy") or low.contains("brassie"):
+			is_mech = true
+			if low.contains("cap'n falafel") or low.contains("mega dude") or low.contains("bomber") or low.contains("viewtiful") or low.contains("gordon") or low.contains("terminator") or low.contains("neo-") or low.contains("dr. omelette") or low.contains("arthur") or low.contains("thor") or low.contains("dig-dugger") or low.contains("sir rowan") or low.contains("granny") or low.contains("captain jet"):
+				is_mech = false
+				skin = SKIN_LIGHT
+			else:
+				skin = c1.lightened(0.08)
+				eye_style = "cool_visor"
+				outfit = "armor"
+
+		# Detect non-human skin / fur tones
+		if low.contains("hulk") or low.contains("yogurts") or low.contains("bowsy") or low.contains("t-rex"):
+			skin = Color("5ec04c")
+			is_animal = low.contains("bowsy") or low.contains("t-rex")
+		elif low.contains("homer"):
+			skin = SKIN_YELLOW
+			hair = "none"
+		elif low.contains("ganon"):
+			skin = Color("5c6e58")
+			hair = "spiky_anime"
+			hair_col = Color("c83224")
+			beard = true
+		elif low.contains("kratos"):
+			skin = Color("ede8e2")
+			hair = "bald_shine"
+			beard = true
+			hair_col = Color("2a221c")
+		elif low.contains("squid-clarinet"):
+			skin = Color("76c2b2")
+			is_animal = true
+		elif low.contains("perry"):
+			skin = Color("28bfa8")
+			is_animal = true
+		elif low.contains("dr. omelette"):
+			skin = SKIN_LIGHT
+			mustache = 3
+			hair = "bald_shine"
+			eye_style = "sunglasses"
+		elif low.contains("chew-barker") or low.contains("kong") or low.contains("donkey") or low.contains("diddy") or low.contains("banjo") or low.contains("freddy") or low.contains("doge") or low.contains("cheems") or low.contains("garf") or low.contains("snoopy") or low.contains("jake") or low.contains("bluey") or low.contains("gumball") or low.contains("faux") or low.contains("wolf") or low.contains("lucari") or low.contains("mew-three") or low.contains("charizardo") or low.contains("ridley") or low.contains("godzilla") or low.contains("bugs") or low.contains("e.t.") or low.contains("beefo") or low.contains("gloamwing") or low.contains("earthworm") or low.contains("midna") or low.contains("balatro") or low.contains("vampire") or low.contains("lucreto") or low.contains("cocoletta") or low.contains("pepsi"):
+			is_animal = true
+			skin = c1
+			if low.contains("donkey") or low.contains("diddy") or low.contains("banjo") or low.contains("faux") or low.contains("doge") or low.contains("cheems") or low.contains("bugs") or low.contains("snoopy"):
+				blush = false
+		elif not is_mech:
+			# Distinct warm human skin variation
+			var h_skin: int = abs(hash(nm)) % 4
+			if low.contains("saitama") or low.contains("gigachad") or low.contains("isaac"):
+				skin = SKIN_PALE if low.contains("isaac") else (SKIN_GRAY if low.contains("gigachad") else SKIN_LIGHT)
+			elif low.contains("luffy") or low.contains("broku") or low.contains("ryuu") or low.contains("akuma") or low.contains("kratos") or low.contains("zagreus") or low.contains("florida"):
+				skin = SKIN_WARM
+			elif h_skin == 2:
+				skin = SKIN_TAN
+			elif h_skin == 3:
+				skin = SKIN_WARM
+			else:
+				skin = SKIN_LIGHT
+
+		# Hair & facial features for humanoids
+		if low.contains("saitama") or low.contains("pik-card") or low.contains("isaac") or low.contains("heavy weapons"):
+			hair = "bald_shine"
+		elif low.contains("gandalf") or low.contains("lincolator") or low.contains("gnome") or low.contains("barnacle") or low.contains("e=mc") or low.contains("zangief") or low.contains("peppino"):
+			beard = not low.contains("peppino") and not low.contains("e=mc")
+			mustache = 1 if (low.contains("peppino") or low.contains("e=mc")) else 0
+			hair = "afro" if low.contains("e=mc") else "short"
+			hair_col = Color("e6eaf2") if (low.contains("gandalf") or low.contains("e=mc") or low.contains("gnome") or low.contains("barnacle")) else Color("2a221c")
+		elif low.contains("apricot") or low.contains("zolda") or low.contains("sailor") or low.contains("tifa") or low.contains("bayo") or low.contains("madeline") or low.contains("chell") or low.contains("morrigan") or low.contains("chun") or low.contains("oona") or low.contains("granny"):
+			hair = "long_flowing"
+			eye_style = "anime_sparkle"
+			if low.contains("apricot") or low.contains("zolda") or low.contains("sailor"):
+				hair_col = Color("ffda44")
+				outfit = "dress"
+			elif low.contains("madeline"):
+				hair_col = Color("e03c2c")
+			elif low.contains("morrigan"):
+				hair_col = Color("44d88c")
+			elif low.contains("oona") or low.contains("granny"):
+				hair_col = Color("e8edf6")
+			else:
+				hair_col = Color("1e1a26")
+		elif hat == "spiky" or low.contains("broku") or low.contains("veggie") or low.contains("cloudy") or low.contains("sephi") or low.contains("sora") or low.contains("chrono") or low.contains("phoenix") or low.contains("zagreus") or low.contains("akuma") or low.contains("dante"):
+			hair = "spiky_anime"
+			if low.contains("cloudy") or low.contains("ken-do") or low.contains("guile") or low.contains("duke") or low.contains("naru") or low.contains("little prince") or low.contains("lonk"):
+				hair_col = Color("ffd23f")
+			elif low.contains("sephi") or low.contains("ultra-broku") or low.contains("dante"):
+				hair_col = Color("dce6f5")
+			elif low.contains("akuma") or low.contains("chrono") or low.contains("roy"):
+				hair_col = Color("d8322c")
+			elif low.contains("marf") or low.contains("ike"):
+				hair_col = Color("284cb8")
+			else:
+				hair_col = Color("1e202c")
+		elif low.contains("lonk") or low.contains("little prince") or low.contains("thor") or low.contains("naru") or low.contains("terry") or low.contains("shaggy") or low.contains("wren") or low.contains("marf") or low.contains("roy") or low.contains("luke"):
+			hair = "short"
+			if low.contains("marf"):
+				hair_col = Color("2852c8")
+			elif low.contains("roy"):
+				hair_col = Color("df3630")
+			elif low.contains("wren"):
+				hair_col = Color("5a3820")
+			elif low.contains("shaggy"):
+				hair_col = Color("8c5424")
+			else:
+				hair_col = Color("ffd23f")
+
+		# Outfits
+		if low.contains("lincolator") or low.contains("phoenix") or low.contains("t-rex") or low.contains("spike cowboy") or low.contains("octo-dad") or low.contains("neo"):
+			outfit = "suit_tie"
+		elif low.contains("ryuu") or low.contains("ken-do") or low.contains("broku") or low.contains("akuma") or low.contains("kazuya") or low.contains("zangief") or low.contains("little mac"):
+			outfit = "gi_belt"
+		elif low.contains("apricot") or low.contains("zolda") or low.contains("sailor") or low.contains("oona") or low.contains("cocoletta"):
+			outfit = "dress"
+		elif arch == "heavy" or hat in ["helmet", "visor"]:
+			outfit = "armor"
+		elif arch in ["spacie", "speedster", "zoner"]:
+			outfit = "jacket"
+		else:
+			outfit = "tunic"
+
+		if low.contains("neo") or low.contains("terminator") or low.contains("duke") or low.contains("gordon") or low.contains("kraken"):
+			eye_style = "sunglasses"
+		elif low.contains("spidey") or low.contains("bat-dude") or low.contains("v1") or low.contains("meta knight") or low.contains("lucreto"):
+			eye_style = "glow_slit"
+
+	var out := {
+		"special": special,
+		"skin": skin,
+		"is_animal": is_animal,
+		"is_mech": is_mech,
+		"hair": hair,
+		"hair_col": hair_col,
+		"eye_style": eye_style,
+		"outfit": outfit,
+		"mustache": mustache,
+		"beard": beard,
+		"blush": blush,
+		"cape": cape,
+		"wings": wings,
+	}
+	if fid >= 0:
+		_trait_cache[fid] = out
+	return out
+
+
+# ==============================================================================
+# PUBLIC ENTRY POINTS: PORTRAIT, CROWD, SHOWCASE, & BATTLE FIGHTER
+# ==============================================================================
+
 static func draw_portrait(c: CanvasItem, fighter: Dictionary, center: Vector2, radius: float, alt_idx: int = 0) -> void:
 	var pal := alt_palette(fighter.get("col1", Color("5588ff")), fighter.get("col2", Color("ffdd44")), alt_idx)
 	var c1: Color = pal[0]
 	var c2: Color = pal[1]
-	var shape: String = str(fighter.get("shape", "std"))
+	var tr: Dictionary = _traits(fighter)
+	var special: String = str(tr["special"])
+	var s: float = radius / 23.0
+	var ink := INK_BASE
+
+	# Bust portrait uses our real bespoke silhouettes (cropped/centered nicely inside radius!)
+	if special != "":
+		_draw_bespoke_character(c, special, fighter, tr, center + Vector2(0.0, 2.5 * s), s * 0.96, 1.0, 0.0, 0.0, false, false, false, false, c1, c2, ink, true)
+		return
+
+	var head_p: Vector2 = center + Vector2(0.0, 1.0 * s)
 	var hat: String = str(fighter.get("hat", "none"))
 	var weapon: String = str(fighter.get("weapon", "none"))
-	var arch: String = str(fighter.get("arch", "plumber"))
-	var ink := Color("12151f")
+	var shape: String = str(fighter.get("shape", "std"))
+	var skin: Color = tr["skin"] if alt_idx == 0 else (tr["skin"] if not bool(tr["is_animal"]) and not bool(tr["is_mech"]) else c1)
 
-	var s := radius / 26.0
-	var head_p := center + Vector2(0.0, 2.0 * s)
+	# Background cape or weapon peek
+	if bool(tr["cape"]):
+		var cp := PackedVector2Array([
+			head_p + Vector2(-9.0 * s, 9.0 * s),
+			head_p + Vector2(-19.0 * s, 20.0 * s),
+			head_p + Vector2(12.0 * s, 20.0 * s),
+		])
+		c.draw_colored_polygon(cp, c2.darkened(0.18))
+	if weapon != "none" and radius >= 14.0:
+		_draw_weapon(c, weapon, head_p + Vector2(14.5 * s, 4.0 * s), 1.0, -0.62, s * 0.68, c2)
 
-	if arch == "swordie" or arch == "mage":
-		c.draw_colored_polygon(PackedVector2Array([
-			head_p + Vector2(-10.0 * s, 8.0 * s),
-			head_p + Vector2(-20.0 * s, 20.0 * s),
-			head_p + Vector2(-2.0 * s, 21.0 * s),
-		]), c2.darkened(0.18))
-	elif arch == "puff" or hat == "halo":
-		c.draw_colored_polygon(_ellipse_pts(head_p + Vector2(-14.0 * s, 4.0 * s), 6.8 * s, 4.2 * s, 10), Color(1, 1, 1, 0.88))
+	# Shoulders & Collar
+	var sh_p := head_p + Vector2(0.0, 14.0 * s)
+	_draw_cel_ellipse(c, sh_p, 13.5 * s, 8.5 * s, c1, ink, 2.0 * s, 12)
+	c.draw_colored_polygon(PackedVector2Array([
+		head_p + Vector2(-5.5 * s, 8.5 * s),
+		head_p + Vector2(0.0, 14.5 * s),
+		head_p + Vector2(5.5 * s, 8.5 * s),
+	]), c2)
 
-	if weapon != "none":
-		_draw_weapon(c, weapon, head_p + Vector2(14.5 * s, 2.0 * s), 1.0, -0.55, s * 0.75, c2)
-
-	c.draw_circle(head_p + Vector2(0.0, 12.5 * s), 12.0 * s, ink)
-	c.draw_circle(head_p + Vector2(0.0, 12.5 * s), 9.6 * s, c2)
-
-	_draw_head_shape(c, shape, head_p, s, c1, c2, ink)
-
-	if arch == "puff" or arch == "creature":
-		c.draw_circle(head_p + Vector2(-4.5 * s, 3.8 * s), 2.8 * s, Color(1.0, 0.45, 0.58, 0.65))
-		c.draw_circle(head_p + Vector2(9.2 * s, 3.8 * s), 2.8 * s, Color(1.0, 0.45, 0.58, 0.65))
-	if arch == "plumber" and hat == "cap":
-		c.draw_colored_polygon(_ellipse_pts(head_p + Vector2(4.0 * s, 5.2 * s), 7.8 * s, 2.8 * s, 10), Color("2c1a12"))
-	elif hat != "beak" and hat != "vader":
-		# Confident little smirk
-		c.draw_arc(head_p + Vector2(3.5 * s, 4.2 * s), 3.6 * s, 0.2, 2.5, 8, ink, 1.6 * s)
-
-	var ex := 4.4 * s
-	var ey := -1.5 * s
-	for ox in [-ex * 0.45 + 3.0 * s, ex + 3.0 * s]:
-		var ep := head_p + Vector2(float(ox), ey)
-		c.draw_circle(ep, 3.4 * s, Color.WHITE)
-		c.draw_circle(ep + Vector2(1.0 * s, 0.0), 1.7 * s, ink)
-		c.draw_circle(ep + Vector2(0.3 * s, -0.9 * s), 0.8 * s, Color.WHITE)
-
-	_draw_hat(c, hat, head_p, 1.0, s, c1, c2, ink)
+	# Head + Hair + Expressive Face + Hat
+	_draw_humanoid_head(c, head_p, 1.0, s * 1.04, shape, hat, tr, c1, c2, skin, ink, "idle", 0.0, false)
 
 
-static func _draw_head_shape(c: CanvasItem, shape: String, p: Vector2, s: float, c1: Color, c2: Color, ink: Color) -> void:
-	match shape:
-		"blocky", "box":
-			var r := Rect2(p - Vector2(12.5 * s, 12.5 * s), Vector2(25.0 * s, 25.0 * s))
-			c.draw_rect(r.grow(2.2 * s), ink, true)
-			c.draw_rect(r, c1, true)
-			if shape == "box":
-				c.draw_rect(Rect2(p - Vector2(9.0 * s, 9.0 * s), Vector2(18.0 * s, 6.0 * s)), c2.lightened(0.15), true)
-		"round", "float":
-			c.draw_circle(p, 15.2 * s, ink)
-			c.draw_circle(p, 13.0 * s, c1)
-			c.draw_circle(p + Vector2(-4.0 * s, -4.5 * s), 3.8 * s, c1.lightened(0.34))
-		"wide":
-			c.draw_colored_polygon(_ellipse_pts(p, 18.5 * s, 15.5 * s, 16), ink)
-			c.draw_colored_polygon(_ellipse_pts(p, 16.5 * s, 13.5 * s, 16), c1)
-			c.draw_circle(p + Vector2(-4.8 * s, -4.5 * s), 3.6 * s, c1.lightened(0.28))
-		"tall":
-			c.draw_colored_polygon(_ellipse_pts(p, 13.5 * s, 16.0 * s, 16), ink)
-			c.draw_colored_polygon(_ellipse_pts(p, 11.4 * s, 13.8 * s, 16), c1)
-		"quad":
-			c.draw_colored_polygon(_ellipse_pts(p + Vector2(1.0 * s, 1.0 * s), 16.5 * s, 12.5 * s, 16), ink)
-			c.draw_colored_polygon(_ellipse_pts(p + Vector2(1.0 * s, 1.0 * s), 14.3 * s, 10.4 * s, 16), c1)
-		_:
-			c.draw_circle(p, 14.2 * s, ink)
-			c.draw_circle(p, 12.0 * s, c1)
-			c.draw_circle(p + Vector2(-3.5 * s, -4.0 * s), 3.2 * s, c1.lightened(0.3))
+## Fast, crisp, adorable full-body renderer for ALL 240 fighters milling live on CSS stage!
+static func draw_crowd_fighter(c: CanvasItem, fighter: Dictionary, foot_pos: Vector2, s: float, anim_t: float, facing: float, action: String, alt_idx: int = 0, alpha: float = 1.0, highlighted: bool = false) -> void:
+	var pal := alt_palette(fighter.get("col1", Color("5588ff")), fighter.get("col2", Color("ffdd44")), alt_idx)
+	var c1: Color = pal[0]
+	var c2: Color = pal[1]
+	var tr: Dictionary = _traits(fighter)
+	var ink := Color(INK_BASE.r, INK_BASE.g, INK_BASE.b, alpha)
+	if alpha < 0.99:
+		c1 = c1.lerp(Color("161c34"), 0.55)
+		c2 = c2.lerp(Color("161c34"), 0.55)
+		c1.a = alpha
+		c2.a = alpha
+
+	# Ground shadow oval under feet
+	c.draw_colored_polygon(_ellipse_pts(foot_pos + Vector2(0.0, 1.0 * s), 16.5 * s, 4.4 * s, 10), Color(0.0, 0.0, 0.0, 0.36 * alpha))
+	if highlighted:
+		c.draw_colored_polygon(_ellipse_pts(foot_pos + Vector2(0.0, 1.0 * s), 21.0 * s, 6.2 * s, 12), Color(1.0, 0.88, 0.34, 0.38))
+
+	var body_center := foot_pos + Vector2(0.0, -23.0 * s)
+	var walk_stride: float = sin(anim_t * 14.0) * 7.5 * s if action == "walk" else 0.0
+	var bob: float = absf(sin(anim_t * 14.0)) * 3.0 * s if action == "walk" else sin(anim_t * 3.6) * 1.6 * s
+	var is_wave: bool = (action == "wave" or action == "cheer")
+	var is_cheer: bool = (action == "cheer")
+	var blink: bool = fmod(anim_t * 0.72 + float(int(fighter.get("id", 0)) * 0.37), 4.6) > 4.42
+
+	var special: String = str(tr["special"])
+	if special != "":
+		_draw_bespoke_character(c, special, fighter, tr, body_center + Vector2(0.0, -bob), s, facing, anim_t, walk_stride, is_wave, is_cheer, false, blink, c1, c2, ink, false)
+	else:
+		_draw_cartoon_humanoid(c, fighter, tr, body_center + Vector2(0.0, -bob), s, facing, anim_t, walk_stride, is_wave, is_cheer, false, false, blink, c1, c2, ink, 1.0, 1.0, 0.0, -0.35, Vector2.ZERO, false, false, str(fighter.get("weapon", "none")))
 
 
-static func _draw_hat(c: CanvasItem, hat: String, head: Vector2, facing: float, s: float, c1: Color, c2: Color, ink: Color) -> void:
-	var f := 1.0 if facing >= 0.0 else -1.0
-	match hat:
-		"cap":
-			var top := head + Vector2(0.0, -9.5 * s)
-			c.draw_colored_polygon(_ellipse_pts(top, 13.5 * s, 6.2 * s, 12), ink)
-			c.draw_colored_polygon(_ellipse_pts(top, 11.5 * s, 4.6 * s, 12), c1.darkened(0.08))
-			var brim := PackedVector2Array([
-				top + Vector2(-2.0 * f * s, 0.5 * s), top + Vector2(17.5 * f * s, 1.5 * s),
-				top + Vector2(15.0 * f * s, 4.8 * s), top + Vector2(-2.0 * f * s, 3.8 * s),
-			])
-			c.draw_colored_polygon(brim, ink)
-			c.draw_line(top + Vector2(0.0, 2.2 * s), top + Vector2(15.0 * f * s, 2.7 * s), c2, 2.5 * s)
-			c.draw_circle(top + Vector2(3.5 * f * s, -1.0 * s), 3.0 * s, Color.WHITE)
-		"crown":
-			var b := head + Vector2(0.0, -11.0 * s)
-			var pts := PackedVector2Array([
-				b + Vector2(-9.5 * s, 2.0 * s), b + Vector2(-11.0 * s, -9.5 * s), b + Vector2(-4.5 * s, -3.5 * s),
-				b + Vector2(0.0, -12.0 * s), b + Vector2(4.5 * s, -3.5 * s), b + Vector2(11.0 * s, -9.5 * s), b + Vector2(9.5 * s, 2.0 * s),
-			])
-			c.draw_colored_polygon(pts, Color("ffd43b"))
-			c.draw_polyline(pts, ink, 2.0 * s)
-			c.draw_circle(b + Vector2(0.0, -3.0 * s), 2.3 * s, Color("e83858"))
-		"spiky":
-			var b := head + Vector2(0.0, -9.0 * s)
-			for ang in [-2.35, -1.9, -1.45, -1.0]:
-				var a: float = float(ang) if f > 0.0 else (-PI - float(ang))
-				var dir := Vector2(cos(a), sin(a))
-				var perp := Vector2(-dir.y, dir.x)
-				c.draw_colored_polygon(PackedVector2Array([b + perp * 4.5 * s, b + dir * 16.8 * s, b - perp * 4.5 * s]), ink)
-				c.draw_colored_polygon(PackedVector2Array([b + perp * 3.0 * s, b + dir * 14.0 * s, b - perp * 3.0 * s]), c2 if c1.v < 0.25 else c1)
-		"visor":
-			var v := head + Vector2(4.5 * f * s, -2.0 * s)
-			var r := Rect2(v - Vector2(8.5 * s, 4.0 * s), Vector2(17.0 * s, 8.0 * s))
-			c.draw_rect(r.grow(1.8 * s), ink, true)
-			c.draw_rect(r, Color("4cf2ff"), true)
-			c.draw_line(r.position + Vector2(2.0 * s, 2.2 * s), r.position + Vector2(11.0 * s, 2.2 * s), Color.WHITE, 1.8 * s)
-		"ears_fox", "ears_cat":
-			var tall_k := 1.25 if hat == "ears_fox" else 0.92
-			for sx in [-1.0, 1.0]:
-				var b := head + Vector2(float(sx) * 7.5 * s, -9.0 * s)
-				var tip := b + Vector2(float(sx) * 5.0 * s, -12.5 * tall_k * s)
-				c.draw_colored_polygon(PackedVector2Array([b + Vector2(-4.8 * s, 3.0 * s), tip, b + Vector2(4.8 * s, 3.0 * s)]), ink)
-				c.draw_colored_polygon(PackedVector2Array([b + Vector2(-3.0 * s, 2.0 * s), tip + Vector2(0.0, 3.2 * s), b + Vector2(3.0 * s, 2.0 * s)]), c1)
-				c.draw_circle(b + Vector2(float(sx) * 1.4 * s, -2.5 * s), 2.1 * s, c2)
-		"ears_dog":
-			for sx in [-1.0, 1.0]:
-				var p := head + Vector2(float(sx) * 12.0 * s, 2.5 * s)
-				c.draw_colored_polygon(_ellipse_pts(p, 5.2 * s, 9.5 * s, 10), ink)
-				c.draw_colored_polygon(_ellipse_pts(p, 3.5 * s, 7.6 * s, 10), c2)
-		"ears_long":
-			for sx in [-1.0, 1.0]:
-				var b := head + Vector2(float(sx) * 6.0 * s, -10.0 * s)
-				var tip := b + Vector2(float(sx) * 8.5 * s, -17.0 * s)
-				c.draw_colored_polygon(PackedVector2Array([b + Vector2(-3.8 * s, 2.0 * s), tip, b + Vector2(3.8 * s, 2.0 * s)]), ink)
-				c.draw_colored_polygon(PackedVector2Array([b + Vector2(-2.2 * s, 1.0 * s), tip.lerp(b, 0.28), b + Vector2(2.2 * s, 1.0 * s)]), c1)
-		"hood":
-			var pts := PackedVector2Array([
-				head + Vector2(-13.0 * f * s, -5.0 * s), head + Vector2(-21.0 * f * s, -11.0 * s),
-				head + Vector2(-3.0 * f * s, -14.5 * s), head + Vector2(10.5 * f * s, -8.5 * s),
-			])
-			c.draw_colored_polygon(pts, c1.darkened(0.1))
-			c.draw_polyline(pts, ink, 2.0 * s)
-		"bandana":
-			var r := Rect2(head + Vector2(-12.5 * s, -9.5 * s), Vector2(25.0 * s, 5.0 * s))
-			c.draw_rect(r.grow(1.4 * s), ink, true)
-			c.draw_rect(r, c2, true)
-			c.draw_colored_polygon(PackedVector2Array([
-				head + Vector2(-12.0 * f * s, -7.0 * s), head + Vector2(-22.5 * f * s, -3.5 * s), head + Vector2(-20.5 * f * s, -9.5 * s),
-			]), c2)
-		"horns":
-			for sx in [-1.0, 1.0]:
-				var b := head + Vector2(float(sx) * 8.5 * s, -8.5 * s)
-				var tip := b + Vector2(float(sx) * 9.5 * s, -11.0 * s)
-				var h := PackedVector2Array([b + Vector2(-3.5 * s, 3.0 * s), tip, b + Vector2(3.5 * s, 1.0 * s)])
-				c.draw_colored_polygon(h, Color("f6ebd0"))
-				c.draw_polyline(h, ink, 1.8 * s)
-		"wizard":
-			var b := head + Vector2(0.0, -10.0 * s)
-			c.draw_colored_polygon(_ellipse_pts(b, 17.0 * s, 4.5 * s, 12), ink)
-			c.draw_colored_polygon(_ellipse_pts(b, 15.0 * s, 3.2 * s, 12), c2)
-			var cone := PackedVector2Array([b + Vector2(-10.0 * s, 0.0), b + Vector2(-3.0 * f * s, -20.0 * s), b + Vector2(10.0 * s, 0.0)])
-			c.draw_colored_polygon(cone, c2)
-			c.draw_polyline(cone, ink, 2.0 * s)
-			c.draw_circle(b + Vector2(0.0, -7.0 * s), 2.4 * s, Color("ffe866"))
-		"beak":
-			var bk := PackedVector2Array([
-				head + Vector2(8.0 * f * s, -2.0 * s), head + Vector2(20.5 * f * s, 1.5 * s), head + Vector2(8.0 * f * s, 5.2 * s),
-			])
-			c.draw_colored_polygon(bk, Color("ffb822"))
-			c.draw_polyline(bk, ink, 1.8 * s)
-		"tophat":
-			var b := head + Vector2(0.0, -10.5 * s)
-			c.draw_rect(Rect2(b + Vector2(-14.5 * s, -2.5 * s), Vector2(29.0 * s, 4.5 * s)), ink, true)
-			c.draw_rect(Rect2(b + Vector2(-9.5 * s, -17.5 * s), Vector2(19.0 * s, 16.0 * s)), ink, true)
-			c.draw_rect(Rect2(b + Vector2(-7.8 * s, -15.5 * s), Vector2(15.6 * s, 12.5 * s)), Color("262a38"), true)
-			c.draw_rect(Rect2(b + Vector2(-7.8 * s, -5.8 * s), Vector2(15.6 * s, 3.0 * s)), c2, true)
-		"halo":
-			c.draw_polyline(_ellipse_pts(head + Vector2(0.0, -17.5 * s), 11.5 * s, 3.8 * s, 14, true), Color("ffe45c"), 3.2 * s)
-		"antenna":
-			var b := head + Vector2(0.0, -12.0 * s)
-			c.draw_line(b, b + Vector2(0.0, -11.0 * s), ink, 2.5 * s)
-			c.draw_circle(b + Vector2(0.0, -12.0 * s), 4.5 * s, ink)
-			c.draw_circle(b + Vector2(0.0, -12.0 * s), 3.0 * s, c2)
-		"leaf":
-			var b := head + Vector2(0.0, -12.0 * s)
-			c.draw_line(b, b + Vector2(2.0 * f * s, -8.5 * s), Color("3c8832"), 2.4 * s)
-			c.draw_colored_polygon(_ellipse_pts(b + Vector2(6.5 * f * s, -10.5 * s), 6.5 * s, 3.5 * s, 10), Color("58d84c"))
-		"vader":
-			var b := head + Vector2(0.0, -2.0 * s)
-			var pts := PackedVector2Array([
-				b + Vector2(-16.0 * s, 7.0 * s), b + Vector2(-12.5 * s, -12.0 * s),
-				b + Vector2(0.0, -15.5 * s), b + Vector2(12.5 * s, -12.0 * s), b + Vector2(16.0 * s, 7.0 * s),
-			])
-			c.draw_colored_polygon(pts, Color("171922"))
-			c.draw_polyline(pts, Color("485068"), 2.0 * s)
-			c.draw_line(b + Vector2(-5.5 * s, 3.5 * s), b + Vector2(5.5 * s, 3.5 * s), Color("68748a"), 2.4 * s)
-		"helmet":
-			var b := head + Vector2(0.0, -4.0 * s)
-			var pts := _ellipse_pts(b + Vector2(0.0, -5.0 * s), 14.5 * s, 9.5 * s, 12)
-			c.draw_colored_polygon(pts, c1.darkened(0.15))
-			c.draw_polyline(pts, ink, 2.0 * s)
-			c.draw_rect(Rect2(b + Vector2(-3.0 * s, -14.0 * s), Vector2(6.0 * s, 8.0 * s)), c2, true)
-		"afro":
-			var b := head + Vector2(0.0, -9.0 * s)
-			for off in [Vector2(-10.0, -1.0), Vector2(10.0, -1.0), Vector2(-6.0, -8.0), Vector2(6.0, -8.0), Vector2(0.0, -10.5)]:
-				c.draw_circle(b + (off as Vector2) * s, 8.8 * s, ink)
-			for off2 in [Vector2(-10.0, -1.0), Vector2(10.0, -1.0), Vector2(-6.0, -8.0), Vector2(6.0, -8.0), Vector2(0.0, -10.5)]:
-				c.draw_circle(b + (off2 as Vector2) * s, 7.0 * s, c2)
+## Full-detail animated pedestal fighter for CSS Right-Side Showcase AND Victory Podium!
+static func draw_showcase_fighter(c: CanvasItem, fighter: Dictionary, foot_pos: Vector2, s: float, anim_t: float, alt_idx: int = 0, mood: String = "idle") -> void:
+	var pal := alt_palette(fighter.get("col1", Color("5588ff")), fighter.get("col2", Color("ffdd44")), alt_idx)
+	var c1: Color = pal[0]
+	var c2: Color = pal[1]
+	var tr: Dictionary = _traits(fighter)
+	var ink := INK_BASE
+
+	var is_cheer: bool = (mood == "cheer")
+	var hop: float = absf(sin(anim_t * 5.8)) * (14.0 * s) if is_cheer else sin(anim_t * 3.4) * (2.6 * s)
+	var facing: float = 1.0
+	var stride: float = sin(anim_t * 11.6) * (6.0 * s) if is_cheer else 0.0
+	var blink: bool = (not is_cheer) and (fmod(anim_t, 3.8) > 3.64)
+
+	# Contact floor shadow
+	var sh_scale: float = clampf(1.0 - hop / (38.0 * s), 0.55, 1.0)
+	c.draw_colored_polygon(_ellipse_pts(foot_pos + Vector2(0.0, 2.0 * s), 20.0 * s * sh_scale, 5.5 * s * sh_scale, 14), Color(0.0, 0.0, 0.0, 0.38))
+
+	var body_center := foot_pos + Vector2(0.0, -24.0 * s - hop)
+	var special: String = str(tr["special"])
+	if special != "":
+		_draw_bespoke_character(c, special, fighter, tr, body_center, s, facing, anim_t, stride, is_cheer, is_cheer, false, blink, c1, c2, ink, false)
+	else:
+		_draw_cartoon_humanoid(c, fighter, tr, body_center, s, facing, anim_t, stride, is_cheer, is_cheer, false, false, blink, c1, c2, ink, 1.0, 1.0, 0.0, -0.35 + sin(anim_t * 3.0) * 0.12, Vector2.ZERO, false, false, str(fighter.get("weapon", "none")))
 
 
-static func _draw_weapon(c: CanvasItem, weapon: String, hand: Vector2, facing: float, angle: float, s: float, accent: Color) -> void:
-	var f := 1.0 if facing >= 0.0 else -1.0
-	var dir := Vector2(cos(angle) * f, sin(angle))
-	var perp := Vector2(-dir.y, dir.x)
-	var ink := Color("12151f")
-	match weapon:
-		"sword":
-			var tip := hand + dir * 34.0 * s
-			c.draw_line(hand - perp * 7.0 * s, hand + perp * 7.0 * s, Color("ffd23f"), 4.4 * s)
-			c.draw_line(hand, tip, ink, 8.0 * s)
-			c.draw_line(hand + dir * 2.0 * s, tip - dir * 1.5 * s, Color("e8f2ff"), 4.6 * s)
-		"saber":
-			var tip := hand + dir * 38.0 * s
-			c.draw_line(hand - dir * 6.0 * s, hand + dir * 4.0 * s, Color("444b5a"), 5.4 * s)
-			c.draw_line(hand + dir * 3.0 * s, tip, accent.lightened(0.15) * Color(1, 1, 1, 0.58), 12.0 * s)
-			c.draw_line(hand + dir * 3.0 * s, tip, Color.WHITE, 4.4 * s)
-		"hammer":
-			var tip := hand + dir * 25.0 * s
-			c.draw_line(hand, tip, Color("8a552c"), 4.4 * s)
-			var h0 := tip - perp * 10.5 * s
-			var h1 := tip + perp * 10.5 * s
-			c.draw_line(h0, h1, ink, 14.0 * s)
-			c.draw_line(h0, h1, accent, 9.8 * s)
-		"wand":
-			var tip := hand + dir * 27.0 * s
-			c.draw_line(hand, tip, Color("8a52c8"), 3.8 * s)
-			c.draw_circle(tip, 6.5 * s, Color("ffe866"))
-			c.draw_circle(tip, 3.4 * s, Color.WHITE)
-		"blaster":
-			var tip := hand + dir * 19.0 * s
-			c.draw_line(hand, tip, ink, 9.8 * s)
-			c.draw_line(hand + dir * 1.5 * s, tip - dir * 1.0 * s, Color("66748c"), 6.2 * s)
-			c.draw_circle(tip, 3.8 * s, accent)
-		"wrench":
-			var tip := hand + dir * 25.0 * s
-			c.draw_line(hand, tip, ink, 6.6 * s)
-			c.draw_line(hand, tip, Color("cfd8e6"), 3.8 * s)
-			c.draw_circle(tip, 6.6 * s, Color("cfd8e6"))
-			c.draw_circle(tip + dir * 3.0 * s, 3.2 * s, ink)
-		"shield":
-			var sc := hand + dir * 8.0 * s
-			c.draw_circle(sc, 13.5 * s, ink)
-			c.draw_circle(sc, 10.8 * s, accent)
-			c.draw_circle(sc, 5.4 * s, Color("ffe055"))
-		"pan":
-			var tip := hand + dir * 18.0 * s
-			c.draw_line(hand, tip, Color("2e323c"), 4.0 * s)
-			c.draw_circle(tip + dir * 5.0 * s, 9.8 * s, ink)
-			c.draw_circle(tip + dir * 5.0 * s, 7.4 * s, Color("484f60"))
-		"guitar":
-			var tip := hand + dir * 29.0 * s
-			c.draw_line(hand, tip, Color("6a4424"), 4.2 * s)
-			c.draw_circle(hand + dir * 8.0 * s, 10.8 * s, ink)
-			c.draw_circle(hand + dir * 8.0 * s, 8.6 * s, accent)
-			c.draw_circle(hand + dir * 8.0 * s, 3.2 * s, Color("241a12"))
-		"club":
-			var tip := hand + dir * 27.0 * s
-			c.draw_line(hand, tip, ink, 9.4 * s)
-			c.draw_line(hand, tip, Color("b47c3c"), 6.2 * s)
-		"homerun":
-			var tip := hand + dir * 38.0 * s
-			c.draw_line(hand, tip, ink, 11.0 * s)
-			c.draw_line(hand, tip, Color("ffe066"), 7.2 * s)
-			c.draw_circle(tip, 5.8 * s, Color.WHITE)
-		"beam_sword":
-			var tip := hand + dir * (44.0 * s)
-			c.draw_line(hand, hand + dir * (10.0 * s), Color("3c4660"), 6.5 * s)
-			c.draw_line(hand + dir * (9.0 * s), tip, Color(0.35, 0.94, 1.0, 0.42), 14.0 * s)
-			c.draw_line(hand + dir * (9.0 * s), tip, Color("7ceeff"), 7.5 * s)
-			c.draw_line(hand + dir * (9.0 * s), tip, Color.WHITE, 3.2 * s)
-		"gold_hammer":
-			var tip := hand + dir * (34.0 * s)
-			c.draw_line(hand, tip, ink, 7.0 * s)
-			c.draw_line(hand, tip, Color("d89a38"), 4.2 * s)
-			var h_perp := Vector2(-dir.y, dir.x)
-			c.draw_line(tip - h_perp * (13.0 * s), tip + h_perp * (13.0 * s), ink, 17.5 * s)
-			c.draw_line(tip - h_perp * (11.0 * s), tip + h_perp * (11.0 * s), Color("ffd43b"), 13.0 * s)
-			c.draw_line(tip - h_perp * (4.0 * s), tip + h_perp * (4.0 * s), Color("ff4448"), 13.0 * s)
-
+# ==============================================================================
+# BATTLE FIGHTER RENDERER (FULL CEL-SHADED SILHOUETTES + MELEE COMBAT VFX!)
+# ==============================================================================
 
 static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_boxes: bool = false) -> void:
-	if f.state == "ko":
+	if str(f.state) == "ko":
 		return
 	var data: Dictionary = f.data
+	var tr: Dictionary = _traits(data)
 	var pal := alt_palette(data.get("col1", Color("5588ff")), data.get("col2", Color("ffdd44")), int(f.alt_idx))
 	var c1: Color = pal[0]
 	var c2: Color = pal[1]
-	var shape: String = str(data.get("shape", "std"))
-	var hat: String = str(data.get("hat", "none"))
-	var weapon: String = str(data.get("weapon", "none"))
 	var arch: String = str(data.get("arch", "plumber"))
+	var weapon: String = str(data.get("weapon", "none"))
 	if str(f.held_item) == "bat":
 		weapon = "homerun"
 	elif str(f.held_item) == "beam_sword":
 		weapon = "beam_sword"
 	if float(f.hammer_t) > 0.0:
 		weapon = "gold_hammer"
-	var ink := Color("10131c")
-	var pcol := slot_color(f.slot, team_mode, f.team)
+
+	var ink := INK_BASE
+	var pcol := slot_color(int(f.slot), team_mode, int(f.team))
 	var anim_t: float = float(f.anim_t)
 	var s: float = float(f.scale_vis)
 
@@ -360,31 +477,31 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 	# Rainbow Final Smash Aura!!
 	if bool(f.final_ready):
 		var rc := Color.from_hsv(fmod(anim_t * 1.8, 1.0), 0.9, 1.0)
-		c.draw_circle(pos, 38.0 * s, Color(rc.r, rc.g, rc.b, 0.24))
-		c.draw_arc(pos, 34.0 * s + sin(anim_t * 14.0) * 3.0, 0.0, TAU, 20, rc, 3.6)
+		c.draw_circle(pos, 39.0 * s, Color(rc.r, rc.g, rc.b, 0.24))
+		c.draw_arc(pos, 35.0 * s + sin(anim_t * 14.0) * 3.0, 0.0, TAU, 20, rc, 3.8)
 
 	# Rage Embers above 100% damage!!
 	if float(f.percent) >= 100.0:
 		for ri in 3:
 			var ph := fmod(anim_t * 2.2 + float(ri) * 0.33, 1.0)
-			var ep := pos + Vector2(sin(anim_t * 5.0 + float(ri) * 2.1) * 16.0 * s, 10.0 * s - ph * 46.0 * s)
-			c.draw_circle(ep, (4.2 - ph * 3.0) * s, Color(1.0, 0.35, 0.14, (1.0 - ph) * 0.72))
+			var ep := pos + Vector2(sin(anim_t * 5.0 + float(ri) * 2.1) * 16.0 * s, 10.0 * s - ph * 48.0 * s)
+			c.draw_circle(ep, (4.4 - ph * 3.0) * s, Color(1.0, 0.35, 0.14, (1.0 - ph) * 0.74))
 
 	# Starman rainbow glow!
 	if float(f.star_t) > 0.0:
 		c1 = Color.from_hsv(fmod(anim_t * 3.8, 1.0), 0.85, 1.0)
 		c2 = Color.from_hsv(fmod(anim_t * 3.8 + 0.45, 1.0), 0.9, 1.0)
-		c.draw_circle(pos, 34.0 * s, Color(c1.r, c1.g, c1.b, 0.28))
+		c.draw_circle(pos, 35.0 * s, Color(c1.r, c1.g, c1.b, 0.28))
 
 	# Golden Super-Armor aura
 	if bool(f.armored):
-		c.draw_circle(pos, 32.0 * s, Color(1.0, 0.85, 0.25, 0.28))
-		c.draw_arc(pos, 31.0 * s, 0.0, TAU, 16, Color("ffe866"), 3.2)
+		c.draw_circle(pos, 33.0 * s, Color(1.0, 0.85, 0.25, 0.28))
+		c.draw_arc(pos, 32.0 * s, 0.0, TAU, 16, Color("ffe866"), 3.2)
 
-	# Crisp Melee Ledge-Invulnerability Halo (instantly shows active vs decayed ledge invuln!)
-	if f.state == "ledge" and float(f.invuln) > 0.0:
-		c.draw_circle(pos, 29.0 * s, Color(1.0, 0.96, 0.72, 0.22))
-		c.draw_arc(pos, 28.0 * s, 0.0, TAU, 18, Color("fff088"), 3.0)
+	# Crisp Melee Ledge-Invulnerability Halo
+	if str(f.state) == "ledge" and float(f.invuln) > 0.0:
+		c.draw_circle(pos, 30.0 * s, Color(1.0, 0.96, 0.72, 0.24))
+		c.draw_arc(pos, 29.0 * s, 0.0, TAU, 18, Color("fff088"), 3.2)
 
 	if float(f.invuln) > 0.0 and int(floorf(float(f.invuln) * 24.0)) % 2 == 0:
 		c1 = c1.lightened(0.45)
@@ -394,34 +511,35 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		c2 = Color("fff2a0")
 	if float(f.charge_t) > 0.0 and int(floorf(anim_t * 24.0)) % 2 == 0:
 		c1 = c1.lerp(Color("ffe866"), 0.58)
-		c.draw_arc(pos, 30.0 * s, 0.0, TAU, 16, Color("ffe866"), 2.5)
+		c.draw_arc(pos, 31.0 * s, 0.0, TAU, 16, Color("ffe866"), 2.6)
 
-	# Speedster / Side-B / Up-B / High-Velocity Knockback Motion Trails!
+	# Motion Afterimage Trails!
 	var spd_now: float = (f.vel as Vector2).length()
-	if (f.state == "attack" and (str(f.move_name) == "side_b" or str(f.move_name) == "up_b")) \
-			or (arch == "speedster" and f.state == "run" and absf((f.vel as Vector2).x) > 420.0) \
-			or (f.state == "hitstun" and spd_now > 420.0) \
-			or f.state == "dodge":
-		var tr_col := Color("ff6e24") if (str(f.move_name) == "up_b" and arch == "spacie") else (Color("ffe088") if f.state == "hitstun" else c1)
+	if (str(f.state) == "attack" and (str(f.move_name) == "side_b" or str(f.move_name) == "up_b")) \
+			or (arch == "speedster" and str(f.state) == "run" and absf((f.vel as Vector2).x) > 420.0) \
+			or (str(f.state) == "hitstun" and spd_now > 420.0) \
+			or str(f.state) == "dodge":
+		var tr_col := Color("ff6e24") if (str(f.move_name) == "up_b" and arch == "spacie") else (Color("ffe088") if str(f.state) == "hitstun" else c1)
 		for gi in [1, 2, 3]:
 			var gp := pos - (f.vel as Vector2) * (0.018 * float(gi))
-			c.draw_circle(gp, (16.0 - float(gi) * 2.5) * s, Color(tr_col.r, tr_col.g, tr_col.b, 0.28 / float(gi)))
+			c.draw_circle(gp, (16.5 - float(gi) * 2.5) * s, Color(tr_col.r, tr_col.g, tr_col.b, 0.28 / float(gi)))
 
 	var sx := 1.0
 	var sy := 1.0
 	var tilt := 0.0
-	if f.state == "crouch":
-		sx = 1.20
-		sy = 0.70
-	elif f.state == "run":
+	var st_s: String = str(f.state)
+	if st_s == "crouch":
+		sx = 1.22
+		sy = 0.72
+	elif st_s == "run":
 		tilt = 0.16 * facing
 		sy = 1.0 + sin(anim_t * 24.0) * 0.07
-	elif f.state == "hitstun":
+	elif st_s == "hitstun":
 		tilt = anim_t * 15.0 * (-facing)
-	elif f.state == "dodge":
-		sx = 0.84
-		sy = 0.84
-	elif f.state == "attack" and str(f.move_name) != "":
+	elif st_s == "dodge":
+		sx = 0.86
+		sy = 0.86
+	elif st_s == "attack" and str(f.move_name) != "":
 		tilt = 0.20 * facing
 		sx = 1.10
 		sy = 0.92
@@ -435,7 +553,6 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 			sy = 1.10
 
 	if float(f.respawn_t) > 0.0:
-		# Glowing Golden Angel Halo Respawn Platform!
 		var rp := pos + Vector2(0.0, 26.0 * s)
 		c.draw_colored_polygon(PackedVector2Array([
 			rp + Vector2(-24.0, 10.0), rp + Vector2(24.0, 10.0), rp + Vector2(10.0, 52.0), rp + Vector2(-10.0, 52.0),
@@ -446,128 +563,38 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		c.draw_line(rp + Vector2(-34.0, 0.0), rp + Vector2(34.0, 0.0), Color("ffe466"), 4.0)
 		c.draw_line(rp + Vector2(-30.0, 4.0), rp + Vector2(30.0, 4.0), pcol, 2.4)
 
-	# Joyful Taunt Sparkle & Tagline Comic Speech Bubble!
+	# Joyful Taunt Sparkle & Crisp Outlined Comic Speech Bubble!
 	if float(f.taunt_t) > 0.0:
 		for ti in 4:
 			var ta := anim_t * 7.0 + float(ti) * PI * 0.5
 			var tp_s := pos + Vector2(cos(ta) * 34.0 * s, sin(ta) * 24.0 * s - 8.0 * s)
 			c.draw_circle(tp_s, 4.2, Color("ffe866"))
-		var t_font := ThemeDB.fallback_font
+		var t_font := UI.font()
 		var tline: String = str(data.get("tagline", ""))
-		if t_font != null and tline != "":
-			var tw_b := clampf(t_font.get_string_size(tline, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 20.0, 100.0, 260.0)
-			var br_t := Rect2(pos.x - tw_b * 0.5, pos.y - 92.0 * s, tw_b, 24.0)
-			c.draw_rect(br_t.grow(2.0), ink, true)
-			c.draw_rect(br_t, Color("fffcf0"), true)
-			c.draw_rect(br_t, pcol, false, 2.0)
-			c.draw_string(t_font, Vector2(br_t.position.x + 6.0, br_t.position.y + 16.0), tline, HORIZONTAL_ALIGNMENT_CENTER, br_t.size.x - 12.0, 12, Color("141828"))
+		if tline != "":
+			var tw_b := clampf(t_font.get_string_size(tline, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 22.0, 110.0, 270.0)
+			var br_t := Rect2(pos.x - tw_b * 0.5, pos.y - 98.0 * s, tw_b, 26.0)
+			UI.draw_rr(c, br_t.grow(2.5), ink, 11.0)
+			UI.draw_rr(c, br_t, Color("fffdf2"), 9.0)
+			c.draw_string(t_font, Vector2(br_t.position.x + 6.0, br_t.position.y + 18.0), tline, HORIZONTAL_ALIGNMENT_CENTER, br_t.size.x - 12.0, 13, Color("141828"))
 
 	if bool(f.on_ground):
-		c.draw_colored_polygon(_ellipse_pts(pos + Vector2(0.0, 22.0 * s), 20.0 * s, 5.4 * s, 12), Color(0, 0, 0, 0.3))
+		c.draw_colored_polygon(_ellipse_pts(pos + Vector2(0.0, 23.0 * s), 20.5 * s, 5.4 * s, 12), Color(0, 0, 0, 0.32))
 
 	var body_off := Vector2(0.0, 4.0 * s * (1.0 - sy))
 	var center := pos + body_off
-	if f.state == "dodge":
+	if st_s == "dodge":
 		c1.a = 0.42
 		c2.a = 0.42
 		ink.a = 0.42
 
-	# Animated tails, capes, wings, & shells behind body!
-	if hat in ["ears_fox", "ears_cat", "ears_dog"] or shape == "quad" or arch == "creature":
-		var wag := sin(anim_t * 12.0) * 6.0 * s
-		var t_base := center + Vector2(-12.0 * facing * s, 10.0 * s)
-		var t_tip := t_base + Vector2(-14.0 * facing * s, -6.0 * s + wag)
-		c.draw_line(t_base, t_tip, ink, 7.5 * s)
-		c.draw_line(t_base, t_tip, c1, 4.5 * s)
-		c.draw_circle(t_tip, 4.0 * s, c2)
-	if arch == "swordie" or arch == "mage":
-		var flutter := sin(anim_t * 11.0) * 5.0 * s
-		var cape := PackedVector2Array([
-			center + Vector2(-4.0 * facing * s, -6.0 * s),
-			center + Vector2(-24.0 * facing * s, 14.0 * s + flutter),
-			center + Vector2(-8.0 * facing * s, 18.0 * s - flutter * 0.4),
-		])
-		c.draw_colored_polygon(cape, c2.darkened(0.15))
-		c.draw_polyline(cape, ink, 1.8 * s)
-	elif arch == "puff" or hat == "halo":
-		var flap := sin(anim_t * 16.0) * 6.0 * s
-		c.draw_colored_polygon(_ellipse_pts(center + Vector2(-14.0 * facing * s, -2.0 * s + flap), 8.2 * s, 4.6 * s, 10), Color(1, 1, 1, 0.88))
-	elif arch == "heavy":
-		c.draw_colored_polygon(_ellipse_pts(center + Vector2(-8.0 * facing * s, 2.0 * s), 11.0 * s, 14.0 * s, 10), c2.darkened(0.2))
-
-	# Legs
-	var stride := sin(anim_t * 22.0) * 9.5 * s if f.state == "run" else 0.0
-	var foot_y := 19.0 * s * sy
-	var l_foot := center + Vector2((-7.5 * s + stride), foot_y)
-	var r_foot := center + Vector2((7.5 * s - stride), foot_y)
-	if shape != "float":
-		c.draw_circle(l_foot, 6.4 * s, ink)
-		c.draw_circle(l_foot, 4.5 * s, c2)
-		c.draw_circle(r_foot, 6.4 * s, ink)
-		c.draw_circle(r_foot, 4.5 * s, c2)
-
-	# Torso
-	var torso_w := (14.0 if shape != "wide" else 18.0) * s * sx
-	var torso_h := (12.5 if shape != "tall" else 16.0) * s * sy
-	var torso_p := center + Vector2(0.0, 5.5 * s * sy)
-	if shape == "round" or shape == "float":
-		c.draw_colored_polygon(_ellipse_pts(center + Vector2(0.0, 2.0 * s), 17.5 * s * sx, 16.5 * s * sy, 16), ink)
-		c.draw_colored_polygon(_ellipse_pts(center + Vector2(0.0, 2.0 * s), 15.2 * s * sx, 14.2 * s * sy, 16), c1)
-	elif shape == "blocky" or shape == "box":
-		var tr := Rect2(center - Vector2(15.0 * s * sx, 13.0 * s * sy), Vector2(30.0 * s * sx, 28.0 * s * sy))
-		c.draw_rect(tr.grow(2.2 * s), ink, true)
-		c.draw_rect(tr, c1, true)
-		c.draw_rect(Rect2(tr.position + Vector2(3.0 * s, tr.size.y * 0.52), Vector2(tr.size.x - 6.0 * s, tr.size.y * 0.4)), c2, true)
-	else:
-		c.draw_colored_polygon(_ellipse_pts(torso_p, torso_w + 2.2 * s, torso_h + 2.2 * s, 14), ink)
-		c.draw_colored_polygon(_ellipse_pts(torso_p, torso_w, torso_h, 14), c2)
-
-	var head_p := center + Vector2(sin(tilt) * 14.0 * s, (-11.0 if shape != "tall" else -15.5) * s * sy)
-	if shape != "round" and shape != "float" and shape != "blocky" and shape != "box":
-		_draw_head_shape(c, shape, head_p, s * 0.92, c1, c2, ink)
-	else:
-		head_p = center + Vector2(0.0, -3.5 * s * sy)
-
-	if arch == "puff" or arch == "creature":
-		c.draw_circle(head_p + Vector2((4.2 * facing - 4.0) * s, 3.2 * s), 2.6 * s, Color(1.0, 0.45, 0.58, 0.6))
-		c.draw_circle(head_p + Vector2((4.2 * facing + 6.0) * s, 3.2 * s), 2.6 * s, Color(1.0, 0.45, 0.58, 0.6))
-	elif arch == "plumber" and hat == "cap":
-		c.draw_colored_polygon(_ellipse_pts(head_p + Vector2(5.0 * facing * s, 4.6 * s), 7.2 * s, 2.5 * s, 10), Color("2c1a12"))
-
-	# Expressive Eyes + Mouths!
-	var eye_base := head_p + Vector2(4.2 * facing * s, -1.5 * s)
-	var is_sleeping: bool = (str(f.state) == "attack" and str(f.move_name) == "down_b_rest" and float(f.move_t) > 0.14)
-	if is_sleeping:
-		for ex in [-3.5 * s, 4.2 * s]:
-			var ep := eye_base + Vector2(float(ex), 0.5 * s)
-			c.draw_line(ep + Vector2(-2.6, 0.0) * s, ep + Vector2(2.6, 0.0) * s, ink, 2.2 * s)
-		var font_z := ThemeDB.fallback_font
-		if font_z != null:
-			c.draw_string(font_z, head_p + Vector2(12.0 * facing * s, -18.0 * s - fmod(anim_t * 16.0, 12.0)), "Zzz", HORIZONTAL_ALIGNMENT_LEFT, 40.0, 13, Color("ff9ae8"))
-	elif f.state == "hitstun" or f.state == "dizzy":
-		for ex in [-4.5 * s, 4.5 * s]:
-			var ep := eye_base + Vector2(float(ex), 0.0)
-			c.draw_line(ep + Vector2(-2.8, -2.8) * s, ep + Vector2(2.8, 2.8) * s, ink, 2.3 * s)
-			c.draw_line(ep + Vector2(-2.8, 2.8) * s, ep + Vector2(2.8, -2.8) * s, ink, 2.3 * s)
-		if hat != "beak" and hat != "vader":
-			c.draw_circle(head_p + Vector2(4.2 * facing * s, 5.2 * s), 3.0 * s, ink)
-	else:
-		for ex in [-3.2 * s, 4.4 * s]:
-			var ep := eye_base + Vector2(float(ex), 0.0)
-			c.draw_circle(ep, 3.3 * s, Color.WHITE)
-			c.draw_circle(ep + Vector2(1.0 * facing * s, 0.0), 1.65 * s, ink)
-			c.draw_circle(ep + Vector2(0.3 * facing * s, -0.8 * s), 0.75 * s, Color.WHITE)
-		if f.state == "attack" or float(f.charge_t) > 0.0:
-			c.draw_line(eye_base + Vector2(-6.2 * s, -4.6 * s), eye_base + Vector2(7.2 * s, -2.4 * s), ink, 2.3 * s)
-			if hat != "beak" and hat != "vader" and not (arch == "plumber" and hat == "cap"):
-				c.draw_colored_polygon(_ellipse_pts(head_p + Vector2(4.5 * facing * s, 4.8 * s), 3.6 * s, 2.4 * s, 8), Color("8a1e2e"))
-
-	_draw_hat(c, hat, head_p, facing, s * 0.92, c1, c2, ink)
-
-	# Attacking fist / weapon arm + Stored Zoner Charge Glow!
-	var arm_ang := -0.35
-	var hand_off := Vector2(14.0 * facing * s, 4.0 * s)
-	if f.state == "attack":
+	# Attack arm / hand kinematics
+	var arm_ang: float = -0.35
+	var hand_off := Vector2(15.0 * facing * s, 3.0 * s)
+	var is_attacking: bool = (st_s == "attack" or float(f.charge_t) > 0.0)
+	var is_hurt: bool = (st_s == "hitstun" or st_s == "dizzy")
+	var is_sleeping: bool = (st_s == "attack" and str(f.move_name) == "down_b_rest" and float(f.move_t) > 0.14)
+	if st_s == "attack":
 		var prog := clampf(float(f.move_t) / maxf(0.08, float(f.move_dur)), 0.0, 1.0)
 		var swing := sin(prog * PI)
 		match str(f.move_dir):
@@ -581,43 +608,55 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 				hand_off = Vector2((-14.0 - 19.0 * swing) * facing * s, 2.0 * s)
 				arm_ang = PI - 0.15
 			_:
-				hand_off = Vector2((14.0 + 21.0 * swing) * facing * s, 2.0 * s)
+				hand_off = Vector2((14.0 + 22.0 * swing) * facing * s, 2.0 * s)
 				arm_ang = -0.15 + (prog - 0.5) * 1.55
-	elif f.state == "grab":
+	elif st_s == "grab":
 		hand_off = Vector2(24.0 * facing * s, 2.0 * s)
 	if float(f.hammer_t) > 0.0:
 		var hsw := sin(anim_t * 28.0)
 		arm_ang = -1.35 + hsw * 1.45
 		hand_off = Vector2((14.0 + cos(anim_t * 28.0) * 10.0) * facing * s, (-6.0 + hsw * 14.0) * s)
 
-	var hand_p := center + hand_off
-	if weapon != "none":
-		_draw_weapon(c, weapon, hand_p, facing, arm_ang, s, c2)
-	c.draw_circle(hand_p, 5.5 * s, ink)
-	c.draw_circle(hand_p, 3.8 * s, Color("ffe5c4") if c1.v < 0.4 else c1.lightened(0.22))
+	var stride: float = sin(anim_t * 22.0) * 10.0 * s if st_s == "run" else 0.0
+	var special: String = str(tr["special"])
+	if special != "":
+		_draw_bespoke_character(c, special, data, tr, center, s, facing, anim_t, stride, float(f.taunt_t) > 0.0, float(f.taunt_t) > 0.0, is_hurt, is_sleeping, c1, c2, ink, false)
+		# Draw held/attack weapon & punching glove when attacking or holding special item!
+		if weapon != "none" or is_attacking or st_s == "grab" or float(f.stored_charge) > 0.15:
+			var hp_b := center + hand_off
+			if weapon != "none":
+				_draw_weapon(c, weapon, hp_b, facing, arm_ang, s, c2)
+			if is_attacking or st_s == "grab":
+				c.draw_circle(hp_b, 5.5 * s, ink)
+				c.draw_circle(hp_b, 3.8 * s, Color("fff4e4"))
+	else:
+		_draw_cartoon_humanoid(c, data, tr, center, s, facing, anim_t, stride, float(f.taunt_t) > 0.0, float(f.taunt_t) > 0.0, is_attacking, is_hurt, is_sleeping, c1, c2, ink, sx, sy, tilt, arm_ang, hand_off, st_s == "attack" or st_s == "grab" or float(f.hammer_t) > 0.0, true, weapon)
+
+	# Sleeping Zzz (Jiggly Rest)
+	if is_sleeping:
+		UI.draw_text(c, UI.font_title(), pos + Vector2(14.0 * facing * s, -32.0 * s - fmod(anim_t * 16.0, 12.0)), "Zzz", 15, Color("ff9ae8"), 5)
+
+	# Stored Zoner Charge Glow!
 	if float(f.stored_charge) > 0.15:
+		var hp_c := center + hand_off
 		var cr := lerpf(5.0, 14.0, clampf(float(f.stored_charge), 0.0, 1.0)) * s
-		c.draw_circle(hand_p, cr * 1.35, Color(0.35, 0.92, 1.0, 0.35))
-		c.draw_circle(hand_p, cr, Color("6cf2ff"))
-		c.draw_circle(hand_p, cr * 0.5, Color.WHITE)
+		c.draw_circle(hp_c, cr * 1.35, Color(0.35, 0.92, 1.0, 0.35))
+		c.draw_circle(hp_c, cr, Color("6cf2ff"))
+		c.draw_circle(hp_c, cr * 0.5, Color.WHITE)
 
 	if bool(f.hitbox_active):
 		_draw_slash_crescent(c, pos, f.hitbox_off as Vector2, float(f.hitbox_rad), str(f.move_dir), facing, bool(f.hitbox_meteor), bool(f.hitbox_sweet), Color("64e8ff") if bool(f.hitbox_elec) else pcol, bool(f.hitbox_elec))
-	if float(f.judge_t) > 0.0 and int(f.judge_num) > 0:
-		# Giant glowing Wildcard Judge #1..#9 badge floating cleanly above the P-tag!
-		var j_font := ThemeDB.fallback_font
-		if j_font != null:
-			var jn: int = int(f.judge_num)
-			var jr := Rect2(pos.x - 19.0, pos.y - 98.0 * s, 38.0, 34.0)
-			var jcol := Color("ff3248") if jn == 9 else (Color("64e8ff") if jn in [6, 8] else Color("ffe855"))
-			c.draw_rect(jr.grow(2.5), ink, true)
-			c.draw_rect(jr, Color("141828"), true)
-			c.draw_rect(jr, jcol, false, 2.5)
-			c.draw_string(j_font, Vector2(jr.position.x, jr.position.y + 26.0), str(jn), HORIZONTAL_ALIGNMENT_CENTER, jr.size.x, 24, jcol)
 
-	# Training Mode Hurtbox / Hitbox visualizer!
+	if float(f.judge_t) > 0.0 and int(f.judge_num) > 0:
+		var jn: int = int(f.judge_num)
+		var jr := Rect2(pos.x - 20.0, pos.y - 102.0 * s, 40.0, 36.0)
+		var jcol := Color("ff3248") if jn == 9 else (Color("64e8ff") if jn in [6, 8] else Color("ffe855"))
+		UI.draw_rr(c, jr.grow(3.0), ink, 8.0)
+		UI.draw_rr(c, jr, Color("141828"), 6.0)
+		UI.draw_text(c, UI.font_title(), Vector2(jr.position.x, jr.position.y + 27.0), str(jn), 26, jcol, 5, HORIZONTAL_ALIGNMENT_CENTER, jr.size.x)
+
 	if show_boxes:
-		c.draw_arc(f.pos, 20.0 * s, 0.0, TAU, 18, Color("38ff68"), 2.0)
+		c.draw_arc(f.pos as Vector2, 20.0 * s, 0.0, TAU, 18, Color("38ff68"), 2.0)
 		if bool(f.hitbox_active):
 			c.draw_arc((f.pos as Vector2) + (f.hitbox_off as Vector2), float(f.hitbox_rad), 0.0, TAU, 18, Color("ff3238"), 2.4)
 
@@ -626,7 +665,7 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		c.draw_colored_polygon(hex, Color(0.28, 0.86, 1.0, 0.34))
 		c.draw_polyline(_ellipse_pts(pos, 30.0 * s, 30.0 * s, 6, true), Color("72f2ff"), 3.4)
 
-	if f.state == "shield" and float(f.shield_hp) > 0.0:
+	if st_s == "shield" and float(f.shield_hp) > 0.0:
 		var sr := lerpf(13.0, 34.0, clampf(float(f.shield_hp) / 100.0, 0.0, 1.0)) * s
 		var is_ps := float(f.shield_age) < 0.095
 		var is_low := float(f.shield_hp) < 28.0
@@ -636,24 +675,1663 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		c.draw_arc(pos, sr, 0.0, TAU, 24, Color.WHITE if is_ps else Color(s_base.r, s_base.g, s_base.b, 0.94), 3.6 if is_ps else 3.0)
 		c.draw_arc(pos + Vector2(-sr * 0.25, -sr * 0.25), sr * 0.35, -2.5, -0.7, 10, Color(1, 1, 1, 0.72), 2.4)
 
-	if f.state == "dizzy":
+	if st_s == "dizzy":
 		for i in 3:
 			var a: float = anim_t * 5.2 + float(i) * TAU / 3.0
-			var sp := head_p + Vector2(cos(a) * 16.0 * s, -15.0 * s + sin(a) * 4.5 * s)
+			var sp := center + Vector2(cos(a) * 16.0 * s, -27.0 * s + sin(a) * 4.5 * s)
 			c.draw_circle(sp, 4.0 * s, Color("ffe844"))
 
-	var tag_p := pos + Vector2(0.0, -42.0 * s)
+	# Sleek Outlined Smash Player Tag Pointer!
+	var tag_p := pos + Vector2(0.0, -45.0 * s)
 	var tri := PackedVector2Array([
 		tag_p + Vector2(-8.0, -7.0), tag_p + Vector2(8.0, -7.0), tag_p + Vector2(0.0, 2.0),
 	])
 	c.draw_colored_polygon(tri, pcol)
-	c.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color("10131c"), 1.6)
-	var font := ThemeDB.fallback_font
-	if font != null:
-		var lbl := ("P%d" % (int(f.slot) + 1)) if not bool(f.is_cpu) else ("C%d" % (int(f.slot) + 1))
-		c.draw_string(font, tag_p + Vector2(-11.0, -10.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 22.0, 11, Color("10131c"))
-		c.draw_string(font, tag_p + Vector2(-12.0, -11.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 22.0, 11, pcol.lightened(0.35))
+	c.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), INK_BASE, 1.8)
+	var lbl := ("P%d" % (int(f.slot) + 1)) if not bool(f.is_cpu) else ("C%d" % (int(f.slot) + 1))
+	UI.draw_text(c, UI.font_title(), tag_p + Vector2(-16.0, -10.0), lbl, 13, pcol.lightened(0.32), 5, HORIZONTAL_ALIGNMENT_CENTER, 32.0)
 
+
+# ==============================================================================
+# CEL-SHADED CARTOON HUMANOID ENGINE (ARTICULATED ARMS, BOOTS, OUTFITS, HAIR!)
+# ==============================================================================
+
+static func _draw_cartoon_humanoid(
+		c: CanvasItem, fighter: Dictionary, tr: Dictionary, center: Vector2, s: float,
+		facing: float, anim_t: float, stride: float, is_wave: bool, is_cheer: bool,
+		is_attack: bool, is_hurt: bool, is_sleep: bool, c1: Color, c2: Color, ink: Color,
+		sx: float, sy: float, tilt: float, arm_ang: float, hand_override: Vector2,
+		use_hand_override: bool, battle_mode: bool, weapon: String) -> void:
+
+	var f: float = 1.0 if facing >= 0.0 else -1.0
+	var shape: String = str(fighter.get("shape", "std"))
+	var hat: String = str(fighter.get("hat", "none"))
+	var arch: String = str(fighter.get("arch", "plumber"))
+	var outfit: String = str(tr["outfit"])
+	var is_animal: bool = bool(tr["is_animal"])
+	var is_mech: bool = bool(tr["is_mech"])
+	var skin: Color = tr["skin"]
+	if is_animal or is_mech:
+		skin = c1
+	skin.a = c1.a
+
+	# ---- BACK LAYER: TAILS, WINGS, CAPES ----
+	if hat in ["ears_fox", "ears_cat", "ears_dog"] or is_animal:
+		var wag := sin(anim_t * 10.0) * 5.0 * s
+		var tb := center + Vector2(-10.0 * f * s, 9.0 * s)
+		var tt := tb + Vector2(-13.0 * f * s, -5.0 * s + wag)
+		c.draw_line(tb, tt, ink, 6.8 * s)
+		c.draw_line(tb, tt, c1, 4.0 * s)
+		c.draw_circle(tt, 3.6 * s, c2)
+	if bool(tr["wings"]):
+		var flap := sin(anim_t * 11.0) * 5.5 * s
+		var w_col := Color(0.95, 0.96, 1.0, c1.a) if hat == "halo" else c2
+		var wp := PackedVector2Array([
+			center + Vector2(-4.0 * f * s, -4.0 * s),
+			center + Vector2(-24.0 * f * s, -14.0 * s + flap),
+			center + Vector2(-20.0 * f * s, 4.0 * s + flap * 0.5),
+		])
+		c.draw_colored_polygon(wp, w_col)
+		c.draw_polyline(wp, ink, 1.8 * s)
+	if bool(tr["cape"]):
+		var flt := sin(anim_t * 9.0) * 4.5 * s
+		var cape_pts := PackedVector2Array([
+			center + Vector2(-3.0 * f * s, -5.0 * s),
+			center + Vector2(-22.0 * f * s, 16.0 * s + flt),
+			center + Vector2(-6.0 * f * s, 19.0 * s - flt * 0.4),
+		])
+		c.draw_colored_polygon(cape_pts, c2.darkened(0.14))
+		c.draw_polyline(cape_pts, ink, 1.8 * s)
+
+	# ---- BACK ARM ----
+	var back_sh := center + Vector2(-7.0 * f * s, -1.5 * s * sy)
+	var back_wave := -12.0 * s + sin(anim_t * 14.0) * 5.0 * s if is_cheer else 6.0 * s
+	var back_hand := back_sh + Vector2((-7.5 * f - stride * 0.35 / maxf(0.1, s)) * s, back_wave)
+	c.draw_line(back_sh, back_hand, ink, 6.8 * s)
+	c.draw_line(back_sh, back_hand, c1.darkened(0.18), 4.0 * s)
+	var glove_col := Color(0.97, 0.96, 0.94, c1.a) if not is_animal else skin.lightened(0.15)
+	c.draw_circle(back_hand, 4.4 * s, ink)
+	c.draw_circle(back_hand, 2.9 * s, glove_col)
+
+	# ---- LEGS & CARTOON BOOTS / SNEAKERS ----
+	var leg_y0 := 10.0 * s * sy
+	var foot_y := 21.0 * s * sy
+	var l_hip := center + Vector2(-5.2 * s * sx, leg_y0)
+	var r_hip := center + Vector2(5.2 * s * sx, leg_y0)
+	var l_foot := center + Vector2(-5.5 * s + stride, foot_y)
+	var r_foot := center + Vector2(5.5 * s - stride, foot_y)
+	var pants_col := c2.darkened(0.22)
+	if shape != "float":
+		c.draw_line(l_hip, l_foot, ink, 7.2 * s)
+		c.draw_line(l_hip, l_foot, pants_col, 4.4 * s)
+		c.draw_line(r_hip, r_foot, ink, 7.2 * s)
+		c.draw_line(r_hip, r_foot, pants_col, 4.4 * s)
+		var boot_col := Color("6e3b1c", c1.a) if outfit in ["tunic", "overalls"] else c2
+		for fp in [l_foot, r_foot]:
+			var bv: Vector2 = fp
+			_draw_cel_ellipse(c, bv + Vector2(2.2 * f * s, 0.5 * s), 6.2 * s, 3.8 * s, boot_col, ink, 1.8 * s, 10)
+			c.draw_line(bv + Vector2(-3.2 * s, 3.4 * s), bv + Vector2(6.5 * f * s, 3.4 * s), Color(0.95, 0.96, 1.0, c1.a), 1.6 * s)
+
+	# ---- TAILORED TORSO & OUTFIT DETAILS ----
+	var tw: float = (13.8 if shape == "wide" else (10.0 if shape == "tall" else 11.2)) * s * sx
+	var th: float = (11.5 if shape != "tall" else 14.0) * s * sy
+	var torso_p := center + Vector2(0.0, 4.5 * s * sy)
+
+	if outfit == "dress":
+		var dr_pts := PackedVector2Array([
+			torso_p + Vector2(-tw * 0.72, -th * 0.9),
+			torso_p + Vector2(tw * 0.72, -th * 0.9),
+			torso_p + Vector2(tw * 1.38, th * 1.1),
+			torso_p + Vector2(-tw * 1.38, th * 1.1),
+		])
+		c.draw_colored_polygon(dr_pts, c1)
+		c.draw_polyline(PackedVector2Array([dr_pts[0], dr_pts[1], dr_pts[2], dr_pts[3], dr_pts[0]]), ink, 2.2 * s)
+		c.draw_line(torso_p + Vector2(-tw * 0.85, -th * 0.1), torso_p + Vector2(tw * 0.85, -th * 0.1), c2, 3.2 * s)
+		c.draw_circle(torso_p + Vector2(2.0 * f * s, -th * 0.1), 2.8 * s, Color("ffe866", c1.a))
+	else:
+		_draw_cel_ellipse(c, torso_p, tw, th, c1, ink, 2.2 * s, 14)
+		if outfit == "suit_tie":
+			# Crisp white V-shirt & tie!
+			c.draw_colored_polygon(PackedVector2Array([
+				torso_p + Vector2(-3.8 * s, -th * 0.82),
+				torso_p + Vector2(5.2 * f * s, -th * 0.82),
+				torso_p + Vector2(1.5 * f * s, th * 0.3),
+			]), Color(0.97, 0.97, 0.99, c1.a))
+			c.draw_line(torso_p + Vector2(1.5 * f * s, -th * 0.72), torso_p + Vector2(1.5 * f * s, th * 0.35), c2, 2.8 * s)
+		elif outfit == "gi_belt":
+			# Martial arts V-collar + sash belt!
+			c.draw_line(torso_p + Vector2(-4.0 * s, -th * 0.7), torso_p + Vector2(2.0 * f * s, 0.0), c2, 2.4 * s)
+			c.draw_line(torso_p + Vector2(5.5 * f * s, -th * 0.7), torso_p + Vector2(2.0 * f * s, 0.0), c2, 2.4 * s)
+			c.draw_rect(Rect2(torso_p.x - tw * 0.88, torso_p.y + th * 0.18, tw * 1.76, 3.6 * s), c2, true)
+		elif outfit == "armor":
+			# Chest emblem + armored shoulder pauldrons!
+			c.draw_rect(Rect2(torso_p.x - tw * 0.6, torso_p.y - th * 0.45, tw * 1.2, th * 0.65), c2.darkened(0.08), true)
+			c.draw_circle(torso_p + Vector2(2.5 * f * s, -th * 0.12), 3.4 * s, Color("6cf2ff", c1.a))
+			c.draw_circle(center + Vector2(-tw * 0.82, -2.5 * s), 4.6 * s, c2)
+			c.draw_circle(center + Vector2(tw * 0.82, -2.5 * s), 4.6 * s, c2)
+		elif outfit == "jacket":
+			# Zippered jacket stripe + collar!
+			c.draw_line(torso_p + Vector2(2.0 * f * s, -th * 0.85), torso_p + Vector2(2.0 * f * s, th * 0.85), c2, 3.2 * s)
+			c.draw_rect(Rect2(torso_p.x - tw * 0.85, torso_p.y + th * 0.3, tw * 1.7, 3.2 * s), ink, true)
+		else:
+			# Hero belt + gold buckle!
+			c.draw_rect(Rect2(torso_p.x - tw * 0.9, torso_p.y + th * 0.22, tw * 1.8, 3.6 * s), Color("3c2618", c1.a), true)
+			c.draw_rect(Rect2(torso_p.x + 1.0 * f * s - 2.6 * s, torso_p.y + th * 0.16, 5.2 * s, 4.8 * s), Color("ffd43b", c1.a), true)
+
+	# ---- EXPRESSIVE HEAD, HAIR, FACE, & HAT ----
+	var head_y: float = (-13.5 if shape != "tall" else -16.5) * s * sy
+	var head_p := center + Vector2(sin(tilt) * 10.0 * s, head_y)
+	var expr := "sleep" if is_sleep else ("hurt" if is_hurt else ("attack" if is_attack else ("cheer" if is_cheer else "idle")))
+	_draw_humanoid_head(c, head_p, f, s * 0.95, shape, hat, tr, c1, c2, skin, ink, expr, anim_t, is_sleep)
+
+	# ---- FRONT ARM, GLOVE, & WEAPON ----
+	var front_sh := center + Vector2(5.5 * f * s, -1.0 * s * sy)
+	var hand_p: Vector2
+	var w_ang: float = arm_ang
+	if use_hand_override:
+		hand_p = center + hand_override
+	elif is_wave or is_cheer:
+		var wv := sin(anim_t * 14.0) * 6.5 * s
+		hand_p = front_sh + Vector2(9.5 * f * s, -12.5 * s + wv)
+		w_ang = -1.25 + sin(anim_t * 14.0) * 0.35
+	else:
+		hand_p = front_sh + Vector2((8.5 * f + stride * 0.35 / maxf(0.1, s)) * s, 6.2 * s)
+		w_ang = -0.35
+
+	c.draw_line(front_sh, hand_p, ink, 7.0 * s)
+	c.draw_line(front_sh, hand_p, c1.lightened(0.08), 4.2 * s)
+	if weapon != "none":
+		_draw_weapon(c, weapon, hand_p, f, w_ang, s * (0.95 if battle_mode else 0.82), c2)
+	c.draw_circle(hand_p, 4.8 * s, ink)
+	c.draw_circle(hand_p, 3.2 * s, glove_col)
+
+
+static func _draw_humanoid_head(
+		c: CanvasItem, head: Vector2, f: float, s: float, shape: String, hat: String,
+		tr: Dictionary, c1: Color, c2: Color, skin: Color, ink: Color, expr: String,
+		anim_t: float, blink: bool) -> void:
+
+	var rx: float = (13.2 if shape == "wide" else 11.4) * s
+	var ry: float = (11.8 if shape == "tall" else 11.2) * s
+	var hair: String = str(tr["hair"])
+	var hair_col: Color = tr["hair_col"]
+	hair_col.a = c1.a
+
+	# Flowing hair behind head
+	if hair == "long_flowing":
+		var h_back := PackedVector2Array([
+			head + Vector2(-12.5 * f * s, -6.0 * s),
+			head + Vector2(-17.0 * f * s, 12.0 * s),
+			head + Vector2(-4.0 * f * s, 14.0 * s),
+			head + Vector2(8.0 * f * s, -4.0 * s),
+		])
+		c.draw_colored_polygon(h_back, hair_col.darkened(0.12))
+		c.draw_polyline(h_back, ink, 1.8 * s)
+
+	# Side Ear (on non-mech humanoids)
+	if not bool(tr["is_mech"]) and not bool(tr["is_animal"]):
+		c.draw_circle(head + Vector2(-9.5 * f * s, 1.5 * s), 3.4 * s, ink)
+		c.draw_circle(head + Vector2(-9.5 * f * s, 1.5 * s), 2.1 * s, skin.darkened(0.08))
+
+	# Cel-shaded Head Base
+	_draw_cel_ellipse(c, head, rx, ry, skin, ink, 2.2 * s, 16)
+
+	# Animal Muzzle / Snout patch
+	if bool(tr["is_animal"]):
+		c.draw_colored_polygon(_ellipse_pts(head + Vector2(4.5 * f * s, 3.8 * s), 6.2 * s, 4.2 * s, 10), Color(0.98, 0.91, 0.80, c1.a))
+		c.draw_circle(head + Vector2(7.8 * f * s, 1.8 * s), 2.1 * s, ink)
+
+	# Rosy Cheeks
+	if bool(tr["blush"]):
+		c.draw_circle(head + Vector2(-1.5 * f * s, 3.5 * s), 2.3 * s, Color(1.0, 0.42, 0.56, 0.55 * c1.a))
+		c.draw_circle(head + Vector2(8.5 * f * s, 3.5 * s), 2.3 * s, Color(1.0, 0.42, 0.56, 0.55 * c1.a))
+
+	# Beard / Mustache
+	if bool(tr["beard"]):
+		var bd := PackedVector2Array([
+			head + Vector2(-6.5 * f * s, 4.5 * s),
+			head + Vector2(9.5 * f * s, 4.5 * s),
+			head + Vector2(5.5 * f * s, 15.0 * s),
+			head + Vector2(-2.0 * f * s, 14.0 * s),
+		])
+		c.draw_colored_polygon(bd, hair_col)
+		c.draw_polyline(bd, ink, 1.6 * s)
+	var m_kind: int = int(tr["mustache"])
+	if m_kind == 1:
+		c.draw_colored_polygon(_ellipse_pts(head + Vector2(4.8 * f * s, 4.6 * s), 6.5 * s, 2.4 * s, 10), hair_col)
+	elif m_kind == 3:
+		# Big Dr. Omelette walrus mustache!
+		var wm := PackedVector2Array([
+			head + Vector2(-7.0 * f * s, 5.5 * s), head + Vector2(4.5 * f * s, 2.5 * s),
+			head + Vector2(16.0 * f * s, 6.2 * s), head + Vector2(11.0 * f * s, 9.0 * s), head + Vector2(-4.0 * f * s, 8.2 * s),
+		])
+		c.draw_colored_polygon(wm, Color("b8541c", c1.a))
+		c.draw_polyline(wm, ink, 1.5 * s)
+
+	# Expressive Eyes + Eyebrows + Mouth
+	_draw_face_expression(c, head, f, s, str(tr["eye_style"]), expr, blink, ink, c2, anim_t, hat)
+
+	# Hair Top (when not fully covered by a solid helmet/cap/wizard hat)
+	if not bool(tr["is_mech"]) and not bool(tr["is_animal"]) and not (hat in ["helmet", "vader", "wizard", "afro", "hood"]):
+		if hair == "spiky_anime":
+			for ang_v in [-2.3, -1.85, -1.4, -0.95]:
+				var a: float = float(ang_v) if f > 0.0 else (-PI - float(ang_v))
+				var dv := Vector2(cos(a), sin(a))
+				var pv := Vector2(-dv.y, dv.x)
+				var hb := head + Vector2(-1.0 * f * s, -7.5 * s)
+				c.draw_colored_polygon(PackedVector2Array([hb + pv * 4.2 * s, hb + dv * 15.0 * s, hb - pv * 4.2 * s]), ink)
+				c.draw_colored_polygon(PackedVector2Array([hb + pv * 2.8 * s, hb + dv * 12.6 * s, hb - pv * 2.8 * s]), hair_col)
+		elif hair == "short" or hair == "long_flowing":
+			var bang := PackedVector2Array([
+				head + Vector2(-11.5 * f * s, -2.0 * s),
+				head + Vector2(-9.5 * f * s, -11.0 * s),
+				head + Vector2(2.0 * f * s, -12.8 * s),
+				head + Vector2(10.5 * f * s, -6.5 * s),
+				head + Vector2(4.0 * f * s, -4.5 * s),
+				head + Vector2(-3.5 * f * s, -6.0 * s),
+			])
+			c.draw_colored_polygon(bang, hair_col)
+			c.draw_polyline(bang, ink, 1.7 * s)
+		elif hair == "bald_shine":
+			c.draw_circle(head + Vector2(-3.5 * f * s, -6.2 * s), 2.8 * s, Color(1, 1, 1, 0.72 * c1.a))
+
+	# Headgear / Hat on top!
+	_draw_hat(c, hat, head, f, s, c1, c2, ink)
+
+
+static func _draw_face_expression(c: CanvasItem, head: Vector2, f: float, s: float, eye_style: String, expr: String, blink: bool, ink: Color, accent: Color, _anim_t: float, hat: String) -> void:
+	var eb := head + Vector2(3.6 * f * s, -1.2 * s)
+	if hat == "vader":
+		return
+	if eye_style == "cool_visor":
+		var vr := Rect2(eb + Vector2(-6.5 * s, -3.2 * s), Vector2(13.5 * s, 6.2 * s))
+		c.draw_rect(vr.grow(1.6 * s), ink, true)
+		c.draw_rect(vr, Color("4cf2ff", ink.a), true)
+		c.draw_line(vr.position + Vector2(2.0 * s, 1.8 * s), vr.position + Vector2(9.0 * s, 1.8 * s), Color(1, 1, 1, 0.9 * ink.a), 1.6 * s)
+		return
+	if eye_style == "sunglasses":
+		for ex in [-3.4 * s, 3.8 * s]:
+			var gr := Rect2(eb + Vector2(float(ex) - 3.4 * s, -2.5 * s), Vector2(6.8 * s, 4.6 * s))
+			c.draw_rect(gr, ink, true)
+			c.draw_line(gr.position + Vector2(1.0 * s, 1.2 * s), gr.position + Vector2(4.5 * s, 1.2 * s), Color(1, 1, 1, 0.55 * ink.a), 1.2 * s)
+		c.draw_line(eb + Vector2(-6.5 * s, -1.2 * s), eb + Vector2(7.0 * s, -1.2 * s), ink, 1.6 * s)
+		return
+	if eye_style == "glow_slit":
+		for ex in [-3.0 * s, 3.8 * s]:
+			var ep := eb + Vector2(float(ex), 0.0)
+			c.draw_colored_polygon(PackedVector2Array([
+				ep + Vector2(-2.8 * s, -1.8 * s), ep + Vector2(2.8 * s, -0.4 * s), ep + Vector2(-1.0 * s, 2.0 * s),
+			]), Color("ffe855", ink.a) if accent.v < 0.4 else accent.lightened(0.35))
+		return
+
+	if expr == "hurt":
+		for ex in [-3.8 * s, 4.0 * s]:
+			var ep := eb + Vector2(float(ex), 0.0)
+			c.draw_line(ep + Vector2(-2.4, -2.4) * s, ep + Vector2(2.4, 2.4) * s, ink, 2.0 * s)
+			c.draw_line(ep + Vector2(-2.4, 2.4) * s, ep + Vector2(2.4, -2.4) * s, ink, 2.0 * s)
+		c.draw_circle(head + Vector2(3.8 * f * s, 5.2 * s), 2.7 * s, ink)
+		return
+
+	if blink or expr == "sleep":
+		for ex in [-3.2 * s, 3.8 * s]:
+			var ep := eb + Vector2(float(ex), 0.5 * s)
+			c.draw_line(ep + Vector2(-2.4 * s, 0.0), ep + Vector2(2.4 * s, 0.0), ink, 2.0 * s)
+	else:
+		var is_anime: bool = (eye_style == "anime_sparkle")
+		for ex in [-3.0 * s, 3.8 * s]:
+			var ep := eb + Vector2(float(ex), 0.0)
+			var er_y: float = 3.8 * s if is_anime else 3.1 * s
+			var er_x: float = 2.8 * s if is_anime else 2.7 * s
+			c.draw_colored_polygon(_ellipse_pts(ep, er_x, er_y, 10), Color(1, 1, 1, ink.a))
+			var iris_col := Color("2b78e8", ink.a) if is_anime else ink
+			c.draw_circle(ep + Vector2(0.8 * f * s, 0.2 * s), 1.8 * s, iris_col)
+			if is_anime:
+				c.draw_circle(ep + Vector2(0.8 * f * s, 0.4 * s), 1.0 * s, ink)
+			c.draw_circle(ep + Vector2(0.1 * f * s, -1.1 * s), 0.85 * s, Color(1, 1, 1, ink.a))
+		# Dynamic Eyebrows!
+		if expr == "attack":
+			c.draw_line(eb + Vector2(-5.8 * s, -4.4 * s), eb + Vector2(6.8 * s, -2.2 * s), ink, 2.1 * s)
+		elif expr == "cheer":
+			c.draw_arc(eb + Vector2(-3.0 * s, -3.5 * s), 2.5 * s, PI + 0.4, TAU - 0.4, 6, ink, 1.5 * s)
+			c.draw_arc(eb + Vector2(3.8 * s, -3.5 * s), 2.5 * s, PI + 0.4, TAU - 0.4, 6, ink, 1.5 * s)
+
+	# Expressive Mouth
+	if hat != "beak":
+		var mp := head + Vector2(4.0 * f * s, 4.6 * s)
+		if expr == "attack":
+			c.draw_colored_polygon(_ellipse_pts(mp, 3.4 * s, 2.3 * s, 8), Color("8a1e2e", ink.a))
+		elif expr == "cheer":
+			c.draw_colored_polygon(_ellipse_pts(mp, 3.6 * s, 2.6 * s, 8), Color("c82c42", ink.a))
+			c.draw_line(mp + Vector2(-3.2 * s, -1.2 * s), mp + Vector2(3.2 * s, -1.2 * s), Color(1, 1, 1, ink.a), 1.4 * s)
+		else:
+			c.draw_arc(mp + Vector2(0.0, -0.6 * s), 3.0 * s, 0.25, 2.5, 8, ink, 1.5 * s)
+
+
+# ==============================================================================
+# 42+ BESPOKE HANDCRAFTED ICONIC & COMEDY SILHOUETTES!!
+# ==============================================================================
+
+static func _draw_bespoke_character(
+		c: CanvasItem, sp: String, fighter: Dictionary, tr: Dictionary, center: Vector2,
+		s: float, facing: float, anim_t: float, stride: float, is_wave: bool, is_cheer: bool,
+		is_hurt: bool, blink: bool, c1: Color, c2: Color, ink: Color, portrait_only: bool) -> void:
+
+	var f: float = 1.0 if facing >= 0.0 else -1.0
+	var nm_low: String = str(fighter.get("name", "")).to_lower()
+	var a_col: float = c1.a
+	var hat: String = str(fighter.get("hat", "none"))
+	var wv_y: float = -12.0 * s + sin(anim_t * 14.0) * 5.0 * s if (is_wave or is_cheer) else 4.0 * s
+
+	match sp:
+		"plumber":
+			# Iconic Overall-Wearing Mustachioed Jump Bro (Plumbero / Greenigio / Wario / Waluigoid!)
+			var is_tall := nm_low.contains("green") or nm_low.contains("waluig")
+			var is_wide := nm_low.contains("wario")
+			var ty_off: float = -3.0 * s if is_tall else 0.0
+			var tw := (14.5 if is_wide else 11.2) * s
+			if not portrait_only:
+				# Boots
+				for sx in [-1.0, 1.0]:
+					var fp := center + Vector2((float(sx) * 5.8 + (stride if sx < 0 else -stride)) * s, 20.5 * s)
+					_draw_cel_ellipse(c, fp + Vector2(2.0 * f * s, 0.0), 6.2 * s, 3.8 * s, Color("6a361a", a_col), ink, 1.8 * s, 10)
+				# Torso shirt + Denim Overalls + Twin Gold Buttons!
+				var tp := center + Vector2(0.0, 5.5 * s)
+				_draw_cel_ellipse(c, tp, tw, 11.5 * s, c1, ink, 2.2 * s, 14)
+				c.draw_colored_polygon(_ellipse_pts(tp + Vector2(0.0, 4.2 * s), tw * 0.92, 7.6 * s, 12), c2)
+				c.draw_line(tp + Vector2(-4.5 * s, -7.0 * s), tp + Vector2(-4.5 * s, 2.0 * s), c2, 3.4 * s)
+				c.draw_line(tp + Vector2(4.5 * s, -7.0 * s), tp + Vector2(4.5 * s, 2.0 * s), c2, 3.4 * s)
+				c.draw_circle(tp + Vector2(-4.2 * s, 1.2 * s), 2.1 * s, Color("ffd43b", a_col))
+				c.draw_circle(tp + Vector2(4.6 * s, 1.2 * s), 2.1 * s, Color("ffd43b", a_col))
+				# White Gloved Arms!
+				var lp := center + Vector2(-11.5 * f * s, -1.0 * s + (wv_y * 0.6 if is_cheer else 4.0 * s))
+				var rp := center + Vector2(12.5 * f * s, -1.0 * s + wv_y)
+				c.draw_line(center + Vector2(-6.0 * f * s, 1.0 * s), lp, ink, 6.4 * s)
+				c.draw_line(center + Vector2(-6.0 * f * s, 1.0 * s), lp, c1, 3.8 * s)
+				c.draw_line(center + Vector2(6.0 * f * s, 1.0 * s), rp, ink, 6.4 * s)
+				c.draw_line(center + Vector2(6.0 * f * s, 1.0 * s), rp, c1, 3.8 * s)
+				c.draw_circle(lp, 4.8 * s, ink)
+				c.draw_circle(lp, 3.3 * s, Color(0.98, 0.98, 1.0, a_col))
+				c.draw_circle(rp, 4.8 * s, ink)
+				c.draw_circle(rp, 3.3 * s, Color(0.98, 0.98, 1.0, a_col))
+			# Peach Head + Big Cartoon Nose + Thick Iconic Mustache + Emblemed Cap!
+			var hp := center + Vector2(0.0, (-12.5 * s + ty_off) if not portrait_only else 1.5 * s)
+			var sk := Color(SKIN_LIGHT.r, SKIN_LIGHT.g, SKIN_LIGHT.b, a_col)
+			# Hair back & ear
+			c.draw_circle(hp + Vector2(-9.5 * f * s, 2.0 * s), 3.6 * s, Color("4a2a16", a_col))
+			c.draw_circle(hp + Vector2(-8.8 * f * s, 2.5 * s), 2.4 * s, sk.darkened(0.06))
+			_draw_cel_ellipse(c, hp, 11.8 * s, 11.0 * s, sk, ink, 2.2 * s, 14)
+			# Eyes
+			for ex in [-2.2 * s, 3.6 * s]:
+				var ep := hp + Vector2((3.0 * f) * s + float(ex), -1.8 * s)
+				if blink:
+					c.draw_line(ep + Vector2(-2.2 * s, 0.0), ep + Vector2(2.2 * s, 0.0), ink, 1.8 * s)
+				else:
+					c.draw_colored_polygon(_ellipse_pts(ep, 2.5 * s, 3.6 * s, 8), Color(1, 1, 1, a_col))
+					c.draw_circle(ep + Vector2(0.6 * f * s, 0.2 * s), 1.5 * s, Color("2464d8", a_col))
+					c.draw_circle(ep + Vector2(0.2 * f * s, -0.8 * s), 0.7 * s, Color(1, 1, 1, a_col))
+			# Thick Mustache!
+			var m_col := Color("2e1a10", a_col)
+			if int(tr["mustache"]) == 2:
+				var zz := PackedVector2Array([
+					hp + Vector2(-5.5 * f * s, 4.8 * s), hp + Vector2(4.0 * f * s, 2.6 * s),
+					hp + Vector2(15.2 * f * s, 1.6 * s), hp + Vector2(11.0 * f * s, 6.4 * s), hp + Vector2(-3.0 * f * s, 6.8 * s),
+				])
+				c.draw_colored_polygon(zz, m_col)
+			else:
+				_draw_cel_ellipse(c, hp + Vector2(4.8 * f * s, 5.0 * s), 7.6 * s, 2.9 * s, m_col, ink, 1.2 * s, 10)
+			# Big Round Cartoon Nose (pink for Wario/Waluigi!)
+			var nose_c := Color("ff7ca8", a_col) if (is_wide or nm_low.contains("waluig")) else sk.darkened(0.05)
+			_draw_cel_ellipse(c, hp + Vector2(7.6 * f * s, 1.8 * s), 4.8 * s, 3.6 * s, nose_c, ink, 1.5 * s, 10)
+			_draw_hat(c, "cap", hp, f, s * 1.05, c1, c2, ink)
+			var cap_ltr := "W" if is_wide else ("L" if nm_low.contains("waluig") else ("G" if nm_low.contains("green") else "P"))
+			if s >= 0.95:
+				c.draw_string(UI.font_title(), hp + Vector2(3.5 * f * s - 4.0 * s, -8.2 * s), cap_ltr, HORIZONTAL_ALIGNMENT_CENTER, 8.0 * s, maxi(7, int(round(6.8 * s))), c1.darkened(0.15))
+
+		"puff":
+			# Kirbo / Jiggly-Poof / Fall-Bean: Adorable Plump Puffball w/ Big Sparkling Anime Eyes & Oversized Shoes!
+			var pc := center + Vector2(0.0, 2.0 * s if not portrait_only else 0.0)
+			var is_bean := nm_low.contains("fall-bean")
+			if not portrait_only:
+				for sx in [-1.0, 1.0]:
+					var fp := pc + Vector2((float(sx) * 7.8 + (stride if sx < 0 else -stride)) * s, 17.5 * s)
+					_draw_cel_ellipse(c, fp + Vector2(2.5 * f * s, 0.0), 8.2 * s, 4.8 * s, c2, ink, 2.0 * s, 12)
+				# Stubby little arms waving!
+				_draw_cel_ellipse(c, pc + Vector2(-14.5 * f * s, -1.0 * s + (wv_y * 0.5 if is_cheer else 0.0)), 5.8 * s, 4.2 * s, c1, ink, 1.8 * s, 10)
+				_draw_cel_ellipse(c, pc + Vector2(14.5 * f * s, -2.0 * s + (wv_y * 0.6 if (is_wave or is_cheer) else 0.0)), 5.8 * s, 4.2 * s, c1, ink, 1.8 * s, 10)
+			_draw_cel_ellipse(c, pc, 15.8 * s, (17.5 if is_bean else 15.0) * s, c1, ink, 2.4 * s, 18)
+			if is_bean:
+				_draw_cel_ellipse(c, pc + Vector2(3.5 * f * s, -4.0 * s), 7.8 * s, 6.2 * s, Color(0.98, 0.98, 1.0, a_col), ink, 1.6 * s, 12)
+				for ex in [-2.6 * s, 2.6 * s]:
+					c.draw_colored_polygon(_ellipse_pts(pc + Vector2(3.5 * f * s + float(ex), -4.2 * s), 1.3 * s, 3.0 * s, 8), ink)
+				_draw_hat(c, "crown", pc + Vector2(0.0, -5.0 * s), f, s, c1, c2, ink)
+			else:
+				# Rosy pink cheek ovals
+				c.draw_colored_polygon(_ellipse_pts(pc + Vector2(-4.5 * f * s, 2.5 * s), 3.4 * s, 1.9 * s, 8), Color(1.0, 0.36, 0.58, 0.65 * a_col))
+				c.draw_colored_polygon(_ellipse_pts(pc + Vector2(10.5 * f * s, 2.5 * s), 3.4 * s, 1.9 * s, 8), Color(1.0, 0.36, 0.58, 0.65 * a_col))
+				# Huge tall sparkling Kirbo/Jiggly anime eyes!
+				for ex in [-3.4 * s, 3.8 * s]:
+					var ep := pc + Vector2(3.4 * f * s + float(ex), -2.8 * s)
+					if blink:
+						c.draw_line(ep + Vector2(-2.5 * s, 0.0), ep + Vector2(2.5 * s, 0.0), ink, 2.0 * s)
+					else:
+						c.draw_colored_polygon(_ellipse_pts(ep, 2.7 * s, 5.2 * s, 10), ink)
+						c.draw_colored_polygon(_ellipse_pts(ep + Vector2(0.0, 1.2 * s), 1.9 * s, 3.0 * s, 8), Color("2878ff", a_col) if nm_low.contains("kirbo") else Color("34d0c4", a_col))
+						c.draw_circle(ep + Vector2(-0.3 * s, -2.0 * s), 1.4 * s, Color(1, 1, 1, a_col))
+				# Cute open "Poyo!" smile
+				c.draw_colored_polygon(_ellipse_pts(pc + Vector2(3.5 * f * s, 3.8 * s), 3.2 * s, 2.4 * s, 8), Color("d63254", a_col))
+				if nm_low.contains("jiggly"):
+					c.draw_arc(pc + Vector2(2.0 * f * s, -12.5 * s), 4.6 * s, 0.2, TAU - 0.8, 12, ink, 2.2 * s)
+					_draw_hat(c, "ears_cat", pc, f, s, c1, c2, ink)
+
+		"hedgehog":
+			# Sonk / Knuckz / Tailsy / Crashy / Ratchet: Swept Quills/Ears, Tan Belly/Muzzle, Buckled Sneakers!
+			var has_twin_tails := nm_low.contains("tails")
+			if not portrait_only:
+				if has_twin_tails:
+					for ti in [-1.0, 1.0]:
+						var tt := center + Vector2(-19.0 * f * s, (4.0 + float(ti) * 6.5 + sin(anim_t * 18.0 + float(ti)) * 4.0) * s)
+						c.draw_line(center + Vector2(-7.0 * f * s, 9.0 * s), tt, ink, 7.6 * s)
+						c.draw_line(center + Vector2(-7.0 * f * s, 9.0 * s), tt, c1, 4.8 * s)
+						c.draw_circle(tt, 3.8 * s, Color(0.98, 0.96, 0.92, a_col))
+				# Iconic red-with-white-stripe speed sneakers!
+				for sx in [-1.0, 1.0]:
+					var fp := center + Vector2((float(sx) * 5.6 + (stride if sx < 0 else -stride)) * s, 20.5 * s)
+					c.draw_line(center + Vector2(float(sx) * 4.0 * s, 10.0 * s), fp, ink, 5.4 * s)
+					c.draw_line(center + Vector2(float(sx) * 4.0 * s, 10.0 * s), fp, c1, 3.0 * s)
+					_draw_cel_ellipse(c, fp + Vector2(2.8 * f * s, 0.0), 7.2 * s, 4.0 * s, Color("e42e2e", a_col), ink, 1.8 * s, 10)
+					c.draw_line(fp + Vector2(1.5 * f * s, -3.5 * s), fp + Vector2(3.5 * f * s, 3.5 * s), Color(1, 1, 1, a_col), 2.5 * s)
+				# Torso + Tan Belly Oval!
+				_draw_cel_ellipse(c, center + Vector2(0.0, 5.5 * s), 9.6 * s, 10.5 * s, c1, ink, 2.2 * s, 14)
+				c.draw_colored_polygon(_ellipse_pts(center + Vector2(2.0 * f * s, 6.0 * s), 6.2 * s, 7.4 * s, 10), Color(SKIN_WARM.r, SKIN_WARM.g, SKIN_WARM.b, a_col))
+				# Gloved Arms
+				var hp_r := center + Vector2(11.5 * f * s, 1.5 * s + wv_y * 0.7)
+				c.draw_line(center + Vector2(4.0 * f * s, 1.0 * s), hp_r, ink, 5.2 * s)
+				c.draw_line(center + Vector2(4.0 * f * s, 1.0 * s), hp_r, Color(SKIN_WARM.r, SKIN_WARM.g, SKIN_WARM.b, a_col), 2.8 * s)
+				c.draw_circle(hp_r, 4.8 * s, ink)
+				c.draw_circle(hp_r, 3.3 * s, Color(1, 1, 1, a_col))
+			# Swept-back iconic quills + Pointed Ears + Head + Tan Muzzle + Connected Attitude Eyes!
+			var hp := center + Vector2(0.0, -12.0 * s if not portrait_only else 1.5 * s)
+			if not has_twin_tails and not nm_low.contains("crash") and not nm_low.contains("ratchet"):
+				for qy in [-7.5, -1.0, 5.0]:
+					var qp := PackedVector2Array([
+						hp + Vector2(-4.0 * f * s, (float(qy) - 4.0) * s),
+						hp + Vector2(-22.0 * f * s, (float(qy) - 2.0) * s),
+						hp + Vector2(-4.0 * f * s, (float(qy) + 4.0) * s),
+					])
+					c.draw_colored_polygon(qp, c1.darkened(0.06))
+					c.draw_polyline(qp, ink, 2.0 * s)
+				# Pointed hedgehog ears!
+				for sx_e in [-5.5, 3.5]:
+					var eb_h := hp + Vector2(float(sx_e) * f * s, -8.5 * s)
+					var e_tri := PackedVector2Array([eb_h + Vector2(-3.6 * s, 2.0 * s), eb_h + Vector2(1.5 * f * s, -8.5 * s), eb_h + Vector2(3.6 * s, 2.0 * s)])
+					c.draw_colored_polygon(e_tri, c1)
+					c.draw_polyline(e_tri, ink, 1.8 * s)
+					c.draw_circle(eb_h + Vector2(0.5 * f * s, -2.0 * s), 1.6 * s, Color(SKIN_WARM.r, SKIN_WARM.g, SKIN_WARM.b, a_col))
+			else:
+				_draw_hat(c, "ears_fox", hp, f, s, c1, c2, ink)
+			_draw_cel_ellipse(c, hp, 12.2 * s, 11.4 * s, c1, ink, 2.2 * s, 16)
+			# Tan muzzle + upturned nose!
+			_draw_cel_ellipse(c, hp + Vector2(5.4 * f * s, 4.4 * s), 7.8 * s, 4.8 * s, Color(SKIN_WARM.r, SKIN_WARM.g, SKIN_WARM.b, a_col), ink, 1.5 * s, 10)
+			c.draw_circle(hp + Vector2(12.8 * f * s, 1.8 * s), 2.2 * s, ink)
+			# Connected expressive eyes
+			c.draw_colored_polygon(_ellipse_pts(hp + Vector2(4.4 * f * s, -2.2 * s), 6.8 * s, 5.0 * s, 12), Color(1, 1, 1, a_col))
+			c.draw_polyline(_ellipse_pts(hp + Vector2(4.4 * f * s, -2.2 * s), 6.8 * s, 5.0 * s, 12, true), ink, 1.4 * s)
+			for ex_s in [2.4, 7.0]:
+				c.draw_colored_polygon(_ellipse_pts(hp + Vector2(float(ex_s) * f * s, -1.8 * s), 1.5 * s, 2.8 * s, 8), Color("20b24c", a_col))
+				c.draw_colored_polygon(_ellipse_pts(hp + Vector2(float(ex_s) * f * s, -1.8 * s), 0.9 * s, 1.8 * s, 8), ink)
+				c.draw_circle(hp + Vector2((float(ex_s) - 0.5) * f * s, -3.0 * s), 0.7 * s, Color(1, 1, 1, a_col))
+			c.draw_line(hp + Vector2(-2.0 * f * s, -6.8 * s), hp + Vector2(11.0 * f * s, -4.6 * s), ink, 2.2 * s)
+
+		"puckman":
+			# Classic Yellow Pie-Wedge Puck-Man with Animated Chomping Mouth & Red Boots!
+			var pc := center + Vector2(0.0, -1.0 * s if not portrait_only else 0.0)
+			if not portrait_only:
+				for sx in [-1.0, 1.0]:
+					var fp := pc + Vector2((float(sx) * 6.0 + (stride if sx < 0 else -stride)) * s, 20.5 * s)
+					c.draw_line(pc + Vector2(float(sx) * 4.0 * s, 12.0 * s), fp, ink, 5.2 * s)
+					_draw_cel_ellipse(c, fp + Vector2(2.5 * f * s, 0.0), 6.8 * s, 4.0 * s, Color("e83030", a_col), ink, 1.8 * s, 10)
+			var chomp: float = 0.25 + absf(sin(anim_t * 9.0)) * 0.42
+			var rad: float = 16.5 * s
+			var pts := PackedVector2Array([pc])
+			var segs := 18
+			var start_a: float = chomp if f > 0.0 else (PI + chomp)
+			var end_a: float = TAU - chomp if f > 0.0 else (TAU + PI - chomp)
+			for i in segs + 1:
+				var a := lerpf(start_a, end_a, float(i) / float(segs))
+				pts.append(pc + Vector2(cos(a) * rad, sin(a) * rad))
+			pts.append(pc)
+			c.draw_colored_polygon(pts, c1)
+			c.draw_polyline(pts, ink, 2.4 * s)
+			c.draw_circle(pc + Vector2(2.5 * f * s, -7.2 * s), 2.5 * s, ink)
+			if not portrait_only:
+				c.draw_circle(pc + Vector2(-13.0 * f * s, 4.0 * s + wv_y * 0.5), 4.6 * s, Color("ff8c24", a_col))
+				c.draw_arc(pc + Vector2(-13.0 * f * s, 4.0 * s + wv_y * 0.5), 4.6 * s, 0.0, TAU, 10, ink, 1.8 * s)
+
+		"blocky_hero":
+			# Steve-o Blox / Creeper-Aw-Man / Super Meat-Cube: Authentic Sharp Pixel-Block Silhouettes!
+			var is_creeper := nm_low.contains("creeper")
+			var is_meat := nm_low.contains("meat")
+			if is_meat:
+				var mr := Rect2(center - Vector2(14.0 * s, 13.0 * s), Vector2(28.0 * s, 26.0 * s))
+				if not portrait_only:
+					for sx in [-1.0, 1.0]:
+						c.draw_line(center + Vector2(float(sx) * 5.0 * s, 12.0 * s), center + Vector2((float(sx) * 6.0 + (stride if sx < 0 else -stride)) * s, 22.0 * s), ink, 4.5 * s)
+				c.draw_rect(mr.grow(2.2 * s), ink, true)
+				c.draw_rect(mr, c1, true)
+				c.draw_rect(Rect2(mr.position.x + 2.0 * s, mr.position.y + 2.0 * s, mr.size.x - 4.0 * s, 4.5 * s), c1.lightened(0.28), true)
+				for ex in [-4.5 * s, 4.5 * s]:
+					c.draw_circle(center + Vector2(3.0 * f * s + float(ex), -3.0 * s), 2.8 * s, ink)
+					c.draw_circle(center + Vector2(3.0 * f * s + float(ex) - 0.6 * s, -3.6 * s), 1.0 * s, Color(1, 1, 1, a_col))
+				c.draw_rect(Rect2(center.x + 3.0 * f * s - 6.0 * s, center.y + 3.0 * s, 12.0 * s, 4.5 * s), Color(1, 1, 1, a_col), true)
+				c.draw_rect(Rect2(center.x + 3.0 * f * s - 6.0 * s, center.y + 3.0 * s, 12.0 * s, 4.5 * s), ink, false, 1.4 * s)
+			else:
+				if not portrait_only:
+					# Blocky legs & torso!
+					var tr_r := Rect2(center + Vector2(-9.0 * s, -3.0 * s), Vector2(18.0 * s, 16.0 * s))
+					var leg_l := Rect2(center + Vector2((-8.5 + stride * 0.4 / maxf(0.1, s)) * s, 12.0 * s), Vector2(7.5 * s, 11.0 * s))
+					var leg_r := Rect2(center + Vector2((1.0 - stride * 0.4 / maxf(0.1, s)) * s, 12.0 * s), Vector2(7.5 * s, 11.0 * s))
+					c.draw_rect(leg_l.grow(1.8 * s), ink, true)
+					c.draw_rect(leg_l, c1 if is_creeper else c2, true)
+					c.draw_rect(leg_r.grow(1.8 * s), ink, true)
+					c.draw_rect(leg_r, c1.darkened(0.12) if is_creeper else c2.darkened(0.12), true)
+					c.draw_rect(tr_r.grow(2.0 * s), ink, true)
+					c.draw_rect(tr_r, c1, true)
+					if not is_creeper:
+						var arm_r := Rect2(center + Vector2(8.5 * f * s - 3.5 * s, -2.0 * s + (wv_y * 0.4 if is_wave else 0.0)), Vector2(7.0 * s, 13.0 * s))
+						c.draw_rect(arm_r.grow(1.6 * s), ink, true)
+						c.draw_rect(arm_r, Color(SKIN_TAN.r, SKIN_TAN.g, SKIN_TAN.b, a_col), true)
+				# Blocky Pixel Head!
+				var hr := Rect2(center + Vector2(-11.0 * s, (-23.0 if not portrait_only else -11.0) * s), Vector2(22.0 * s, 21.0 * s))
+				c.draw_rect(hr.grow(2.2 * s), ink, true)
+				c.draw_rect(hr, c1 if is_creeper else Color(SKIN_TAN.r, SKIN_TAN.g, SKIN_TAN.b, a_col), true)
+				if is_creeper:
+					# Iconic Creeper Pixel Face!
+					c.draw_rect(Rect2(hr.position + Vector2(3.5 * s, 4.5 * s), Vector2(5.0 * s, 5.0 * s)), ink, true)
+					c.draw_rect(Rect2(hr.position + Vector2(13.5 * s, 4.5 * s), Vector2(5.0 * s, 5.0 * s)), ink, true)
+					c.draw_rect(Rect2(hr.position + Vector2(8.5 * s, 9.5 * s), Vector2(5.0 * s, 6.5 * s)), ink, true)
+					c.draw_rect(Rect2(hr.position + Vector2(6.0 * s, 12.5 * s), Vector2(3.0 * s, 6.5 * s)), ink, true)
+					c.draw_rect(Rect2(hr.position + Vector2(13.0 * s, 12.5 * s), Vector2(3.0 * s, 6.5 * s)), ink, true)
+				else:
+					# Steve pixel hair, eyes & beard!
+					c.draw_rect(Rect2(hr.position, Vector2(22.0 * s, 5.5 * s)), Color("462d1b", a_col), true)
+					c.draw_rect(Rect2(hr.position + Vector2(3.0 * s, 8.5 * s), Vector2(5.5 * s, 3.0 * s)), Color(1, 1, 1, a_col), true)
+					c.draw_rect(Rect2(hr.position + Vector2(13.5 * s, 8.5 * s), Vector2(5.5 * s, 3.0 * s)), Color(1, 1, 1, a_col), true)
+					c.draw_rect(Rect2(hr.position + Vector2(5.5 * s, 8.5 * s), Vector2(3.0 * s, 3.0 * s)), Color("4a38a8", a_col), true)
+					c.draw_rect(Rect2(hr.position + Vector2(13.5 * s, 8.5 * s), Vector2(3.0 * s, 3.0 * s)), Color("4a38a8", a_col), true)
+					c.draw_rect(Rect2(hr.position + Vector2(6.5 * s, 14.0 * s), Vector2(9.0 * s, 5.0 * s)), Color("643e26", a_col), true)
+
+		"tetris":
+			# Literal 4-Square Beveled Orange L-Tetromino!
+			var bs: float = 11.5 * s
+			var ox := center.x - bs * 0.9
+			var oy := center.y - bs * 1.45
+			var blocks := [Vector2(0, 0), Vector2(0, 1), Vector2(0, 2), Vector2(1, 2)]
+			for b in blocks:
+				var bv: Vector2 = b
+				var r := Rect2(ox + bv.x * bs, oy + bv.y * bs, bs, bs)
+				c.draw_rect(r.grow(1.8 * s), ink, true)
+				c.draw_rect(r, c1, true)
+				c.draw_rect(Rect2(r.position + Vector2(1.5 * s, 1.5 * s), Vector2(bs - 3.0 * s, 2.8 * s)), c1.lightened(0.36), true)
+				c.draw_rect(Rect2(r.position + Vector2(1.5 * s, bs - 3.8 * s), Vector2(bs - 3.0 * s, 2.4 * s)), c1.darkened(0.24), true)
+			# Googly eyes on top two blocks!
+			for ex in [-2.6 * s, 3.2 * s]:
+				var ep := Vector2(ox + bs * 0.5 + float(ex), oy + bs * 0.6)
+				c.draw_circle(ep, 2.8 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(ep + Vector2(0.8 * f * s, 0.0), 1.3 * s, ink)
+
+		"crewmate":
+			# Iconic Among-Sus Crewmate: Backpack + Bean Suit + Giant Cyan Glass Visor!
+			var bc := center + Vector2(0.0, 2.0 * s)
+			# Backpack behind
+			var bp_r := Rect2(bc + Vector2((-16.5 if f > 0 else 8.5) * s, -8.0 * s), Vector2(8.0 * s, 17.5 * s))
+			c.draw_rect(bp_r.grow(2.0 * s), ink, true)
+			c.draw_rect(bp_r, c1.darkened(0.14), true)
+			# Bean Legs
+			if not portrait_only:
+				for sx in [-1.0, 1.0]:
+					var lr := Rect2(bc + Vector2((float(sx) * 5.2 - 4.0 + (stride * 0.45 if sx < 0 else -stride * 0.45)) * s, 10.0 * s), Vector2(8.0 * s, 11.0 * s))
+					c.draw_rect(lr.grow(1.8 * s), ink, true)
+					c.draw_rect(lr, c1.darkened(0.08 if sx < 0 else 0.0), true)
+			# Rounded Bean Torso-Head
+			_draw_cel_ellipse(c, bc + Vector2(0.0, -3.5 * s), 13.0 * s, 16.5 * s, c1, ink, 2.4 * s, 16)
+			# Giant Glossy Cyan Visor!
+			var vp := bc + Vector2(5.2 * f * s, -8.5 * s)
+			_draw_cel_ellipse(c, vp, 9.2 * s, 5.8 * s, Color("7ce8ff", a_col), ink, 2.2 * s, 14)
+			c.draw_colored_polygon(_ellipse_pts(vp + Vector2(-2.2 * s, -1.8 * s), 4.0 * s, 1.8 * s, 8), Color(1, 1, 1, 0.9 * a_col))
+
+		"sponge":
+			# Sponge-Bobble: Wavy Yellow Sponge w/ Holes, Buck Teeth, Red Tie & Square Brown Pants!
+			var sr := Rect2(center + Vector2(-13.5 * s, (-17.5 if not portrait_only else -13.0) * s), Vector2(27.0 * s, 26.0 * s))
+			if not portrait_only:
+				for sx in [-1.0, 1.0]:
+					var fx := center.x + (float(sx) * 6.0 + (stride if sx < 0 else -stride)) * s
+					c.draw_line(Vector2(fx, sr.end.y + 4.0 * s), Vector2(fx, center.y + 21.0 * s), ink, 3.6 * s)
+					_draw_cel_ellipse(c, Vector2(fx + 2.5 * f * s, center.y + 21.5 * s), 5.2 * s, 3.0 * s, Color("1a1c24", a_col), ink, 1.5 * s, 8)
+			c.draw_rect(sr.grow(2.2 * s), ink, true)
+			c.draw_rect(sr, c1, true)
+			# Sponge pores
+			c.draw_circle(sr.position + Vector2(4.0 * s, 4.0 * s), 2.2 * s, Color("c4b220", a_col))
+			c.draw_circle(sr.position + Vector2(22.5 * s, 5.5 * s), 1.8 * s, Color("c4b220", a_col))
+			c.draw_circle(sr.position + Vector2(4.5 * s, 15.0 * s), 1.7 * s, Color("c4b220", a_col))
+			# White Shirt + Brown Square Pants + Red Tie!
+			c.draw_rect(Rect2(sr.position.x, sr.end.y - 7.5 * s, sr.size.x, 3.5 * s), Color(1, 1, 1, a_col), true)
+			c.draw_rect(Rect2(sr.position.x, sr.end.y - 4.0 * s, sr.size.x, 7.5 * s), c2, true)
+			c.draw_rect(Rect2(sr.position.x, sr.end.y - 4.0 * s, sr.size.x, 7.5 * s), ink, false, 1.8 * s)
+			c.draw_colored_polygon(PackedVector2Array([
+				Vector2(center.x + 1.5 * f * s, sr.end.y - 7.0 * s),
+				Vector2(center.x + 4.0 * f * s, sr.end.y - 1.0 * s),
+				Vector2(center.x + 1.5 * f * s, sr.end.y + 2.5 * s),
+				Vector2(center.x - 1.0 * f * s, sr.end.y - 1.0 * s),
+			]), Color("e42828", a_col))
+			# Big Cheerful Eyes + Twin Buck Teeth!
+			for ex in [-4.2 * s, 4.2 * s]:
+				var ep := Vector2(center.x + 1.5 * f * s + float(ex), sr.position.y + 9.0 * s)
+				c.draw_circle(ep, 4.2 * s, Color(1, 1, 1, a_col))
+				c.draw_arc(ep, 4.2 * s, 0.0, TAU, 10, ink, 1.4 * s)
+				c.draw_circle(ep + Vector2(0.7 * f * s, 0.0), 2.1 * s, Color("3aa8ff", a_col))
+				c.draw_circle(ep + Vector2(0.7 * f * s, 0.0), 1.0 * s, ink)
+			c.draw_arc(Vector2(center.x + 1.5 * f * s, sr.position.y + 13.0 * s), 5.5 * s, 0.25, 2.85, 8, ink, 1.6 * s)
+			c.draw_rect(Rect2(center.x + 1.5 * f * s - 3.6 * s, sr.position.y + 16.0 * s, 3.0 * s, 3.2 * s), Color(1, 1, 1, a_col), true)
+			c.draw_rect(Rect2(center.x + 1.5 * f * s + 0.6 * s, sr.position.y + 16.0 * s, 3.0 * s, 3.2 * s), Color(1, 1, 1, a_col), true)
+
+		"starfish":
+			# Pat-Starfish: Pink 5-Point Star Body + Green Shorts!
+			var pts := PackedVector2Array([
+				center + Vector2(0.0, -24.0 * s),
+				center + Vector2(6.5 * s, -6.0 * s),
+				center + Vector2(19.0 * s, -2.0 * s + wv_y * 0.4),
+				center + Vector2(10.5 * s, 7.0 * s),
+				center + Vector2(13.0 * s, 22.0 * s),
+				center + Vector2(0.0, 14.0 * s),
+				center + Vector2(-13.0 * s, 22.0 * s),
+				center + Vector2(-10.5 * s, 7.0 * s),
+				center + Vector2(-19.0 * s, -2.0 * s),
+				center + Vector2(-6.5 * s, -6.0 * s),
+			])
+			c.draw_colored_polygon(pts, c1)
+			var cl := pts.duplicate()
+			cl.append(pts[0])
+			c.draw_polyline(cl, ink, 2.2 * s)
+			if not portrait_only:
+				c.draw_rect(Rect2(center.x - 11.0 * s, center.y + 6.0 * s, 22.0 * s, 10.0 * s), c2, true)
+				c.draw_rect(Rect2(center.x - 11.0 * s, center.y + 6.0 * s, 22.0 * s, 10.0 * s), ink, false, 1.8 * s)
+			for ex in [-3.2 * s, 3.2 * s]:
+				c.draw_colored_polygon(_ellipse_pts(center + Vector2(float(ex), -7.0 * s), 2.8 * s, 3.8 * s, 8), Color(1, 1, 1, a_col))
+				c.draw_circle(center + Vector2(float(ex) + 0.5 * f * s, -6.8 * s), 1.3 * s, ink)
+			c.draw_arc(center + Vector2(0.0, 0.5 * s), 4.2 * s, 0.2, 2.9, 8, ink, 1.8 * s)
+
+		"toaster":
+			# Sentient Chrome Toaster w/ Two Bouncing Golden Slices of Toast!
+			var pop: float = absf(sin(anim_t * 5.0)) * (6.5 * s if (is_wave or is_cheer) else 2.2 * s)
+			# Popping toast slices behind!
+			for tx in [-7.0 * s, 3.0 * s]:
+				var tr_s := Rect2(center.x + float(tx) - 4.5 * s, center.y - 20.5 * s - pop, 12.5 * s, 14.0 * s)
+				c.draw_rect(tr_s.grow(1.8 * s), ink, true)
+				c.draw_rect(tr_s, Color("d8923c", a_col), true)
+				c.draw_rect(tr_s.grow(-2.0 * s), Color("f5d288", a_col), true)
+			# Chrome toaster body
+			var body := Rect2(center + Vector2(-15.5 * s, -10.5 * s), Vector2(31.0 * s, 25.0 * s))
+			c.draw_rect(body.grow(2.2 * s), ink, true)
+			c.draw_rect(body, c1, true)
+			# Vertical glossy chrome reflection streaks!
+			c.draw_rect(Rect2(body.position.x + 3.5 * s, body.position.y + 2.0 * s, 4.5 * s, body.size.y - 4.0 * s), Color(1, 1, 1, 0.55 * a_col), true)
+			c.draw_rect(Rect2(body.end.x - 7.0 * s, body.position.y + 2.0 * s, 4.5 * s, body.size.y - 4.0 * s), c1.darkened(0.24), true)
+			# Side toaster lever!
+			c.draw_rect(Rect2(body.end.x + 1.0 * s, body.position.y + 7.0 * s + pop * 0.5, 5.5 * s, 3.6 * s), c2, true)
+			# Expressive Toaster Face!
+			for ex in [-5.0 * s, 5.0 * s]:
+				var ep := center + Vector2(2.0 * f * s + float(ex), 0.0)
+				c.draw_circle(ep, 3.2 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(ep + Vector2(0.8 * f * s, 0.0), 1.6 * s, ink)
+			c.draw_arc(center + Vector2(2.0 * f * s, 6.2 * s), 4.0 * s, 0.2, 2.9, 8, ink, 1.8 * s)
+			if not portrait_only:
+				for sx in [-8.0 * s, 8.0 * s]:
+					c.draw_rect(Rect2(center.x + float(sx) - 3.5 * s, body.end.y, 7.0 * s, 5.0 * s), ink, true)
+
+		"cone":
+			# Safety-Orange Traffic Cone w/ 3D Trapezoid Base, Reflective Stripes, Angry Eyes & Little Arms!
+			var base_y := center.y + 18.0 * s
+			var b_poly := PackedVector2Array([
+				Vector2(center.x - 14.0 * s, base_y - 5.0 * s), Vector2(center.x + 14.0 * s, base_y - 5.0 * s),
+				Vector2(center.x + 18.5 * s, base_y + 3.0 * s), Vector2(center.x - 18.5 * s, base_y + 3.0 * s),
+			])
+			c.draw_colored_polygon(b_poly, Color("262a36", a_col))
+			c.draw_polyline(PackedVector2Array([b_poly[0], b_poly[1], b_poly[2], b_poly[3], b_poly[0]]), ink, 2.2 * s)
+			if not portrait_only:
+				c.draw_line(center + Vector2(-9.0 * s, 1.0 * s), center + Vector2(-16.5 * s, 5.0 * s), ink, 3.8 * s)
+				c.draw_line(center + Vector2(9.0 * s, 1.0 * s), center + Vector2(16.5 * s, -3.0 * s + wv_y * 0.5), ink, 3.8 * s)
+				c.draw_circle(center + Vector2(-16.5 * s, 5.0 * s), 3.4 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(center + Vector2(16.5 * s, -3.0 * s + wv_y * 0.5), 3.4 * s, Color(1, 1, 1, a_col))
+			var cone := PackedVector2Array([
+				Vector2(center.x - 13.5 * s, base_y - 3.5 * s),
+				Vector2(center.x - 3.4 * s, center.y - 23.5 * s),
+				Vector2(center.x + 3.4 * s, center.y - 23.5 * s),
+				Vector2(center.x + 13.5 * s, base_y - 3.5 * s),
+			])
+			c.draw_colored_polygon(cone, c1)
+			c.draw_polyline(PackedVector2Array([cone[0], cone[1], cone[2], cone[3], cone[0]]), ink, 2.2 * s)
+			# Twin reflective white stripes!
+			c.draw_colored_polygon(PackedVector2Array([
+				Vector2(center.x - 7.8 * s, center.y - 8.5 * s), Vector2(center.x + 7.8 * s, center.y - 8.5 * s),
+				Vector2(center.x + 9.4 * s, center.y - 3.0 * s), Vector2(center.x - 9.4 * s, center.y - 3.0 * s),
+			]), Color(0.98, 0.98, 1.0, a_col))
+			c.draw_colored_polygon(PackedVector2Array([
+				Vector2(center.x - 10.6 * s, center.y + 3.0 * s), Vector2(center.x + 10.6 * s, center.y + 3.0 * s),
+				Vector2(center.x + 11.8 * s, center.y + 7.5 * s), Vector2(center.x - 11.8 * s, center.y + 7.5 * s),
+			]), Color(0.98, 0.98, 1.0, a_col))
+			for ex in [-3.4 * s, 3.4 * s]:
+				c.draw_circle(center + Vector2(1.5 * f * s + float(ex), -5.8 * s), 2.6 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(center + Vector2(2.1 * f * s + float(ex), -5.8 * s), 1.3 * s, ink)
+			c.draw_line(center + Vector2(-5.5 * s, -9.8 * s), center + Vector2(1.5 * s, -7.8 * s), ink, 2.2 * s)
+			c.draw_line(center + Vector2(8.0 * s, -9.8 * s), center + Vector2(1.5 * s, -7.8 * s), ink, 2.2 * s)
+
+		"piano":
+			# Glossy Black Grand Piano w/ Propped Open Lid, Gold Strings & Full White/Black Keyboard!
+			var lid_lift: float = 3.0 * s + absf(sin(anim_t * 6.0)) * 3.0 * s
+			var lid := PackedVector2Array([
+				center + Vector2(-17.0 * s, -4.0 * s),
+				center + Vector2(12.0 * s, -22.0 * s - lid_lift),
+				center + Vector2(17.5 * s, -16.0 * s - lid_lift),
+				center + Vector2(-12.0 * s, -1.0 * s),
+			])
+			c.draw_colored_polygon(PackedVector2Array([
+				center + Vector2(-14.0 * s, -4.0 * s), center + Vector2(12.0 * s, -17.0 * s - lid_lift), center + Vector2(15.0 * s, -4.0 * s),
+			]), Color("c8982e", a_col))
+			c.draw_colored_polygon(lid, Color("181b26", a_col))
+			c.draw_polyline(lid, Color("5a6484", a_col), 1.6 * s)
+			# Piano Box & Ivory Keys!
+			var pb := Rect2(center + Vector2(-17.5 * s, -5.0 * s), Vector2(35.0 * s, 17.5 * s))
+			c.draw_rect(pb.grow(2.0 * s), ink, true)
+			c.draw_rect(pb, Color("1c202c", a_col), true)
+			var kr := Rect2(pb.position.x + 2.5 * s, pb.position.y + 7.5 * s, pb.size.x - 5.0 * s, 8.0 * s)
+			c.draw_rect(kr, Color(0.98, 0.98, 0.95, a_col), true)
+			for ki in 6:
+				var kx := kr.position.x + float(ki) * (kr.size.x / 6.0)
+				c.draw_line(Vector2(kx, kr.position.y), Vector2(kx, kr.end.y), ink, 1.0 * s)
+				if ki in [0, 1, 3, 4]:
+					c.draw_rect(Rect2(kx + 2.0 * s, kr.position.y, 2.8 * s, 4.6 * s), ink, true)
+			for ex in [-4.5 * s, 4.5 * s]:
+				c.draw_circle(center + Vector2(float(ex), -1.0 * s), 2.5 * s, Color("ffe866", a_col))
+				c.draw_circle(center + Vector2(float(ex) + 0.6 * f * s, -1.0 * s), 1.2 * s, ink)
+			if not portrait_only:
+				for lx in [-13.0 * s, 13.0 * s]:
+					c.draw_line(Vector2(center.x + float(lx), pb.end.y), Vector2(center.x + float(lx), center.y + 22.0 * s), ink, 4.2 * s)
+
+		"taco":
+			# Overflowing Crunchy Golden Taco w/ Lush Lettuce, Chunky Salsa Tomatoes, Cheese & Sneakers!
+			var tc := center + Vector2(0.0, 7.0 * s)
+			# Lush Lettuce, Beef, Shredded Cheese & Salsa bursting above shell!
+			for lx in [-13.5, -7.0, 0.0, 7.0, 13.5]:
+				var ly := -16.5 + absf(float(lx)) * 0.38
+				c.draw_circle(tc + Vector2(float(lx) * s, ly * s), 6.2 * s, ink)
+				c.draw_circle(tc + Vector2(float(lx) * s, ly * s), 4.8 * s, Color("44d44c", a_col))
+			for tx in [-9.5, -1.5, 6.5, 11.5]:
+				var ty_t := -18.5 + absf(float(tx)) * 0.35
+				c.draw_circle(tc + Vector2(float(tx) * s, ty_t * s), 3.6 * s, Color("ec3030", a_col))
+			c.draw_circle(tc + Vector2(-4.5 * s, -19.5 * s), 3.0 * s, Color("ffe844", a_col))
+			c.draw_circle(tc + Vector2(3.5 * s, -20.0 * s), 3.0 * s, Color("ffe844", a_col))
+			# Half-Moon Crispy Toasted Shell!
+			var shell := PackedVector2Array()
+			for i in 15:
+				var a := PI + float(i) * PI / 14.0
+				shell.append(tc + Vector2(cos(a) * 19.5 * s, sin(a) * 15.8 * s))
+			shell.append(tc + Vector2(19.5 * s, 4.0 * s))
+			shell.append(tc + Vector2(-19.5 * s, 4.0 * s))
+			c.draw_colored_polygon(shell, c1)
+			var scl := shell.duplicate()
+			scl.append(shell[0])
+			c.draw_polyline(scl, ink, 2.2 * s)
+			# Toasted tortilla speckles!
+			c.draw_circle(tc + Vector2(-10.5 * s, -2.5 * s), 1.6 * s, Color("b87a1c", a_col))
+			c.draw_circle(tc + Vector2(11.0 * s, -1.5 * s), 1.5 * s, Color("b87a1c", a_col))
+			c.draw_circle(tc + Vector2(-7.0 * s, 1.5 * s), 1.4 * s, Color("b87a1c", a_col))
+			for ex in [-4.5 * s, 4.5 * s]:
+				c.draw_circle(tc + Vector2(2.0 * f * s + float(ex), -4.0 * s), 3.2 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(tc + Vector2(2.8 * f * s + float(ex), -4.0 * s), 1.6 * s, ink)
+			c.draw_arc(tc + Vector2(2.0 * f * s, 0.2 * s), 4.0 * s, 0.2, 2.9, 8, ink, 1.7 * s)
+			if not portrait_only:
+				for sx in [-7.0 * s, 7.0 * s]:
+					var fx_t := tc.x + float(sx) + (stride if sx < 0 else -stride)
+					c.draw_line(tc + Vector2(float(sx), 4.0 * s), Vector2(fx_t, tc.y + 13.5 * s), ink, 4.0 * s)
+					_draw_cel_ellipse(c, Vector2(fx_t + 2.0 * f * s, tc.y + 14.5 * s), 4.8 * s, 2.8 * s, Color("e63434", a_col), ink, 1.4 * s, 8)
+
+		"moon":
+			# Menacing Cratered Lunar Orb!
+			_draw_cel_ellipse(c, center, 18.0 * s, 18.0 * s, c1, ink, 2.4 * s, 18)
+			c.draw_circle(center + Vector2(-8.0 * s, -7.0 * s), 4.0 * s, c2)
+			c.draw_circle(center + Vector2(9.0 * s, -5.0 * s), 3.2 * s, c2)
+			c.draw_circle(center + Vector2(-6.0 * s, 9.0 * s), 2.8 * s, c2)
+			for ex in [-5.2 * s, 5.2 * s]:
+				c.draw_circle(center + Vector2(float(ex), -2.5 * s), 3.8 * s, ink)
+				c.draw_circle(center + Vector2(float(ex), -2.5 * s), 2.2 * s, Color("ffb822", a_col))
+			c.draw_rect(Rect2(center.x - 8.5 * s, center.y + 4.5 * s, 17.0 * s, 5.5 * s), Color(1, 1, 1, a_col), true)
+			c.draw_rect(Rect2(center.x - 8.5 * s, center.y + 4.5 * s, 17.0 * s, 5.5 * s), ink, false, 1.8 * s)
+
+		"banana":
+			# Splayed Slippery Banana Peel!
+			var b_pts := PackedVector2Array([
+				center + Vector2(0.0, -18.0 * s),
+				center + Vector2(6.5 * s, -4.0 * s),
+				center + Vector2(18.0 * s, 15.0 * s),
+				center + Vector2(6.0 * s, 11.0 * s),
+				center + Vector2(0.0, 19.0 * s),
+				center + Vector2(-6.0 * s, 11.0 * s),
+				center + Vector2(-18.0 * s, 15.0 * s),
+				center + Vector2(-6.5 * s, -4.0 * s),
+			])
+			c.draw_colored_polygon(b_pts, c1)
+			var bcl := b_pts.duplicate()
+			bcl.append(b_pts[0])
+			c.draw_polyline(bcl, ink, 2.2 * s)
+			c.draw_rect(Rect2(center.x - 2.4 * s, center.y - 21.0 * s, 4.8 * s, 5.0 * s), c2, true)
+			for ex in [-3.4 * s, 3.4 * s]:
+				c.draw_circle(center + Vector2(float(ex), -1.0 * s), 2.6 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(center + Vector2(float(ex) + 0.6 * f * s, -1.0 * s), 1.3 * s, ink)
+
+		"toilet":
+			# Porcelain Toilet Tank & Bowl w/ Goofy Grinning Head Popping Out!
+			var tank := Rect2(center + Vector2((-14.5 if f > 0 else 5.5) * s, -12.0 * s), Vector2(9.0 * s, 21.0 * s))
+			c.draw_rect(tank.grow(1.8 * s), ink, true)
+			c.draw_rect(tank, Color(0.95, 0.97, 1.0, a_col), true)
+			var bowl := Rect2(center + Vector2(-10.0 * s, 2.0 * s), Vector2(22.0 * s, 16.0 * s))
+			c.draw_rect(bowl.grow(2.0 * s), ink, true)
+			c.draw_rect(bowl, Color(0.92, 0.95, 1.0, a_col), true)
+			# Popping Head!
+			var hp := center + Vector2(2.0 * f * s, -9.5 * s - absf(sin(anim_t * 6.0)) * 2.5 * s)
+			_draw_cel_ellipse(c, hp, 9.2 * s, 9.8 * s, Color(SKIN_LIGHT.r, SKIN_LIGHT.g, SKIN_LIGHT.b, a_col), ink, 2.0 * s, 12)
+			for ex in [-3.0 * s, 3.4 * s]:
+				c.draw_circle(hp + Vector2(1.5 * f * s + float(ex), -2.0 * s), 2.8 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(hp + Vector2(1.8 * f * s + float(ex), -2.0 * s), 1.4 * s, ink)
+			c.draw_rect(Rect2(hp.x - 4.0 * s, hp.y + 3.0 * s, 9.5 * s, 3.5 * s), Color(1, 1, 1, a_col), true)
+
+		"shark":
+			# Great White Shark Top Body w/ Tail Fin, Dorsal Fin & Jagged Teeth on Buff Sneakered Legs!
+			if not portrait_only:
+				for sx in [-1.0, 1.0]:
+					var fp := center + Vector2((float(sx) * 5.8 + (stride if sx < 0 else -stride)) * s, 21.0 * s)
+					c.draw_line(center + Vector2(float(sx) * 4.5 * s, 6.0 * s), fp, ink, 7.2 * s)
+					c.draw_line(center + Vector2(float(sx) * 4.5 * s, 6.0 * s), fp, Color(SKIN_WARM.r, SKIN_WARM.g, SKIN_WARM.b, a_col), 4.6 * s)
+					_draw_cel_ellipse(c, fp + Vector2(2.5 * f * s, 0.0), 6.4 * s, 3.8 * s, Color("df3630", a_col), ink, 1.8 * s, 10)
+			# Tail Fin & Dorsal Fin!
+			var tfin := PackedVector2Array([
+				center + Vector2(-13.0 * f * s, -4.0 * s),
+				center + Vector2(-24.0 * f * s, -12.0 * s),
+				center + Vector2(-20.0 * f * s, 1.0 * s),
+			])
+			c.draw_colored_polygon(tfin, c1.darkened(0.08))
+			c.draw_polyline(tfin, ink, 2.0 * s)
+			var fin := PackedVector2Array([
+				center + Vector2(-4.0 * f * s, -13.0 * s),
+				center + Vector2(-12.0 * f * s, -27.0 * s),
+				center + Vector2(4.5 * f * s, -15.0 * s),
+			])
+			c.draw_colored_polygon(fin, c1)
+			c.draw_polyline(fin, ink, 2.0 * s)
+			# Shark Head & White Belly + Jagged Tooth Grin!
+			_draw_cel_ellipse(c, center + Vector2(2.0 * f * s, -6.5 * s), 17.5 * s, 12.2 * s, c1, ink, 2.2 * s, 16)
+			c.draw_colored_polygon(_ellipse_pts(center + Vector2(4.0 * f * s, -0.5 * s), 13.5 * s, 6.4 * s, 10), Color(0.95, 0.97, 1.0, a_col))
+			c.draw_circle(center + Vector2(9.5 * f * s, -10.5 * s), 2.7 * s, ink)
+			c.draw_circle(center + Vector2(9.0 * f * s, -11.2 * s), 0.95 * s, Color(1, 1, 1, a_col))
+			c.draw_colored_polygon(PackedVector2Array([
+				center + Vector2(3.0 * f * s, -4.0 * s), center + Vector2(18.0 * f * s, -3.0 * s), center + Vector2(8.5 * f * s, 4.2 * s),
+			]), Color("c82838", a_col))
+			# Crisp white jagged shark teeth!
+			for ti_s in 3:
+				var tx_s := (5.0 + float(ti_s) * 4.0) * f * s
+				c.draw_colored_polygon(PackedVector2Array([
+					center + Vector2(tx_s, -3.8 * s), center + Vector2(tx_s + 3.2 * f * s, -3.5 * s), center + Vector2(tx_s + 1.6 * f * s, -0.5 * s),
+				]), Color(1, 1, 1, a_col))
+
+		"taxi":
+			# Chunky Yellow Crazy Taxi Cab w/ Checkered Stripe & Spinning Tires!
+			var cab := Rect2(center + Vector2(-18.0 * s, -4.0 * s), Vector2(36.0 * s, 16.0 * s))
+			var roof := Rect2(center + Vector2(-10.0 * s, -14.0 * s), Vector2(20.0 * s, 11.0 * s))
+			c.draw_rect(roof.grow(2.0 * s), ink, true)
+			c.draw_rect(roof, c1, true)
+			c.draw_rect(Rect2(roof.position + Vector2(2.5 * s, 2.0 * s), Vector2(15.0 * s, 7.0 * s)), Color("6ee0ff", a_col), true)
+			c.draw_rect(Rect2(center.x - 5.5 * s, roof.position.y - 5.0 * s, 11.0 * s, 4.5 * s), Color("ffd43b", a_col), true)
+			c.draw_rect(cab.grow(2.2 * s), ink, true)
+			c.draw_rect(cab, c1, true)
+			# Checker stripe!
+			for ci in 6:
+				if ci % 2 == 0:
+					c.draw_rect(Rect2(cab.position.x + float(ci) * 6.0 * s, cab.position.y + 6.0 * s, 6.0 * s, 4.5 * s), ink, true)
+			# Headlight + Tires!
+			c.draw_circle(Vector2(cab.end.x if f > 0 else cab.position.x, cab.position.y + 5.0 * s), 3.4 * s, Color("fff088", a_col))
+			for wx in [-10.5 * s, 10.5 * s]:
+				c.draw_circle(Vector2(center.x + float(wx), cab.end.y + 3.0 * s), 6.2 * s, ink)
+				c.draw_circle(Vector2(center.x + float(wx), cab.end.y + 3.0 * s), 2.8 * s, Color("d4dce8", a_col))
+
+		"chair":
+			# Office Chair 3000 w/ Ergonomic Backrest, Chrome Stem & 5 Casters!
+			var back := Rect2(center + Vector2(-10.5 * s, -21.0 * s), Vector2(21.0 * s, 19.0 * s))
+			c.draw_rect(back.grow(2.0 * s), ink, true)
+			c.draw_rect(back, c1, true)
+			c.draw_rect(Rect2(center.x - 13.0 * s, center.y - 1.0 * s, 26.0 * s, 6.0 * s), ink, true)
+			c.draw_rect(Rect2(center.x - 11.5 * s, center.y, 23.0 * s, 3.8 * s), c1.lightened(0.14), true)
+			c.draw_line(center + Vector2(0.0, 5.0 * s), center + Vector2(0.0, 17.0 * s), c2, 4.2 * s)
+			c.draw_line(center + Vector2(-13.0 * s, 18.0 * s), center + Vector2(13.0 * s, 18.0 * s), c2, 3.4 * s)
+			for cx in [-12.0 * s, 0.0, 12.0 * s]:
+				c.draw_circle(center + Vector2(float(cx), 20.5 * s), 2.6 * s, ink)
+			for ex in [-4.0 * s, 4.0 * s]:
+				c.draw_circle(center + Vector2(float(ex), -12.0 * s), 2.6 * s, Color("64e8ff", a_col))
+
+		"roomba":
+			# Angry Roomba w/ Glowing Crimson LED Ring & Duct-Taped Sword!
+			var rc := center + Vector2(0.0, 8.0 * s if not portrait_only else 3.0 * s)
+			# Duct-taped Sword sticking out front!
+			_draw_weapon(c, "sword", rc + Vector2(4.0 * f * s, -9.0 * s), f, -0.25 + sin(anim_t * 10.0) * 0.15, s * 0.88, c2)
+			c.draw_rect(Rect2(rc.x - 4.0 * s, rc.y - 12.0 * s, 9.0 * s, 5.0 * s), Color("c8d0dc", a_col), true)
+			# Vacuum Disc!
+			_draw_cel_ellipse(c, rc, 18.5 * s, 9.5 * s, c1, ink, 2.4 * s, 16)
+			c.draw_arc(rc + Vector2(0.0, -1.5 * s), 7.0 * s, 0.0, TAU, 14, c2, 2.8 * s)
+			c.draw_circle(rc + Vector2(10.0 * f * s, -2.0 * s), 2.4 * s, Color("ff3238", a_col))
+
+		"forklift":
+			# Yellow OSHA Forklift w/ Roll Cage & Steel Forks!
+			var fl := Rect2(center + Vector2(-15.0 * s, -2.0 * s), Vector2(22.0 * s, 14.0 * s))
+			c.draw_rect(Rect2(center.x - 12.0 * s, center.y - 17.0 * s, 16.0 * s, 15.0 * s), ink, false, 3.0 * s)
+			c.draw_circle(center + Vector2(-4.0 * s, -19.5 * s), 3.4 * s, Color("ff781c", a_col))
+			c.draw_rect(fl.grow(2.0 * s), ink, true)
+			c.draw_rect(fl, c1, true)
+			# Mast + Lifting Forks!
+			var mx := center.x + 10.0 * f * s
+			c.draw_line(Vector2(mx, center.y - 19.0 * s), Vector2(mx, center.y + 15.0 * s), Color("3c4458", a_col), 4.0 * s)
+			var fy := center.y + 10.0 * s - absf(sin(anim_t * 4.5)) * (8.0 * s if is_wave else 2.0 * s)
+			c.draw_line(Vector2(mx, fy), Vector2(mx + 14.0 * f * s, fy), Color("dce4f2", a_col), 3.4 * s)
+			for wx in [-10.0 * s, 3.0 * s]:
+				c.draw_circle(Vector2(center.x + float(wx), fl.end.y + 3.0 * s), 5.6 * s, ink)
+				c.draw_circle(Vector2(center.x + float(wx), fl.end.y + 3.0 * s), 2.4 * s, Color("c8d0dc", a_col))
+
+		"error404":
+			# Retro Glitching 404 Browser Error Window!
+			var wr := Rect2(center + Vector2(-17.5 * s, -16.0 * s), Vector2(35.0 * s, 26.0 * s))
+			var gx := sin(anim_t * 28.0) * 1.8 * s
+			c.draw_rect(Rect2(wr.position + Vector2(gx, 0.0), wr.size), Color(0.2, 0.92, 1.0, 0.45 * a_col), true)
+			c.draw_rect(wr.grow(2.0 * s), ink, true)
+			c.draw_rect(wr, c1, true)
+			c.draw_rect(Rect2(wr.position, Vector2(wr.size.x, 6.5 * s)), c2, true)
+			c.draw_circle(wr.end - Vector2(4.0 * s, wr.size.y - 3.2 * s), 1.8 * s, Color(1, 1, 1, a_col))
+			UI.draw_text(c, UI.font_title(), Vector2(wr.position.x, wr.position.y + 20.5 * s), "404", maxi(8, int(round(13.5 * s))), Color("ff5c72", a_col), 2, HORIZONTAL_ALIGNMENT_CENTER, wr.size.x)
+			if not portrait_only:
+				for sx in [-6.0 * s, 6.0 * s]:
+					c.draw_line(Vector2(center.x + float(sx), wr.end.y), Vector2(center.x + float(sx) + (stride if sx < 0 else -stride), center.y + 21.0 * s), c2, 3.4 * s)
+
+		"sailboat":
+			# Old Rudder: Charming Red & Cream Talking Goober Sailboat!
+			var hull := PackedVector2Array([
+				center + Vector2(-19.0 * s, 4.0 * s), center + Vector2(19.0 * s, 4.0 * s),
+				center + Vector2(12.5 * s, 17.5 * s), center + Vector2(-13.5 * s, 17.5 * s),
+			])
+			c.draw_line(center + Vector2(0.0, 4.0 * s), center + Vector2(0.0, -23.0 * s), Color("7a4e26", a_col), 3.6 * s)
+			var sail := PackedVector2Array([
+				center + Vector2(1.5 * f * s, -22.0 * s),
+				center + Vector2(16.0 * f * s, 1.0 * s),
+				center + Vector2(1.5 * f * s, 1.0 * s),
+			])
+			c.draw_colored_polygon(sail, Color(0.98, 0.96, 0.90, a_col))
+			c.draw_polyline(PackedVector2Array([sail[0], sail[1], sail[2], sail[0]]), ink, 1.8 * s)
+			c.draw_colored_polygon(hull, c1)
+			c.draw_polyline(PackedVector2Array([hull[0], hull[1], hull[2], hull[3], hull[0]]), ink, 2.2 * s)
+			for ex in [4.5 * f * s, 10.0 * f * s]:
+				c.draw_circle(center + Vector2(float(ex), 9.5 * s), 2.5 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(center + Vector2(float(ex) + 0.6 * f * s, 9.5 * s), 1.2 * s, ink)
+
+		"sandworm":
+			# Shai-Hulud Segmented Desert Worm w/ Glowing Ringed Maw!
+			for si in 4:
+				var k := float(si)
+				var sp_w := center + Vector2((-10.0 + k * 4.5) * f * s + sin(anim_t * 6.0 + k) * 2.5 * s, (15.0 - k * 8.5) * s)
+				_draw_cel_ellipse(c, sp_w, (14.5 - k * 1.1) * s, 7.8 * s, c1.darkened(k * 0.06), ink, 2.0 * s, 12)
+			var maw := center + Vector2(5.5 * f * s, -12.0 * s)
+			_draw_cel_ellipse(c, maw, 12.0 * s, 12.0 * s, c1, ink, 2.2 * s, 14)
+			c.draw_circle(maw, 7.8 * s, Color("2e160c", a_col))
+			c.draw_arc(maw, 8.2 * s, 0.0, TAU, 14, c2, 2.4 * s)
+
+		"skeleton":
+			# Sanz / Papy / Spooky Skeleton: Crisp Ivory Skull w/ Glowing Eye + Open Zip Hoodie / Scarf!
+			var is_sanz := nm_low.contains("sanz")
+			var is_papy := nm_low.contains("papy")
+			if not portrait_only:
+				for sx in [-1.0, 1.0]:
+					var fp := center + Vector2((float(sx) * 5.2 + (stride if sx < 0 else -stride)) * s, 21.0 * s)
+					c.draw_line(center + Vector2(float(sx) * 4.0 * s, 10.0 * s), fp, ink, 5.2 * s)
+					c.draw_line(center + Vector2(float(sx) * 4.0 * s, 10.0 * s), fp, Color("181a24", a_col) if is_sanz else Color(0.96, 0.95, 0.90, a_col), 3.0 * s)
+					_draw_cel_ellipse(c, fp + Vector2(2.0 * f * s, 0.0), 5.8 * s, 3.4 * s, Color("ff80b0", a_col) if is_sanz else c2, ink, 1.6 * s, 8)
+				_draw_cel_ellipse(c, center + Vector2(0.0, 5.5 * s), (13.4 if is_sanz else 9.5) * s, 11.5 * s, c1 if is_sanz else Color("242632", a_col), ink, 2.2 * s, 12)
+				if is_sanz:
+					# White shirt down center of open blue hoodie + fluffy gray hood collar!
+					c.draw_rect(Rect2(center.x - 3.6 * s, center.y - 3.0 * s, 7.2 * s, 14.0 * s), Color(0.97, 0.97, 1.0, a_col), true)
+					_draw_cel_ellipse(c, center + Vector2(0.0, -3.5 * s), 12.2 * s, 4.2 * s, Color("d4dce8", a_col), ink, 1.5 * s, 10)
+				if is_papy:
+					c.draw_rect(Rect2(center.x - 10.5 * s, center.y - 5.5 * s, 21.0 * s, 5.5 * s), c2, true)
+			var hp := center + Vector2(0.0, -11.5 * s if not portrait_only else 1.0 * s)
+			_draw_cel_ellipse(c, hp, 12.2 * s, 10.8 * s, Color(0.97, 0.96, 0.93, a_col), ink, 2.2 * s, 14)
+			c.draw_circle(hp + Vector2((-2.5 + 3.0 * f) * s, -1.0 * s), 3.2 * s, ink)
+			c.draw_circle(hp + Vector2((4.2 + 3.0 * f) * s, -1.0 * s), 3.2 * s, ink)
+			if is_sanz:
+				c.draw_circle(hp + Vector2((4.2 + 3.0 * f) * s, -1.0 * s), 2.1 * s, Color("4cf2ff", a_col))
+			# Wide bony tooth grin!
+			c.draw_rect(Rect2(hp.x + 1.5 * f * s - 5.5 * s, hp.y + 3.5 * s, 11.0 * s, 3.8 * s), Color(1, 1, 1, a_col), true)
+			c.draw_rect(Rect2(hp.x + 1.5 * f * s - 5.5 * s, hp.y + 3.5 * s, 11.0 * s, 3.8 * s), ink, false, 1.6 * s)
+			for gi_sk in [-2.5, 0.5, 3.5]:
+				c.draw_line(hp + Vector2((float(gi_sk) + 1.5 * f) * s, 3.5 * s), hp + Vector2((float(gi_sk) + 1.5 * f) * s, 7.3 * s), ink, 1.3 * s)
+
+		"hollow":
+			# Hollow Bug / Hornet-Shaw: Pure White Crescent-Horned Mask + Flowing Cloak + Nail Sword!
+			var is_hornet := nm_low.contains("hornet")
+			var cloak_c := c1 if is_hornet else c2
+			if not portrait_only:
+				_draw_weapon(c, "sword", center + Vector2(10.0 * f * s, 4.0 * s + wv_y * 0.4), f, -0.45, s * 0.85, Color("dce8ff", a_col))
+				var ck := PackedVector2Array([
+					center + Vector2(-7.0 * s, -4.0 * s), center + Vector2(7.0 * s, -4.0 * s),
+					center + Vector2(14.0 * s, 21.0 * s), center + Vector2(-14.0 * s, 21.0 * s),
+				])
+				c.draw_colored_polygon(ck, cloak_c)
+				c.draw_polyline(PackedVector2Array([ck[0], ck[1], ck[2], ck[3], ck[0]]), ink, 2.2 * s)
+			var hp := center + Vector2(0.0, -11.5 * s if not portrait_only else 2.0 * s)
+			for sx in [-1.0, 1.0]:
+				var h_pts := PackedVector2Array([
+					hp + Vector2(float(sx) * 4.0 * s, -8.0 * s),
+					hp + Vector2(float(sx) * (7.5 if is_hornet else 10.5) * s, (-24.5 if is_hornet else -21.0) * s),
+					hp + Vector2(float(sx) * 10.5 * s, -6.0 * s),
+				])
+				c.draw_colored_polygon(h_pts, Color(0.98, 0.98, 1.0, a_col))
+				c.draw_polyline(h_pts, ink, 2.0 * s)
+			_draw_cel_ellipse(c, hp, 11.2 * s, 10.4 * s, Color(0.98, 0.98, 1.0, a_col), ink, 2.2 * s, 14)
+			for ex in [-3.4 * s, 3.8 * s]:
+				c.draw_colored_polygon(_ellipse_pts(hp + Vector2(2.2 * f * s + float(ex), 0.5 * s), 2.6 * s, 3.8 * s, 8), ink)
+
+		"vader":
+			# Daft Vader: Flared Glossy Black Helmet w/ Angled Eye Lenses, Breath Grille, Cape & Red Saber!
+			if not portrait_only:
+				var cape_v := PackedVector2Array([
+					center + Vector2(-9.5 * s, -5.0 * s), center + Vector2(9.5 * s, -5.0 * s),
+					center + Vector2(18.0 * s, 22.0 * s), center + Vector2(-18.0 * s, 22.0 * s),
+				])
+				c.draw_colored_polygon(cape_v, Color("14161e", a_col))
+				c.draw_polyline(cape_v, Color("3c445c", a_col), 1.6 * s)
+				c.draw_rect(Rect2(center.x - 4.8 * s, center.y + 1.0 * s, 9.6 * s, 8.0 * s), Color("363e52", a_col), true)
+				c.draw_circle(center + Vector2(-1.8 * s, 4.8 * s), 1.5 * s, Color("ff3b38", a_col))
+				c.draw_circle(center + Vector2(2.0 * s, 4.8 * s), 1.5 * s, Color("4cf2ff", a_col))
+				_draw_weapon(c, "saber", center + Vector2(12.0 * f * s, 2.0 * s + wv_y * 0.5), f, -0.55, s * 0.88, c2)
+			var hp := center + Vector2(0.0, -12.0 * s if not portrait_only else 1.0 * s)
+			_draw_hat(c, "vader", hp, f, s * 1.15, c1, c2, ink)
+			# Glossy helmet highlight & angular lenses!
+			c.draw_line(hp + Vector2(-6.5 * s, -12.0 * s), hp + Vector2(2.0 * s, -14.5 * s), Color(0.8, 0.86, 1.0, 0.35 * a_col), 2.0 * s)
+			c.draw_colored_polygon(PackedVector2Array([
+				hp + Vector2(-7.5 * s, -4.5 * s), hp + Vector2(-1.2 * s, -2.5 * s), hp + Vector2(-6.0 * s, -1.0 * s),
+			]), Color("3c4864", a_col))
+			c.draw_colored_polygon(PackedVector2Array([
+				hp + Vector2(7.5 * s, -4.5 * s), hp + Vector2(1.2 * s, -2.5 * s), hp + Vector2(6.0 * s, -1.0 * s),
+			]), Color("3c4864", a_col))
+
+		"shrek":
+			# Shrek-o: Big Friendly Green Ogre w/ Trumpet Ears & Medieval Vest!
+			if not portrait_only:
+				for sx in [-1.0, 1.0]:
+					var fp := center + Vector2((float(sx) * 7.0 + (stride if sx < 0 else -stride)) * s, 21.0 * s)
+					_draw_cel_ellipse(c, fp + Vector2(2.0 * f * s, 0.0), 6.8 * s, 4.0 * s, Color("4a2e1a", a_col), ink, 1.8 * s, 10)
+				_draw_cel_ellipse(c, center + Vector2(0.0, 6.0 * s), 15.0 * s, 12.5 * s, c2, ink, 2.2 * s, 14)
+				c.draw_rect(Rect2(center.x - 13.0 * s, center.y - 2.0 * s, 8.5 * s, 14.0 * s), Color("56341c", a_col), true)
+				c.draw_rect(Rect2(center.x + 4.5 * s, center.y - 2.0 * s, 8.5 * s, 14.0 * s), Color("56341c", a_col), true)
+			var hp := center + Vector2(0.0, -11.5 * s if not portrait_only else 1.5 * s)
+			for sx in [-1.0, 1.0]:
+				c.draw_line(hp + Vector2(float(sx) * 10.0 * s, -4.0 * s), hp + Vector2(float(sx) * 17.5 * s, -10.0 * s), ink, 5.6 * s)
+				c.draw_line(hp + Vector2(float(sx) * 10.0 * s, -4.0 * s), hp + Vector2(float(sx) * 17.5 * s, -10.0 * s), c1, 3.2 * s)
+				c.draw_circle(hp + Vector2(float(sx) * 18.0 * s, -10.5 * s), 3.0 * s, c1)
+			_draw_cel_ellipse(c, hp, 12.8 * s, 11.5 * s, c1, ink, 2.2 * s, 14)
+			for ex in [-3.4 * s, 3.8 * s]:
+				c.draw_circle(hp + Vector2(2.0 * f * s + float(ex), -1.8 * s), 2.7 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(hp + Vector2(2.6 * f * s + float(ex), -1.8 * s), 1.3 * s, ink)
+			c.draw_arc(hp + Vector2(2.0 * f * s, 4.0 * s), 4.8 * s, 0.2, 2.9, 8, ink, 1.8 * s)
+
+		"bird":
+			# Authentic Expressive Avian Silhouette (Goose, Duck, Gull, Falco, Chocobob, Deedeedoo!)
+			var has_knife := nm_low.contains("knife")
+			var bc := center + Vector2(0.0, 6.0 * s if not portrait_only else 1.0 * s)
+			if not portrait_only:
+				for sx in [-1.0, 1.0]:
+					var fx := center.x + (float(sx) * 5.2 + (stride if sx < 0 else -stride)) * s
+					c.draw_line(Vector2(fx, bc.y + 7.0 * s), Vector2(fx, center.y + 20.5 * s), Color("ff921c", a_col), 3.2 * s)
+					c.draw_line(Vector2(fx - 2.0 * s, center.y + 21.0 * s), Vector2(fx + 6.5 * f * s, center.y + 21.0 * s), Color("ff921c", a_col), 3.4 * s)
+				# Plump bird body + flapping wing!
+				_draw_cel_ellipse(c, bc, 14.5 * s, 10.5 * s, c1, ink, 2.2 * s, 14)
+				var wing_ang := sin(anim_t * 14.0) * 6.0 * s if (is_wave or is_cheer) else 0.0
+				_draw_cel_ellipse(c, bc + Vector2(-4.0 * f * s, -1.0 * s - wing_ang * 0.5), 8.2 * s, 5.2 * s, c1.darkened(0.12), ink, 1.8 * s, 10)
+			# Bird Neck & Head + Bright Orange Bill!
+			var hp := center + Vector2(5.5 * f * s, -10.5 * s if not portrait_only else 0.0)
+			if not portrait_only:
+				c.draw_line(bc + Vector2(5.0 * f * s, -5.0 * s), hp + Vector2(0.0, 5.0 * s), ink, 9.5 * s)
+				c.draw_line(bc + Vector2(5.0 * f * s, -5.0 * s), hp + Vector2(0.0, 5.0 * s), c1, 6.4 * s)
+			_draw_cel_ellipse(c, hp, 9.8 * s, 9.0 * s, c1, ink, 2.0 * s, 14)
+			var bk := PackedVector2Array([
+				hp + Vector2(7.0 * f * s, -2.5 * s),
+				hp + Vector2(20.5 * f * s, 1.5 * s),
+				hp + Vector2(7.0 * f * s, 5.5 * s),
+			])
+			c.draw_colored_polygon(bk, Color("ff981e", a_col))
+			c.draw_polyline(PackedVector2Array([bk[0], bk[1], bk[2], bk[0]]), ink, 1.8 * s)
+			if has_knife:
+				# Goose w/ Knife holding a gleaming kitchen knife right in its beak!!
+				c.draw_line(hp + Vector2(14.0 * f * s, 2.5 * s), hp + Vector2(31.0 * f * s, -5.5 * s), ink, 5.2 * s)
+				c.draw_line(hp + Vector2(15.0 * f * s, 2.0 * s), hp + Vector2(30.0 * f * s, -5.0 * s), Color("e6f0ff", a_col), 2.8 * s)
+			c.draw_circle(hp + Vector2(3.5 * f * s, -2.0 * s), 2.5 * s, Color(1, 1, 1, a_col))
+			c.draw_circle(hp + Vector2(4.2 * f * s, -2.0 * s), 1.4 * s, ink)
+			if hat != "beak" and hat != "none":
+				_draw_hat(c, hat, hp, f, s * 0.9, c1, c2, ink)
+
+		"quadruped":
+			# Authentic 4-Legged Animal Silhouette (Captain Barnaby, Spyro, Capybara Zen, Scooby, Ammy, Aurelion Stag!)
+			var bc := center + Vector2(-2.0 * f * s, 6.5 * s if not portrait_only else 4.0 * s)
+			if not portrait_only:
+				# Wagging Tail
+				var twag := sin(anim_t * 14.0) * 5.0 * s
+				c.draw_line(bc + Vector2(-14.0 * f * s, -1.0 * s), bc + Vector2(-23.0 * f * s, -8.5 * s + twag), ink, 5.4 * s)
+				c.draw_line(bc + Vector2(-14.0 * f * s, -1.0 * s), bc + Vector2(-23.0 * f * s, -8.5 * s + twag), c1, 3.0 * s)
+				# 4 Trotting Legs!
+				for lx in [-11.0, -5.0, 5.0, 11.0]:
+					var st_l := stride * (0.7 if float(lx) < 0 else -0.7)
+					c.draw_line(bc + Vector2(float(lx) * s, 4.0 * s), bc + Vector2(float(lx) * s + st_l, 15.5 * s), ink, 5.6 * s)
+					c.draw_line(bc + Vector2(float(lx) * s, 4.0 * s), bc + Vector2(float(lx) * s + st_l, 15.5 * s), c1.darkened(0.12 if float(lx) < 0 else 0.0), 3.2 * s)
+				_draw_cel_ellipse(c, bc, 16.0 * s, 9.2 * s, c1, ink, 2.2 * s, 14)
+				if nm_low.contains("barnaby"):
+					# Red WW1 Aviator Scarf!
+					c.draw_line(bc + Vector2(9.0 * f * s, -4.0 * s), bc + Vector2(-12.0 * f * s, -8.0 * s + sin(anim_t * 10.0) * 3.0 * s), Color("df2e2e", a_col), 4.4 * s)
+			var hp := center + Vector2(10.5 * f * s if not portrait_only else 0.0, -6.5 * s if not portrait_only else 0.0)
+			_draw_cel_ellipse(c, hp, 10.6 * s, 9.5 * s, c1, ink, 2.2 * s, 14)
+			# Snout
+			_draw_cel_ellipse(c, hp + Vector2(8.5 * f * s, 2.2 * s), 5.6 * s, 4.0 * s, c1.lightened(0.16), ink, 1.5 * s, 10)
+			c.draw_circle(hp + Vector2(13.0 * f * s, 0.5 * s), 2.1 * s, ink)
+			if nm_low.contains("racoon"):
+				c.draw_rect(Rect2(hp.x - 1.0 * s, hp.y - 4.5 * s, 9.5 * s, 4.6 * s), Color("1a1c26", a_col), true)
+			c.draw_circle(hp + Vector2(3.8 * f * s, -2.0 * s), 2.6 * s, Color(1, 1, 1, a_col))
+			c.draw_circle(hp + Vector2(4.4 * f * s, -2.0 * s), 1.3 * s, ink)
+			if nm_low.contains("capybara"):
+				# Unbothered Orange Tangerine balanced on Capybara Zen's head!!
+				_draw_cel_ellipse(c, hp + Vector2(0.0, -12.5 * s), 5.2 * s, 4.8 * s, Color("ff941c", a_col), ink, 1.6 * s, 10)
+				c.draw_circle(hp + Vector2(2.0 * s, -17.2 * s), 2.0 * s, Color("48c848", a_col))
+			elif nm_low.contains("aurelion"):
+				# Radiant Golden Antlers!
+				for sx in [-1.0, 1.0]:
+					c.draw_line(hp + Vector2(float(sx) * 4.0 * s, -8.0 * s), hp + Vector2(float(sx) * 11.0 * s, -22.0 * s), Color("ffd43b", a_col), 3.4 * s)
+			elif hat == "ears_dog":
+				# Cute floppy side beagle/hound ear behind the eye (never blocking the snout!)
+				var ear_p := hp + Vector2(-6.2 * f * s, 2.8 * s)
+				_draw_cel_ellipse(c, ear_p, 4.8 * s, 8.8 * s, c1.darkened(0.32), ink, 1.8 * s, 10)
+				if nm_low.contains("barnaby"):
+					# Brass WW1 Aviator Goggles on Captain Barnaby's forehead!!
+					c.draw_line(hp + Vector2(-9.0 * f * s, -6.5 * s), hp + Vector2(8.0 * f * s, -6.5 * s), Color("4a2e16", a_col), 2.6 * s)
+					_draw_cel_ellipse(c, hp + Vector2(3.0 * f * s, -6.8 * s), 4.2 * s, 3.2 * s, Color("7ceeff", a_col), Color("d89a2c", a_col), 1.6 * s, 10)
+			elif hat != "none":
+				_draw_hat(c, hat, hp, f, s * 0.92, c1, c2, ink)
+
+		"potato":
+			# GLaDOS-Spud: Wired Potato w/ Glowing Aperture Optic!
+			_draw_cel_ellipse(c, center, 15.0 * s, 12.2 * s, c1, ink, 2.2 * s, 14)
+			c.draw_rect(Rect2(center.x - 9.0 * s, center.y - 14.0 * s, 10.0 * s, 6.0 * s), Color("348c44", a_col), true)
+			c.draw_circle(center + Vector2(6.5 * f * s, -1.0 * s), 5.5 * s, ink)
+			c.draw_circle(center + Vector2(6.5 * f * s, -1.0 * s), 3.5 * s, Color("ffe048", a_col))
+
+		"flower":
+			# Flowey-Grin: 6 Golden Petals + Grinning White Face!
+			if not portrait_only:
+				c.draw_line(center + Vector2(0.0, 6.0 * s), center + Vector2(0.0, 21.0 * s), Color("3ca83c", a_col), 4.6 * s)
+			var fc := center + Vector2(0.0, -4.0 * s if not portrait_only else 0.0)
+			for pi in 6:
+				var a := float(pi) * TAU / 6.0 + sin(anim_t * 3.0) * 0.1
+				_draw_cel_ellipse(c, fc + Vector2(cos(a) * 11.5 * s, sin(a) * 11.5 * s), 5.8 * s, 5.8 * s, c1, ink, 1.8 * s, 10)
+			_draw_cel_ellipse(c, fc, 9.5 * s, 9.5 * s, Color(0.99, 0.99, 1.0, a_col), ink, 2.0 * s, 12)
+			for ex in [-3.2 * s, 3.2 * s]:
+				c.draw_circle(fc + Vector2(float(ex), -2.2 * s), 1.8 * s, ink)
+			c.draw_arc(fc + Vector2(0.0, 1.5 * s), 4.6 * s, 0.15, 2.95, 8, ink, 1.8 * s)
+
+		"burlap":
+			# Sack-Boyo: Stitched Knitted Doll w/ Button Eyes & Metallic Chest Zipper!
+			if not portrait_only:
+				_draw_cel_ellipse(c, center + Vector2(0.0, 8.0 * s), 10.5 * s, 11.0 * s, c1, ink, 2.0 * s, 12)
+				c.draw_line(center + Vector2(0.0, 0.0), center + Vector2(0.0, 15.0 * s), Color("cfd8e6", a_col), 2.4 * s)
+				c.draw_circle(center + Vector2(0.0, 2.0 * s), 2.2 * s, Color("ffd43b", a_col))
+			var hp := center + Vector2(0.0, -9.5 * s if not portrait_only else 0.0)
+			_draw_cel_ellipse(c, hp, 13.0 * s, 12.2 * s, c1, ink, 2.2 * s, 14)
+			c.draw_line(hp + Vector2(0.0, -11.5 * s), hp + Vector2(0.0, -5.0 * s), Color(0.94, 0.90, 0.80, a_col), 1.8 * s)
+			for ex in [-4.5 * s, 4.5 * s]:
+				c.draw_circle(hp + Vector2(1.5 * f * s + float(ex), -1.0 * s), 3.1 * s, ink)
+				c.draw_circle(hp + Vector2(1.5 * f * s + float(ex) - 0.8 * s, -1.8 * s), 0.9 * s, Color(1, 1, 1, a_col))
+			c.draw_arc(hp + Vector2(1.5 * f * s, 3.8 * s), 4.2 * s, 0.2, 2.9, 8, ink, 1.8 * s)
+
+		"totoro":
+			# Totoro-Fluff: Giant Slate-Gray Forest Spirit w/ Cream Chevron Belly & Leaf Hat!
+			_draw_cel_ellipse(c, center + Vector2(0.0, 2.5 * s), 17.5 * s, 19.5 * s, c1, ink, 2.4 * s, 16)
+			_draw_cel_ellipse(c, center + Vector2(1.5 * f * s, 7.5 * s), 12.8 * s, 12.2 * s, c2, ink, 1.4 * s, 14)
+			for ci in [-5.0, 0.0, 5.0]:
+				c.draw_line(center + Vector2((float(ci) - 2.0) * s, 5.5 * s), center + Vector2(float(ci) * s, 3.5 * s), c1.darkened(0.2), 1.8 * s)
+				c.draw_line(center + Vector2(float(ci) * s, 3.5 * s), center + Vector2((float(ci) + 2.0) * s, 5.5 * s), c1.darkened(0.2), 1.8 * s)
+			_draw_hat(c, "ears_cat", center + Vector2(0.0, -9.0 * s), f, s, c1, c2, ink)
+			_draw_hat(c, "leaf", center + Vector2(0.0, -10.5 * s), f, s, c1, c2, ink)
+			for ex in [-5.5 * s, 5.5 * s]:
+				c.draw_circle(center + Vector2(1.5 * f * s + float(ex), -7.5 * s), 2.8 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(center + Vector2(1.8 * f * s + float(ex), -7.5 * s), 1.4 * s, ink)
+
+		"whale":
+			# Moby Cloud Flying Sky Whale!
+			var wc := center + Vector2(0.0, 2.0 * s)
+			var tail := PackedVector2Array([
+				wc + Vector2(-14.0 * f * s, 0.0), wc + Vector2(-24.0 * f * s, -9.0 * s), wc + Vector2(-24.0 * f * s, 6.0 * s),
+			])
+			c.draw_colored_polygon(tail, c1)
+			_draw_cel_ellipse(c, wc, 18.0 * s, 12.5 * s, c1, ink, 2.2 * s, 16)
+			c.draw_colored_polygon(_ellipse_pts(wc + Vector2(2.0 * f * s, 5.0 * s), 14.0 * s, 6.0 * s, 10), Color("e6f6ff", a_col))
+			c.draw_circle(wc + Vector2(9.5 * f * s, -3.5 * s), 2.6 * s, Color(1, 1, 1, a_col))
+			c.draw_circle(wc + Vector2(10.2 * f * s, -3.5 * s), 1.3 * s, ink)
+			c.draw_line(wc + Vector2(3.0 * f * s, -12.0 * s), wc + Vector2(3.0 * f * s, -20.0 * s), Color("7ceeff", a_col), 2.6 * s)
+
+		"octopus":
+			# Bulbous Octopus Head + Curling Tentacles!
+			if not portrait_only:
+				for ti in [-10.0, -5.0, 0.0, 5.0, 10.0]:
+					var sw := sin(anim_t * 8.0 + float(ti)) * 3.0 * s
+					c.draw_line(center + Vector2(float(ti) * s, 4.0 * s), center + Vector2(float(ti) * 1.3 * s + sw, 21.0 * s), ink, 6.2 * s)
+					c.draw_line(center + Vector2(float(ti) * s, 4.0 * s), center + Vector2(float(ti) * 1.3 * s + sw, 21.0 * s), c1, 3.8 * s)
+			_draw_cel_ellipse(c, center + Vector2(0.0, -6.0 * s if not portrait_only else 0.0), 14.5 * s, 13.0 * s, c1, ink, 2.2 * s, 16)
+			for ex in [-4.5 * s, 4.5 * s]:
+				c.draw_circle(center + Vector2(2.0 * f * s + float(ex), -5.0 * s if not portrait_only else 0.0), 3.0 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(center + Vector2(2.6 * f * s + float(ex), -5.0 * s if not portrait_only else 0.0), 1.5 * s, ink)
+			if hat != "none":
+				_draw_hat(c, hat, center + Vector2(0.0, -9.0 * s if not portrait_only else -2.0 * s), f, s, c1, c2, ink)
+
+		"slime":
+			# Wobbling Translucent Glossy Slop Ooze!
+			var wb := sin(anim_t * 8.0) * 2.0 * s
+			_draw_cel_ellipse(c, center + Vector2(0.0, 6.0 * s), 17.5 * s + wb, 14.5 * s - wb * 0.6, c1, ink, 2.2 * s, 16)
+			c.draw_circle(center + Vector2(-6.5 * s, 2.0 * s), 3.2 * s, Color(1, 1, 1, 0.45 * a_col))
+			for ex in [-4.8 * s, 4.8 * s]:
+				c.draw_circle(center + Vector2(2.0 * f * s + float(ex), 3.0 * s), 3.2 * s, Color(1, 1, 1, a_col))
+				c.draw_circle(center + Vector2(2.6 * f * s + float(ex), 3.0 * s), 1.6 * s, ink)
+
+		"mushroom":
+			# Toadstool Tim: Huge Spotted Mushroom Cap + Vest!
+			if not portrait_only:
+				_draw_cel_ellipse(c, center + Vector2(0.0, 9.0 * s), 10.5 * s, 9.5 * s, Color("2e64d8", a_col), ink, 2.0 * s, 12)
+			var hp := center + Vector2(0.0, -3.5 * s if not portrait_only else 4.0 * s)
+			_draw_cel_ellipse(c, hp + Vector2(0.0, -9.5 * s), 16.5 * s, 12.2 * s, Color(0.98, 0.96, 0.92, a_col), ink, 2.2 * s, 16)
+			c.draw_circle(hp + Vector2(-8.0 * s, -12.0 * s), 4.5 * s, c2)
+			c.draw_circle(hp + Vector2(8.0 * s, -12.0 * s), 4.5 * s, c2)
+			c.draw_circle(hp + Vector2(0.0, -16.0 * s), 4.2 * s, c2)
+			_draw_cel_ellipse(c, hp, 9.8 * s, 8.2 * s, Color(SKIN_LIGHT.r, SKIN_LIGHT.g, SKIN_LIGHT.b, a_col), ink, 2.0 * s, 12)
+			for ex in [-3.2 * s, 3.2 * s]:
+				c.draw_colored_polygon(_ellipse_pts(hp + Vector2(1.5 * f * s + float(ex), -1.0 * s), 1.6 * s, 3.2 * s, 8), ink)
+
+		"robot_dome":
+			# R2-Goober / Wall-Beep / Bender-Bot / Astro-Botto / DJ Turntable!
+			if nm_low.contains("astro"):
+				if not portrait_only:
+					_draw_cel_ellipse(c, center + Vector2(0.0, 8.5 * s), 9.5 * s, 9.5 * s, c1, ink, 2.0 * s, 12)
+					c.draw_circle(center + Vector2(-5.5 * s, 20.5 * s), 4.5 * s, c2)
+					c.draw_circle(center + Vector2(5.5 * s, 20.5 * s), 4.5 * s, c2)
+				var hp := center + Vector2(0.0, -8.5 * s if not portrait_only else 0.0)
+				_draw_cel_ellipse(c, hp, 13.8 * s, 12.2 * s, c1, ink, 2.2 * s, 14)
+				_draw_cel_ellipse(c, hp + Vector2(2.2 * f * s, 0.0), 10.2 * s, 7.6 * s, Color("141826", a_col), ink, 1.4 * s, 12)
+				for ex in [-3.4 * s, 3.8 * s]:
+					c.draw_circle(hp + Vector2(2.4 * f * s + float(ex), -0.5 * s), 2.5 * s, Color("4cf2ff", a_col))
+			elif nm_low.contains("r2-"):
+				var rb := Rect2(center + Vector2(-12.5 * s, -4.0 * s), Vector2(25.0 * s, 21.0 * s))
+				_draw_cel_ellipse(c, center + Vector2(0.0, -4.0 * s), 12.5 * s, 11.5 * s, Color("cfd8e8", a_col), ink, 2.2 * s, 14)
+				c.draw_rect(rb.grow(2.0 * s), ink, true)
+				c.draw_rect(rb, c1, true)
+				c.draw_rect(Rect2(rb.position + Vector2(4.0 * s, 3.0 * s), Vector2(17.0 * s, 4.0 * s)), c2, true)
+				c.draw_circle(center + Vector2(4.0 * f * s, -8.5 * s), 3.2 * s, ink)
+				c.draw_circle(center + Vector2(4.0 * f * s, -8.5 * s), 1.6 * s, Color("ff3b38", a_col))
+			elif nm_low.contains("turntable"):
+				var tr_d := Rect2(center + Vector2(-18.0 * s, -12.0 * s), Vector2(36.0 * s, 24.0 * s))
+				c.draw_rect(tr_d.grow(2.2 * s), ink, true)
+				c.draw_rect(tr_d, c1, true)
+				for vx in [-9.0 * s, 9.0 * s]:
+					c.draw_circle(center + Vector2(float(vx), 0.0), 7.5 * s, ink)
+					c.draw_circle(center + Vector2(float(vx), 0.0), 3.0 * s, c2)
+			else:
+				# Bender / Wall-Beep
+				var bb := Rect2(center + Vector2(-11.5 * s, -8.0 * s), Vector2(23.0 * s, 22.0 * s))
+				c.draw_rect(bb.grow(2.2 * s), ink, true)
+				c.draw_rect(bb, c1, true)
+				_draw_cel_ellipse(c, center + Vector2(2.0 * f * s, -10.5 * s), 11.0 * s, 5.5 * s, Color("141826", a_col), ink, 2.0 * s, 12)
+				for ex in [-3.8 * s, 3.8 * s]:
+					c.draw_circle(center + Vector2(2.0 * f * s + float(ex), -10.5 * s), 3.0 * s, Color("fff088", a_col))
+					c.draw_circle(center + Vector2(2.5 * f * s + float(ex), -10.5 * s), 1.2 * s, ink)
+				_draw_hat(c, "antenna", center + Vector2(0.0, -8.0 * s), f, s, c1, c2, ink)
+
+		"critter_iconic":
+			# Peekachu / Yosho / Froggerton / Pepe / Wizard Frog / Kermit / Slippy!
+			var is_pika := nm_low.contains("peekachu")
+			var is_yosho := nm_low.contains("yosho")
+			var pc := center + Vector2(0.0, 2.0 * s if not portrait_only else 0.0)
+			if is_pika:
+				# Zigzag Lightning Tail!
+				if not portrait_only:
+					var lt := PackedVector2Array([
+						pc + Vector2(-9.0 * f * s, 9.0 * s), pc + Vector2(-18.0 * f * s, 2.0 * s),
+						pc + Vector2(-14.0 * f * s, -2.0 * s), pc + Vector2(-24.0 * f * s, -11.0 * s),
+					])
+					c.draw_polyline(lt, ink, 6.2 * s)
+					c.draw_polyline(lt, c1, 3.6 * s)
+					_draw_cel_ellipse(c, pc + Vector2(0.0, 7.0 * s), 11.5 * s, 11.2 * s, c1, ink, 2.2 * s, 14)
+				var hp := pc + Vector2(0.0, -8.5 * s if not portrait_only else 0.0)
+				_draw_hat(c, "ears_long", hp, f, s, c1, ink, ink)
+				_draw_cel_ellipse(c, hp, 11.5 * s, 10.5 * s, c1, ink, 2.2 * s, 14)
+				c.draw_circle(hp + Vector2(-2.5 * f * s, 3.0 * s), 3.0 * s, Color("ee2c2c", a_col))
+				c.draw_circle(hp + Vector2(8.8 * f * s, 3.0 * s), 3.0 * s, Color("ee2c2c", a_col))
+				for ex in [-2.6 * s, 4.4 * s]:
+					c.draw_circle(hp + Vector2(2.0 * f * s + float(ex), -1.5 * s), 2.3 * s, ink)
+					c.draw_circle(hp + Vector2(1.6 * f * s + float(ex), -2.2 * s), 0.9 * s, Color(1, 1, 1, a_col))
+			elif is_yosho:
+				if not portrait_only:
+					_draw_cel_ellipse(c, pc + Vector2(-9.0 * f * s, 4.0 * s), 7.5 * s, 8.5 * s, c2, ink, 2.0 * s, 10)
+					_draw_cel_ellipse(c, pc + Vector2(0.0, 7.0 * s), 11.0 * s, 11.5 * s, c1, ink, 2.2 * s, 14)
+				var hp := pc + Vector2(1.0 * f * s, -9.5 * s if not portrait_only else 0.0)
+				_draw_cel_ellipse(c, hp, 10.0 * s, 9.5 * s, c1, ink, 2.0 * s, 12)
+				# Giant iconic green dino nose!
+				_draw_cel_ellipse(c, hp + Vector2(10.5 * f * s, 1.5 * s), 8.2 * s, 6.8 * s, c1, ink, 2.0 * s, 12)
+				c.draw_colored_polygon(_ellipse_pts(hp + Vector2(2.0 * f * s, -7.5 * s), 4.5 * s, 5.2 * s, 10), Color(1, 1, 1, a_col))
+				c.draw_circle(hp + Vector2(3.2 * f * s, -7.5 * s), 1.8 * s, ink)
+			else:
+				# Iconic Frog w/ Twin Raised Eyes on top of head!
+				if not portrait_only:
+					_draw_cel_ellipse(c, pc + Vector2(0.0, 8.5 * s), 12.2 * s, 10.5 * s, c2 if nm_low.contains("wizard") else c1, ink, 2.0 * s, 14)
+				var hp := pc + Vector2(0.0, -6.5 * s if not portrait_only else 2.0 * s)
+				_draw_cel_ellipse(c, hp, 13.5 * s, 9.5 * s, c1, ink, 2.2 * s, 14)
+				for ex in [-5.8 * s, 5.8 * s]:
+					var ep := hp + Vector2(1.5 * f * s + float(ex), -8.5 * s)
+					_draw_cel_ellipse(c, ep, 4.6 * s, 4.6 * s, Color(1, 1, 1, a_col), ink, 1.8 * s, 10)
+					c.draw_circle(ep + Vector2(1.0 * f * s, 0.0), 2.0 * s, ink)
+				c.draw_arc(hp + Vector2(1.5 * f * s, 1.5 * s), 7.0 * s, 0.15, 2.95, 10, Color("c83448", a_col) if nm_low.contains("pepe") else ink, 2.2 * s)
+				if hat != "none":
+					_draw_hat(c, hat, hp + Vector2(0.0, -3.5 * s), f, s, c1, c2, ink)
+
+		"cup":
+			# Cup-Bro w/ Bendy Red-Striped Straw OR Q-Bort w/ Tubular Snout!
+			var is_cup := nm_low.contains("cup")
+			if is_cup:
+				if not portrait_only:
+					_draw_cel_ellipse(c, center + Vector2(0.0, 9.5 * s), 8.5 * s, 9.0 * s, Color("1a1c24", a_col), ink, 2.0 * s, 12)
+					c.draw_rect(Rect2(center.x - 8.5 * s, center.y + 10.0 * s, 17.0 * s, 6.0 * s), c2, true)
+				var hp := center + Vector2(0.0, -7.5 * s if not portrait_only else 1.5 * s)
+				c.draw_line(hp + Vector2(-4.0 * f * s, -8.0 * s), hp + Vector2(-9.0 * f * s, -21.0 * s), c2, 4.2 * s)
+				c.draw_arc(hp + Vector2(-11.0 * f * s, 0.0), 5.5 * s, 0.0, TAU, 10, ink, 3.6 * s)
+				_draw_cel_ellipse(c, hp, 12.2 * s, 10.5 * s, Color(0.98, 0.98, 1.0, a_col), ink, 2.2 * s, 14)
+				for ex in [-3.2 * s, 3.8 * s]:
+					c.draw_colored_polygon(_ellipse_pts(hp + Vector2(2.5 * f * s + float(ex), -1.0 * s), 2.8 * s, 4.2 * s, 8), Color(1, 1, 1, a_col))
+					c.draw_circle(hp + Vector2(3.2 * f * s + float(ex), -1.0 * s), 1.6 * s, ink)
+			else:
+				# Q-Bort!
+				_draw_cel_ellipse(c, center, 13.5 * s, 13.0 * s, c1, ink, 2.2 * s, 14)
+				c.draw_line(center + Vector2(7.0 * f * s, 1.0 * s), center + Vector2(19.0 * f * s, 4.0 * s), ink, 8.8 * s)
+				c.draw_line(center + Vector2(7.0 * f * s, 1.0 * s), center + Vector2(18.5 * f * s, 3.8 * s), c1, 5.8 * s)
+				c.draw_circle(center + Vector2(19.0 * f * s, 4.0 * s), 3.4 * s, ink)
+				for ex in [-2.0 * s, 4.5 * s]:
+					c.draw_circle(center + Vector2(float(ex), -5.0 * s), 3.0 * s, Color(1, 1, 1, a_col))
+					c.draw_circle(center + Vector2(float(ex) + 0.8 * f * s, -5.0 * s), 1.4 * s, ink)
+
+		"tree":
+			# Groot-Twig: Wooden Bark Crown & Sprouting Leaves!
+			if not portrait_only:
+				var tr_b := Rect2(center + Vector2(-9.5 * s, -3.0 * s), Vector2(19.0 * s, 21.0 * s))
+				c.draw_rect(tr_b.grow(2.0 * s), ink, true)
+				c.draw_rect(tr_b, c1, true)
+			var hp := center + Vector2(0.0, -11.0 * s if not portrait_only else 1.0 * s)
+			var crown := PackedVector2Array([
+				hp + Vector2(-11.0 * s, 9.0 * s), hp + Vector2(-12.5 * s, -12.0 * s),
+				hp + Vector2(-6.0 * s, -6.0 * s), hp + Vector2(0.0, -16.0 * s),
+				hp + Vector2(6.0 * s, -6.0 * s), hp + Vector2(12.5 * s, -12.0 * s), hp + Vector2(11.0 * s, 9.0 * s),
+			])
+			c.draw_colored_polygon(crown, c1)
+			c.draw_polyline(crown, ink, 2.0 * s)
+			c.draw_circle(hp + Vector2(7.5 * s, -11.0 * s), 4.0 * s, c2)
+			for ex in [-4.0 * s, 4.0 * s]:
+				c.draw_circle(hp + Vector2(float(ex), 0.0), 2.4 * s, ink)
+				c.draw_circle(hp + Vector2(float(ex) - 0.6 * s, -0.6 * s), 0.9 * s, Color(1, 1, 1, a_col))
+
+		"nyan":
+			# Nyan Pop-Cat: Rainbow Trail + Pink Frosted Pop-Tart + Gray Cat Head!
+			if not portrait_only:
+				var cols := [Color("ff3b38"), Color("ff9c24"), Color("ffe838"), Color("44d858"), Color("3a9eff")]
+				for ri in cols.size():
+					c.draw_line(center + Vector2(-14.0 * f * s, (-6.0 + float(ri) * 3.0) * s), center + Vector2(-28.0 * f * s, (-6.0 + float(ri) * 3.0 + sin(anim_t * 10.0) * 2.0) * s), cols[ri], 3.0 * s)
+			var pt := Rect2(center + Vector2(-14.5 * s, -10.5 * s), Vector2(26.0 * s, 21.0 * s))
+			c.draw_rect(pt.grow(2.2 * s), ink, true)
+			c.draw_rect(pt, Color("f0c888", a_col), true)
+			c.draw_rect(pt.grow(-2.8 * s), c1, true)
+			c.draw_circle(pt.position + Vector2(6.0 * s, 6.0 * s), 1.6 * s, Color("ff3b88", a_col))
+			c.draw_circle(pt.position + Vector2(12.0 * s, 14.0 * s), 1.6 * s, Color("3ce8ff", a_col))
+			var ch := center + Vector2(10.5 * f * s, 0.0)
+			_draw_hat(c, "ears_cat", ch, f, s * 0.78, c2, c1, ink)
+			_draw_cel_ellipse(c, ch, 8.8 * s, 7.6 * s, c2, ink, 2.0 * s, 12)
+			for ex in [-2.6 * s, 3.0 * s]:
+				c.draw_circle(ch + Vector2(float(ex), -1.0 * s), 1.6 * s, ink)
+
+
+# ==============================================================================
+# CEL-SHADING PRIMITIVE, HATS & WEAPONS
+# ==============================================================================
+
+static func _draw_cel_ellipse(c: CanvasItem, center: Vector2, rx: float, ry: float, col: Color, ink: Color, bw: float, segs: int = 14) -> void:
+	c.draw_colored_polygon(_ellipse_pts(center, rx + bw, ry + bw, segs), ink)
+	c.draw_colored_polygon(_ellipse_pts(center, rx, ry, segs), col)
+	# Bottom-right cel shadow band
+	c.draw_colored_polygon(_ellipse_pts(center + Vector2(rx * 0.14, ry * 0.18), rx * 0.76, ry * 0.72, maxi(8, segs - 4)), col.darkened(0.18))
+	# Crisp base re-fill shifted top-left for clean 2-tone cel rim!
+	c.draw_colored_polygon(_ellipse_pts(center + Vector2(-rx * 0.08, -ry * 0.10), rx * 0.84, ry * 0.82, maxi(8, segs - 2)), col)
+	# Specular rim glint
+	c.draw_colored_polygon(_ellipse_pts(center + Vector2(-rx * 0.34, -ry * 0.36), rx * 0.24, ry * 0.18, 8), Color(1.0, 1.0, 1.0, 0.34 * col.a))
+
+
+static func _draw_hat(c: CanvasItem, hat: String, head: Vector2, facing: float, s: float, c1: Color, c2: Color, ink: Color) -> void:
+	var f := 1.0 if facing >= 0.0 else -1.0
+	match hat:
+		"cap":
+			var top := head + Vector2(0.0, -9.5 * s)
+			c.draw_colored_polygon(_ellipse_pts(top, 13.2 * s, 6.0 * s, 12), ink)
+			c.draw_colored_polygon(_ellipse_pts(top, 11.2 * s, 4.5 * s, 12), c1.darkened(0.05))
+			var brim := PackedVector2Array([
+				top + Vector2(-2.0 * f * s, 0.5 * s), top + Vector2(17.5 * f * s, 1.5 * s),
+				top + Vector2(15.0 * f * s, 4.8 * s), top + Vector2(-2.0 * f * s, 3.8 * s),
+			])
+			c.draw_colored_polygon(brim, ink)
+			c.draw_line(top + Vector2(0.0, 2.2 * s), top + Vector2(15.0 * f * s, 2.7 * s), c1.lightened(0.12), 2.5 * s)
+			c.draw_circle(top + Vector2(3.5 * f * s, -1.0 * s), 3.2 * s, Color(1, 1, 1, c1.a))
+		"crown":
+			var b := head + Vector2(0.0, -11.0 * s)
+			var pts := PackedVector2Array([
+				b + Vector2(-9.5 * s, 2.0 * s), b + Vector2(-11.0 * s, -9.5 * s), b + Vector2(-4.5 * s, -3.5 * s),
+				b + Vector2(0.0, -12.0 * s), b + Vector2(4.5 * s, -3.5 * s), b + Vector2(11.0 * s, -9.5 * s), b + Vector2(9.5 * s, 2.0 * s),
+			])
+			c.draw_colored_polygon(pts, Color("ffd43b", c1.a))
+			c.draw_polyline(pts, ink, 2.0 * s)
+			c.draw_circle(b + Vector2(0.0, -3.0 * s), 2.3 * s, Color("e83858", c1.a))
+		"spiky":
+			var b := head + Vector2(0.0, -9.0 * s)
+			for ang in [-2.35, -1.9, -1.45, -1.0]:
+				var a: float = float(ang) if f > 0.0 else (-PI - float(ang))
+				var dir := Vector2(cos(a), sin(a))
+				var perp := Vector2(-dir.y, dir.x)
+				c.draw_colored_polygon(PackedVector2Array([b + perp * 4.2 * s, b + dir * 15.8 * s, b - perp * 4.2 * s]), ink)
+				c.draw_colored_polygon(PackedVector2Array([b + perp * 2.8 * s, b + dir * 13.2 * s, b - perp * 2.8 * s]), c2 if c1.v < 0.25 else c1)
+		"visor":
+			var v := head + Vector2(4.5 * f * s, -2.0 * s)
+			var r := Rect2(v - Vector2(8.0 * s, 3.6 * s), Vector2(16.0 * s, 7.2 * s))
+			c.draw_rect(r.grow(1.8 * s), ink, true)
+			c.draw_rect(r, Color("4cf2ff", c1.a), true)
+			c.draw_line(r.position + Vector2(2.0 * s, 2.0 * s), r.position + Vector2(10.5 * s, 2.0 * s), Color(1, 1, 1, c1.a), 1.6 * s)
+		"ears_fox", "ears_cat":
+			var tall_k := 1.25 if hat == "ears_fox" else 0.92
+			for sx in [-1.0, 1.0]:
+				var b := head + Vector2(float(sx) * 7.2 * s, -8.5 * s)
+				var tip := b + Vector2(float(sx) * 4.8 * s, -12.0 * tall_k * s)
+				c.draw_colored_polygon(PackedVector2Array([b + Vector2(-4.5 * s, 3.0 * s), tip, b + Vector2(4.5 * s, 3.0 * s)]), ink)
+				c.draw_colored_polygon(PackedVector2Array([b + Vector2(-2.8 * s, 2.0 * s), tip + Vector2(0.0, 3.0 * s), b + Vector2(2.8 * s, 2.0 * s)]), c1)
+				c.draw_circle(b + Vector2(float(sx) * 1.4 * s, -2.2 * s), 2.0 * s, c2)
+		"ears_dog":
+			for sx in [-1.0, 1.0]:
+				var p := head + Vector2(float(sx) * 11.2 * s, 2.5 * s)
+				c.draw_colored_polygon(_ellipse_pts(p, 5.0 * s, 9.2 * s, 10), ink)
+				c.draw_colored_polygon(_ellipse_pts(p, 3.4 * s, 7.4 * s, 10), c2)
+		"ears_long":
+			for sx in [-1.0, 1.0]:
+				var b := head + Vector2(float(sx) * 5.8 * s, -9.5 * s)
+				var tip := b + Vector2(float(sx) * 8.0 * s, -16.5 * s)
+				c.draw_colored_polygon(PackedVector2Array([b + Vector2(-3.8 * s, 2.0 * s), tip, b + Vector2(3.8 * s, 2.0 * s)]), ink)
+				c.draw_colored_polygon(PackedVector2Array([b + Vector2(-2.2 * s, 1.0 * s), tip.lerp(b, 0.28), b + Vector2(2.2 * s, 1.0 * s)]), c1)
+		"hood":
+			var pts := PackedVector2Array([
+				head + Vector2(-12.5 * f * s, -5.0 * s), head + Vector2(-20.5 * f * s, -11.0 * s),
+				head + Vector2(-2.5 * f * s, -14.2 * s), head + Vector2(10.0 * f * s, -8.5 * s),
+			])
+			c.draw_colored_polygon(pts, c1.darkened(0.08))
+			c.draw_polyline(pts, ink, 2.0 * s)
+		"bandana":
+			var r := Rect2(head + Vector2(-12.0 * s, -9.2 * s), Vector2(24.0 * s, 4.8 * s))
+			c.draw_rect(r.grow(1.4 * s), ink, true)
+			c.draw_rect(r, c2, true)
+			c.draw_colored_polygon(PackedVector2Array([
+				head + Vector2(-11.5 * f * s, -6.8 * s), head + Vector2(-21.5 * f * s, -3.5 * s), head + Vector2(-19.5 * f * s, -9.2 * s),
+			]), c2)
+		"horns":
+			for sx in [-1.0, 1.0]:
+				var b := head + Vector2(float(sx) * 8.2 * s, -8.5 * s)
+				var tip := b + Vector2(float(sx) * 9.0 * s, -11.0 * s)
+				var h := PackedVector2Array([b + Vector2(-3.4 * s, 3.0 * s), tip, b + Vector2(3.4 * s, 1.0 * s)])
+				c.draw_colored_polygon(h, Color("f6ebd0", c1.a))
+				c.draw_polyline(h, ink, 1.8 * s)
+		"wizard":
+			var b := head + Vector2(0.0, -9.5 * s)
+			c.draw_colored_polygon(_ellipse_pts(b, 16.5 * s, 4.4 * s, 12), ink)
+			c.draw_colored_polygon(_ellipse_pts(b, 14.5 * s, 3.2 * s, 12), c2)
+			var cone := PackedVector2Array([b + Vector2(-9.8 * s, 0.0), b + Vector2(-3.0 * f * s, -19.5 * s), b + Vector2(9.8 * s, 0.0)])
+			c.draw_colored_polygon(cone, c2)
+			c.draw_polyline(cone, ink, 2.0 * s)
+			c.draw_circle(b + Vector2(0.0, -6.8 * s), 2.3 * s, Color("ffe866", c1.a))
+		"tophat":
+			var b := head + Vector2(0.0, -10.0 * s)
+			c.draw_rect(Rect2(b + Vector2(-14.0 * s, -2.5 * s), Vector2(28.0 * s, 4.5 * s)), ink, true)
+			c.draw_rect(Rect2(b + Vector2(-9.2 * s, -17.0 * s), Vector2(18.4 * s, 15.5 * s)), ink, true)
+			c.draw_rect(Rect2(b + Vector2(-7.5 * s, -15.0 * s), Vector2(15.0 * s, 12.2 * s)), Color("262a38", c1.a), true)
+			c.draw_rect(Rect2(b + Vector2(-7.5 * s, -5.6 * s), Vector2(15.0 * s, 2.8 * s)), c2, true)
+		"halo":
+			c.draw_polyline(_ellipse_pts(head + Vector2(0.0, -17.0 * s), 11.2 * s, 3.6 * s, 14, true), Color("ffe45c", c1.a), 3.0 * s)
+		"antenna":
+			var b := head + Vector2(0.0, -11.5 * s)
+			c.draw_line(b, b + Vector2(0.0, -10.5 * s), ink, 2.4 * s)
+			c.draw_circle(b + Vector2(0.0, -11.5 * s), 4.2 * s, ink)
+			c.draw_circle(b + Vector2(0.0, -11.5 * s), 2.8 * s, c2)
+		"leaf":
+			var b := head + Vector2(0.0, -11.5 * s)
+			c.draw_line(b, b + Vector2(2.0 * f * s, -8.0 * s), Color("3c8832", c1.a), 2.4 * s)
+			c.draw_colored_polygon(_ellipse_pts(b + Vector2(6.5 * f * s, -10.0 * s), 6.2 * s, 3.4 * s, 10), Color("58d84c", c1.a))
+		"vader":
+			var b := head + Vector2(0.0, -1.5 * s)
+			var pts := PackedVector2Array([
+				b + Vector2(-15.5 * s, 7.5 * s), b + Vector2(-12.2 * s, -11.5 * s),
+				b + Vector2(0.0, -15.2 * s), b + Vector2(12.2 * s, -11.5 * s), b + Vector2(15.5 * s, 7.5 * s),
+			])
+			c.draw_colored_polygon(pts, Color("171922", c1.a))
+			c.draw_polyline(pts, Color("56607a", c1.a), 2.0 * s)
+			c.draw_line(b + Vector2(-5.5 * s, 3.5 * s), b + Vector2(5.5 * s, 3.5 * s), Color("7c8aa4", c1.a), 2.4 * s)
+		"helmet":
+			var b := head + Vector2(0.0, -4.0 * s)
+			var pts := _ellipse_pts(b + Vector2(0.0, -4.8 * s), 13.8 * s, 9.2 * s, 12)
+			c.draw_colored_polygon(pts, c1.darkened(0.12))
+			c.draw_polyline(pts, ink, 2.0 * s)
+			c.draw_rect(Rect2(b + Vector2(-2.8 * s, -13.5 * s), Vector2(5.6 * s, 7.6 * s)), c2, true)
+		"afro":
+			var b := head + Vector2(0.0, -8.5 * s)
+			for off in [Vector2(-9.5, -1.0), Vector2(9.5, -1.0), Vector2(-5.8, -7.8), Vector2(5.8, -7.8), Vector2(0.0, -10.2)]:
+				c.draw_circle(b + (off as Vector2) * s, 8.2 * s, ink)
+			for off2 in [Vector2(-9.5, -1.0), Vector2(9.5, -1.0), Vector2(-5.8, -7.8), Vector2(5.8, -7.8), Vector2(0.0, -10.2)]:
+				c.draw_circle(b + (off2 as Vector2) * s, 6.4 * s, c2)
+
+
+static func _draw_weapon(c: CanvasItem, weapon: String, hand: Vector2, facing: float, angle: float, s: float, accent: Color) -> void:
+	var f := 1.0 if facing >= 0.0 else -1.0
+	var dir := Vector2(cos(angle) * f, sin(angle))
+	var perp := Vector2(-dir.y, dir.x)
+	var ink := Color(INK_BASE.r, INK_BASE.g, INK_BASE.b, accent.a)
+	match weapon:
+		"sword":
+			var tip := hand + dir * 32.0 * s
+			c.draw_line(hand - perp * 6.8 * s, hand + perp * 6.8 * s, Color("ffd23f", accent.a), 4.2 * s)
+			c.draw_line(hand, tip, ink, 7.6 * s)
+			c.draw_line(hand + dir * 2.0 * s, tip - dir * 1.5 * s, Color("e8f2ff", accent.a), 4.4 * s)
+		"saber":
+			var tip := hand + dir * 36.0 * s
+			c.draw_line(hand - dir * 5.5 * s, hand + dir * 3.8 * s, Color("444b5a", accent.a), 5.2 * s)
+			c.draw_line(hand + dir * 3.0 * s, tip, Color(accent.r, accent.g, accent.b, 0.56 * accent.a), 11.2 * s)
+			c.draw_line(hand + dir * 3.0 * s, tip, Color(1, 1, 1, accent.a), 4.0 * s)
+		"hammer":
+			var tip := hand + dir * 24.0 * s
+			c.draw_line(hand, tip, Color("8a552c", accent.a), 4.2 * s)
+			var h0 := tip - perp * 10.0 * s
+			var h1 := tip + perp * 10.0 * s
+			c.draw_line(h0, h1, ink, 13.5 * s)
+			c.draw_line(h0, h1, accent, 9.4 * s)
+		"wand":
+			var tip := hand + dir * 26.0 * s
+			c.draw_line(hand, tip, Color("8a52c8", accent.a), 3.6 * s)
+			c.draw_circle(tip, 6.2 * s, Color("ffe866", accent.a))
+			c.draw_circle(tip, 3.2 * s, Color(1, 1, 1, accent.a))
+		"blaster":
+			var tip := hand + dir * 18.0 * s
+			c.draw_line(hand, tip, ink, 9.4 * s)
+			c.draw_line(hand + dir * 1.5 * s, tip - dir * 1.0 * s, Color("66748c", accent.a), 5.8 * s)
+			c.draw_circle(tip, 3.6 * s, accent)
+		"wrench":
+			var tip := hand + dir * 24.0 * s
+			c.draw_line(hand, tip, ink, 6.4 * s)
+			c.draw_line(hand, tip, Color("cfd8e6", accent.a), 3.6 * s)
+			c.draw_circle(tip, 6.2 * s, Color("cfd8e6", accent.a))
+			c.draw_circle(tip + dir * 2.8 * s, 3.0 * s, ink)
+		"shield":
+			var sc := hand + dir * 8.0 * s
+			c.draw_circle(sc, 13.0 * s, ink)
+			c.draw_circle(sc, 10.4 * s, accent)
+			c.draw_circle(sc, 5.2 * s, Color("ffe055", accent.a))
+		"pan":
+			var tip := hand + dir * 17.0 * s
+			c.draw_line(hand, tip, Color("2e323c", accent.a), 3.8 * s)
+			c.draw_circle(tip + dir * 4.8 * s, 9.4 * s, ink)
+			c.draw_circle(tip + dir * 4.8 * s, 7.0 * s, Color("484f60", accent.a))
+		"guitar":
+			var tip := hand + dir * 28.0 * s
+			c.draw_line(hand, tip, Color("6a4424", accent.a), 4.0 * s)
+			c.draw_circle(hand + dir * 7.8 * s, 10.4 * s, ink)
+			c.draw_circle(hand + dir * 7.8 * s, 8.2 * s, accent)
+			c.draw_circle(hand + dir * 7.8 * s, 3.0 * s, Color("241a12", accent.a))
+		"club":
+			var tip := hand + dir * 26.0 * s
+			c.draw_line(hand, tip, ink, 9.0 * s)
+			c.draw_line(hand, tip, Color("b47c3c", accent.a), 5.8 * s)
+		"homerun":
+			var tip := hand + dir * 38.0 * s
+			c.draw_line(hand, tip, ink, 11.0 * s)
+			c.draw_line(hand, tip, Color("ffe066", accent.a), 7.2 * s)
+			c.draw_circle(tip, 5.8 * s, Color(1, 1, 1, accent.a))
+		"beam_sword":
+			var tip := hand + dir * (44.0 * s)
+			c.draw_line(hand, hand + dir * (10.0 * s), Color("3c4660", accent.a), 6.5 * s)
+			c.draw_line(hand + dir * (9.0 * s), tip, Color(0.35, 0.94, 1.0, 0.42 * accent.a), 14.0 * s)
+			c.draw_line(hand + dir * (9.0 * s), tip, Color("7ceeff", accent.a), 7.5 * s)
+			c.draw_line(hand + dir * (9.0 * s), tip, Color(1, 1, 1, accent.a), 3.2 * s)
+		"gold_hammer":
+			var tip := hand + dir * (34.0 * s)
+			c.draw_line(hand, tip, ink, 7.0 * s)
+			c.draw_line(hand, tip, Color("d89a38", accent.a), 4.2 * s)
+			var h_perp := Vector2(-dir.y, dir.x)
+			c.draw_line(tip - h_perp * (13.0 * s), tip + h_perp * (13.0 * s), ink, 17.5 * s)
+			c.draw_line(tip - h_perp * (11.0 * s), tip + h_perp * (11.0 * s), Color("ffd43b", accent.a), 13.0 * s)
+			c.draw_line(tip - h_perp * (4.0 * s), tip + h_perp * (4.0 * s), Color("ff4448", accent.a), 13.0 * s)
+
+
+# ==============================================================================
+# SLASHES, ITEMS, ASSISTS, PROJECTILES, VFX & MASTER SLOP HAND
+# ==============================================================================
 
 static func _draw_slash_crescent(c: CanvasItem, pos: Vector2, off: Vector2, rad: float, mdir: String, facing: float, meteor: bool, sweet: bool, pcol: Color, elec: bool = false) -> void:
 	var hb_p := pos + off
@@ -717,7 +2395,7 @@ static func _draw_slash_crescent(c: CanvasItem, pos: Vector2, off: Vector2, rad:
 static func draw_item(c: CanvasItem, it: Dictionary, t: float) -> void:
 	var pos: Vector2 = it["pos"]
 	var kind: String = str(it["kind"])
-	var ink := Color("12151f")
+	var ink := INK_BASE
 	var bob := sin(t * 5.0 + float(it.get("seed", 0.0))) * 3.5
 	var p := pos + Vector2(0.0, bob)
 	c.draw_circle(p, 22.0, Color(1.0, 0.92, 0.55, 0.18))
@@ -747,7 +2425,6 @@ static func draw_item(c: CanvasItem, it: Dictionary, t: float) -> void:
 			c.draw_line(p + Vector2(-15.0, 12.0), p + Vector2(15.0, -12.0), Color("ffe066"), 7.0)
 			c.draw_circle(p + Vector2(15.0, -12.0), 5.0, Color.WHITE)
 		"slopball":
-			# Floating Glowing Rainbow SLOP BALL (Final Smash Orb!!)!
 			var rc := Color.from_hsv(fmod(t * 0.8, 1.0), 0.9, 1.0)
 			c.draw_circle(p, 28.0 + sin(t * 8.0) * 3.0, Color(rc.r, rc.g, rc.b, 0.28))
 			c.draw_circle(p, 19.0, ink)
@@ -756,7 +2433,6 @@ static func draw_item(c: CanvasItem, it: Dictionary, t: float) -> void:
 			c.draw_line(p + Vector2(-5.0, -16.0), p + Vector2(-5.0, 16.0), ink, 6.0)
 			c.draw_arc(p, 19.0, 0.0, TAU, 20, Color.WHITE, 2.2)
 		"capsule":
-			# Poké-Slop Assist Summon Capsule!
 			c.draw_circle(p, 15.0, ink)
 			c.draw_circle(p, 12.6, Color.WHITE)
 			c.draw_arc(p, 9.0, PI, TAU, 12, Color("ff3b48"), 7.5)
@@ -764,14 +2440,12 @@ static func draw_item(c: CanvasItem, it: Dictionary, t: float) -> void:
 			c.draw_circle(p, 4.2, ink)
 			c.draw_circle(p, 2.4, Color("7ceeff"))
 		"hammer":
-			# Golden Slop Hammer!!
 			c.draw_line(p + Vector2(-10.0, 14.0), p + Vector2(10.0, -10.0), ink, 8.0)
 			c.draw_line(p + Vector2(-10.0, 14.0), p + Vector2(10.0, -10.0), Color("d89a38"), 4.5)
 			c.draw_line(p + Vector2(0.0, -18.0), p + Vector2(18.0, -2.0), ink, 17.0)
 			c.draw_line(p + Vector2(2.0, -16.0), p + Vector2(16.0, -4.0), Color("ffd43b"), 12.5)
 			c.draw_line(p + Vector2(6.0, -13.0), p + Vector2(12.0, -7.0), Color("ff4448"), 12.5)
 		"beam_sword":
-			# Glowing Cyan Plasma Beam Sword!
 			c.draw_line(p + Vector2(-15.0, 13.0), p + Vector2(-6.0, 5.0), Color("3c4660"), 6.5)
 			c.draw_line(p + Vector2(-6.0, 5.0), p + Vector2(18.0, -16.0), Color(0.35, 0.94, 1.0, 0.45), 14.0)
 			c.draw_line(p + Vector2(-6.0, 5.0), p + Vector2(18.0, -16.0), Color("7ceeff"), 7.5)
@@ -783,17 +2457,15 @@ static func draw_assist(c: CanvasItem, a: Dictionary, t: float) -> void:
 	var pos: Vector2 = a["pos"]
 	var dir: float = float(a.get("dir", 1.0))
 	var col: Color = a.get("col", Color("ffd43b"))
-	var ink := Color("12151f")
+	var ink := INK_BASE
 	match kind:
 		"biplane":
-			# Captain Barnaby's WW1 Red Biplane strafing run!
 			c.draw_rect(Rect2(pos + Vector2(-34.0, -10.0), Vector2(68.0, 20.0)), ink, true)
 			c.draw_rect(Rect2(pos + Vector2(-31.0, -7.5), Vector2(62.0, 15.0)), Color("df3630"), true)
 			c.draw_rect(Rect2(pos + Vector2(-8.0, -24.0), Vector2(22.0, 48.0)), Color("f6e4c4"), true)
-			c.draw_circle(pos + Vector2(4.0 * dir, -10.0), 8.0, Color("b8783a")) # Cute beagle pilot!
+			c.draw_circle(pos + Vector2(4.0 * dir, -10.0), 8.0, Color("b8783a"))
 			c.draw_line(pos + Vector2(34.0 * dir, -16.0), pos + Vector2(34.0 * dir, 16.0), Color("ffe066"), 4.0)
 		"whale":
-			# Moby Cloud the Giant Sky Whale belly-bouncing across the arena!
 			c.draw_colored_polygon(_ellipse_pts(pos, 72.0, 44.0, 18), ink)
 			c.draw_colored_polygon(_ellipse_pts(pos, 68.0, 40.0, 18), Color("4ea8e8"))
 			c.draw_colored_polygon(_ellipse_pts(pos + Vector2(0.0, 14.0), 54.0, 18.0, 14), Color("e6f4ff"))
@@ -801,7 +2473,6 @@ static func draw_assist(c: CanvasItem, a: Dictionary, t: float) -> void:
 			c.draw_circle(pos + Vector2(34.0 * dir, -8.0), 3.6, ink)
 			c.draw_arc(pos, 74.0, 0.0, TAU, 24, col, 3.0)
 		"kraken":
-			# King Pinch-a-Kraken purple tentacle slam!
 			var sway := sin(t * 9.0) * 18.0
 			for oi in [-42.0, 0.0, 42.0]:
 				var base_p := pos + Vector2(float(oi), 120.0)
@@ -810,7 +2481,6 @@ static func draw_assist(c: CanvasItem, a: Dictionary, t: float) -> void:
 				c.draw_line(base_p, top_p, Color("8a34b8"), 20.0)
 				c.draw_circle(top_p, 13.0, Color("ff66a8"))
 		"xwing":
-			# Goober X-Wing Starfighter Squadron flyby!
 			c.draw_colored_polygon(PackedVector2Array([
 				pos + Vector2(44.0 * dir, 0.0),
 				pos + Vector2(-34.0 * dir, -14.0),
@@ -822,7 +2492,6 @@ static func draw_assist(c: CanvasItem, a: Dictionary, t: float) -> void:
 			c.draw_circle(pos + Vector2(-36.0 * dir, 8.0), 7.0, Color("ff8038"))
 			c.draw_circle(pos + Vector2(4.0 * dir, -2.0), 7.5, Color("3c6ea8"))
 		"aurelion":
-			# Aurelion Sun-Stag leaping across the arena with radiant golden antlers!
 			c.draw_circle(pos, 56.0, Color(1.0, 0.88, 0.35, 0.24))
 			c.draw_colored_polygon(_ellipse_pts(pos, 42.0, 22.0, 14), Color("ffe066"))
 			var hp_a := pos + Vector2(32.0 * dir, -26.0)
@@ -967,19 +2636,16 @@ static func draw_vfx(c: CanvasItem, v: Dictionary) -> void:
 			var rr: float = float(v.get("rad", 24.0)) * (0.5 + prog * 1.35)
 			c.draw_arc(pos, rr, 0.0, TAU, 18, Color(col.r, col.g, col.b, inv * 0.88), 3.2 * inv + 1.0)
 		"text":
-			var font := ThemeDB.fallback_font
-			if font != null:
-				var txt: String = str(v.get("txt", ""))
-				var pop := 1.0 + maxf(0.0, 0.18 - prog) * 1.4
-				var fs := int(round(17.0 * pop))
-				var tw := clampf(font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 18.0, 48.0, 260.0)
-				var center_x := pos.x + 44.0
-				var base_y := pos.y - 38.0 * prog
-				var bg_r := Rect2(center_x - tw * 0.5, base_y - float(fs) - 2.0, tw, float(fs) + 8.0)
-				c.draw_rect(bg_r, Color(0.05, 0.07, 0.14, inv * 0.72), true)
-				c.draw_rect(bg_r, Color(col.r, col.g, col.b, inv * 0.78), false, 1.6)
-				c.draw_string(font, Vector2(bg_r.position.x + 2.0, base_y + 1.0), txt, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, Color(0, 0, 0, inv))
-				c.draw_string(font, Vector2(bg_r.position.x, base_y), txt, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, Color(col.r, col.g, col.b, inv))
+			var fnt := UI.font_title()
+			var txt: String = str(v.get("txt", ""))
+			var pop := 1.0 + maxf(0.0, 0.18 - prog) * 1.35
+			var fs := int(round(17.0 * pop))
+			var tw := clampf(fnt.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 22.0, 56.0, 290.0)
+			var center_x := pos.x + 44.0
+			var base_y := pos.y - 38.0 * prog
+			var bg_r := Rect2(center_x - tw * 0.5, base_y - float(fs) - 2.0, tw, float(fs) + 10.0)
+			UI.draw_rr(c, bg_r, Color(0.05, 0.07, 0.15, inv * 0.78), 8.0)
+			UI.draw_text(c, fnt, Vector2(bg_r.position.x, base_y + 1.0), txt, fs, Color(col.r, col.g, col.b, inv), 5, HORIZONTAL_ALIGNMENT_CENTER, tw)
 
 
 static func draw_master_hand(c: CanvasItem, b: Dictionary, t: float) -> void:
@@ -990,12 +2656,11 @@ static func draw_master_hand(c: CanvasItem, b: Dictionary, t: float) -> void:
 	var phase: int = int(b.get("phase", 1))
 	var flash: float = float(b.get("hit_flash", 0.0))
 	var fdir: float = float(b.get("facing", -1.0))
-	var ink := Color("121520")
+	var ink := INK_BASE
 	var glove := Color("ff6e68") if flash > 0.0 else (Color("fff0f5") if phase == 2 else Color("f4f6fc"))
 	var shade := Color("e64c4c") if flash > 0.0 else (Color("d4b8dc") if phase == 2 else Color("c8d0e4"))
 	var cuff := Color("841c3c") if phase == 2 else Color("3c2478")
 
-	# Phase 2 Enraged Crimson-Violet Aura + Crackling Energy!
 	if phase == 2:
 		var pulse := 1.0 + sin(t * 9.0) * 0.1
 		c.draw_circle(pos, 96.0 * pulse, Color(0.95, 0.14, 0.28, 0.18))
@@ -1008,7 +2673,6 @@ static func draw_master_hand(c: CanvasItem, b: Dictionary, t: float) -> void:
 	else:
 		c.draw_circle(pos, 84.0, Color(0.55, 0.42, 1.0, 0.12))
 
-	# Royal Floating Wrist Cuff behind palm
 	var cuff_c := pos + Vector2(-fdir * 52.0, -28.0)
 	c.draw_colored_polygon(_ellipse_pts(cuff_c, 26.0, 36.0, 14), ink)
 	c.draw_colored_polygon(_ellipse_pts(cuff_c, 22.0, 32.0, 14), cuff)
@@ -1016,7 +2680,6 @@ static func draw_master_hand(c: CanvasItem, b: Dictionary, t: float) -> void:
 	c.draw_circle(cuff_c + Vector2(fdir * 4.0, 0.0), 8.0, Color("ff4468") if phase == 2 else Color("68e8ff"))
 
 	if st == "slam":
-		# Clenched Giant Fist slamming straight down!
 		c.draw_colored_polygon(_ellipse_pts(pos, 66.0, 62.0, 18), ink)
 		c.draw_colored_polygon(_ellipse_pts(pos, 61.0, 57.0, 18), glove)
 		for ki in 4:
@@ -1024,36 +2687,29 @@ static func draw_master_hand(c: CanvasItem, b: Dictionary, t: float) -> void:
 			c.draw_circle(Vector2(kx, pos.y + 42.0), 17.0, ink)
 			c.draw_circle(Vector2(kx, pos.y + 42.0), 13.5, glove)
 			c.draw_circle(Vector2(kx, pos.y + 48.0), 6.0, Color("ff9238"))
-		# Curled thumb across knuckles
 		c.draw_line(pos + Vector2(-38.0 * fdir, 14.0), pos + Vector2(18.0 * fdir, 26.0), ink, 26.0)
 		c.draw_line(pos + Vector2(-38.0 * fdir, 14.0), pos + Vector2(18.0 * fdir, 26.0), shade, 19.0)
 	elif st == "laser":
-		# Finger-Gun Pointing Pose with charging plasma orb!
 		c.draw_colored_polygon(_ellipse_pts(pos, 52.0, 46.0, 16), ink)
 		c.draw_colored_polygon(_ellipse_pts(pos, 47.0, 41.0, 16), glove)
-		# Pointing index & middle fingers
 		var tip1 := pos + Vector2(fdir * 102.0, -10.0)
 		var tip2 := pos + Vector2(fdir * 96.0, 10.0)
 		c.draw_line(pos + Vector2(fdir * 20.0, -12.0), tip1, ink, 24.0)
 		c.draw_line(pos + Vector2(fdir * 20.0, -12.0), tip1, glove, 17.0)
 		c.draw_line(pos + Vector2(fdir * 18.0, 10.0), tip2, ink, 22.0)
 		c.draw_line(pos + Vector2(fdir * 18.0, 10.0), tip2, shade, 15.0)
-		# Raised thumb
 		var th_tip := pos + Vector2(fdir * 12.0, -64.0)
 		c.draw_line(pos + Vector2(0.0, -24.0), th_tip, ink, 22.0)
 		c.draw_line(pos + Vector2(0.0, -24.0), th_tip, glove, 15.0)
-		# Plasma charge orb at fingertips
 		var orb_p := (tip1 + tip2) * 0.5 + Vector2(fdir * 14.0, 0.0)
 		var orad := 16.0 + sin(t * 26.0) * 5.0
 		c.draw_circle(orb_p, orad * 1.45, Color(1.0, 0.25, 0.45, 0.48))
 		c.draw_circle(orb_p, orad, Color("ff5c8a") if phase == 2 else Color("64e8ff"))
 		c.draw_circle(orb_p, orad * 0.48, Color.WHITE)
 	else:
-		# Open Menacing Hover / Sweeping Slap Hand!
 		var spread := 1.25 if st == "slap" else 1.0
 		c.draw_colored_polygon(_ellipse_pts(pos, 56.0, 48.0, 16), ink)
 		c.draw_colored_polygon(_ellipse_pts(pos, 51.0, 43.0, 16), glove)
-		# Four articulated fingers dangling & flexing
 		for fi in 4:
 			var sway := sin(t * 4.2 + float(fi) * 0.9) * 8.0
 			var bx := pos.x + (-30.0 + float(fi) * 20.0) * spread
@@ -1065,7 +2721,6 @@ static func draw_master_hand(c: CanvasItem, b: Dictionary, t: float) -> void:
 			c.draw_line(base_p, mid_p, glove, 14.5)
 			c.draw_line(mid_p, tip_p, glove, 12.5)
 			c.draw_circle(tip_p, 7.0, glove)
-		# Expressive Thumb
 		var t_base := pos + Vector2(fdir * 38.0, 4.0)
 		var t_tip := t_base + Vector2(fdir * 34.0, 26.0 + sin(t * 3.8) * 6.0)
 		c.draw_line(t_base, t_tip, ink, 22.0)
@@ -1076,7 +2731,6 @@ static func draw_master_hand(c: CanvasItem, b: Dictionary, t: float) -> void:
 				var sy := pos.y - 24.0 + float(si) * 24.0
 				c.draw_line(pos + Vector2(-fdir * 75.0, sy - pos.y), pos + Vector2(-fdir * 145.0, sy - pos.y), Color(1.0, 0.9, 0.5, 0.65), 4.0)
 
-	# Three signature classic cartoon glove back-creases!
 	for gi in 3:
 		var gx := pos.x - 16.0 + float(gi) * 16.0
 		c.draw_line(Vector2(gx, pos.y - 22.0), Vector2(gx + (float(gi) - 1.0) * 5.0, pos.y + 8.0), shade.darkened(0.28), 3.2)
