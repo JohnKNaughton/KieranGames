@@ -1,0 +1,12 @@
+# Default owner for all repository files & shared Goober Lagoon suite code
+* @JohnKNaughton
+
+# Shard of Eternity (TesslerGame branch)
+# Add Lee Tessler's GitHub handle next to @JohnKNaughton on the lines below once he joins the repo
+gooberlagoonwinter2026/scenes/shard_of_eternity.tscn          @JohnKNaughton
+gooberlagoonwinter2026/scenes/soe_*.tscn                      @JohnKNaughton
+gooberlagoonwinter2026/scripts/soe_*.gd                       @JohnKNaughton
+gooberlagoonwinter2026/assets/soe/                            @JohnKNaughton
+gooberlagoonwinter2026/assets/soe_voices/                     @JohnKNaughton
+gooberlagoonwinter2026/assets/launcher_previews/shard_*.webp  @JohnKNaughton
+gooberlagoonwinter2026/SOE_CONTRIBUTING.md                    @JohnKNaughton
