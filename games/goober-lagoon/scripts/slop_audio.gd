@@ -1,6 +1,7 @@
 extends Node
-## SUPER SLOP BROS — Procedural Melee SFX & Battle Music Synthesizer!
-## 100% pure PCM WAV buffers (zero external files, zero crashes under --audio-driver Dummy).
+## SUPER SLOP BROS — Pass 2 Procedural Melee SFX & Multi-Stage Music Engine!
+## 3 distinct stage battle tracks (Battlefield Heroic Rock, Final Sloppination Cosmic Synth,
+## Goober Tropical Brass) + Menu groove + Powershield/Kill-Spark/Star-KO/Home-Run Bat/Item SFX!
 
 const RATE := 22050
 var _sfx_bank: Dictionary = {}
@@ -14,7 +15,7 @@ var _bgm_cur := ""
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_sfx_bank()
-	for i in 10:
+	for i in 12:
 		var p := AudioStreamPlayer.new()
 		p.bus = _safe_bus("SFX")
 		add_child(p)
@@ -25,6 +26,8 @@ func _ready() -> void:
 	add_child(_bgm_player)
 	_bgm_tracks["menu"] = _build_bgm_menu()
 	_bgm_tracks["battle"] = _build_bgm_battle()
+	_bgm_tracks["space"] = _build_bgm_space()
+	_bgm_tracks["tropical"] = _build_bgm_tropical()
 
 
 func _safe_bus(prefer: String) -> String:
@@ -38,7 +41,7 @@ func play_sfx(id: String, vol_db: float = -4.0, pitch: float = 1.0) -> void:
 	_sfx_idx += 1
 	p.stream = _sfx_bank[id]
 	p.volume_db = vol_db
-	p.pitch_scale = clampf(pitch, 0.65, 1.55)
+	p.pitch_scale = clampf(pitch, 0.6, 1.65)
 	p.play()
 
 
@@ -70,6 +73,13 @@ func _build_sfx_bank() -> void:
 	_sfx_bank["hit_med"] = _synth_hit(0.14, 210.0, 62.0, 0.78)
 	_sfx_bank["hit_heavy"] = _synth_hit(0.24, 175.0, 42.0, 0.96)
 	_sfx_bank["hit_spike"] = _synth_spike()
+	_sfx_bank["killspark"] = _synth_killspark()
+	_sfx_bank["homerun"] = _synth_homerun()
+	_sfx_bank["parry"] = _synth_chord([1174.66, 1760.0, 2349.32], 0.16, 0.62)
+	_sfx_bank["tech"] = _synth_tone(0.12, 680.0, 1440.0, 0.48, "tri")
+	_sfx_bank["star_ko"] = _synth_star_ko()
+	_sfx_bank["item_get"] = _synth_chord([659.25, 880.0, 1318.5], 0.18, 0.52)
+	_sfx_bank["heal"] = _synth_chord([523.25, 659.25, 783.99, 1046.5], 0.25, 0.5)
 	_sfx_bank["shine"] = _synth_tone(0.11, 1320.0, 1760.0, 0.55, "tri")
 	_sfx_bank["laser"] = _synth_tone(0.10, 1180.0, 310.0, 0.45, "saw")
 	_sfx_bank["jump"] = _synth_tone(0.11, 240.0, 560.0, 0.36, "tri")
@@ -122,6 +132,62 @@ static func _synth_hit(dur: float, f0: float, f1: float, amp: float) -> AudioStr
 		var punch := sin(ph) * 0.65 + (1.0 if sin(ph * 1.5) > 0.0 else -1.0) * 0.2
 		var crack := rng.randf_range(-1.0, 1.0) * (1.0 - minf(1.0, k * 4.5)) * 0.65
 		buf[i] = (punch + crack) * env * amp
+	return _pack_wav(buf)
+
+
+static func _synth_killspark() -> AudioStreamWAV:
+	# Massive dramatic Kill-Screen thunder crack + deep bass drop!
+	var n := int(0.45 * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var ph := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2001
+	for i in n:
+		var k := float(i) / float(n)
+		var env := pow(1.0 - k, 1.5)
+		var freq := lerpf(240.0, 34.0, pow(k, 0.5))
+		ph += TAU * freq / float(RATE)
+		var t := float(i) / float(RATE)
+		var zing := sin(t * TAU * 1980.0) * (1.0 - minf(1.0, k * 5.0)) * 0.45
+		var thunder := sin(ph) * 0.8 + rng.randf_range(-1.0, 1.0) * 0.55 * (1.0 - k)
+		buf[i] = clampf((thunder + zing) * 1.3, -1.0, 1.0) * env * 0.94
+	return _pack_wav(buf)
+
+
+static func _synth_homerun() -> AudioStreamWAV:
+	# Iconic metallic Smash Home-Run Bat PING!!
+	var n := int(0.55 * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	for i in n:
+		var k := float(i) / float(n)
+		var t := float(i) / float(RATE)
+		var env := pow(1.0 - k, 1.35)
+		var ping := sin(t * TAU * 1568.0) * 0.5 + sin(t * TAU * 2349.0) * 0.35 + sin(t * TAU * 3136.0) * 0.25
+		var crack := sin(t * TAU * lerpf(320.0, 65.0, minf(1.0, k * 6.0))) * (1.0 - minf(1.0, k * 6.0)) * 0.6
+		buf[i] = clampf((ping + crack) * env * 0.85, -1.0, 1.0)
+	return _pack_wav(buf)
+
+
+static func _synth_star_ko() -> AudioStreamWAV:
+	# Whistling fall + bright twinkling star DING at the end!
+	var n := int(0.95 * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		var t := float(i) / float(RATE)
+		if k < 0.78:
+			var w := k / 0.78
+			var freq := lerpf(980.0, 260.0, w)
+			ph += TAU * freq / float(RATE)
+			buf[i] = sin(ph) * (1.0 - w * 0.65) * 0.35
+		else:
+			var d := (k - 0.78) / 0.22
+			var env := pow(1.0 - d, 1.5)
+			buf[i] = (sin(t * TAU * 2093.0) * 0.55 + sin(t * TAU * 3136.0) * 0.35) * env * 0.62
 	return _pack_wav(buf)
 
 
@@ -227,7 +293,7 @@ static func _synth_chord(freqs: Array, dur: float, amp: float) -> AudioStreamWAV
 		var acc := 0.0
 		for f in freqs:
 			acc += sin(t * TAU * float(f)) * 0.65 + sin(t * TAU * float(f) * 2.0) * 0.22
-		buf[i] = (acc / float(max(1, freqs.size()))) * env * amp
+		buf[i] = (acc / float(maxi(1, freqs.size()))) * env * amp
 	return _pack_wav(buf)
 
 
@@ -235,65 +301,18 @@ static func _midi_hz(m: int) -> float:
 	return 440.0 * pow(2.0, float(m - 69) / 12.0)
 
 
-static func _build_bgm_menu() -> AudioStreamWAV:
-	# Punchy Melee-menu-inspired heroic brass/synth 8-bar loop at 128 BPM
-	var step_s := 60.0 / 128.0 / 2.0 # 8th note
-	var steps := 32
+static func _build_seq(bpm: float, lead: Array, bass: Array, duty: float, seed_val: int) -> AudioStreamWAV:
+	var step_s := 60.0 / bpm / 2.0
+	var steps := lead.size()
 	var total := int(float(steps) * step_s * float(RATE))
 	var buf := PackedFloat32Array()
 	buf.resize(total)
-	var lead := [64, 67, 71, 74, 76, 0, 74, 71, 72, 71, 69, 67, 69, 0, 67, 64,
-		64, 67, 71, 74, 79, 0, 76, 74, 72, 74, 76, 74, 71, 0, 67, 69]
-	var bass := [40, 40, 47, 40, 43, 43, 50, 43, 45, 45, 52, 45, 47, 47, 45, 43,
-		40, 40, 47, 40, 43, 43, 50, 43, 48, 48, 50, 50, 47, 47, 43, 45]
-	var s_len := int(step_s * float(RATE))
-	for s in steps:
-		var lf := _midi_hz(int(lead[s])) if int(lead[s]) > 0 else 0.0
-		var bf := _midi_hz(int(bass[s]))
-		for j in s_len:
-			var idx := s * s_len + j
-			if idx >= total:
-				break
-			var k := float(j) / float(s_len)
-			var t := float(idx) / float(RATE)
-			var b_env := pow(1.0 - k, 1.2)
-			var b_val := (sin(t * TAU * bf) * 0.6 + sin(t * TAU * bf * 2.0) * 0.25) * b_env * 0.28
-			var l_val := 0.0
-			if lf > 0.0:
-				var l_env := minf(1.0, k * 14.0) * pow(1.0 - k, 0.8)
-				var ph := fmod(t * lf, 1.0)
-				l_val = ((1.0 if ph < 0.35 else -1.0) * 0.45 + sin(t * TAU * lf) * 0.55) * l_env * 0.22
-			# Light snare/hat pulse
-			var kick := sin(TAU * lerpf(110.0, 42.0, minf(1.0, k * 3.0)) * k * step_s) * pow(1.0 - minf(1.0, k * 3.2), 2.0) * 0.22 if (s % 4 == 0) else 0.0
-			buf[idx] = clampf(b_val + l_val + kick, -0.95, 0.95)
-	return _pack_wav(buf, true)
-
-
-static func _build_bgm_battle() -> AudioStreamWAV:
-	# High-octane 152 BPM Melee Battlefield rock-orchestral synth loop!
-	var step_s := 60.0 / 152.0 / 2.0
-	var steps := 64
-	var total := int(float(steps) * step_s * float(RATE))
-	var buf := PackedFloat32Array()
-	buf.resize(total)
-	var lead := [
-		69, 0, 72, 76, 79, 0, 76, 74, 72, 74, 76, 0, 71, 0, 69, 67,
-		69, 0, 72, 76, 81, 0, 79, 76, 74, 76, 79, 76, 74, 72, 71, 0,
-		76, 76, 79, 81, 83, 0, 81, 79, 76, 0, 74, 72, 74, 76, 71, 0,
-		72, 74, 76, 79, 81, 79, 76, 74, 76, 0, 72, 71, 69, 0, 69, 0,
-	]
-	var bass := [
-		45, 45, 52, 45, 45, 45, 52, 45, 41, 41, 48, 41, 43, 43, 50, 43,
-		45, 45, 52, 45, 45, 45, 52, 45, 43, 43, 50, 43, 40, 40, 47, 40,
-		48, 48, 55, 48, 50, 50, 57, 50, 45, 45, 52, 45, 43, 43, 50, 43,
-		41, 41, 48, 41, 43, 43, 50, 43, 45, 45, 43, 43, 45, 45, 52, 45,
-	]
 	var s_len := int(step_s * float(RATE))
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 2026
+	rng.seed = seed_val
 	for s in steps:
 		var lf := _midi_hz(int(lead[s])) if int(lead[s]) > 0 else 0.0
-		var bf := _midi_hz(int(bass[s]))
+		var bf := _midi_hz(int(bass[s % bass.size()]))
 		for j in s_len:
 			var idx := s * s_len + j
 			if idx >= total:
@@ -307,11 +326,65 @@ static func _build_bgm_battle() -> AudioStreamWAV:
 			if lf > 0.0:
 				var l_env := minf(1.0, k * 16.0) * pow(1.0 - k, 0.75)
 				var ph := fmod(t * lf, 1.0)
-				l_val = ((1.0 if ph < 0.25 else -1.0) * 0.5 + sin(t * TAU * lf * 1.003) * 0.5) * l_env * 0.22
+				l_val = ((1.0 if ph < duty else -1.0) * 0.5 + sin(t * TAU * lf * 1.003) * 0.5) * l_env * 0.22
 			var drum := 0.0
 			if s % 4 == 0:
-				drum += sin(TAU * lerpf(130.0, 40.0, minf(1.0, k * 3.5)) * k * step_s) * pow(1.0 - minf(1.0, k * 3.5), 2.0) * 0.28
+				drum += sin(TAU * lerpf(130.0, 40.0, minf(1.0, k * 3.5)) * k * step_s) * pow(1.0 - minf(1.0, k * 3.5), 2.0) * 0.26
 			elif s % 4 == 2:
-				drum += rng.randf_range(-1.0, 1.0) * pow(1.0 - minf(1.0, k * 4.0), 2.0) * 0.22
+				drum += rng.randf_range(-1.0, 1.0) * pow(1.0 - minf(1.0, k * 4.0), 2.0) * 0.20
 			buf[idx] = clampf(b_val + l_val + drum, -0.95, 0.95)
 	return _pack_wav(buf, true)
+
+
+static func _build_bgm_menu() -> AudioStreamWAV:
+	return _build_seq(128.0, [
+		64, 67, 71, 74, 76, 0, 74, 71, 72, 71, 69, 67, 69, 0, 67, 64,
+		64, 67, 71, 74, 79, 0, 76, 74, 72, 74, 76, 74, 71, 0, 67, 69,
+	], [
+		40, 40, 47, 40, 43, 43, 50, 43, 45, 45, 52, 45, 47, 47, 45, 43,
+		40, 40, 47, 40, 43, 43, 50, 43, 48, 48, 50, 50, 47, 47, 43, 45,
+	], 0.35, 1001)
+
+
+static func _build_bgm_battle() -> AudioStreamWAV:
+	return _build_seq(154.0, [
+		69, 0, 72, 76, 79, 0, 76, 74, 72, 74, 76, 0, 71, 0, 69, 67,
+		69, 0, 72, 76, 81, 0, 79, 76, 74, 76, 79, 76, 74, 72, 71, 0,
+		76, 76, 79, 81, 83, 0, 81, 79, 76, 0, 74, 72, 74, 76, 71, 0,
+		72, 74, 76, 79, 81, 79, 76, 74, 76, 0, 72, 71, 69, 0, 69, 0,
+	], [
+		45, 45, 52, 45, 45, 45, 52, 45, 41, 41, 48, 41, 43, 43, 50, 43,
+		45, 45, 52, 45, 45, 45, 52, 45, 43, 43, 50, 43, 40, 40, 47, 40,
+		48, 48, 55, 48, 50, 50, 57, 50, 45, 45, 52, 45, 43, 43, 50, 43,
+		41, 41, 48, 41, 43, 43, 50, 43, 45, 45, 43, 43, 45, 45, 52, 45,
+	], 0.25, 2026)
+
+
+static func _build_bgm_space() -> AudioStreamWAV:
+	# Final Sloppination / Cantina / Asteroid epic dark-cosmic 164 BPM anthem!
+	return _build_seq(164.0, [
+		64, 67, 71, 76, 75, 0, 71, 67, 64, 67, 71, 79, 76, 0, 75, 71,
+		72, 76, 79, 84, 83, 0, 79, 76, 74, 77, 81, 79, 76, 74, 71, 0,
+		76, 0, 75, 76, 79, 0, 76, 71, 72, 0, 71, 72, 76, 0, 71, 67,
+		69, 71, 72, 76, 75, 76, 79, 83, 84, 0, 79, 76, 75, 0, 76, 0,
+	], [
+		40, 40, 47, 40, 40, 40, 47, 40, 40, 40, 47, 40, 43, 43, 47, 47,
+		48, 48, 55, 48, 47, 47, 54, 47, 45, 45, 52, 45, 47, 47, 43, 43,
+		40, 40, 47, 40, 43, 43, 50, 43, 48, 48, 55, 48, 47, 47, 43, 43,
+		45, 45, 48, 48, 47, 47, 51, 51, 48, 48, 47, 47, 47, 47, 40, 40,
+	], 0.18, 3030)
+
+
+static func _build_bgm_tropical() -> AudioStreamWAV:
+	# Goober Dreamland / Cloudperch buoyant upbeat 146 BPM island-sky theme!
+	return _build_seq(146.0, [
+		72, 76, 79, 84, 0, 81, 79, 76, 74, 77, 81, 79, 0, 76, 74, 72,
+		72, 76, 79, 84, 86, 84, 81, 79, 76, 79, 81, 84, 83, 0, 79, 0,
+		81, 0, 84, 81, 79, 0, 76, 72, 74, 77, 81, 79, 76, 74, 72, 0,
+		76, 79, 84, 86, 88, 86, 84, 81, 79, 76, 74, 72, 72, 0, 0, 0,
+	], [
+		48, 48, 55, 48, 53, 53, 60, 53, 50, 50, 57, 50, 55, 55, 50, 55,
+		48, 48, 55, 48, 53, 53, 60, 53, 52, 52, 55, 55, 55, 55, 50, 55,
+		53, 53, 60, 53, 48, 48, 55, 48, 50, 50, 57, 50, 55, 55, 48, 48,
+		48, 48, 53, 53, 55, 55, 57, 57, 55, 55, 50, 50, 48, 48, 55, 48,
+	], 0.42, 4040)

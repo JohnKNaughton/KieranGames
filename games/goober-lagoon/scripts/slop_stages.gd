@@ -1,21 +1,17 @@
 extends RefCounted
-## SUPER SLOP BROS — 8 Competitive & Fun Stages!
-## Coordinates: World (0, 0) is stage center; +Y is DOWN (standard Godot 2D).
-## Each stage defines:
-##   solids: Array of Rect2 (solid stage body; top edges are walkable, sides are walls, top corners are grab ledges!)
-##   plats:  Array of {x, y, w, amp_x, amp_y, spd, phase} (one-way drop-through soft platforms!)
-##   blast:  Rect2 (crossing outside = instant blast-zone KO!)
-##   spawns: 8 Vector2 spawn positions for up to 8 players!
-##   wind:   Optional gentle rhythmic breeze (Goober Dreamland)
+## SUPER SLOP BROS — Pass 2 Enriched 8 Competitive & Fun Stages!
+## Each stage features unique animated world landmarks, parallax scenery, stage-matched music,
+## and live match-reactive touches (Slop Stadium's live Jumbotron, Cloudperch's biplane, etc.)!
 
 const STAGES := [
 	{
 		"id": "battlefield",
 		"name": "Slop Battlefield",
-		"subtitle": "Tournament Classic  •  Tri-Platform",
+		"subtitle": "Tournament Classic  •  Tri-Platform Sky Temple",
 		"tag": "COMPETITIVE",
-		"sky_top": Color("1a2658"),
-		"sky_bot": Color("5878b8"),
+		"music": "battle",
+		"sky_top": Color("14204c"),
+		"sky_bot": Color("587ec0"),
 		"accent": Color("ffd452"),
 		"theme": "battlefield",
 		"solids": [Rect2(-320.0, 140.0, 640.0, 95.0)],
@@ -34,10 +30,11 @@ const STAGES := [
 	{
 		"id": "fd",
 		"name": "Final Sloppination",
-		"subtitle": "No Platforms  •  Pure Neutral Skill",
+		"subtitle": "No Platforms  •  Pure 1v1 / 8P Neutral Skill",
 		"tag": "TOURNAMENT",
-		"sky_top": Color("0d0a22"),
-		"sky_bot": Color("3a1a5e"),
+		"music": "space",
+		"sky_top": Color("0a081e"),
+		"sky_bot": Color("3b1a64"),
 		"accent": Color("7ceeff"),
 		"theme": "space",
 		"solids": [Rect2(-370.0, 145.0, 740.0, 88.0)],
@@ -52,10 +49,11 @@ const STAGES := [
 	{
 		"id": "goober",
 		"name": "Goober Dreamland",
-		"subtitle": "Gullhaven Pier  •  Gentle Ocean Breeze",
+		"subtitle": "Gullhaven Pier  •  Blowing Whispy Palm Breeze",
 		"tag": "GOOBER-VERSE",
-		"sky_top": Color("2a8cd8"),
-		"sky_bot": Color("a4e8ff"),
+		"music": "tropical",
+		"sky_top": Color("2484d6"),
+		"sky_bot": Color("a4eaff"),
 		"accent": Color("ffcf48"),
 		"theme": "goober",
 		"solids": [Rect2(-345.0, 145.0, 690.0, 105.0)],
@@ -74,10 +72,11 @@ const STAGES := [
 	{
 		"id": "cloudperch",
 		"name": "Cloudperch Sky Deck",
-		"subtitle": "High-Altitude Biplane Carrier & Moving Gliders",
+		"subtitle": "Captain Barnaby's Sky-Carrier & Moving Gliders",
 		"tag": "DYNAMIC",
-		"sky_top": Color("1f68c8"),
-		"sky_bot": Color("f6d4a8"),
+		"music": "tropical",
+		"sky_top": Color("1c62c4"),
+		"sky_bot": Color("f8d6a8"),
 		"accent": Color("ff6e42"),
 		"theme": "cloudperch",
 		"solids": [Rect2(-335.0, 148.0, 670.0, 82.0)],
@@ -98,8 +97,9 @@ const STAGES := [
 		"name": "Mos Goober Cantina",
 		"subtitle": "Twin-Suns Spaceport Rooftop  •  Dual Balcony",
 		"tag": "GALAXY",
-		"sky_top": Color("2a1c42"),
-		"sky_bot": Color("e68a46"),
+		"music": "space",
+		"sky_top": Color("26183e"),
+		"sky_bot": Color("e88a46"),
 		"accent": Color("ff923c"),
 		"theme": "cantina",
 		"solids": [Rect2(-355.0, 145.0, 710.0, 96.0)],
@@ -119,8 +119,9 @@ const STAGES := [
 		"name": "Asteroid B-613",
 		"subtitle": "The Little Prince's Rose & Orbiting Satellites",
 		"tag": "LOW-G FUN",
-		"sky_top": Color("080d24"),
-		"sky_bot": Color("1e2c5c"),
+		"music": "space",
+		"sky_top": Color("070c22"),
+		"sky_bot": Color("1e2c60"),
 		"accent": Color("ff5c7c"),
 		"theme": "asteroid",
 		"solids": [Rect2(-290.0, 145.0, 580.0, 92.0)],
@@ -139,10 +140,11 @@ const STAGES := [
 	{
 		"id": "stadium",
 		"name": "Slop Stadium",
-		"subtitle": "Melee Counterpick  •  Wide Floor & Low Side Plats",
+		"subtitle": "Melee Counterpick  •  Live Jumbotron Arena",
 		"tag": "COUNTERPICK",
-		"sky_top": Color("142438"),
-		"sky_bot": Color("2a527a"),
+		"music": "battle",
+		"sky_top": Color("122238"),
+		"sky_bot": Color("2a5680"),
 		"accent": Color("7eff42"),
 		"theme": "stadium",
 		"solids": [Rect2(-395.0, 148.0, 790.0, 90.0)],
@@ -162,8 +164,9 @@ const STAGES := [
 		"name": "8P Mega Colosseum",
 		"subtitle": "Colossal 8-Player Chaos Arena  •  5 Platforms",
 		"tag": "8-PLAYER",
-		"sky_top": Color("221430"),
-		"sky_bot": Color("6a2c4a"),
+		"music": "battle",
+		"sky_top": Color("201230"),
+		"sky_bot": Color("6e2c4c"),
 		"accent": Color("ffcf48"),
 		"theme": "colosseum",
 		"solids": [Rect2(-530.0, 165.0, 1060.0, 105.0)],
@@ -218,13 +221,13 @@ static func wind_force(stage: Dictionary, t: float) -> float:
 	return signf(cyc) * 145.0 * ((absf(cyc) - 0.62) / 0.38)
 
 
-static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t: float) -> void:
+static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t: float, jumbo_text: String = "") -> void:
 	var top: Color = stage["sky_top"]
 	var bot: Color = stage["sky_bot"]
 	var acc: Color = stage["accent"]
 	var theme: String = str(stage["theme"])
 
-	# Vertical sky gradient via 36 silky-smooth bands
+	# Silky-smooth 36-band sky gradient
 	var bands := 36
 	var bh := vp_size.y / float(bands) + 1.5
 	for i in bands:
@@ -233,66 +236,127 @@ static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t:
 
 	match theme:
 		"space", "asteroid":
-			# Starfield + nebula glow
-			for i in 46:
+			# Deep starfield + shooting stars
+			for i in 56:
 				var sx := fmod(float(i * 197 + 41) * 13.7, vp_size.x)
-				var sy := fmod(float(i * 113 + 29) * 19.3, vp_size.y * 0.85)
-				var tw := 0.55 + 0.45 * sin(t * 2.5 + float(i))
-				c.draw_circle(Vector2(sx, sy), 1.4 + float(i % 3) * 0.7, Color(1.0, 0.98, 0.9, tw))
+				var sy := fmod(float(i * 113 + 29) * 19.3, vp_size.y * 0.88)
+				var tw := 0.5 + 0.5 * sin(t * 2.8 + float(i))
+				c.draw_circle(Vector2(sx, sy), 1.3 + float(i % 3) * 0.7, Color(1.0, 0.98, 0.9, tw))
+			# Shooting star streak
+			var s_prog := fmod(t * 0.25, 1.0)
+			if s_prog < 0.28:
+				var sp := Vector2(vp_size.x * (0.15 + s_prog * 2.6), vp_size.y * (0.12 + s_prog * 0.7))
+				c.draw_line(sp - Vector2(65.0, 18.0), sp, Color(1, 1, 1, 0.65), 2.4)
 			if theme == "space":
-				c.draw_circle(Vector2(vp_size.x * 0.5, vp_size.y * 0.44), 210.0, Color(acc.r, acc.g, acc.b, 0.09))
-				c.draw_arc(Vector2(vp_size.x * 0.5, vp_size.y * 0.44), 210.0 + sin(t) * 14.0, 0.0, TAU, 40, Color(acc.r, acc.g, acc.b, 0.22), 2.5)
+				# Swirling cosmic Final Sloppination vortex!
+				var vc := Vector2(vp_size.x * 0.5, vp_size.y * 0.42)
+				c.draw_circle(vc, 240.0, Color(acc.r, acc.g, acc.b, 0.08))
+				c.draw_circle(vc, 145.0, Color(0.65, 0.25, 1.0, 0.14))
+				for ri in 3:
+					var rr := 120.0 + float(ri) * 58.0 + sin(t * 1.4 + float(ri)) * 12.0
+					c.draw_arc(vc, rr, t * (0.35 if ri % 2 == 0 else -0.25), t * (0.35 if ri % 2 == 0 else -0.25) + 4.4, 32, Color(acc.r, acc.g, acc.b, 0.22), 3.0)
 			else:
-				# Distant Goober planet + Rose moon
-				c.draw_circle(Vector2(vp_size.x * 0.78, vp_size.y * 0.28), 64.0, Color("3898e8"))
-				c.draw_circle(Vector2(vp_size.x * 0.78 - 18.0, vp_size.y * 0.28 - 12.0), 16.0, Color("5cd458"))
-				c.draw_arc(Vector2(vp_size.x * 0.78, vp_size.y * 0.28), 90.0, -0.3, 3.4, 24, Color(1.0, 0.85, 0.55, 0.35), 4.0)
+				# Distant Goober Water-Planet with rings!
+				var gp := Vector2(vp_size.x * 0.80, vp_size.y * 0.26)
+				c.draw_circle(gp, 68.0, Color("3898e8"))
+				c.draw_circle(gp + Vector2(-18.0, -12.0), 18.0, Color("5cd458"))
+				c.draw_circle(gp + Vector2(22.0, 16.0), 13.0, Color("52c44e"))
+				c.draw_arc(gp, 96.0, -0.25, 3.4, 24, Color(1.0, 0.88, 0.58, 0.36), 4.5)
 		"goober":
-			# Bright tropical sun + distant Goober islands + sparkling sea
-			c.draw_circle(Vector2(vp_size.x * 0.82, vp_size.y * 0.2), 54.0, Color("fff088"))
-			c.draw_circle(Vector2(vp_size.x * 0.82, vp_size.y * 0.2), 78.0, Color(1.0, 0.94, 0.55, 0.22))
-			var sea_y := vp_size.y * 0.76
+			# Bright tropical sun + distant Goober islands + Gullhaven Lighthouse + sparkling sea
+			c.draw_circle(Vector2(vp_size.x * 0.82, vp_size.y * 0.19), 54.0, Color("fff088"))
+			c.draw_circle(Vector2(vp_size.x * 0.82, vp_size.y * 0.19), 82.0, Color(1.0, 0.94, 0.55, 0.22))
+			var sea_y := vp_size.y * 0.74
 			c.draw_rect(Rect2(0.0, sea_y, vp_size.x, vp_size.y - sea_y), Color("1f76c4"), true)
-			for i in 10:
-				var wx := fmod(float(i) * 185.0 + t * 24.0, vp_size.x + 120.0) - 60.0
-				var wy := sea_y + 18.0 + float(i % 4) * 26.0
-				c.draw_line(Vector2(wx, wy), Vector2(wx + 55.0, wy), Color(1, 1, 1, 0.3), 3.0)
-			# Distant silhouette islands
+			for i in 12:
+				var wx := fmod(float(i) * 165.0 + t * 26.0, vp_size.x + 120.0) - 60.0
+				var wy := sea_y + 16.0 + float(i % 4) * 28.0
+				c.draw_line(Vector2(wx, wy), Vector2(wx + 58.0, wy), Color(1, 1, 1, 0.32), 3.0)
+			# Distant Gullhaven islands + tiny striped lighthouse
 			c.draw_colored_polygon(PackedVector2Array([
-				Vector2(vp_size.x * 0.08, sea_y), Vector2(vp_size.x * 0.16, sea_y - 54.0), Vector2(vp_size.x * 0.26, sea_y)
+				Vector2(vp_size.x * 0.06, sea_y), Vector2(vp_size.x * 0.16, sea_y - 62.0), Vector2(vp_size.x * 0.27, sea_y)
 			]), Color("4aa06e"))
+			c.draw_rect(Rect2(vp_size.x * 0.15, sea_y - 102.0, 14.0, 46.0), Color("f4f2eb"), true)
+			c.draw_rect(Rect2(vp_size.x * 0.15, sea_y - 90.0, 14.0, 12.0), Color("e03c3c"), true)
+			c.draw_circle(Vector2(vp_size.x * 0.15 + 7.0, sea_y - 105.0), 7.0, Color("ffe866"))
 			c.draw_colored_polygon(PackedVector2Array([
-				Vector2(vp_size.x * 0.72, sea_y), Vector2(vp_size.x * 0.82, sea_y - 70.0), Vector2(vp_size.x * 0.94, sea_y)
+				Vector2(vp_size.x * 0.72, sea_y), Vector2(vp_size.x * 0.83, sea_y - 74.0), Vector2(vp_size.x * 0.95, sea_y)
 			]), Color("3c8e62"))
 		"cloudperch":
-			# Fluffy passing cloud sea + distant biplane silhouette
-			for i in 8:
-				var cx := fmod(float(i) * 230.0 + t * (16.0 + float(i % 3) * 8.0), vp_size.x + 260.0) - 130.0
-				var cy := vp_size.y * (0.64 + float(i % 3) * 0.11)
-				c.draw_circle(Vector2(cx, cy), 54.0, Color(1, 1, 1, 0.34))
-				c.draw_circle(Vector2(cx + 42.0, cy + 8.0), 42.0, Color(1, 1, 1, 0.34))
-				c.draw_circle(Vector2(cx - 42.0, cy + 10.0), 38.0, Color(1, 1, 1, 0.34))
+			# Fluffy passing cloud sea + Captain Barnaby's WW1 Biplane looping overhead!!
+			for i in 9:
+				var cx := fmod(float(i) * 215.0 + t * (16.0 + float(i % 3) * 8.0), vp_size.x + 260.0) - 130.0
+				var cy := vp_size.y * (0.62 + float(i % 3) * 0.12)
+				c.draw_circle(Vector2(cx, cy), 56.0, Color(1, 1, 1, 0.36))
+				c.draw_circle(Vector2(cx + 42.0, cy + 8.0), 42.0, Color(1, 1, 1, 0.36))
+				c.draw_circle(Vector2(cx - 42.0, cy + 10.0), 38.0, Color(1, 1, 1, 0.36))
+			var bx := fmod(t * 145.0, vp_size.x + 260.0) - 130.0
+			var by := vp_size.y * 0.22 + sin(t * 1.9) * 38.0
+			c.draw_line(Vector2(bx - 48.0, by), Vector2(bx - 16.0, by), Color(1, 1, 1, 0.45), 3.0)
+			c.draw_rect(Rect2(bx - 16.0, by - 5.0, 32.0, 10.0), Color("d83832"), true)
+			c.draw_rect(Rect2(bx - 4.0, by - 13.0, 14.0, 26.0), Color("f5e6c8"), true)
+			c.draw_circle(Vector2(bx + 18.0, by), 5.0, Color("ffd43b"))
 		"cantina":
-			# Twin sunset suns + desert dunes!
-			c.draw_circle(Vector2(vp_size.x * 0.26, vp_size.y * 0.32), 48.0, Color("ffd866"))
-			c.draw_circle(Vector2(vp_size.x * 0.34, vp_size.y * 0.42), 34.0, Color("ff7c3a"))
-			var dune_y := vp_size.y * 0.78
+			# Twin sunset suns + desert dunes + adobe skyline + zipping Starfighter silhouette!
+			c.draw_circle(Vector2(vp_size.x * 0.24, vp_size.y * 0.30), 50.0, Color("ffd866"))
+			c.draw_circle(Vector2(vp_size.x * 0.33, vp_size.y * 0.41), 35.0, Color("ff7c3a"))
+			var dune_y := vp_size.y * 0.76
 			c.draw_rect(Rect2(0.0, dune_y, vp_size.x, vp_size.y - dune_y), Color("a85c34"), true)
-		"stadium", "colosseum":
-			# Stadium floodlights + giant scoreboard arch
+			# Distant adobe dome silhouettes
+			c.draw_circle(Vector2(vp_size.x * 0.14, dune_y), 48.0, Color("7c4428"))
+			c.draw_circle(Vector2(vp_size.x * 0.85, dune_y), 56.0, Color("7c4428"))
+			# Zipping X-Wing silhouette!
+			var xw := vp_size.x + 120.0 - fmod(t * 240.0, vp_size.x + 280.0)
+			var yw := vp_size.y * 0.20 + sin(t * 2.5) * 18.0
+			c.draw_line(Vector2(xw + 18.0, yw), Vector2(xw + 54.0, yw), Color("ff6644"), 3.0)
+			c.draw_colored_polygon(PackedVector2Array([Vector2(xw - 18.0, yw), Vector2(xw + 14.0, yw - 9.0), Vector2(xw + 14.0, yw + 9.0)]), Color("dce4f2"))
+		"stadium":
+			# Floodlights + LIVE MELEE JUMBOTRON!!
+			for sx in [0.14, 0.86]:
+				var px := vp_size.x * float(sx)
+				c.draw_line(Vector2(px, vp_size.y), Vector2(px, vp_size.y * 0.16), Color(1, 1, 1, 0.14), 10.0)
+				c.draw_circle(Vector2(px, vp_size.y * 0.16), 34.0, Color(acc.r, acc.g, acc.b, 0.2))
+				c.draw_circle(Vector2(px, vp_size.y * 0.16), 12.0, Color(1.0, 0.96, 0.8, 0.8))
+			var jw := 430.0
+			var jh := 112.0
+			var jr := Rect2((vp_size.x - jw) * 0.5, vp_size.y * 0.08, jw, jh)
+			c.draw_rect(jr.grow(6.0), Color("162034"), true)
+			c.draw_rect(jr, Color("0c1828"), true)
+			c.draw_rect(jr, acc, false, 3.0)
+			var font := ThemeDB.fallback_font
+			if font != null:
+				c.draw_string(font, Vector2(jr.position.x, jr.position.y + 30.0), "SLOP STADIUM  •  LIVE FEED", HORIZONTAL_ALIGNMENT_CENTER, jw, 15, acc)
+				var jt := jumbo_text if jumbo_text != "" else "SUPER SLOP BROS CHAMPIONSHIP"
+				c.draw_string(font, Vector2(jr.position.x + 10.0, jr.position.y + 74.0), jt, HORIZONTAL_ALIGNMENT_CENTER, jw - 20.0, 22, Color.WHITE)
+		"colosseum":
+			# Roman Colosseum arches + flickering torches + cheering crowd silhouettes!
+			var arch_y := vp_size.y * 0.72
+			c.draw_rect(Rect2(0.0, arch_y, vp_size.x, vp_size.y - arch_y), Color("3c1c30"), true)
+			for i in 10:
+				var ax := float(i) * (vp_size.x / 10.0) + 24.0
+				c.draw_rect(Rect2(ax, arch_y - 95.0, 96.0, 95.0), Color("4e263c"), true)
+				c.draw_circle(Vector2(ax + 48.0, arch_y - 45.0), 28.0, Color("241022"))
+				# Bouncing cheering spectator heads!
+				var hop := absf(sin(t * 6.0 + float(i) * 1.3)) * 10.0
+				c.draw_circle(Vector2(ax + 36.0, arch_y - 16.0 - hop), 8.0, Color("1a0d1a"))
+				c.draw_circle(Vector2(ax + 60.0, arch_y - 16.0 - absf(cos(t * 5.5 + float(i))) * 10.0), 8.0, Color("1a0d1a"))
 			for sx in [0.16, 0.84]:
 				var px := vp_size.x * float(sx)
-				c.draw_line(Vector2(px, vp_size.y), Vector2(px, vp_size.y * 0.18), Color(1, 1, 1, 0.12), 10.0)
-				c.draw_circle(Vector2(px, vp_size.y * 0.18), 32.0, Color(acc.r, acc.g, acc.b, 0.18))
-				c.draw_circle(Vector2(px, vp_size.y * 0.18), 12.0, Color(1.0, 0.96, 0.8, 0.75))
+				c.draw_line(Vector2(px, vp_size.y), Vector2(px, vp_size.y * 0.18), Color(1, 1, 1, 0.14), 10.0)
+				c.draw_circle(Vector2(px, vp_size.y * 0.18), 28.0 + sin(t * 9.0) * 4.0, Color("ff9232") * Color(1, 1, 1, 0.28))
+				c.draw_circle(Vector2(px, vp_size.y * 0.18), 11.0, Color("ffe875"))
 		_:
 			# Battlefield majestic floating sky-temple pillars & sunbeams
-			c.draw_circle(Vector2(vp_size.x * 0.5, vp_size.y * 0.25), 95.0, Color(acc.r, acc.g, acc.b, 0.14))
-			for i in 6:
-				var cx := fmod(float(i) * 290.0 + t * 11.0, vp_size.x + 220.0) - 110.0
+			c.draw_circle(Vector2(vp_size.x * 0.5, vp_size.y * 0.24), 104.0, Color(acc.r, acc.g, acc.b, 0.14))
+			for px_k in [0.14, 0.86]:
+				var px := vp_size.x * float(px_k)
+				c.draw_rect(Rect2(px - 22.0, vp_size.y * 0.42, 44.0, 140.0), Color(0.22, 0.3, 0.52, 0.35), true)
+				c.draw_rect(Rect2(px - 30.0, vp_size.y * 0.40, 60.0, 16.0), Color(0.32, 0.42, 0.68, 0.45), true)
+			for i in 7:
+				var cx := fmod(float(i) * 265.0 + t * 12.0, vp_size.x + 220.0) - 110.0
 				var cy := vp_size.y * 0.72 + float(i % 2) * 45.0
-				c.draw_circle(Vector2(cx, cy), 46.0, Color(1, 1, 1, 0.16))
-				c.draw_circle(Vector2(cx + 38.0, cy + 6.0), 34.0, Color(1, 1, 1, 0.16))
+				c.draw_circle(Vector2(cx, cy), 48.0, Color(1, 1, 1, 0.18))
+				c.draw_circle(Vector2(cx + 38.0, cy + 6.0), 36.0, Color(1, 1, 1, 0.18))
 
 
 static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float) -> void:
@@ -302,14 +366,51 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float) -> void
 	var plats: Array = stage["plats"]
 	var ink := Color("121520")
 
-	# Subtle blast-zone danger outline far out
 	var br: Rect2 = stage["blast"]
 	c.draw_rect(br, Color(1.0, 0.32, 0.32, 0.18), false, 3.0)
+
+	# Stage-specific deck landmarks BEHIND fighters!
+	var main_r: Rect2 = solids[0]
+	match theme:
+		"goober":
+			# Whispy-style grinning Goober Palm Tree puffing the ocean breeze!
+			var tx := 0.0
+			var ty := main_r.position.y
+			c.draw_rect(Rect2(tx - 22.0, ty - 155.0, 44.0, 155.0), Color("8a552c"), true)
+			c.draw_rect(Rect2(tx - 22.0, ty - 155.0, 44.0, 155.0), ink, false, 2.5)
+			# Lush palm crown swaying with wind
+			var wf := wind_force(stage, t)
+			var sway := wf * 0.12 + sin(t * 2.2) * 5.0
+			for ox in [-58.0, -28.0, 0.0, 28.0, 58.0]:
+				c.draw_circle(Vector2(tx + float(ox) + sway, ty - 165.0 + absf(float(ox)) * 0.22), 34.0, Color("38b44c"))
+			# Cute sleepy/blowing Whispy eyes on trunk!
+			c.draw_circle(Vector2(tx - 9.0, ty - 88.0), 5.0, ink)
+			c.draw_circle(Vector2(tx + 9.0, ty - 88.0), 5.0, ink)
+			c.draw_circle(Vector2(tx + signf(wf) * 4.0, ty - 68.0), 8.0 if absf(wf) > 5.0 else 4.5, ink)
+		"asteroid":
+			# The Little Prince's Glass-Domed Red Rose right at center deck!
+			var rx := 0.0
+			var ry := main_r.position.y
+			c.draw_line(Vector2(rx, ry), Vector2(rx, ry - 44.0), Color("46b848"), 3.5)
+			c.draw_circle(Vector2(rx, ry - 48.0), 10.0, Color("ff3458"))
+			c.draw_circle(Vector2(rx - 3.0, ry - 50.0), 4.0, Color("ff809a"))
+			c.draw_arc(Vector2(rx, ry - 32.0), 26.0, PI, TAU, 16, Color(0.75, 0.92, 1.0, 0.55), 2.5)
+			c.draw_line(Vector2(rx - 26.0, ry - 32.0), Vector2(rx - 26.0, ry), Color(0.75, 0.92, 1.0, 0.5), 2.2)
+			c.draw_line(Vector2(rx + 26.0, ry - 32.0), Vector2(rx + 26.0, ry), Color(0.75, 0.92, 1.0, 0.5), 2.2)
+		"cantina":
+			# Glowing Neon "MOS GOOBER CANTINA" Sign above deck!
+			var sr := Rect2(-120.0, main_r.position.y - 120.0, 240.0, 42.0)
+			c.draw_rect(sr, Color(0.14, 0.08, 0.22, 0.72), true)
+			c.draw_rect(sr, Color("ff7832"), false, 3.0)
+			var font := ThemeDB.fallback_font
+			if font != null:
+				c.draw_string(font, Vector2(sr.position.x, sr.position.y + 28.0), "MOS GOOBER CANTINA", HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 18, Color("ffba42"))
+		"cloudperch":
+			pass
 
 	# Main solid stage geometry
 	for s in solids:
 		var r: Rect2 = s
-		# Under-island tapered underside for visual drama
 		var under := PackedVector2Array([
 			Vector2(r.position.x + 14.0, r.end.y - 6.0),
 			Vector2(r.end.x - 14.0, r.end.y - 6.0),
@@ -353,14 +454,23 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float) -> void
 		c.draw_colored_polygon(under, under_col)
 		c.draw_rect(r.grow(3.0), ink, true)
 		c.draw_rect(r, body_col, true)
-		# Crisp walkable top turf/deck strip
 		c.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 18.0), top_col, true)
 		c.draw_line(Vector2(r.position.x, r.position.y + 18.0), Vector2(r.end.x, r.position.y + 18.0), ink, 2.5)
-		# Stage emblem stripe in center
-		c.draw_rect(Rect2(r.get_center().x - 42.0, r.position.y + 34.0, 84.0, 12.0), Color(acc.r, acc.g, acc.b, 0.72), true)
-		# Ledge grab highlight corners!
-		c.draw_circle(Vector2(r.position.x, r.position.y + 6.0), 7.5, acc)
-		c.draw_circle(Vector2(r.end.x, r.position.y + 6.0), 7.5, acc)
+		# Center glowing emblem
+		var pulse := 0.65 + 0.35 * sin(t * 3.5)
+		c.draw_rect(Rect2(r.get_center().x - 46.0, r.position.y + 34.0, 92.0, 12.0), Color(acc.r, acc.g, acc.b, pulse), true)
+		# Crisp grab-ledge corner jewels!
+		c.draw_circle(Vector2(r.position.x, r.position.y + 6.0), 8.0, acc)
+		c.draw_circle(Vector2(r.end.x, r.position.y + 6.0), 8.0, acc)
+
+	if theme == "cloudperch":
+		# Spinning brass sky-carrier propellers clearly visible below deck!
+		for prop_p in [Vector2(main_r.position.x + 80.0, main_r.end.y + 38.0), Vector2(0.0, main_r.end.y + 108.0), Vector2(main_r.end.x - 80.0, main_r.end.y + 38.0)]:
+			var pp: Vector2 = prop_p
+			var bw := 42.0 * absf(cos(t * 18.0 + pp.x))
+			c.draw_line(pp - Vector2(bw, 0.0), pp + Vector2(bw, 0.0), Color("ffe070"), 7.0)
+			c.draw_circle(pp, 8.0, Color("b87838"))
+			c.draw_circle(pp, 4.0, Color("fff0a0"))
 
 	# Soft drop-through platforms
 	for pl in plats:
@@ -368,20 +478,19 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float) -> void
 		c.draw_rect(pr.grow(2.2), ink, true)
 		c.draw_rect(pr, Color("3c4864"), true)
 		c.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 5.5), acc, true)
-		# Subtle drop-through chevrons
 		for k in 3:
 			var cx := pr.position.x + pr.size.x * (0.25 + float(k) * 0.25)
 			c.draw_line(Vector2(cx - 5.0, pr.position.y + 8.0), Vector2(cx, pr.position.y + 11.5), Color(1, 1, 1, 0.45), 1.6)
 			c.draw_line(Vector2(cx, pr.position.y + 11.5), Vector2(cx + 5.0, pr.position.y + 8.0), Color(1, 1, 1, 0.45), 1.6)
 
 	# Gentle breeze streaks on Goober Dreamland
-	var wf := wind_force(stage, t)
-	if absf(wf) > 5.0:
-		var dir := signf(wf)
-		for i in 7:
+	var wf2 := wind_force(stage, t)
+	if absf(wf2) > 5.0:
+		var dir := signf(wf2)
+		for i in 8:
 			var sx := fmod(float(i * 190) + t * dir * 320.0 + 1600.0, 1100.0) - 550.0
-			var sy := -180.0 + float(i) * 58.0
-			c.draw_line(Vector2(sx, sy), Vector2(sx + dir * 75.0, sy), Color(1, 1, 1, 0.32), 2.5)
+			var sy := -180.0 + float(i) * 52.0
+			c.draw_line(Vector2(sx, sy), Vector2(sx + dir * 80.0, sy), Color(1, 1, 1, 0.36), 2.8)
 
 
 static func draw_thumbnail(c: CanvasItem, stage: Dictionary, rect: Rect2) -> void:
