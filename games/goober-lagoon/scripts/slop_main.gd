@@ -812,6 +812,7 @@ func _step_battle(dt: float) -> void:
 		"time": battle_t,
 		"fighters": fighters,
 		"projs": projs,
+		"items": items,
 		"vfx": vfx,
 		"rule_mode": "stock" if training_mode else rule_mode,
 		"boss": boss,
@@ -1179,22 +1180,23 @@ func _try_share_stock(eliminated: RefCounted) -> bool:
 
 
 func _step_items(dt: float, ctx: Dictionary) -> void:
-	if not items_enabled:
-		return
 	var stage: Dictionary = ctx["stage"]
 	var main_r: Rect2 = stage["solids"][0]
-	item_spawn_t -= dt
-	if item_spawn_t <= 0.0 and items.size() < 3:
-		item_spawn_t = randf_range(5.0, 8.5)
-		var kinds := ["tomato", "bat", "star", "bomb", "capsule", "slopball", "hammer", "beam_sword"]
-		var k: String = str(kinds[randi() % kinds.size()])
-		items.append({
-			"kind": k,
-			"pos": Vector2(randf_range(main_r.position.x + 50.0, main_r.end.x - 50.0), -260.0 if k != "slopball" else -60.0),
-			"vel": Vector2(0.0, 60.0),
-			"life": 18.0,
-			"seed": randf() * TAU,
-		})
+	if items_enabled:
+		item_spawn_t -= dt
+		if item_spawn_t <= 0.0 and items.size() < 3:
+			item_spawn_t = randf_range(5.0, 8.5)
+			var kinds := ["tomato", "bat", "star", "bomb", "capsule", "slopball", "hammer", "beam_sword"]
+			var k: String = str(kinds[randi() % kinds.size()])
+			items.append({
+				"kind": k,
+				"pos": Vector2(randf_range(main_r.position.x + 50.0, main_r.end.x - 50.0), -260.0 if k != "slopball" else -60.0),
+				"vel": Vector2(0.0, 60.0),
+				"life": 18.0,
+				"seed": randf() * TAU,
+			})
+	if items.is_empty():
+		return
 
 	var keep: Array = []
 	for it in items:
@@ -1277,16 +1279,77 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 			continue
 		var kind: String = str(p["kind"])
 		var vel: Vector2 = p["vel"]
+		var owner_slot: int = int(p["owner"])
+		var p_team: int = int(p["team"])
 		if kind == "arc" or kind == "bomb":
 			vel.y += 980.0 * dt
 			p["vel"] = vel
+		elif kind == "missile":
+			# Gentle Homing Missile curves toward nearest opposing target!
+			var m_pos: Vector2 = p["pos"]
+			var best_t_pos := Vector2.INF
+			var best_d := 560.0
+			if owner_slot >= 0 and bool(boss.get("alive", false)):
+				best_t_pos = boss["pos"]
+				best_d = m_pos.distance_to(best_t_pos)
+			for cand_f in fighters:
+				if cand_f.slot == owner_slot or cand_f.state == "ko":
+					continue
+				if (rule_mode == "boss" and not training_mode and owner_slot >= 0) or (team_mode and cand_f.team == p_team and owner_slot >= 0):
+					continue
+				var dd := m_pos.distance_to(cand_f.pos)
+				if dd < best_d:
+					best_d = dd
+					best_t_pos = cand_f.pos
+			if best_t_pos != Vector2.INF and vel.length() > 1.0:
+				var want_v := (best_t_pos - m_pos).normalized() * vel.length()
+				vel = vel.lerp(want_v, clampf(dt * 3.4, 0.0, 1.0)).normalized() * vel.length()
+				p["vel"] = vel
 		var pos: Vector2 = (p["pos"] as Vector2) + vel * dt
 		p["pos"] = pos
+		# Mage Arc-Fire erupts into a lingering Flame Pillar on touching the stage floor!
+		if kind == "arc_fire":
+			var main_r_f: Rect2 = stage["solids"][0]
+			if pos.x >= main_r_f.position.x and pos.x <= main_r_f.end.x and pos.y >= main_r_f.position.y - 6.0:
+				p["kind"] = "flame_pillar"
+				p["pos"] = Vector2(pos.x, main_r_f.position.y)
+				p["vel"] = Vector2.ZERO
+				p["life"] = 0.72
+				p["rad"] = 24.0
+				p["tick_cd"] = 0.0
+				audio.play_sfx("hit_med", -4.5, 0.85)
+				vfx.append({"kind": "hit", "pos": Vector2(pos.x, main_r_f.position.y - 18.0), "t": 0.0, "dur": 0.28, "col": Color("ff6224"), "rad": 36.0, "seed": randf() * TAU})
+				keep.append(p)
+				continue
+		if kind == "flame_pillar":
+			var tcd: float = float(p.get("tick_cd", 0.0)) - dt
+			p["tick_cd"] = tcd
+			if tcd <= 0.0:
+				p["tick_cd"] = 0.16
+				var owner_fp: RefCounted = null
+				for cand in fighters:
+					if cand.slot == owner_slot:
+						owner_fp = cand
+						break
+				if owner_slot >= 0 and bool(boss.get("alive", false)):
+					var bpos_f: Vector2 = boss["pos"]
+					if absf(bpos_f.x - pos.x) <= 84.0 and bpos_f.y <= pos.y + 40.0 and bpos_f.y >= pos.y - 125.0:
+						boss["hp"] = maxf(0.0, float(boss["hp"]) - 4.5)
+						boss["hit_flash"] = 0.12
+						if owner_fp != null:
+							owner_fp.dmg_dealt += 4.5
+				for f in fighters:
+					if f.slot == owner_slot or f.state in ["ko", "dodge", "held"] or f.invuln > 0.0:
+						continue
+					if (rule_mode == "boss" and not training_mode and owner_slot >= 0) or (team_mode and f.team == p_team and owner_slot >= 0):
+						continue
+					if absf(f.pos.x - pos.x) <= 32.0 and f.pos.y <= pos.y + 12.0 and f.pos.y >= pos.y - 84.0:
+						f.apply_hit(owner_fp, 3.8, 75.0, 0.25, 82.0, signf(f.pos.x - pos.x), false, false, ctx)
+			keep.append(p)
+			continue
 		if not br.has_point(pos):
 			continue
 		var hit_any := false
-		var owner_slot: int = int(p["owner"])
-		var p_team: int = int(p["team"])
 		var rad: float = float(p["rad"])
 		# Player projectiles hit Master Slop Hand in Boss Raid!
 		if owner_slot >= 0 and bool(boss.get("alive", false)):
@@ -1360,6 +1423,13 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 							break
 					var dx := signf(vel.x) if absf(vel.x) > 1.0 else signf(f.pos.x - pos.x)
 					f.apply_hit(owner_f, float(p["dmg"]), float(p["bkb"]), float(p["kbg"]), float(p["ang"]), dx, false, kind == "thunder" or kind == "final_beam", ctx, kind == "final_beam")
+					if kind == "arc_fire":
+						p["kind"] = "flame_pillar"
+						p["vel"] = Vector2.ZERO
+						p["life"] = 0.65
+						p["rad"] = 24.0
+						p["tick_cd"] = 0.14
+						break
 					if kind != "final_beam":
 						hit_any = true
 						break
@@ -1947,6 +2017,13 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2, font: Font) -> void:
 
 		var pr := minf(24.0, card_w * 0.16)
 		ART.draw_portrait(c, f.data, Vector2(dr.position.x + pr + 10.0, dr.position.y + 42.0), pr, int(f.alt_idx))
+		# Live True-Combo Badge floating cleanly above the attacker's card!
+		if int(f.active_combo_n) >= 2 and float(f.active_combo_t) > 0.0:
+			var ca := clampf(float(f.active_combo_t) * 2.5, 0.0, 1.0)
+			var cbr := Rect2(dr.position.x + 8.0, dr.position.y - 26.0, dr.size.x - 16.0, 22.0)
+			c.draw_rect(cbr, Color(0.08, 0.1, 0.18, 0.88 * ca), true)
+			c.draw_rect(cbr, Color(1.0, 0.84, 0.24, ca), false, 2.0)
+			c.draw_string(font, Vector2(cbr.position.x + 4.0, cbr.position.y + 16.0), "%d HIT COMBO!  •  %d%%" % [int(f.active_combo_n), int(round(float(f.active_combo_dmg)))], HORIZONTAL_ALIGNMENT_CENTER, cbr.size.x - 8.0, 12, Color(1.0, 0.9, 0.35, ca))
 
 		var tag := ("P%d" % (f.slot + 1)) if not f.is_cpu else ("C%d" % (f.slot + 1))
 		c.draw_string(font, Vector2(dr.position.x + 8.0, dr.end.y - 10.0), "%s  %s" % [tag, str(f.data["name"])], HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 14.0, 12 if n <= 6 else 10, Color("e6eeff"))

@@ -597,7 +597,18 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		c.draw_circle(hand_p, cr * 0.5, Color.WHITE)
 
 	if bool(f.hitbox_active):
-		_draw_slash_crescent(c, pos, f.hitbox_off as Vector2, float(f.hitbox_rad), str(f.move_dir), facing, bool(f.hitbox_meteor), bool(f.hitbox_sweet), pcol)
+		_draw_slash_crescent(c, pos, f.hitbox_off as Vector2, float(f.hitbox_rad), str(f.move_dir), facing, bool(f.hitbox_meteor), bool(f.hitbox_sweet), Color("64e8ff") if bool(f.hitbox_elec) else pcol, bool(f.hitbox_elec))
+	if float(f.judge_t) > 0.0 and int(f.judge_num) > 0:
+		# Giant glowing Wildcard Judge #1..#9 badge floating cleanly above the P-tag!
+		var j_font := ThemeDB.fallback_font
+		if j_font != null:
+			var jn: int = int(f.judge_num)
+			var jr := Rect2(pos.x - 19.0, pos.y - 98.0 * s, 38.0, 34.0)
+			var jcol := Color("ff3248") if jn == 9 else (Color("64e8ff") if jn in [6, 8] else Color("ffe855"))
+			c.draw_rect(jr.grow(2.5), ink, true)
+			c.draw_rect(jr, Color("141828"), true)
+			c.draw_rect(jr, jcol, false, 2.5)
+			c.draw_string(j_font, Vector2(jr.position.x, jr.position.y + 26.0), str(jn), HORIZONTAL_ALIGNMENT_CENTER, jr.size.x, 24, jcol)
 
 	# Training Mode Hurtbox / Hitbox visualizer!
 	if show_boxes:
@@ -637,10 +648,12 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		c.draw_string(font, tag_p + Vector2(-12.0, -11.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 22.0, 11, pcol.lightened(0.35))
 
 
-static func _draw_slash_crescent(c: CanvasItem, pos: Vector2, off: Vector2, rad: float, mdir: String, facing: float, meteor: bool, sweet: bool, pcol: Color) -> void:
+static func _draw_slash_crescent(c: CanvasItem, pos: Vector2, off: Vector2, rad: float, mdir: String, facing: float, meteor: bool, sweet: bool, pcol: Color, elec: bool = false) -> void:
 	var hb_p := pos + off
 	var col := pcol.lightened(0.24)
-	if meteor:
+	if elec:
+		col = Color("64e8ff")
+	elif meteor:
 		col = Color("ff581a")
 	elif sweet:
 		col = Color("ffe855")
@@ -684,6 +697,14 @@ static func _draw_slash_crescent(c: CanvasItem, pos: Vector2, off: Vector2, rad:
 		poly.append(inner[i])
 	c.draw_colored_polygon(poly, Color(col.r, col.g, col.b, 0.78))
 	c.draw_polyline(outer, Color(1.0, 1.0, 1.0, 0.92), 2.8)
+	if elec:
+		for ei in 4:
+			var ea := lerpf(a0, a1, float(ei) / 3.0)
+			var ed := Vector2(cos(ea), sin(ea))
+			var ep := Vector2(-ed.y, ed.x)
+			var p_mid := hb_p + ed * (rad * 0.75) + ep * (8.0 if ei % 2 == 0 else -8.0)
+			c.draw_line(hb_p, p_mid, Color("64e8ff"), 3.6)
+			c.draw_line(p_mid, hb_p + ed * (rad * 1.25), Color.WHITE, 2.2)
 
 
 static func draw_item(c: CanvasItem, it: Dictionary, t: float) -> void:
@@ -828,6 +849,31 @@ static func draw_projectile(c: CanvasItem, p: Dictionary) -> void:
 			c.draw_line(pos + Vector2(0.0, -300.0), pos, Color("64e8ff"), 18.0)
 			c.draw_line(pos + Vector2(0.0, -300.0), pos, Color.WHITE, 7.5)
 			c.draw_circle(pos, r * 1.3, Color(0.45, 0.92, 1.0, 0.65))
+		"missile":
+			var vel_m: Vector2 = p["vel"]
+			var mdir := vel_m.normalized() if vel_m.length() > 1.0 else Vector2.RIGHT
+			var mperp := Vector2(-mdir.y, mdir.x)
+			c.draw_circle(pos - mdir * 16.0, 7.5, Color(1.0, 0.72, 0.25, 0.7))
+			c.draw_colored_polygon(PackedVector2Array([
+				pos + mdir * 16.0, pos - mdir * 10.0 + mperp * 7.0, pos - mdir * 10.0 - mperp * 7.0,
+			]), Color("dce4f2"))
+			c.draw_circle(pos + mdir * 8.0, 4.5, Color("ff4448"))
+		"arc_fire":
+			c.draw_circle(pos, r + 4.0, Color(1.0, 0.45, 0.14, 0.48))
+			c.draw_circle(pos, r, Color("ff6224"))
+			c.draw_circle(pos, r * 0.5, Color("fff088"))
+		"flame_pillar":
+			var ph_f := float(p.get("life", 0.5))
+			var fh := 82.0 * clampf(ph_f * 2.2, 0.35, 1.0)
+			var w_f := r * 0.95
+			c.draw_colored_polygon(PackedVector2Array([
+				pos + Vector2(-w_f, 0.0), pos + Vector2(-w_f * 0.8, -fh * 0.7), pos + Vector2(-w_f * 0.35, -fh * 0.45),
+				pos + Vector2(0.0, -fh * 1.12), pos + Vector2(w_f * 0.38, -fh * 0.48), pos + Vector2(w_f * 0.82, -fh * 0.75), pos + Vector2(w_f, 0.0),
+			]), Color(1.0, 0.34, 0.1, 0.78))
+			c.draw_colored_polygon(PackedVector2Array([
+				pos + Vector2(-w_f * 0.55, 0.0), pos + Vector2(-w_f * 0.3, -fh * 0.52), pos + Vector2(0.0, -fh * 0.85),
+				pos + Vector2(w_f * 0.3, -fh * 0.52), pos + Vector2(w_f * 0.55, 0.0),
+			]), Color("ffe866"))
 		"final_beam":
 			var dir: Vector2 = p.get("vel", Vector2.RIGHT).normalized()
 			var p1 := pos + dir * 1200.0

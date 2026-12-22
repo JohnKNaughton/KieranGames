@@ -388,13 +388,27 @@ func _hit_target(d: Dictionary, tn: Node, at: Vector3) -> void:
 	var was := al == null or bool(al)
 	var by: Node = d["shooter"] if is_instance_valid(d["shooter"]) else null
 	var dmg := float(d["dmg"])
+	var is_crit := false
+	if int(d["team"]) == 0 and tn.is_in_group("bs_enemy") and not (String(d["kind"]) in ["flame", "goo"]):
+		var mhp = tn.get("max_hp")
+		if mhp != null and float(mhp) >= 6.0 and tn.has_method("bs_box"):
+			var tr: Rect2 = tn.bs_box()
+			if tr.size.y > 0.4 and at.y >= tr.position.y + tr.size.y * 0.68:
+				dmg *= 1.35
+				is_crit = true
 	if main != null and bool(main.get("brawl")) and tn.is_in_group("bs_player"):
 		dmg *= float(main.get("brawl_dmg"))   # HOT POTATO: 0 = shots only shove
 	tn.bs_hit(dmg, at, String(d["kind"]), by)
 	if main != null and main.has_method("after_hit"):
-		main.after_hit(tn, was, by, String(d["kind"]), float(d["dmg"]), at, true)
+		main.after_hit(tn, was, by, String(d["kind"]), dmg, at, true)
 	if main != null and main.fx != null:
-		main.fx.spark(at, d["col"])
+		main.fx.spark(at, Color("fff688") if is_crit else d["col"])
+		if is_crit:
+			var now_f := Engine.get_physics_frames()
+			var last_cf := int(tn.get_meta("bs_crit_f", -999))
+			if now_f - last_cf >= 24:
+				tn.set_meta("bs_crit_f", now_f)
+				main.fx.text(at + Vector3(0, 0.75, 0), "CRIT!", Color("fff36b"), 0.85)
 
 
 func _expire(d: Dictionary, timeout: bool) -> void:

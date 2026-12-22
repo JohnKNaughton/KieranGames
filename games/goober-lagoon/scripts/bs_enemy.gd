@@ -67,6 +67,8 @@ var _tgt_t := 0.0
 var _onscreen := true
 var _yaw := 0.0
 var _last_from: Node = null
+var _assist_slots := {}     # slot -> timestamp t (for Co-Op Crossfire Team Combo!)
+var _smoke_cd := 0.0        # Low-HP distress smoke telegraph on heavy foes
 var _flash_on := false
 var _flash_cd := 0.0   # QA: at most ~4 hit flashes a second, so nothing stays white under 4-player fire
 static var _tint_mat: StandardMaterial3D
@@ -223,6 +225,8 @@ func bs_hit(dmg: float, at: Vector3, hit_kind: String, from: Node) -> void:
 		return
 	awake = true
 	_last_from = from
+	if from != null and max_hp >= 4.0:
+		_assist_slots[_slot_of(from)] = t
 	hp -= dmg
 	_hit_flash(0.09)
 	_wob = 1.0
@@ -259,6 +263,21 @@ func die(from: Node = null, quiet: bool = false) -> void:
 			_split(c)
 		if elite:
 			_elite_pop(c)
+		# Co-Op Crossfire Assist Bonus when 2+ heroes teamed up on a tough foe!
+		if main != null and not bool(main.get("brawl")) and max_hp >= 4.0 and (main.players as Array).size() > 1:
+			var contributors: Array = []
+			for sl_k in _assist_slots.keys():
+				if t - float(_assist_slots[sl_k]) <= 2.4:
+					contributors.append(int(sl_k))
+			if contributors.size() >= 2:
+				for sl_c in contributors:
+					main.add_score(sl_c, 150, null)
+				if main.fx != null:
+					main.fx.text(c + Vector3(0, size.y * 0.65 + 0.6, 0), "TEAM COMBO! +150", Color("7dffea"), 1.05)
+					main.fx.confetti(c, 14)
+		# Explosive chain-reaction shockwave on fuel barrels & jellyfish mines!
+		if main != null and main.has_method("explode") and (kind == "barrel_roller" or kind == "jelly_mine"):
+			main.explode(c, 3.2, 6.0, 0, "m", from)
 	died.emit(self)
 	# a squish-pop then gone
 	var tw := create_tween()
@@ -403,6 +422,11 @@ func _physics_process(dt: float) -> void:
 		_touch()
 	if _onscreen:
 		_animate(dt)
+		if max_hp >= 10.0 and hp > 0.0 and hp <= max_hp * 0.35 and main != null and main.fx != null:
+			_smoke_cd -= dt
+			if _smoke_cd <= 0.0:
+				_smoke_cd = 0.42
+				main.fx.puff(center() + Vector3(randf_range(-0.4, 0.4), size.y * 0.35, 0.2), Color(0.28, 0.32, 0.25, 0.85), 3)
 		if not props.is_empty() and ai != "airship":
 			_prop_buzz()
 

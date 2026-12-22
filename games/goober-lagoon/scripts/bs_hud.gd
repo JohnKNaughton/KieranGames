@@ -486,12 +486,15 @@ func _draw_panel(p: Node, vs: Vector2) -> void:
 		at = "x%d" % int(p.get("fun_uses"))
 	var acol := Color("ffb347") if low_ammo else Color.WHITE
 	UI.draw_text(root, UI.font_title(), Vector2(rx - 70, r.position.y + 50), at, 28, acol, 7, HORIZONTAL_ALIGNMENT_RIGHT, 64)
-	# rapid kill-streak badge (tucked cleanly inside panel under ammo count)
+	# rapid kill-streak badge with live shrinking decay bar!
 	var st_cnt := int(p.get("streak")) if p.get("streak") != null else 0
 	if st_cnt >= 3 and alive and not out:
-		var sr := Rect2(r.position.x + 214, r.position.y + 58, 72, 24)
-		var scol := Color("ff5a36") if st_cnt >= 8 else Color("ff9f1c")
+		var sr := Rect2(r.position.x + 214, r.position.y + 56, 72, 26)
+		var scol := Color("ff40d0") if st_cnt >= 15 else (Color("ff5a36") if st_cnt >= 8 else Color("ff9f1c"))
 		UI.draw_rr(root, sr, Color(scol, 0.92), 8)
+		var st_frac := clampf(float(p.get("streak_t")) / 3.6, 0.0, 1.0) if p.get("streak_t") != null else 0.0
+		if st_frac > 0.02:
+			root.draw_rect(Rect2(sr.position.x + 5.0, sr.end.y - 4.0, (sr.size.x - 10.0) * st_frac, 3.0), Color("fff6c4"), true)
 		UI.draw_text(root, UI.font_title(), Vector2(sr.position.x, sr.position.y + 19), "%dx!" % st_cnt, 19, Color("fff6c4"), 5, HORIZONTAL_ALIGNMENT_CENTER, sr.size.x)
 	# goo bombs
 	var bc := Vector2(rx + 14, r.position.y + 92)

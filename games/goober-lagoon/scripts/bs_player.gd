@@ -925,6 +925,7 @@ func _physics_process(delta: float) -> void:
 		main.play_sfx("splash", global_position)
 	_move(delta)
 	_combat()
+	_check_buddy_revive()
 	_edges()
 	_touch_damage()
 	_pick_state()
@@ -1269,6 +1270,8 @@ func _combat() -> void:
 		if tgt != null:
 			_melee(tgt)
 			return
+		if _parry_bullet():
+			return
 	var rate: float = float(W.get_w(weapon)["rate"]) / maxf(0.1, float(_mod("fire_rate", 1.0)))
 	if fire_p and _fire_cd <= rate * 0.45:
 		_shoot()   # mashing beats holding, a little
@@ -1293,6 +1296,76 @@ func _melee_target() -> Node:
 		if (n.bs_box() as Rect2).intersects(zone):
 			return n
 	return null
+
+
+func _parry_bullet() -> bool:
+	if main == null or main.bullets == null:
+		return false
+	var bs_arr: Array = main.bullets.b
+	if bs_arr.is_empty():
+		return false
+	var me := bs_box()
+	var reach := 1.95
+	var zone := Rect2(me.position.x + (me.size.x * 0.3 if facing > 0 else -reach), me.position.y - 0.2, reach + me.size.x * 0.7, me.size.y + 0.5)
+	var is_brawl := bool(main.get("brawl"))
+	for bd in bs_arr:
+		var bteam := int(bd["team"])
+		var bkind := String(bd["kind"])
+		if bkind == "enemy_laser":
+			continue
+		var hostile: bool = (bteam == 1) or (is_brawl and bd["shooter"] != self and bteam == 0)
+		if not hostile:
+			continue
+		var bp: Vector3 = bd["p"]
+		if not zone.has_point(Vector2(bp.x, bp.y)):
+			continue
+		# MELEE BULLET PARRY!! Swat hostile shot right back along your aim vector!
+		var old_v: Vector3 = bd["v"]
+		var aim_v := Vector3(aim.x, aim.y, 0.0)
+		if aim_v.length_squared() < 0.01:
+			aim_v = Vector3(float(facing), 0.0, 0.0)
+		var spd := maxf(old_v.length() * 2.1, 24.0)
+		bd["team"] = 0
+		bd["shooter"] = self
+		bd["v"] = aim_v.normalized() * spd
+		bd["dmg"] = maxf(float(bd["dmg"]) * 3.0, 4.0)
+		bd["col"] = Color("ffe855")
+		bd["life"] = 1.6
+		bd["age"] = 0.0
+		bd["hit"] = []
+		_melee_cd = 0.24
+		_fire_cd = 0.10
+		_shoot_t = 0.24
+		main.add_score(slot, 150, bp + Vector3(0, 0.6, 0))
+		main.play_sfx("hit", bp)
+		main.hitstop(0.055)
+		main.shake(0.18)
+		if main.fx != null:
+			main.fx.spark(bp, Color("ffe855"))
+			main.fx.confetti(bp, 8)
+			main.fx.text(bp + Vector3(0, 1.0, 0), "PARRY!", Color("ffe855"), 1.05)
+		_hook("parry", {"pos": bp, "kind": bkind})
+		return true
+	return false
+
+
+func _check_buddy_revive() -> void:
+	if main == null or bool(main.get("brawl")) or main.players.size() <= 1:
+		return
+	for q in main.players:
+		if q == self or not is_instance_valid(q):
+			continue
+		if q.alive or q.out or float(q._down_t) <= 0.35:
+			continue
+		var qp: Vector3 = (q as Node3D).global_position
+		if absf(qp.x - global_position.x) <= 2.4 and absf(qp.y - global_position.y) <= 2.8:
+			q._down_t = 0.08
+			rescues += 1
+			main.add_score(slot, 200, global_position + Vector3(0, 2.0, 0))
+			main.play_sfx("pickup", global_position)
+			if main.fx != null:
+				main.fx.confetti(global_position + Vector3(0, 1.2, 0), 12)
+				main.fx.text(global_position + Vector3(0, 2.4, 0), "GOTCHA! +200", Color("7dff8a"), 1.05)
 
 
 func _melee(tgt: Node) -> void:
