@@ -2658,7 +2658,7 @@ const TITLE_GAME_INFO := {
 	},
 	"johnbox": {
 		"title": "JOHNBOX & TRIVIA SURVIVAL ISLAND",
-		"meta": "Made by John & Kieran   •   1–4 Players (Party)",
+		"meta": "1–4 Players (Party)",
 		"desc": "Work in Progress of various jackbox type games",
 		"version": "v0.3",
 		"updated": "Dec 3, 2026",
@@ -2666,7 +2666,7 @@ const TITLE_GAME_INFO := {
 	},
 	"bioslop": {
 		"title": "BIOSLOP & SUPER SLOP BROS",
-		"meta": "Made by John & Kieran   •   1–8 Players (Co-op & Melee)",
+		"meta": "1–8 Players (Co-op & Melee)",
 		"desc": "Includes BIOSLOP (4-player Metal Slug type coop side scrolling adventure) AND Super Slop Bros (8-player competitive Melee platform fighter with 216 wacky crossover characters, 8 stages, Free-For-All & Teams!).",
 		"version": "v2.0",
 		"updated": "Dec 21, 2026",
