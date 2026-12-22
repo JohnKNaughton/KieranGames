@@ -1,21 +1,25 @@
 extends Control
-## JohnBOX Games: the party-game menu behind the title screen (hud.gd opens it
-## and passes input on). The featured card on top is a real game, Trivia
-## Murder Party 0 (tmp0_*.gd): choosing it opens its lobby, and while the
-## lobby is open nav / choose / cancel go to it. The four games below are
-## placeholders: poking one makes it react with a wobble, a line and a silly
-## noise, and when the wobble ends its toy page opens (jb_soup / jb_horse /
-## jb_potato / jb_chat.gd, a silly fake game screen with a Back button).
-## Moving away (pad / keys) during the wobble cancels the page.
+## TRIVIA SURVIVAL ISLAND & JohnBOX Party Hub — Pastel Botanical Paradise Edition!
+## Completely redesigned with its own sunlit watercolor pastel aesthetic, editorial
+## typography, prominent "Start Game" hero card, an interactive "Question Bank" tab
+## directly below Start Game (1,400 questions, hidden answers until clicked, local
+## answer & day-seen tracking), and 4 pastel postcard mini-games.
 
 signal back
 signal hints_changed   # the footer's button hints changed; read hints()
 
 const UI := preload("res://scripts/ui_kit.gd")
+const P := preload("res://scripts/tsi_pastel_theme.gd")
+const BANK_CLS := preload("res://scripts/tsi_question_bank.gd")
+const BANK_UI_CLS := preload("res://scripts/tsi_bank_ui.gd")
 const BACK := 4          # sel value of the Back button
-const FEATURED := 5      # sel value of the Trivia Murder Party 0 card
-const CARD := Vector2(640, 180)
-const FEAT := Rect2(146, 150, 1308, 196)
+const FEATURED := 5      # sel value of the Start Game / Trivia Survival Island hero card
+const BANK_TAB := 6      # sel value of the Question Bank tab directly below Start Game
+
+const CARD := Vector2(640, 158)
+const FEAT := Rect2(146, 128, 1308, 194)
+const BANK_RECT := Rect2(146, 334, 1308, 66)
+
 const TMP0_LOBBY := preload("res://scripts/tmp0_lobby.gd")
 const TMP0_CAST := preload("res://scripts/tmp0_cast.gd")
 const TMP0_HOST := preload("res://scripts/tmp0_host.gd")
@@ -24,13 +28,13 @@ const PAGES := ["res://scripts/jb_soup.gd", "res://scripts/jb_horse.gd", "res://
 const LINE_T := 3.0      # seconds a card shows its line
 
 const GAMES := [
-	{"name": "Is It Soup?", "blurb": "The argument that ended Thanksgiving.", "col": "ff7a59", "pic": "soup",
+	{"name": "Is It Soup?", "blurb": "The argument that ended Thanksgiving.", "col": "fee7df", "bd": "fbc1b1", "badge": "e49f8b", "pic": "soup",
 		"lines": ["Cereal IS soup. Court adjourned.", "The ocean? Salty soup. Next.", "BUUURP. Objection noted."]},
-	{"name": "Draw a Horse", "blurb": "From memory. In nine seconds.", "col": "5b8def", "pic": "horse",
+	{"name": "Draw a Horse", "blurb": "From memory. In nine seconds.", "col": "e4f2fd", "bd": "b9dcf7", "badge": "7fb4e3", "pic": "horse",
 		"lines": ["That's a table with feelings.", "Neigh? Nay.", "Five legs. Bold choice."]},
-	{"name": "The Potato Knows", "blurb": "Lie to your friends. Not to the potato.", "col": "f2b632", "pic": "potato",
+	{"name": "The Potato Knows", "blurb": "Lie to your friends. Not to the potato.", "col": "fff6d6", "bd": "fce49e", "badge": "dfb659", "pic": "potato",
 		"lines": ["The potato is disappointed.", "LIAR! (The potato saw you.)", "It has many eyes. All on you."]},
-	{"name": "Grandma's Group Chat", "blurb": "Autocorrect picks the winner.", "col": "3fb98a", "pic": "phone",
+	{"name": "Grandma's Group Chat", "blurb": "Autocorrect picks the winner.", "col": "ddf7ee", "bd": "a3e4cf", "badge": "69bfa3", "pic": "phone",
 		"lines": ["OMG, Grandma sent 47 thumbs.", "\"Happy bathday, Dennis.\"", "WHY IS SHE TYPING AGAIN."]},
 ]
 
@@ -39,22 +43,36 @@ var pokes: Array = [0, 0, 0, 0]
 var _poked_at: Array = [-100.0, -100.0, -100.0, -100.0]
 var _noises := {}
 var lobby: Control       # tmp0_lobby.gd, built the first time it's chosen
+var bank_ui: Control     # tsi_bank_ui.gd, built the first time Question Bank is chosen
+var shared_bank = null   # shared TsiQuestionBank so live counts stay synced
 var page: Control        # the open toy page, if any
 var pending := -1        # a poked card whose page opens when its wobble ends
 var _pending_left := 0.0
 var _pages := {}         # card index -> its page, built the first time
+var _bank_stats: Dictionary = {}
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
+func _ensure_bank() -> void:
+	if shared_bank == null:
+		shared_bank = BANK_CLS.new()
+	else:
+		shared_bank.load_seen()
+	_bank_stats = shared_bank.stats()
+
+
 func open() -> void:
+	_ensure_bank()
 	sel = FEATURED
 	visible = true
 	pending = -1
 	if lobby != null:
 		lobby.visible = false
+	if bank_ui != null:
+		bank_ui.visible = false
 	if page != null:
 		page.visible = false
 	hints_changed.emit()
@@ -64,12 +82,18 @@ func in_lobby() -> bool:
 	return lobby != null and lobby.visible
 
 
+func in_bank() -> bool:
+	return bank_ui != null and bank_ui.visible
+
+
 func in_page() -> bool:
 	return page != null and page.visible
 
 
-## The screen that gets the input instead of the menu (the lobby or a page).
+## The screen that gets the input instead of the menu (Question Bank, lobby, or a page).
 func _sub() -> Control:
+	if in_bank():
+		return bank_ui
 	if in_lobby():
 		return lobby
 	if in_page():
@@ -80,7 +104,8 @@ func _sub() -> Control:
 func hints() -> Array:
 	if _sub() != null:
 		return _sub().hints()
-	return [["nav", "Choose"], ["confirm", "Play" if sel == FEATURED else "Poke it"], ["cancel", "Back"]]
+	var ok_lbl := "Play" if sel == FEATURED else ("Open Question Bank" if sel == BANK_TAB else ("Back" if sel == BACK else "Poke it"))
+	return [["nav", "Choose"], ["confirm", ok_lbl], ["cancel", "Back"]]
 
 
 func nav(a: String) -> void:
@@ -91,20 +116,28 @@ func nav(a: String) -> void:
 	var s := sel
 	match a:
 		"nav_left":
-			if s < BACK and s % 2 == 1:
+			if s == BANK_TAB:
+				s = FEATURED
+			elif s < BACK and s % 2 == 1:
 				s -= 1
 		"nav_right":
-			if s < BACK and s % 2 == 0:
+			if s == FEATURED:
+				s = BANK_TAB
+			elif s < BACK and s % 2 == 0:
 				s += 1
 		"nav_up":
 			if s == FEATURED:
 				pass
+			elif s == BANK_TAB:
+				s = FEATURED
 			elif s < 2:
 				s = FEATURED
 			else:
 				s = 2 if s == BACK else s - 2
 		"nav_down":
 			if s == FEATURED:
+				s = 0
+			elif s == BANK_TAB:
 				s = 0
 			elif s != BACK:
 				s = s + 2 if s < 2 else BACK
@@ -118,7 +151,7 @@ func _select(s: int) -> void:
 		hints_changed.emit()
 
 
-## Back / cancel: steps back inside the lobby, otherwise leaves JohnBOX.
+## Back / cancel: steps back inside sub-screens, otherwise leaves Trivia Survival Island.
 func cancel() -> void:
 	if _sub() != null:
 		_sub().cancel()
@@ -138,11 +171,35 @@ func choose() -> void:
 	if sel == FEATURED:
 		_open_lobby()
 		return
+	if sel == BANK_TAB:
+		_open_bank()
+		return
 	pokes[sel] = int(pokes[sel]) + 1
 	_poked_at[sel] = Game.now()
 	Sfx.play_ex(_noise(sel), "SFX", 0.07, -2.0)
 	pending = sel
 	_pending_left = REACT
+
+
+func _open_bank() -> void:
+	pending = -1
+	_ensure_bank()
+	UI.play_ui("confirm")
+	if bank_ui == null:
+		bank_ui = BANK_UI_CLS.new()
+		bank_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bank_ui.bind_bank(shared_bank)
+		add_child(bank_ui)
+		bank_ui.closed.connect(func() -> void:
+			_ensure_bank()
+			sel = BANK_TAB
+			hints_changed.emit()
+			queue_redraw())
+		bank_ui.hints_changed.connect(func() -> void: hints_changed.emit())
+	else:
+		bank_ui.bind_bank(shared_bank)
+	bank_ui.open()
+	hints_changed.emit()
 
 
 func _open_page(i: int) -> void:
@@ -163,15 +220,20 @@ func _open_page(i: int) -> void:
 
 func _open_lobby() -> void:
 	pending = -1
+	_ensure_bank()
 	UI.play_ui("confirm")
 	if lobby == null:
 		lobby = TMP0_LOBBY.new()
 		lobby.set_anchors_preset(Control.PRESET_FULL_RECT)
+		lobby.bind_bank(shared_bank)
 		add_child(lobby)
 		lobby.closed.connect(func() -> void:
+			_ensure_bank()
 			sel = FEATURED
 			hints_changed.emit())
 		lobby.hints_changed.connect(func() -> void: hints_changed.emit())
+	else:
+		lobby.bind_bank(shared_bank)
 	lobby.open()
 	hints_changed.emit()
 
@@ -186,15 +248,17 @@ func _fit() -> Transform2D:
 
 func _rect(i: int) -> Rect2:
 	if i == BACK:
-		return Rect2(600, 756, 400, 60)
+		return Rect2(600, 766, 400, 56)
 	if i == FEATURED:
 		return FEAT
-	return Rect2(Vector2(146.0 + (i % 2) * 668.0, 362.0 + floorf(i / 2.0) * 194.0), CARD)
+	if i == BANK_TAB:
+		return BANK_RECT
+	return Rect2(Vector2(146.0 + (i % 2) * 668.0, 416.0 + floorf(i / 2.0) * 172.0), CARD)
 
 
 func _at(p: Vector2) -> int:
 	var q: Vector2 = _fit().affine_inverse() * p
-	for i in 6:
+	for i in 7:
 		if _rect(i).has_point(q):
 			return i
 	return -1
@@ -210,7 +274,8 @@ func _gui_input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		var i := _at(e.position)
 		if i >= 0:
-			Game.hud._title_ok()   # swallow the click's own confirm press
+			if Game.hud != null:
+				Game.hud._title_ok()   # swallow the click's own confirm press
 			sel = i
 			choose()
 
@@ -233,17 +298,12 @@ func _draw() -> void:
 	if _sub() != null:
 		return
 	var t: float = Game.now()
-	draw_rect(Rect2(Vector2.ZERO, size), Color("3a1d6e"))
-	# slow sunburst
-	var mid := size * Vector2(0.5, 0.45)
-	var far := size.length()
-	for i in 12:
-		var a := t * 0.06 + TAU * i / 12.0
-		draw_colored_polygon(PackedVector2Array([mid, mid + Vector2.from_angle(a) * far, mid + Vector2.from_angle(a + TAU / 24.0) * far]), Color("472583"))
 	var fit := _fit()
+	P.draw_pastel_backdrop(self, size, fit, t, false)
 	draw_set_transform_matrix(fit)
 	_logo(t)
 	_featured(t, fit)
+	_bank_tab(t, fit)
 	for i in 4:
 		if i != sel:
 			_card(i, t, fit)
@@ -252,23 +312,105 @@ func _draw() -> void:
 	draw_set_transform_matrix(fit)
 	var r := _rect(BACK)
 	var on := sel == BACK
-	draw_style_box(UI.panel(Color("ffd23f") if on else Color("241046"), UI.INK if on else UI.CREAM, 30, 4, 0), r)
-	_center(UI.font(), "Back to Goober Lagoon", Vector2(r.get_center().x, r.position.y + 40), 26, UI.INK if on else Color.WHITE, 0)
+	P.draw_pill(self, r, P.BUTTER if on else P.PAPER, P.INK if on else P.BORDER_SOFT, 2)
+	P.draw_text_centered(self, P.font_ui(), r.get_center(), "← Back to Goober Lagoon", 22, P.INK if on else P.INK_SOFT)
 
 
 func _logo(t: float) -> void:
-	var f: Font = UI.font_title()
-	var word := "JohnBOX"
-	var fs := 84
-	var w := f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var x := 800.0 - w * 0.5
-	for i in word.length():
-		var ch := word[i]
-		var y := 92.0 + sin(t * 3.0 + i * 0.8) * 6.0
-		draw_string_outline(f, Vector2(x, y + 7), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 22, Color(UI.INK, 0.6))
-		UI.draw_text(self, f, Vector2(x, y), ch, fs, UI.GOLD if i < 4 else Color("ff6fae"), 18)
-		x += f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	_center(UI.font(), "GAMES", Vector2(800, 134), 26, Color.WHITE, 8)
+	var f: Font = P.font_display()
+	var title_s := "TRIVIA SURVIVAL ISLAND"
+	var fs := 52
+	var tw := f.get_string_size(title_s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var cy := 66.0 + sin(t * 1.4) * 1.8
+	# Delicate botanical sparkles flanking the editorial title
+	for s: float in [-1.0, 1.0]:
+		var sx := 800.0 + s * (tw * 0.5 + 34.0)
+		var sy := cy - 14.0
+		draw_circle(Vector2(sx, sy), 6.0, P.PEACH)
+		draw_circle(Vector2(sx + s * 16.0, sy - 6.0), 4.0, P.MINT)
+		draw_circle(Vector2(sx + s * 14.0, sy + 8.0), 3.5, P.LAVENDER)
+	# Warm cream lift + cocoa-plum editorial serif
+	P.draw_text(self, f, Vector2(800.0 - tw * 0.5, cy + 2.0), title_s, fs, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.9))
+	P.draw_text(self, f, Vector2(800.0 - tw * 0.5, cy), title_s, fs, P.INK)
+	# Pastel ribbon pill beneath title
+	var sub_r := Rect2(560.0, 84.0, 480.0, 30.0)
+	P.draw_pill(self, sub_r, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.78), P.BORDER_SOFT, 1)
+	P.draw_text_centered(self, P.font_ui(), sub_r.get_center(), "Pastel Party Edition  •  JohnBOX Collection", 16, P.INK_SOFT)
+
+
+## The Start Game Hero Card (Trivia Survival Island lobby)
+func _featured(t: float, fit: Transform2D) -> void:
+	var on := sel == FEATURED
+	var r := FEAT
+	var sc := 1.015 if on else 1.0
+	var x := fit * Transform2D(sin(t * 2.2) * 0.003 if on else 0.0, Vector2.ONE * sc, 0.0, r.get_center())
+	draw_set_transform_matrix(x)
+	var b := Rect2(-r.size * 0.5, r.size)
+	# Sunlit cotton paper card with seafoam-mint watercolor accent wash
+	P.draw_card(self, b, P.PAPER, P.MINT_DEEP if on else P.MINT, 28, 3 if on else 2, 0.14 if on else 0.09)
+	# Soft inner seafoam-mint tint along the left & right botanical edges
+	P.draw_card(self, Rect2(b.position + Vector2(10, 10), Vector2(b.size.x - 20, b.size.y - 20)), P.MINT_SOFT.lerp(P.PAPER, 0.52), Color(0, 0, 0, 0), 22, 0, 0.0)
+	# Soft pastel decorative dots
+	var dot_cols := [P.PEACH, P.BUTTER, P.LAVENDER, P.MINT, P.PERIWINKLE]
+	for k in 8:
+		var dc: Color = dot_cols[k % dot_cols.size()]
+		draw_circle(Vector2(-460.0 + float(k) * 130.0, -76.0 + sin(t * 1.3 + float(k)) * 5.0), 4.0, Color(dc.r, dc.g, dc.b, 0.55))
+	# Pastel Host on the left (unobstructed!)
+	TMP0_HOST.draw_host(self, x * Transform2D(0.0, Vector2(0.37, 0.37), 0.0, Vector2(-548, 18)), t, on, TMP0_HOST.PROUD)
+	draw_set_transform_matrix(x)
+	# Editorial eyebrow badge cleanly above "Start Game"
+	var badge_r := Rect2(-446.0, -76.0, 128.0, 26.0)
+	P.draw_pill(self, badge_r, P.PEACH, P.PEACH_DEEP, 1)
+	P.draw_text_centered(self, P.font_ui(), badge_r.get_center(), "FEATURED", 13, P.INK)
+	# Editorial hero text
+	P.draw_text(self, P.font_display(), Vector2(-446.0, -8.0), "Start Game", 48, P.INK, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	P.draw_text(self, P.font_body(), Vector2(-444.0, 24.0), "1 to 12 players  •  Pass the controller  •  Custom Pastel Cast", 21, P.INK_SOFT)
+	# Tactile Seafoam Mint Start pill button
+	var play_r := Rect2(-446.0, 40.0, 260.0, 44.0)
+	P.draw_pill(self, play_r, P.BUTTER if on else P.MINT, P.INK if on else P.MINT_DEEP, 2)
+	P.draw_text_centered(self, P.font_ui(), play_r.get_center(), "▶  Enter Island Lobby", 20, P.INK)
+	# Peeking pastel cast characters along the right
+	var ids: Array = [0, 2, 3, 14]
+	for k in ids.size():
+		var id: int = ids[k]
+		TMP0_CAST.draw(self, id, x * Transform2D(0.0, Vector2(0.62, 0.62), 0.0, Vector2(298.0 + k * 96.0, 14)), t, TMP0_CAST.HAPPY if on else TMP0_CAST.IDLE, fposmod(t + k * 0.3, 1.6))
+	draw_set_transform_matrix(fit)
+
+
+## Prominent "Question Bank" tab DIRECTLY BELOW Start Game!
+func _bank_tab(t: float, fit: Transform2D) -> void:
+	var on := sel == BANK_TAB
+	var r := BANK_RECT
+	var sc := 1.012 if on else 1.0
+	var x := fit * Transform2D(0.0, Vector2.ONE * sc, 0.0, r.get_center())
+	draw_set_transform_matrix(x)
+	var b := Rect2(-r.size * 0.5, r.size)
+	P.draw_card(self, b, P.PEACH if on else P.PEACH_SOFT, P.INK if on else P.PEACH, 24, 3 if on else 2, 0.13 if on else 0.08)
+
+	# Drawn pastel book / archive medallion on the left
+	var ic := Vector2(-606.0, 0.0)
+	draw_circle(ic, 23.0, P.PAPER)
+	draw_arc(ic, 23.0, 0.0, TAU, 24, P.PEACH_DEEP, 2.0, true)
+	# Cute open-book icon inside medallion
+	draw_colored_polygon(PackedVector2Array([ic + Vector2(-13, -7), ic + Vector2(0, -10), ic + Vector2(0, 9), ic + Vector2(-13, 11)]), P.LAVENDER_SOFT)
+	draw_colored_polygon(PackedVector2Array([ic + Vector2(13, -7), ic + Vector2(0, -10), ic + Vector2(0, 9), ic + Vector2(13, 11)]), P.MINT_SOFT)
+	draw_polyline(PackedVector2Array([ic + Vector2(-13, -7), ic + Vector2(0, -10), ic + Vector2(13, -7), ic + Vector2(13, 11), ic + Vector2(0, 9), ic + Vector2(-13, 11), ic + Vector2(-13, -7)]), P.INK, 2.0, true)
+	draw_line(ic + Vector2(0, -10), ic + Vector2(0, 9), P.INK, 1.8, true)
+
+	# Title & live local stats with generous editorial spacing
+	P.draw_text(self, P.font_display(), Vector2(-564.0, 10.0), "Question Bank", 30, P.INK)
+	var tot: int = int(_bank_stats.get("total", BANK_CLS.total_count()))
+	var ans_n: int = int(_bank_stats.get("answered", 0))
+	var un_n: int = int(_bank_stats.get("unanswered", tot))
+	var meta_s := "%s Questions   •   %s Answered   •   %s Unanswered   •   Answers hidden until clicked" % [P.fmt_int(tot), P.fmt_int(ans_n), P.fmt_int(un_n)]
+	P.draw_text(self, P.font_body(), Vector2(-312.0, 7.0), meta_s, 18, P.INK if on else P.INK_SOFT)
+
+	# Right-aligned interactive pill
+	var btn_r := Rect2(442.0, -21.0, 188.0, 42.0)
+	var pulse := sin(t * 3.0) * 2.0 if on else 0.0
+	P.draw_pill(self, btn_r, P.BUTTER if on else P.PAPER, P.INK if on else P.PEACH_DEEP, 2)
+	P.draw_text_centered(self, P.font_ui(), btn_r.get_center() + Vector2(pulse, 0.0), "Browse Bank →", 18, P.INK)
+	draw_set_transform_matrix(fit)
 
 
 func _card(i: int, t: float, fit: Transform2D) -> void:
@@ -279,94 +421,59 @@ func _card(i: int, t: float, fit: Transform2D) -> void:
 	var off := Vector2.ZERO
 	var sc := Vector2.ONE
 	if i == sel:
-		sc *= 1.03
-		rot = sin(t * 3.0) * 0.012
+		sc *= 1.022
+		rot = sin(t * 2.5) * 0.008
 	if since < REACT:
 		var k := 1.0 - since / REACT
 		match i:
-			0:   # a burp: swells up and settles
-				sc *= 1.0 + 0.1 * k * absf(sin(since * 14.0))
-			1:   # a horse: bucks
-				off.y = -absf(sin(since * 12.0)) * 34.0 * k
-				rot += sin(since * 12.0) * 0.1 * k
-			2:   # the potato: shakes its head
-				off.x = sin(since * 42.0) * 22.0 * k
-			_:   # jelly
-				sc *= Vector2(1.0 + sin(since * 24.0) * 0.1 * k, 1.0 - sin(since * 24.0) * 0.1 * k)
+			0:
+				sc *= 1.0 + 0.09 * k * absf(sin(since * 14.0))
+			1:
+				off.y = -absf(sin(since * 12.0)) * 28.0 * k
+				rot += sin(since * 12.0) * 0.09 * k
+			2:
+				off.x = sin(since * 42.0) * 18.0 * k
+			_:
+				sc *= Vector2(1.0 + sin(since * 24.0) * 0.09 * k, 1.0 - sin(since * 24.0) * 0.09 * k)
 	var c := r.get_center() + off
-	draw_set_transform_matrix(fit * Transform2D(rot, sc, 0.0, c))
-	var b := Rect2(-CARD * 0.5, CARD)
-	draw_style_box(UI.panel(Color(str(g["col"])), UI.GOLD if i == sel else UI.INK, 28, 8 if i == sel else 5, 0), b)
 	var card := fit * Transform2D(rot, sc, 0.0, c)
-	draw_set_transform_matrix(card * Transform2D(0.0, Vector2(0.76, 0.76), 0.0, Vector2(-216, 0)))
-	draw_circle(Vector2.ZERO, 92, Color(1, 1, 1, 0.25))
+	draw_set_transform_matrix(card)
+	var b := Rect2(-CARD * 0.5, CARD)
+	var bg := Color(str(g["col"]))
+	var bd := P.INK if i == sel else Color(str(g["bd"]))
+	P.draw_card(self, b, bg, bd, 24, 3 if i == sel else 2, 0.13 if i == sel else 0.08)
+
+	# Soft cream medallion behind each illustrated postcard icon
+	draw_set_transform_matrix(card * Transform2D(0.0, Vector2(0.68, 0.68), 0.0, Vector2(-218, 0)))
+	draw_circle(Vector2.ZERO, 92, P.PAPER)
+	draw_arc(Vector2.ZERO, 92, 0.0, TAU, 36, Color(str(g["bd"])), 4.0, true)
 	_pic(str(g["pic"]), Vector2.ZERO, since < REACT)
 	draw_set_transform_matrix(card)
-	var f: Font = UI.font_title()
-	var fs := 42
-	while f.get_string_size(str(g["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 410.0:
+
+	var f: Font = P.font_display()
+	var fs := 32
+	while f.get_string_size(str(g["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 400.0:
 		fs -= 2
-	UI.draw_text(self, f, Vector2(-112, -26), str(g["name"]), fs, Color.WHITE, 12)
+	P.draw_text(self, f, Vector2(-118.0, -24.0), str(g["name"]), fs, P.INK)
 	if since < LINE_T:
 		var lines: Array = g["lines"]
 		var line: String = lines[(int(pokes[i]) - 1) % lines.size()]
-		draw_style_box(UI.panel(Color.WHITE, UI.INK, 20, 4, 0), Rect2(-116, -6, 420, 72))
-		_center(UI.font(), line, Vector2(94, 38), 23, UI.INK, 0)
+		var sb_r := Rect2(-120.0, -6.0, 418.0, 62.0)
+		P.draw_card(self, sb_r, P.PAPER, P.INK, 16, 2, 0.06)
+		P.draw_text_centered(self, P.font_ui(), sb_r.get_center(), line, 20, P.INK)
 	else:
-		UI.draw_text(self, UI.font(), Vector2(-112, 18), str(g["blurb"]), 21, Color.WHITE, 6)
-		UI.draw_text(self, UI.font(), Vector2(-112, 58), "Coming soon-ish", 20, UI.GOLD_SOFT, 6)
-
-
-## The featured card: Trivia Murder Party 0, a real game (its lobby).
-func _featured(t: float, fit: Transform2D) -> void:
-	var on := sel == FEATURED
-	var r := FEAT
-	var x := fit * Transform2D(sin(t * 3.0) * 0.006 if on else 0.0, Vector2.ONE * (1.025 if on else 1.0), 0.0, r.get_center())
-	draw_set_transform_matrix(x)
-	var b := Rect2(-r.size * 0.5, r.size)
-	draw_style_box(UI.panel(Color("1c0f33"), UI.GOLD if on else Color("8df57a"), 30, 8 if on else 5, 0), b)
-	# a faint green glow strip and a few stars
-	draw_style_box(UI.panel(Color(0.55, 1.0, 0.6, 0.07), Color(0, 0, 0, 0), 24, 0, 0), Rect2(b.position + Vector2(12, 12), Vector2(b.size.x - 24, b.size.y - 24)))
-	for k in 9:
-		draw_circle(Vector2(-600.0 + fposmod(k * 157.0, 1200.0), -80.0 + fposmod(k * 61.0, 160.0)), 2.0, Color(1, 1, 1, 0.25 + 0.2 * sin(t * 1.4 + k)))
-	TMP0_HOST.draw_host(self, x * Transform2D(0.0, Vector2(0.36, 0.36), 0.0, Vector2(-548, 12)), t, on, TMP0_HOST.PROUD)
-	draw_set_transform_matrix(x)
-	var f: Font = UI.font_title()
-	UI.draw_text(self, f, Vector2(-450, -10), "Trivia Murder Party", 60, Color("f6f0ff"), 12)
-	var w := f.get_string_size("Trivia Murder Party ", HORIZONTAL_ALIGNMENT_LEFT, -1, 60).x
-	UI.draw_text(self, f, Vector2(-450 + w, -4 + sin(t * 4.0) * 4.0), "0", 80, UI.GOLD, 12)
-	UI.draw_text(self, UI.font(), Vector2(-448, 44), "1 to 12 players. Pass the controller!", 26, UI.GOLD_SOFT if on else Color.WHITE, 6)
-	if on:
-		UI.draw_text(self, UI.font(), Vector2(-448, 80), "Play!", 24, UI.GOLD, 6)
-	# NEW! badge
-	draw_set_transform_matrix(x * Transform2D(-0.2, Vector2.ONE * (1.0 + 0.06 * sin(t * 5.0)), 0.0, Vector2(-612, -76)))
-	var star := PackedVector2Array()
-	for k in 16:
-		var a := TAU * k / 16.0
-		star.append(Vector2.from_angle(a) * (40.0 if k % 2 == 0 else 30.0))
-	draw_colored_polygon(star, UI.RED)
-	star.append(star[0])
-	draw_polyline(star, UI.INK, 4.0, true)
-	_center(f, "NEW!", Vector2(0, 8), 22, Color.WHITE, 5)
-	# a few of the cast, peeking along the right
-	var ids: Array = [0, 2, 3, 14]
-	for k in ids.size():
-		var id: int = ids[k]
-		TMP0_CAST.draw(self, id, x * Transform2D(0.0, Vector2(0.62, 0.62), 0.0, Vector2(300.0 + k * 96.0, 14)), t, TMP0_CAST.HAPPY if on else TMP0_CAST.IDLE, fposmod(t + k * 0.3, 1.6))
-	draw_set_transform_matrix(fit)
-
-
-func _center(f: Font, s: String, p: Vector2, fs: int, col: Color, outline: int) -> void:
-	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	UI.draw_text(self, f, p - Vector2(w * 0.5, 0), s, fs, col, outline)
+		P.draw_text(self, P.font_body(), Vector2(-118.0, 12.0), str(g["blurb"]), 19, P.INK_SOFT)
+		var tag_r := Rect2(-118.0, 30.0, 178.0, 28.0)
+		P.draw_pill(self, tag_r, P.PAPER, Color(str(g["bd"])), 1)
+		P.draw_text_centered(self, P.font_ui(), tag_r.get_center(), "Postcard Mini-Game", 14, P.INK_SOFT)
 
 
 func _eyes(c: Vector2, gap: float, r: float, shocked: bool) -> void:
 	for s: float in [-1.0, 1.0]:
 		var e := c + Vector2(gap * s, 0)
-		draw_circle(e, r + 3, UI.INK)
-		draw_circle(e, r, Color.WHITE)
-		draw_circle(e, r * (0.3 if shocked else 0.55), UI.INK)
+		draw_circle(e, r + 2.5, P.INK)
+		draw_circle(e, r, P.PAPER)
+		draw_circle(e, r * (0.3 if shocked else 0.52), P.INK)
 
 
 func _pic(kind: String, c: Vector2, shocked: bool) -> void:
@@ -376,46 +483,45 @@ func _pic(kind: String, c: Vector2, shocked: bool) -> void:
 			var bowl := PackedVector2Array()
 			for k in 17:
 				bowl.append(c + Vector2(cos(PI * k / 16.0) * 66.0, sin(PI * k / 16.0) * 58.0))
-			draw_colored_polygon(bowl, Color("fff3d6"))
+			draw_colored_polygon(bowl, P.PAPER_WARM)
 			bowl.append(bowl[0])
-			draw_polyline(bowl, UI.INK, 6.0, true)
-			draw_rect(Rect2(c + Vector2(-60, -8), Vector2(120, 14)), Color("e0542f"))
+			draw_polyline(bowl, P.INK, 5.0, true)
+			draw_rect(Rect2(c + Vector2(-60, -8), Vector2(120, 14)), P.TERRACOTTA)
 			_eyes(c + Vector2(0, 22), 22, 11, shocked)
 			for k in 3:
 				var sx := c.x - 30.0 + k * 30.0
 				var pts := PackedVector2Array()
 				for j in 9:
 					pts.append(Vector2(sx + sin(t * 4.0 + j * 0.9 + k) * 6.0, c.y - 18.0 - j * 6.0))
-				draw_polyline(pts, Color(1, 1, 1, 0.8), 5.0, true)
+				draw_polyline(pts, Color(P.PEACH.r, P.PEACH.g, P.PEACH.b, 0.9), 4.5, true)
 		"horse":
-			# exactly as well drawn as the game deserves
 			for lx: float in [-40.0, -22.0, 18.0, 34.0, 48.0]:
-				draw_line(c + Vector2(lx, 16), c + Vector2(lx - 4, 66), UI.INK, 7.0)
-			draw_rect(Rect2(c + Vector2(-54, -22), Vector2(106, 42)), UI.INK)
-			draw_rect(Rect2(c + Vector2(-48, -16), Vector2(94, 30)), Color("c98a4b"))
-			draw_line(c + Vector2(40, -16), c + Vector2(58, -54), UI.INK, 22.0)
-			draw_line(c + Vector2(40, -16), c + Vector2(58, -54), Color("c98a4b"), 12.0)
-			draw_line(c + Vector2(-52, -14), c + Vector2(-76, 16), UI.INK, 6.0)
+				draw_line(c + Vector2(lx, 16), c + Vector2(lx - 4, 66), P.INK, 6.0)
+			draw_rect(Rect2(c + Vector2(-54, -22), Vector2(106, 42)), P.INK)
+			draw_rect(Rect2(c + Vector2(-48, -16), Vector2(94, 30)), Color("e3b992"))
+			draw_line(c + Vector2(40, -16), c + Vector2(58, -54), P.INK, 20.0)
+			draw_line(c + Vector2(40, -16), c + Vector2(58, -54), Color("e3b992"), 12.0)
+			draw_line(c + Vector2(-52, -14), c + Vector2(-76, 16), P.INK, 5.5)
 			_eyes(c + Vector2(58, -54), 14, 10, shocked)
 		"potato":
 			var pot := PackedVector2Array()
 			for k in 24:
 				var a := TAU * k / 24.0
 				pot.append(c + Vector2(cos(a) * (52.0 + sin(a * 3.0) * 5.0), sin(a) * (68.0 + cos(a * 2.0) * 5.0)))
-			draw_colored_polygon(pot, Color("b98a52"))
+			draw_colored_polygon(pot, Color("dfc196"))
 			pot.append(pot[0])
-			draw_polyline(pot, UI.INK, 6.0, true)
+			draw_polyline(pot, P.INK, 5.0, true)
 			_eyes(c + Vector2(0, -16), 22, 15, shocked)
-			draw_line(c + Vector2(-18, 28), c + Vector2(18, 22 if shocked else 28), UI.INK, 6.0)
+			draw_line(c + Vector2(-18, 28), c + Vector2(18, 22 if shocked else 28), P.INK, 5.0)
 			for d: Vector2 in [Vector2(-28, 40), Vector2(24, 46), Vector2(6, -50)]:
-				draw_circle(c + d, 4, Color("7a5630"))
+				draw_circle(c + d, 4, Color("b48d63"))
 		_:
-			draw_style_box(UI.panel(Color("2b2f4a"), UI.INK, 16, 6, 0), Rect2(c + Vector2(-42, -74), Vector2(84, 148)))
-			draw_rect(Rect2(c + Vector2(-32, -60), Vector2(64, 114)), Color("d9f2ff"))
+			P.draw_card(self, Rect2(c + Vector2(-42, -74), Vector2(84, 148)), P.LAVENDER, P.INK, 16, 4, 0.0)
+			draw_rect(Rect2(c + Vector2(-32, -60), Vector2(64, 114)), P.PERIWINKLE_SOFT)
 			_eyes(c + Vector2(0, -32), 14, 9, shocked)
-			draw_arc(c + Vector2(0, -8), 12, 0.2, PI - 0.2, 12, UI.INK, 5.0)
+			draw_arc(c + Vector2(0, -8), 12, 0.2, PI - 0.2, 12, P.INK, 4.5)
 			for k in 3:
-				draw_circle(c + Vector2(-16.0 + k * 16.0, 34.0 + sin(t * 5.0 + k) * 3.0), 6, Color("3fb98a"))
+				draw_circle(c + Vector2(-16.0 + k * 16.0, 34.0 + sin(t * 5.0 + k) * 3.0), 6, P.MINT_DEEP)
 
 
 # ------------------------------------------------------------------ noises
@@ -446,19 +552,19 @@ func _build_noise(i: int) -> AudioStreamWAV:
 		var f := 100.0
 		var amp := 1.0
 		match i:
-			0:   # burp: low, fluttery and wet
+			0:
 				f = 92.0 - 34.0 * u + 9.0 * sin(TAU * 23.0 * t)
 				amp = 0.55 + 0.45 * sin(TAU * 31.0 * t)
-			1:   # whinny by someone who has never met a horse
+			1:
 				f = (720.0 - 420.0 * u) * (1.0 + 0.16 * sin(TAU * 13.0 * t))
 				amp = 0.75 + 0.25 * sin(TAU * 13.0 * t)
-			2:   # sad trombone
+			2:
 				var step := mini(int(u * 4.0), 3)
 				f = notes[step]
 				if step == 3:
 					f *= 1.0 + 0.05 * sin(TAU * 6.0 * t)
 				amp = minf(1.0, fposmod(u * 4.0, 1.0) * 14.0)
-			_:   # boing, then a tiny ding
+			_:
 				f = 170.0 + 150.0 * absf(sin(TAU * 4.5 * t)) * (1.0 - u) + (900.0 if u > 0.78 else 0.0)
 		ph += f / SR
 		var x := 0.0

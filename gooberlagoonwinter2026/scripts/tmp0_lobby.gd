@@ -1,43 +1,36 @@
 extends Control
-## Trivia Murder Party 0: the lobby. Pass the controller: players join one at
-## a time with a 3-letter arcade nickname (A-Z wheel, or typed on a keyboard)
-## and a character from the cast (tmp0_cast.gd). 1 to 12 players.
-## johnbox.gd owns this screen and forwards nav() / choose() / cancel();
-## keyboard letters are read here directly (_input) while naming.
-##
-## For the future game: `players` is the clean roster, in join order:
-##   [{"nick": "BOB", "cast_id": 3}, ...]   (cast_id indexes tmp0_cast.gd CAST)
-## Start currently plays the host's "coming soon" greeting (_begin_greet) and
-## comes back here with the players kept; hand `players` to the game there.
+## TRIVIA SURVIVAL ISLAND — Pastel Botanical Paradise Lobby!
+## Pass the controller: players join one at a time with a 3-letter nickname
+## (A-Z wheel, or typed on a keyboard) and a character from the pastel cast.
+## 1 to 12 players. Includes a "Question Bank" tab directly below START!
 
-signal closed          # left for the JohnBOX menu (the players are forgotten)
+signal closed          # left for the hub menu (the players are forgotten)
 signal hints_changed   # the footer's button hints changed; read hints()
 
 const UI := preload("res://scripts/ui_kit.gd")
+const P := preload("res://scripts/tsi_pastel_theme.gd")
 const CAST := preload("res://scripts/tmp0_cast.gd")
 const HOST := preload("res://scripts/tmp0_host.gd")
 const SFX := preload("res://scripts/tmp0_sfx.gd")
+const BANK_CLS := preload("res://scripts/tsi_question_bank.gd")
+const BANK_UI_CLS := preload("res://scripts/tsi_bank_ui.gd")
 
-const TITLE := "Trivia Murder Party 0"
+const TITLE := "Trivia Survival Island"
 const MIN_PLAYERS := 1
 const MAX_PLAYERS := 12
 const ABC := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 const START := 12      # lobby sel: 0..11 are the player slots
 const BACK := 13
+const BANK_BTN := 14   # Question Bank tab directly below START!
 const OK_SLOT := 3     # name: letters 0..2, then OK
 const PICK_COLS := 8
 const CPS := 40.0      # host typing speed, characters per second
 const AUTO_NEXT := 4.0 # greeting: seconds a finished line stays before moving on
 const PLAYER_ROWS := ["Change name", "Change character", "Remove", "Done"]
 
-const BG_TOP := Color("2c1752")
-const BG_BOT := Color("110820")
-const BONE := Color("f6f0ff")
-const GREEN := Color("8df57a")
-
 var players: Array = []
 var mode := "lobby"    # lobby | name | pick | player | leave | greet
-var sel := 0           # lobby: slot 0..11, START, BACK
+var sel := 0           # lobby: slot 0..11, START, BACK, BANK_BTN
 var letters: Array = [0, 0, 0]
 var slot := 0          # name: 0..2 letters, OK_SLOT
 var pick := 0          # pick: highlighted cast id
@@ -51,7 +44,7 @@ var _roll := [[0.0, 0], [0.0, 0], [0.0, 0]]   # letter wheel roll: [time, dir]
 var _pick_t := 0.0     # when the highlighted character changed (it hops)
 var _nope_t := -100.0  # when a taken character was tried
 var _nope_by := ""
-var _greet: Array = [] # [{"text", "cast" (a cast id, or everyone: -2 the gag, -3 cheering), "mood"}]
+var _greet: Array = [] # [{"text", "cast", "mood"}]
 var _say := ""
 var _say_t0 := 0.0
 var _said := 0
@@ -60,6 +53,9 @@ var _blip_t := 0.0
 var _wrap_key := ""
 var _wrap_lines := PackedStringArray()
 var _sfx = SFX.new()
+var shared_bank = null
+var bank_ui: Control = null
+var _bank_stats: Dictionary = {}
 
 
 func _init() -> void:
@@ -67,11 +63,50 @@ func _init() -> void:
 	visible = false
 
 
+func bind_bank(b) -> void:
+	shared_bank = b
+	_refresh_bank_stats()
+
+
+func _refresh_bank_stats() -> void:
+	if shared_bank == null:
+		shared_bank = BANK_CLS.new()
+	else:
+		shared_bank.load_seen()
+	_bank_stats = shared_bank.stats()
+
+
+func in_bank() -> bool:
+	return bank_ui != null and bank_ui.visible
+
+
 func open() -> void:
+	_refresh_bank_stats()
 	visible = true
+	if bank_ui != null:
+		bank_ui.visible = false
 	_set_mode("lobby")
 	sel = players.size() if players.size() < MAX_PLAYERS else START
 	_talk(HOST.line("back" if not players.is_empty() else "hello"))
+
+
+func _open_bank() -> void:
+	_refresh_bank_stats()
+	UI.play_ui("confirm")
+	if bank_ui == null:
+		bank_ui = BANK_UI_CLS.new()
+		bank_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bank_ui.bind_bank(shared_bank)
+		add_child(bank_ui)
+		bank_ui.closed.connect(func() -> void:
+			_refresh_bank_stats()
+			hints_changed.emit()
+			queue_redraw())
+		bank_ui.hints_changed.connect(func() -> void: hints_changed.emit())
+	else:
+		bank_ui.bind_bank(shared_bank)
+	bank_ui.open()
+	hints_changed.emit()
 
 
 ## The roster the game will read (a copy).
@@ -80,6 +115,8 @@ func roster() -> Array:
 
 
 func hints() -> Array:
+	if in_bank():
+		return bank_ui.hints()
 	match mode:
 		"name":
 			return [["nav", "Letter / slot"], ["confirm", "Next"], ["cancel", "Back"]]
@@ -129,6 +166,9 @@ func _mood(id: int) -> Array:
 # ------------------------------------------------------------------ input
 
 func nav(a: String) -> void:
+	if in_bank():
+		bank_ui.nav(a)
+		return
 	match mode:
 		"lobby":
 			_nav_lobby(a)
@@ -187,6 +227,12 @@ func _nav_lobby(a: String) -> void:
 				else:
 					_last_grid = sel
 					s = START
+	elif sel == BANK_BTN:
+		match a:
+			"nav_up":
+				s = START
+			"nav_left":
+				s = BACK
 	else:
 		match a:
 			"nav_left":
@@ -195,6 +241,9 @@ func _nav_lobby(a: String) -> void:
 				s = START
 			"nav_up":
 				s = clampi(_last_grid, 0, n - 1)
+			"nav_down":
+				if sel == START:
+					s = BANK_BTN
 	_sel_to(s)
 
 
@@ -238,6 +287,9 @@ func _spin(i: int, d: int) -> void:
 
 
 func choose() -> void:
+	if in_bank():
+		bank_ui.choose()
+		return
 	match mode:
 		"lobby":
 			if sel < players.size():
@@ -255,6 +307,8 @@ func choose() -> void:
 				else:
 					_sfx.play("nope", -4.0)
 					_talk(HOST.line("need_one"))
+			elif sel == BANK_BTN:
+				_open_bank()
 			else:
 				_ask_leave()
 		"name":
@@ -289,9 +343,11 @@ func choose() -> void:
 			_greet_next()
 
 
-## Back / cancel, one step at a time. On the lobby itself it asks first
-## (when there are players to lose) and then closes.
+## Back / cancel, one step at a time.
 func cancel() -> void:
+	if in_bank():
+		bank_ui.cancel()
+		return
 	match mode:
 		"lobby":
 			_ask_leave()
@@ -321,9 +377,9 @@ func cancel() -> void:
 
 
 ## Keyboard typing for the name: A-Z fills the current slot and moves on.
-## The key is eaten so it doesn't also act as a button (W is nav_up, E is
-## confirm...): marking the actions held stops Game's buffer from seeing it.
 func _input(e: InputEvent) -> void:
+	if in_bank():
+		return
 	if mode != "name" or not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed:
 		return
 	var k := e as InputEventKey
@@ -456,7 +512,7 @@ func _leave() -> void:
 	closed.emit()
 
 
-## Start: for now, the host greets everyone and admits the game isn't built.
+## Start: the host greets everyone and invites players to browse the Question Bank while live rounds are built.
 func _begin_greet() -> void:
 	_greet = []
 	_greet.append({"text": HOST.line("greet_intro"), "cast": -3, "mood": HOST.PROUD})
@@ -526,7 +582,7 @@ func _finish_talk() -> void:
 
 
 func _process(_d: float) -> void:
-	if not visible:
+	if not visible or in_bank():
 		return
 	var now: float = Game.now()
 	var want := mini(int((now - _say_t0) * CPS), _say.length())
@@ -539,7 +595,7 @@ func _process(_d: float) -> void:
 		if _said >= _say.length():
 			_done_t = now
 	elif _talk_done():
-		_sfx.warm()   # build the next sound while nothing is happening
+		_sfx.warm()
 		if mode == "greet" and now - _done_t > AUTO_NEXT:
 			_greet_next()
 	queue_redraw()
@@ -547,18 +603,21 @@ func _process(_d: float) -> void:
 
 # ------------------------------------------------------------------ layout + mouse
 
-## Laid out at 1600x900 and scaled to fit (like johnbox.gd).
 func _fit() -> Transform2D:
 	var k := minf(size.x / 1600.0, size.y / 900.0)
 	return Transform2D(0.0, Vector2(k, k), 0.0, (size - Vector2(1600, 900) * k) * 0.5)
 
 
 func _tile(i: int) -> Rect2:
-	return Rect2(410.0 + (i % 6) * 196.0, 148.0 + floorf(i / 6.0) * 282.0, 178, 266)
+	return Rect2(410.0 + (i % 6) * 196.0, 148.0 + floorf(i / 6.0) * 276.0, 178, 260)
 
 
 func _btn(i: int) -> Rect2:
-	return Rect2(1150, 716, 420, 96) if i == START else Rect2(410, 716, 300, 96)
+	if i == START:
+		return Rect2(1150, 704, 420, 70)
+	if i == BANK_BTN:
+		return Rect2(1150, 782, 420, 46)
+	return Rect2(410, 716, 300, 96)
 
 
 func _box(i: int) -> Rect2:   # name: letter boxes and OK
@@ -594,7 +653,7 @@ func _hit(q: Vector2) -> int:
 			for i in _slots():
 				if _tile(i).has_point(q):
 					return i
-			for i in [START, BACK]:
+			for i in [START, BANK_BTN, BACK]:
 				if _btn(i).has_point(q):
 					return i
 		"pick":
@@ -617,6 +676,8 @@ func _hit(q: Vector2) -> int:
 
 
 func _gui_input(e: InputEvent) -> void:
+	if in_bank():
+		return
 	if e is InputEventMouseMotion:
 		var i := _hit(_design(e.position))
 		if i < 0:
@@ -639,7 +700,7 @@ func _gui_input(e: InputEvent) -> void:
 		if e.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if Game.hud != null:
-			Game.hud._title_ok()   # swallow the click's own confirm press
+			Game.hud._title_ok()
 		if mode == "greet":
 			choose()
 			return
@@ -671,9 +732,11 @@ func _gui_input(e: InputEvent) -> void:
 # ------------------------------------------------------------------ drawing
 
 func _draw() -> void:
+	if in_bank():
+		return
 	var t: float = Game.now()
-	_backdrop(t)
 	var fit := _fit()
+	P.draw_pastel_backdrop(self, size, fit, t, false)
 	draw_set_transform_matrix(fit)
 	if mode == "greet":
 		_draw_greet(t, fit)
@@ -681,7 +744,7 @@ func _draw() -> void:
 	_title(t)
 	HOST.draw_host(self, fit * Transform2D(0.0, Vector2(0.88, 0.88), 0.0, Vector2(205, 592)), t, not _talk_done(), HOST.SHOCKED if mode == "leave" else HOST.PROUD)
 	draw_set_transform_matrix(fit)
-	_bubble(Rect2(22, 36, 372, 262), Vector2(205, 352), 28, false)
+	_bubble(Rect2(22, 36, 372, 262), Vector2(205, 352), 24, false)
 	for i in MAX_PLAYERS:
 		if i != sel or mode != "lobby":
 			_draw_tile(i, t, fit)
@@ -691,81 +754,61 @@ func _draw() -> void:
 	_draw_buttons()
 	match mode:
 		"name":
-			_dim()
+			_dim(0.55)
 			_draw_name(t)
 		"pick":
-			_dim(0.9)
+			_dim(0.68)
 			_draw_pick(t, fit)
 		"player":
-			_dim()
+			_dim(0.55)
 			_draw_player(t, fit)
 		"leave":
-			_dim()
+			_dim(0.55)
 			_draw_leave()
 
 
-func _backdrop(t: float) -> void:
+func _dim(a: float = 0.56) -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	var s := size
-	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0), s, Vector2(0, s.y)]), PackedColorArray([BG_TOP, BG_TOP, BG_BOT, BG_BOT]))
-	var fit := _fit()
-	draw_set_transform_matrix(fit)
-	# a few twinkling stars and drifting fog
-	for k in 18:
-		var p := Vector2(fposmod(k * 397.0, 1600.0), fposmod(k * 211.0, 420.0))
-		var a := 0.25 + 0.25 * sin(t * 1.3 + k * 2.1)
-		draw_circle(p, 2.0 + (k % 3), Color(1, 1, 1, a))
-	for k in 5:
-		var x := fposmod(k * 380.0 + t * (14.0 + k * 3.0), 2000.0) - 200.0
-		draw_colored_polygon(CAST._ell(Vector2(x, 840.0 - (k % 2) * 40.0), 260, 46, 24), Color(0.75, 0.9, 1.0, 0.05))
-
-
-func _dim(a: float = 0.72) -> void:
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.0, 0.08, a))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.24, 0.19, 0.30, a))
 	draw_set_transform_matrix(_fit())
 
 
 func _title(t: float) -> void:
-	var f: Font = UI.font_title()
-	var fs := 64
-	var x := 410.0
-	var y := 104.0
-	for i in TITLE.length():
-		var ch := TITLE[i]
-		var last := i == TITLE.length() - 1
-		var cfs := 84 if last else fs
-		var dy := sin(t * 2.4 + i * 0.5) * 3.0
-		var col := UI.GOLD if last else BONE
-		draw_string_outline(f, Vector2(x, y + dy + 5), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, 18, Color(0.2, 0.9, 0.45, 0.35))
-		UI.draw_text(self, f, Vector2(x, y + dy), ch, cfs, col, 12)
-		x += f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
+	var f: Font = P.font_display()
+	var y := 96.0 + sin(t * 1.4) * 1.5
+	P.draw_text(self, f, Vector2(410.0, y + 2.0), TITLE, 54, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.9))
+	P.draw_text(self, f, Vector2(410.0, y), TITLE, 54, P.INK)
 	var n := players.size()
 	var cnt := "%d / %d players" % [n, MAX_PLAYERS]
-	_text_r(UI.font(), cnt, Vector2(1570, 100), 30, UI.GOLD_SOFT if n < MAX_PLAYERS else UI.GOLD, 8)
+	var pill_r := Rect2(1356.0, 56.0, 214.0, 44.0)
+	P.draw_pill(self, pill_r, P.BUTTER if n >= MAX_PLAYERS else P.PAPER, P.BUTTER_DEEP if n >= MAX_PLAYERS else P.BORDER_SOFT, 2)
+	P.draw_text_centered(self, P.font_ui(), pill_r.get_center(), cnt, 22, P.INK)
 
 
-## Host speech bubble with the typed-out line. `tail` points at the host.
+## Host speech bubble in sunlit stationery cotton paper.
 func _bubble(r: Rect2, tail: Vector2, fs: int, big: bool) -> void:
 	if _say == "":
 		return
 	var tip_base := Vector2(clampf(tail.x, r.position.x + 40, r.end.x - 40), r.end.y - 4)
-	var tri := PackedVector2Array([tip_base + Vector2(-38, 0), tail, tip_base + Vector2(38, 0)])
-	draw_colored_polygon(tri, Color.WHITE)
-	draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2]]), UI.INK, 5.0, true)
-	draw_style_box(UI.panel(Color.WHITE, UI.INK, 28, 5, 0), r)
-	draw_colored_polygon(PackedVector2Array([tri[0] + Vector2(3, -6), tri[1] + Vector2(0, -9), tri[2] + Vector2(-3, -6)]), Color.WHITE)
-	var f: Font = UI.font()
-	UI.draw_text(self, UI.font_title(), r.position + Vector2(24, 40 if not big else 48), HOST.NAME, 24 if not big else 30, Color("8f2bd0"), 0)
+	var tri := PackedVector2Array([tip_base + Vector2(-34, 0), tail, tip_base + Vector2(34, 0)])
+	draw_colored_polygon(tri, P.PAPER)
+	draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2]]), P.LAVENDER_DEEP, 3.0, true)
+	P.draw_card(self, r, P.PAPER, P.LAVENDER, 28, 2, 0.11)
+	draw_colored_polygon(PackedVector2Array([tri[0] + Vector2(3, -5), tri[1] + Vector2(0, -8), tri[2] + Vector2(-3, -5)]), P.PAPER)
+	# Host name pill tag inside speech card
+	var tag_r := Rect2(r.position.x + 22.0, r.position.y + 18.0, 172.0 if not big else 210.0, 32.0 if not big else 38.0)
+	P.draw_pill(self, tag_r, P.LAVENDER_SOFT, P.LAVENDER, 1)
+	P.draw_text_centered(self, P.font_display(), tag_r.get_center(), HOST.NAME, 18 if not big else 22, P.LAVENDER_DEEP)
+	var f: Font = P.font_body()
 	var lines := _wrap(_say, f, fs, r.size.x - 48.0)
 	var left := _said
-	var y := r.position.y + (82.0 if not big else 104.0)
+	var y := r.position.y + (84.0 if not big else 104.0)
 	for ln in lines:
 		if left <= 0:
 			break
-		draw_string(f, Vector2(r.position.x + 24, y), ln.substr(0, left), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.INK)
+		P.draw_text(self, f, Vector2(r.position.x + 24.0, y), ln.substr(0, left), fs, P.INK)
 		left -= ln.length() + 1
-		y += fs * 1.22
+		y += fs * 1.28
 	if _talk_done() and mode == "greet":
 		var a := 0.6 + 0.4 * sin(Game.now() * 6.0)
 		UI.draw_glyph(self, "confirm", r.end - Vector2(UI.glyph_width("confirm", 38) + 26, 36), 38, a)
@@ -794,128 +837,148 @@ func _draw_tile(i: int, t: float, fit: Transform2D) -> void:
 	var r := _tile(i)
 	var on := mode == "lobby" and i == sel
 	var c := r.get_center()
-	var sc := 1.05 if on else 1.0
-	var x := fit * Transform2D(sin(t * 3.0) * 0.012 if on else 0.0, Vector2(sc, sc), 0.0, c)
+	var sc := 1.045 if on else 1.0
+	var x := fit * Transform2D(sin(t * 2.5) * 0.008 if on else 0.0, Vector2(sc, sc), 0.0, c)
 	draw_set_transform_matrix(x)
 	var b := Rect2(-r.size * 0.5, r.size)
 	if i < players.size():
 		var p: Dictionary = players[i]
 		var id := int(p["cast_id"])
-		draw_style_box(UI.panel(Color("2a1b4a"), UI.GOLD if on else CAST.col(id), 24, 8 if on else 5, 0), b)
-		draw_style_box(UI.panel(CAST.col(id).darkened(0.45), Color(0, 0, 0, 0), 18, 0, 0), Rect2(b.position + Vector2(10, 10), Vector2(b.size.x - 20, 172)))
+		var cc: Color = CAST.col(id)
+		P.draw_card(self, b, P.PAPER, P.INK if on else cc.darkened(0.18), 24, 3 if on else 2, 0.14 if on else 0.08)
+		P.draw_card(self, Rect2(b.position + Vector2(10, 10), Vector2(b.size.x - 20, 168)), cc.lightened(0.28), Color(0, 0, 0, 0), 18, 0, 0.0)
 		var m := _mood(id)
-		CAST.draw(self, id, x * Transform2D(0.0, Vector2(0.95, 0.95), 0.0, Vector2(0, -36)), t, int(m[0]), float(m[1]))
+		CAST.draw(self, id, x * Transform2D(0.0, Vector2(0.92, 0.92), 0.0, Vector2(0, -36)), t, int(m[0]), float(m[1]))
 		draw_set_transform_matrix(x)
-		_badge(Vector2(b.position.x + 22, b.position.y + 22), str(i + 1))
-		_text_c(UI.font_title(), str(p["nick"]), Vector2(0, b.end.y - 22), 52, Color.WHITE, 10)
+		_badge(Vector2(b.position.x + 24, b.position.y + 24), str(i + 1))
+		P.draw_text_centered(self, P.font_display(), Vector2(0, b.end.y - 36), str(p["nick"]), 40, P.INK)
 	elif i == players.size():
-		var pulse := 0.5 + 0.5 * sin(t * 4.0)
-		draw_style_box(UI.panel(Color(1, 1, 1, 0.1 + 0.06 * pulse if on else 0.06), UI.GOLD if on else Color(1, 1, 1, 0.5), 24, 8 if on else 4, 0), b)
-		var pc := Vector2(0, -36)
-		draw_circle(pc, 46, Color(UI.GOLD, 0.9) if on else Color(1, 1, 1, 0.25))
-		draw_rect(Rect2(pc - Vector2(26, 7), Vector2(52, 14)), UI.INK)
-		draw_rect(Rect2(pc - Vector2(7, 26), Vector2(14, 52)), UI.INK)
-		_text_c(UI.font_title(), "Add", Vector2(0, b.end.y - 62), 36, Color.WHITE, 8)
-		_text_c(UI.font_title(), "player", Vector2(0, b.end.y - 22), 36, Color.WHITE, 8)
+		var pulse := 0.5 + 0.5 * sin(t * 3.5)
+		var bg := P.MINT_SOFT if on else Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.85)
+		P.draw_card(self, b, bg, P.MINT_DEEP if on else P.MINT, 24, 3 if on else 2, 0.12 if on else 0.06)
+		var pc := Vector2(0, -34)
+		draw_circle(pc, 42.0 + (2.0 * pulse if on else 0.0), P.BUTTER if on else P.MINT_SOFT)
+		draw_arc(pc, 42.0, 0.0, TAU, 28, P.MINT_DEEP, 2.5, true)
+		draw_rect(Rect2(pc - Vector2(22, 5), Vector2(44, 10)), P.INK)
+		draw_rect(Rect2(pc - Vector2(5, 22), Vector2(10, 44)), P.INK)
+		P.draw_text_centered(self, P.font_display(), Vector2(0, b.end.y - 68), "Add", 28, P.INK)
+		P.draw_text_centered(self, P.font_display(), Vector2(0, b.end.y - 34), "player", 28, P.INK)
 	else:
-		draw_style_box(UI.panel(Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.12), 24, 3, 0), b)
-		_text_c(UI.font_title(), str(i + 1), Vector2(0, 16), 44, Color(1, 1, 1, 0.14), 0)
+		P.draw_card(self, b, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.42), Color(P.BORDER_SOFT.r, P.BORDER_SOFT.g, P.BORDER_SOFT.b, 0.65), 24, 1, 0.0)
+		P.draw_text_centered(self, P.font_display(), Vector2(0, 6), str(i + 1), 36, P.INK_FAINT)
 
 
 func _badge(c: Vector2, s: String) -> void:
-	draw_circle(c, 17, UI.INK)
-	draw_circle(c, 14, UI.GOLD)
-	_text_c(UI.font(), s, c + Vector2(0, 7), 20, UI.INK, 0)
+	draw_circle(c, 16, P.BUTTER)
+	draw_arc(c, 16, 0.0, TAU, 20, P.BUTTER_DEEP, 2.0, true)
+	P.draw_text_centered(self, P.font_ui(), c, s, 17, P.INK)
 
 
 func _draw_buttons() -> void:
 	var ok := players.size() >= MIN_PLAYERS
-	for i in [BACK, START]:
+	for i in [BACK, START, BANK_BTN]:
 		var r := _btn(i)
 		var on: bool = mode == "lobby" and sel == i
-		var bg := Color("241046")
-		if i == START and ok:
-			bg = Color("3fb98a")
-		if on:
-			bg = UI.GOLD
-		if i == START and not ok:
-			bg = Color("3a3150") if not on else Color("9a90b0")
-		var x := _fit() * Transform2D(0.0, Vector2.ONE * (1.04 if on else 1.0), 0.0, r.get_center())
+		var bg := P.PAPER
+		var bd := P.BORDER_SOFT
+		var tc := P.INK
+		if i == START:
+			if ok:
+				bg = P.BUTTER if on else P.MINT
+				bd = P.INK if on else P.MINT_DEEP
+			else:
+				bg = P.PAPER_ALT if not on else P.BUTTER_SOFT
+				bd = P.BORDER_SOFT if not on else P.INK_SOFT
+				tc = P.INK_SOFT if not on else P.INK
+		elif i == BANK_BTN:
+			bg = P.PEACH if on else P.PEACH_SOFT
+			bd = P.INK if on else P.PEACH_DEEP
+		else:
+			bg = P.BUTTER if on else P.PAPER
+			bd = P.INK if on else P.BORDER_SOFT
+			tc = P.INK if on else P.INK_SOFT
+		var x := _fit() * Transform2D(0.0, Vector2.ONE * (1.03 if on else 1.0), 0.0, r.get_center())
 		draw_set_transform_matrix(x)
 		var b := Rect2(-r.size * 0.5, r.size)
-		draw_style_box(UI.panel(bg, UI.INK if on else UI.CREAM, 30, 5, 0), b)
-		var tc := UI.INK if on else Color.WHITE
+		P.draw_card(self, b, bg, bd, 24 if i != BANK_BTN else 20, 3 if on else 2, 0.12 if on else 0.07)
 		if i == START:
-			_text_c(UI.font_title(), "START!", Vector2(0, 17 if ok else -4), 46, tc, 0 if on else 8)
+			P.draw_text_centered(self, P.font_display(), Vector2(0, 0 if ok else -11), "START!", 34, tc)
 			if not ok:
-				_text_c(UI.font(), "Add a player first", Vector2(0, 34), 22, tc, 0 if on else 5)
+				P.draw_text_centered(self, P.font_body(), Vector2(0, 18), "Add a player first", 17, tc)
+		elif i == BANK_BTN:
+			var tot: int = int(_bank_stats.get("total", BANK_CLS.total_count()))
+			var ans_n: int = int(_bank_stats.get("answered", 0))
+			P.draw_text_centered(self, P.font_ui(), Vector2(0, 0), "Question Bank  •  %s / %s answered →" % [P.fmt_int(ans_n), P.fmt_int(tot)], 18, P.INK)
 		else:
-			_text_c(UI.font_title(), "Back", Vector2(0, 14), 40, tc, 0 if on else 8)
+			P.draw_text_centered(self, P.font_ui(), Vector2(0, 0), "← Back", 28, tc)
 	draw_set_transform_matrix(_fit())
 	if players.size() < MAX_PLAYERS:
-		_text_c(UI.font(), "Pass the controller!", Vector2(930, 758), 26, Color(1, 1, 1, 0.8), 6)
-		_text_c(UI.font(), "1 to 12 players", Vector2(930, 794), 24, Color(1, 1, 1, 0.6), 6)
+		P.draw_text_centered(self, P.font_ui(), Vector2(930, 750), "Pass the controller!", 22, P.INK)
+		P.draw_text_centered(self, P.font_body(), Vector2(930, 782), "1 to 12 players", 19, P.INK_SOFT)
 	else:
-		_text_c(UI.font(), "The lobby is full!", Vector2(930, 774), 26, UI.GOLD_SOFT, 6)
+		P.draw_text_centered(self, P.font_ui(), Vector2(930, 766), "The island lounge is full!", 22, P.MINT_DEEP)
 
 
-# ---- name: the letter wheel
+# ---- name: the pastel letter wheel
 
 func _draw_name(t: float) -> void:
 	var pr := Rect2(250, 110, 1100, 680)
-	draw_style_box(UI.panel(Color("2a1b4a"), UI.GOLD, 34, 6, 0), pr)
+	P.draw_card(self, pr, P.PAPER, P.LAVENDER, 34, 3, 0.18)
 	var who := edit + 1 if edit >= 0 else players.size() + 1
-	_text_c(UI.font_title(), "PLAYER %d" % who, Vector2(800, 172), 34, UI.GOLD, 8)
-	_text_c(UI.font_title(), "Make your 3-letter name!", Vector2(800, 236), 50, Color.WHITE, 10)
-	var f: Font = UI.font_title()
+	var pill := Rect2(710, 140, 180, 38)
+	P.draw_pill(self, pill, P.LAVENDER_SOFT, P.LAVENDER, 1)
+	P.draw_text_centered(self, P.font_ui(), pill.get_center(), "PLAYER %d" % who, 20, P.LAVENDER_DEEP)
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 224), "Make your 3-letter name!", 42, P.INK)
+	var f: Font = P.font_display()
 	for i in OK_SLOT + 1:
 		var b := _box(i)
 		var on := i == slot
 		if i == OK_SLOT:
-			var bg := UI.GOLD if on else Color("3fb98a")
-			draw_style_box(UI.panel(bg, UI.INK if on else UI.CREAM, 26, 7 if on else 4, 0), b)
-			_text_c(f, "OK", b.get_center() + Vector2(0, 22), 64, UI.INK if on else Color.WHITE, 0 if on else 10)
+			var bg := P.BUTTER if on else P.MINT
+			P.draw_card(self, b, bg, P.INK if on else P.MINT_DEEP, 26, 3 if on else 2, 0.12)
+			P.draw_text_centered(self, f, b.get_center(), "OK", 50, P.INK)
 			continue
-		draw_style_box(UI.panel(Color("fff7e8") if on else Color("d9d0e8"), UI.GOLD if on else UI.INK, 22, 8 if on else 5, 0), b)
+		P.draw_card(self, b, P.BUTTER_SOFT if on else P.PAPER_ALT, P.INK if on else P.BORDER_SOFT, 22, 3 if on else 2, 0.08)
 		var rl: Array = _roll[i]
 		var since: float = t - float(rl[0])
 		var dy := 0.0
 		if since < 0.14:
-			dy = (1.0 - since / 0.14) * 40.0 * float(rl[1])
+			dy = (1.0 - since / 0.14) * 34.0 * float(rl[1])
 		var ch := ABC[int(letters[i])]
-		_text_c(f, ch, b.get_center() + Vector2(0, 46 + dy), 136, UI.INK, 0)
-		# an underline cursor under the active letter
+		P.draw_text_centered(self, f, b.get_center() + Vector2(0, dy), ch, 108, P.INK)
 		if on:
-			var a := 0.5 + 0.5 * sin(t * 6.0)
-			draw_rect(Rect2(b.position.x + 30, b.end.y - 18, 90, 8), Color(UI.INK, a))
+			var a := 0.45 + 0.45 * sin(t * 6.0)
+			draw_rect(Rect2(b.position.x + 30, b.end.y - 18, 90, 6), Color(P.PEACH_DEEP.r, P.PEACH_DEEP.g, P.PEACH_DEEP.b, a))
 		for up: bool in [true, false]:
 			var ar := _arrow(i, up)
-			var col := Color(UI.GOLD, 1.0) if on else Color(1, 1, 1, 0.25)
+			var col := P.PEACH if on else P.PAPER_ALT
 			var cx := ar.get_center()
-			var tri := PackedVector2Array([cx + Vector2(-34, 16), cx + Vector2(34, 16), cx + Vector2(0, -18)]) if up else PackedVector2Array([cx + Vector2(-34, -16), cx + Vector2(34, -16), cx + Vector2(0, 18)])
+			var tri := PackedVector2Array([cx + Vector2(-30, 14), cx + Vector2(30, 14), cx + Vector2(0, -16)]) if up else PackedVector2Array([cx + Vector2(-30, -14), cx + Vector2(30, -14), cx + Vector2(0, 16)])
 			draw_colored_polygon(tri, col)
 			tri.append(tri[0])
-			draw_polyline(tri, UI.INK, 4.0, true)
-	_text_c(UI.font(), "Up / down changes the letter.  Keyboard?  Just type it!", Vector2(800, 690), 28, UI.SKY, 6)
+			draw_polyline(tri, P.INK if on else P.BORDER_SOFT, 2.5, true)
+	P.draw_text_centered(self, P.font_body(), Vector2(800, 694), "Up / down changes the letter.   Keyboard?  Just type it!", 22, P.INK_SOFT)
 
 
-# ---- pick: the character select
+# ---- pick: the pastel character select
 
 func _draw_pick(t: float, fit: Transform2D) -> void:
 	var nk := nick() if not _recast else str(players[edit]["nick"])
-	_text_c(UI.font_title(), "%s, pick your character!" % nk, Vector2(800, 112), 52, Color.WHITE, 10)
+	var hdr := Rect2(440, 48, 720, 66)
+	P.draw_pill(self, hdr, P.PAPER, P.LAVENDER, 2)
+	P.draw_text_centered(self, P.font_display(), hdr.get_center(), "%s, pick your character!" % nk, 36, P.INK)
 	for i in CAST.count():
 		if i != pick:
 			_draw_cell(i, t, fit)
 	_draw_cell(pick, t, fit)
 	draw_set_transform_matrix(fit)
-	var ir := Rect2(250, 666, 1100, 150)
-	draw_style_box(UI.panel(Color("2a1b4a"), UI.CREAM, 28, 5, 0), ir)
+	var ir := Rect2(250, 666, 1100, 148)
+	P.draw_card(self, ir, P.PAPER, P.LAVENDER, 28, 3, 0.16)
 	if t - _nope_t < 1.8:
-		_text_c(UI.font_title(), "Taken by %s! Pick another." % _nope_by, Vector2(800, 754), 46, UI.RED, 10)
+		P.draw_text_centered(self, P.font_display(), Vector2(800, 740), "Taken by %s! Pick another." % _nope_by, 38, P.ROSE_DEEP)
 	else:
-		_text_c(UI.font_title(), CAST.cast_name(pick), Vector2(800, 726), 48, UI.GOLD, 10)
-		_text_c(UI.font(), CAST.blurb(pick), Vector2(800, 784), 30, Color.WHITE, 6)
+		P.draw_text_centered(self, P.font_display(), Vector2(800, 718), CAST.cast_name(pick), 38, P.INK)
+		P.draw_text_centered(self, P.font_body(), Vector2(800, 770), CAST.blurb(pick), 24, P.INK_SOFT)
 
 
 func _draw_cell(i: int, t: float, fit: Transform2D) -> void:
@@ -923,31 +986,32 @@ func _draw_cell(i: int, t: float, fit: Transform2D) -> void:
 	var on := i == pick
 	var owner := taken_by(i)
 	var taken := owner >= 0 and not (_recast and owner == edit)
-	var x := fit * Transform2D(0.0, Vector2.ONE * (1.07 if on else 1.0), 0.0, r.get_center())
+	var x := fit * Transform2D(0.0, Vector2.ONE * (1.06 if on else 1.0), 0.0, r.get_center())
 	draw_set_transform_matrix(x)
 	var b := Rect2(-r.size * 0.5, r.size)
-	draw_style_box(UI.panel(CAST.col(i).darkened(0.5) if not taken else Color("221a30"), UI.GOLD if on else Color(1, 1, 1, 0.35), 22, 8 if on else 3, 0), b)
+	var bg := CAST.col(i).lightened(0.28) if not taken else P.PAPER_ALT
+	P.draw_card(self, b, bg, P.INK if on else P.BORDER_SOFT, 22, 3 if on else 2, 0.15 if on else 0.08)
 	var m := _mood(i)
 	var mood := int(m[0])
 	var mt := float(m[1])
 	if on and mood == CAST.IDLE and not taken:
 		mood = CAST.HAPPY
 		mt = t - _pick_t
-	CAST.draw(self, i, x * Transform2D(0.0, Vector2(0.9, 0.9), 0.0, Vector2(0, -24)), t, mood, mt)
+	CAST.draw(self, i, x * Transform2D(0.0, Vector2(0.88, 0.88), 0.0, Vector2(0, -24)), t, mood, mt)
 	draw_set_transform_matrix(x)
-	var fs := 26
+	var fs := 22
 	var nm := CAST.cast_name(i)
-	while UI.font_title().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 160.0:
+	while P.font_ui().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 154.0:
 		fs -= 1
 	if taken:
-		draw_style_box(UI.panel(Color(0.05, 0.02, 0.1, 0.4), Color(0, 0, 0, 0), 22, 0, 0), b)
-		draw_set_transform_matrix(x * Transform2D(-0.22, Vector2(0.85, 0.85), 0.0, Vector2(0, 46)))
-		draw_style_box(UI.panel(Color(0, 0, 0, 0), UI.RED, 10, 5, 0), Rect2(-70, -28, 140, 50))
-		_text_c(UI.font_title(), "TAKEN", Vector2(0, 11), 34, UI.RED, 0)
+		P.draw_card(self, b, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.45), Color(0, 0, 0, 0), 22, 0, 0.0)
+		draw_set_transform_matrix(x * Transform2D(-0.18, Vector2(0.86, 0.86), 0.0, Vector2(0, 40)))
+		P.draw_pill(self, Rect2(-66, -22, 132, 42), P.ROSE_SOFT, P.ROSE_DEEP, 2)
+		P.draw_text_centered(self, P.font_ui(), Vector2.ZERO, "TAKEN", 24, P.ROSE_DEEP)
 		draw_set_transform_matrix(x)
-		_text_c(UI.font_title(), "by " + str(players[owner]["nick"]), Vector2(0, b.end.y - 18), 30, Color.WHITE, 8)
+		P.draw_text_centered(self, P.font_ui(), Vector2(0, b.end.y - 24), "by " + str(players[owner]["nick"]), 20, P.INK_SOFT)
 	else:
-		_text_c(UI.font_title(), nm, Vector2(0, b.end.y - 18), fs, Color.WHITE, 8)
+		P.draw_text_centered(self, P.font_ui(), Vector2(0, b.end.y - 24), nm, fs, P.INK)
 
 
 # ---- a player's menu
@@ -955,35 +1019,42 @@ func _draw_cell(i: int, t: float, fit: Transform2D) -> void:
 func _draw_player(t: float, fit: Transform2D) -> void:
 	var p: Dictionary = players[edit]
 	var id := int(p["cast_id"])
-	draw_style_box(UI.panel(Color("2a1b4a"), CAST.col(id), 34, 6, 0), Rect2(500, 120, 600, 680))
+	P.draw_card(self, Rect2(500, 120, 600, 680), P.PAPER, CAST.col(id).darkened(0.18), 34, 3, 0.18)
+	draw_circle(Vector2(800, 260), 96.0, CAST.col(id).lightened(0.3))
 	var m := _mood(id)
-	CAST.draw(self, id, fit * Transform2D(0.0, Vector2(1.25, 1.25), 0.0, Vector2(800, 262)), t, int(m[0]), float(m[1]))
+	CAST.draw(self, id, fit * Transform2D(0.0, Vector2(1.22, 1.22), 0.0, Vector2(800, 262)), t, int(m[0]), float(m[1]))
 	draw_set_transform_matrix(fit)
-	_text_c(UI.font_title(), str(p["nick"]), Vector2(800, 418), 64, Color.WHITE, 10)
-	_text_c(UI.font(), "as " + CAST.cast_name(id), Vector2(800, 460), 28, UI.GOLD_SOFT, 6)
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 406), str(p["nick"]), 50, P.INK)
+	P.draw_text_centered(self, P.font_body(), Vector2(800, 452), "as " + CAST.cast_name(id), 24, P.INK_SOFT)
 	for i in PLAYER_ROWS.size():
 		var r := _prow(i)
 		var on := i == row
-		var bg := UI.GOLD if on else Color("3a2a63")
+		var bg := P.BUTTER if on else P.PAPER_ALT
+		var bd := P.INK if on else P.BORDER_SOFT
 		if i == 2 and not on:
-			bg = Color("6a2340")
-		draw_style_box(UI.panel(bg, UI.INK if on else UI.CREAM, 20, 4, 0), r)
-		_text_c(UI.font(), PLAYER_ROWS[i], r.get_center() + Vector2(0, 11), 30, UI.INK if on else Color.WHITE, 0 if on else 6)
+			bg = P.ROSE_SOFT
+			bd = P.ROSE
+		elif i == 3 and not on:
+			bg = P.MINT_SOFT
+			bd = P.MINT
+		P.draw_pill(self, r, bg, bd, 2)
+		P.draw_text_centered(self, P.font_ui(), r.get_center(), PLAYER_ROWS[i], 24, P.ROSE_DEEP if (i == 2 and not on) else P.INK)
 
 
 # ---- leave prompt
 
 func _draw_leave() -> void:
-	draw_style_box(UI.panel(Color("2a1b4a"), UI.RED, 34, 6, 0), Rect2(400, 250, 800, 380))
-	_text_c(UI.font_title(), "Leave the lobby?", Vector2(800, 345), 56, Color.WHITE, 10)
+	P.draw_card(self, Rect2(400, 250, 800, 380), P.PAPER, P.ROSE, 34, 3, 0.18)
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 336), "Leave the lobby?", 46, P.INK)
 	var n := players.size()
-	_text_c(UI.font(), ("Your %d players will be forgotten." % n) if n != 1 else "Your player will be forgotten.", Vector2(800, 410), 30, UI.GOLD_SOFT, 6)
+	P.draw_text_centered(self, P.font_body(), Vector2(800, 400), ("Your %d players will be forgotten." % n) if n != 1 else "Your player will be forgotten.", 24, P.INK_SOFT)
 	for i in 2:
 		var r := _lbtn(i)
 		var on := i == row
-		var bg := UI.GOLD if on else (Color("3fb98a") if i == 0 else Color("6a2340"))
-		draw_style_box(UI.panel(bg, UI.INK if on else UI.CREAM, 26, 5, 0), r)
-		_text_c(UI.font_title(), "Stay" if i == 0 else "Leave", r.get_center() + Vector2(0, 15), 42, UI.INK if on else Color.WHITE, 0 if on else 8)
+		var bg := P.BUTTER if on else (P.MINT_SOFT if i == 0 else P.ROSE_SOFT)
+		var bd := P.INK if on else (P.MINT_DEEP if i == 0 else P.ROSE_DEEP)
+		P.draw_pill(self, r, bg, bd, 2)
+		P.draw_text_centered(self, P.font_display(), r.get_center(), "Stay" if i == 0 else "Leave", 32, P.INK)
 
 
 # ---- the Start greeting
@@ -991,14 +1062,14 @@ func _draw_leave() -> void:
 func _draw_greet(t: float, fit: Transform2D) -> void:
 	var g: Dictionary = _greet[greet_i]
 	var c := int(g["cast"])
-	# spotlight
+	# sunlit pastel spotlight beam
 	var sp := Vector2(1170, 600)
 	for k in 5:
-		draw_colored_polygon(CAST._ell(sp + Vector2(0, 120), 260.0 - k * 30.0, 60.0 - k * 7.0, 32), Color(1, 0.95, 0.7, 0.05 + k * 0.02))
-	draw_colored_polygon(PackedVector2Array([Vector2(1050, 0), Vector2(1290, 0), Vector2(1430, 720), Vector2(910, 720)]), Color(1, 0.95, 0.7, 0.06))
+		draw_colored_polygon(CAST._ell(sp + Vector2(0, 120), 260.0 - k * 30.0, 60.0 - k * 7.0, 32), Color(P.BUTTER.r, P.BUTTER.g, P.BUTTER.b, 0.12 + k * 0.04))
+	draw_colored_polygon(PackedVector2Array([Vector2(1050, 0), Vector2(1290, 0), Vector2(1430, 720), Vector2(910, 720)]), Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.18))
 	HOST.draw_host(self, fit * Transform2D(0.0, Vector2(1.2, 1.2), 0.0, Vector2(330, 600)), t, not _talk_done(), int(g["mood"]))
 	draw_set_transform_matrix(fit)
-	_bubble(Rect2(560, 40, 1000, 290), Vector2(470, 380), 42, true)
+	_bubble(Rect2(560, 40, 1000, 290), Vector2(470, 380), 34, true)
 	if c >= 0:
 		var m := _mood(c)
 		CAST.draw(self, c, fit * Transform2D(0.0, Vector2(2.0, 2.0), 0.0, Vector2(1170, 600)), t, int(m[0]), float(m[1]))
@@ -1008,9 +1079,10 @@ func _draw_greet(t: float, fit: Transform2D) -> void:
 			if int(players[i]["cast_id"]) == c:
 				who = i
 		if who >= 0:
-			_text_c(UI.font_title(), str(players[who]["nick"]), Vector2(1170, 806), 76, UI.GOLD, 12)
+			var np := Rect2(1030, 760, 280, 66)
+			P.draw_pill(self, np, P.PAPER, P.BUTTER_DEEP, 2)
+			P.draw_text_centered(self, P.font_display(), np.get_center(), str(players[who]["nick"]), 46, P.INK)
 	else:
-		# everyone, in a row along the bottom
 		var n := players.size()
 		var gap := minf(150.0, 960.0 / maxf(1.0, n))
 		var s := clampf(gap / 150.0, 0.55, 0.9)
@@ -1021,21 +1093,9 @@ func _draw_greet(t: float, fit: Transform2D) -> void:
 			var pos := Vector2(x0 + i * gap, 640)
 			CAST.draw(self, id, fit * Transform2D(0.0, Vector2(s, s), 0.0, pos), t, int(m[0]), float(m[1]))
 			draw_set_transform_matrix(fit)
-			_text_c(UI.font_title(), str(players[i]["nick"]), pos + Vector2(0, 108 * s + 36), int(36 * maxf(s, 0.75)), Color.WHITE, 8)
-	# progress dots
+			P.draw_text_centered(self, P.font_display(), pos + Vector2(0, 108 * s + 24), str(players[i]["nick"]), int(30 * maxf(s, 0.78)), P.INK)
+	# pastel progress pearls
 	var total := _greet.size()
 	for i in total:
 		var on := i == greet_i
-		draw_circle(Vector2(800 - (total - 1) * 14.0 + i * 28.0, 868 - 40), 8 if on else 5, UI.GOLD if on else Color(1, 1, 1, 0.35))
-
-
-# ------------------------------------------------------------------ text helpers
-
-func _text_c(f: Font, s: String, p: Vector2, fs: int, col: Color, outline: int) -> void:
-	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	UI.draw_text(self, f, p - Vector2(w * 0.5, 0), s, fs, col, outline)
-
-
-func _text_r(f: Font, s: String, p: Vector2, fs: int, col: Color, outline: int) -> void:
-	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	UI.draw_text(self, f, p - Vector2(w, 0), s, fs, col, outline)
+		draw_circle(Vector2(800 - (total - 1) * 14.0 + i * 28.0, 824), 7 if on else 5, P.PEACH_DEEP if on else P.BORDER_SOFT)

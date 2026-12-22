@@ -1,25 +1,28 @@
 extends RefCounted
-## Trivia Survival Island — Category-Agnostic Question Bank Engine!
+## Trivia Survival Island — Category-Agnostic Question Bank & Local History Engine!
 ## Loads all flat JSON packs listed in res://assets/trivia/manifest.json,
 ## preserves full source provenance (open_trivia_db, the_trivia_api, ai_authored,
 ## jeopardy_clone, other_database), supports optional unsupervised cluster_id filtering,
-## shuffles 4-choice options cleanly, and persists seen IDs so game nights stay fresh.
+## shuffles 4-choice options cleanly, and persists local per-question history
+## (day seen, times seen, recorded answer, correctness, answered date) in user://.
 
 const MANIFEST_PATH := "res://assets/trivia/manifest.json"
 const TRIVIA_DIR := "res://assets/trivia/"
-const DEFAULT_SEEN_PATH := "user://tsi_seen_questions.json"
+const DEFAULT_HISTORY_PATH := "user://tsi_question_history.json"
+const LEGACY_SEEN_PATH := "user://tsi_seen_questions.json"
 
 static var _cached_manifest: Dictionary = {}
 static var _cached_questions: Array = []
 static var _loaded: bool = false
 
+var _history: Dictionary = {} # qid -> {first_seen, last_seen, times_seen, answered, last_answer, was_correct, answered_date, attempts}
 var _seen_ids: Dictionary = {}
-var _seen_path: String = DEFAULT_SEEN_PATH
+var _history_path: String = DEFAULT_HISTORY_PATH
 var _rng := RandomNumberGenerator.new()
 
 
-func _init(seen_path: String = DEFAULT_SEEN_PATH) -> void:
-	_seen_path = seen_path
+func _init(history_path: String = DEFAULT_HISTORY_PATH) -> void:
+	_history_path = history_path
 	_rng.randomize()
 	ensure_loaded()
 	load_seen()
@@ -63,6 +66,10 @@ static func ensure_loaded(force_reload: bool = false) -> void:
 	_loaded = true
 
 
+static func today_str() -> String:
+	return Time.get_date_string_from_system()
+
+
 static func total_count() -> int:
 	ensure_loaded()
 	return _cached_questions.size()
@@ -88,26 +95,67 @@ static func counts_by_source_type() -> Dictionary:
 
 
 func load_seen() -> void:
+	_history.clear()
 	_seen_ids.clear()
-	if _seen_path == "" or not FileAccess.file_exists(_seen_path):
+	if _history_path == "":
 		return
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(_seen_path))
-	if parsed is Array:
-		for id_v in (parsed as Array):
-			_seen_ids[str(id_v)] = true
+	if FileAccess.file_exists(_history_path):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(_history_path))
+		if parsed is Dictionary:
+			var d: Dictionary = parsed as Dictionary
+			for k in d.keys():
+				var qid := str(k)
+				var rec = d[k]
+				if rec is Dictionary:
+					_history[qid] = (rec as Dictionary).duplicate(true)
+					_seen_ids[qid] = true
+		elif parsed is Array:
+			# Legacy array of seen IDs
+			var today := today_str()
+			for id_v in (parsed as Array):
+				var qid := str(id_v)
+				_seen_ids[qid] = true
+				_history[qid] = {
+					"first_seen": today,
+					"last_seen": today,
+					"times_seen": 1,
+					"answered": false,
+					"last_answer": "",
+					"was_correct": false,
+					"answered_date": "",
+					"attempts": [],
+				}
+	elif _history_path == DEFAULT_HISTORY_PATH and FileAccess.file_exists(LEGACY_SEEN_PATH):
+		var parsed_l = JSON.parse_string(FileAccess.get_file_as_string(LEGACY_SEEN_PATH))
+		if parsed_l is Array:
+			var today := today_str()
+			for id_v in (parsed_l as Array):
+				var qid := str(id_v)
+				_seen_ids[qid] = true
+				_history[qid] = {
+					"first_seen": today,
+					"last_seen": today,
+					"times_seen": 1,
+					"answered": false,
+					"last_answer": "",
+					"was_correct": false,
+					"answered_date": "",
+					"attempts": [],
+				}
 
 
 func save_seen() -> void:
-	if _seen_path == "":
+	if _history_path == "":
 		return
-	var f := FileAccess.open(_seen_path, FileAccess.WRITE)
+	var f := FileAccess.open(_history_path, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify(_seen_ids.keys()))
+	f.store_string(JSON.stringify(_history, "\t"))
 	f.close()
 
 
 func reset_seen() -> void:
+	_history.clear()
 	_seen_ids.clear()
 	save_seen()
 
@@ -116,22 +164,123 @@ func seen_count() -> int:
 	return _seen_ids.size()
 
 
+func is_seen(qid: String) -> bool:
+	return _seen_ids.has(qid)
+
+
+func is_answered(qid: String) -> bool:
+	if not _history.has(qid):
+		return false
+	return bool((_history[qid] as Dictionary).get("answered", false))
+
+
+func get_history(qid: String) -> Dictionary:
+	if not _history.has(qid):
+		return {}
+	return _history[qid] as Dictionary
+
+
+func stats() -> Dictionary:
+	ensure_loaded()
+	var tot: int = _cached_questions.size()
+	var seen_n: int = 0
+	var ans_n: int = 0
+	var corr_n: int = 0
+	for q in _cached_questions:
+		var qid: String = str((q as Dictionary).get("id", ""))
+		if _history.has(qid):
+			seen_n += 1
+			var rec: Dictionary = _history[qid]
+			if bool(rec.get("answered", false)):
+				ans_n += 1
+				if bool(rec.get("was_correct", false)):
+					corr_n += 1
+	return {
+		"total": tot,
+		"seen": seen_n,
+		"answered": ans_n,
+		"unanswered": maxi(0, tot - ans_n),
+		"correct": corr_n,
+		"accuracy": (float(corr_n) / float(ans_n)) if ans_n > 0 else 0.0,
+	}
+
+
+## Record that a question was seen today (YYYY-MM-DD), preserving any existing answer record.
+func record_seen(qid: String, persist: bool = true) -> Dictionary:
+	if qid == "":
+		return {}
+	var today := today_str()
+	var rec: Dictionary
+	if _history.has(qid):
+		rec = _history[qid] as Dictionary
+		rec["last_seen"] = today
+		rec["times_seen"] = int(rec.get("times_seen", 0)) + 1
+		if str(rec.get("first_seen", "")) == "":
+			rec["first_seen"] = today
+	else:
+		rec = {
+			"first_seen": today,
+			"last_seen": today,
+			"times_seen": 1,
+			"answered": false,
+			"last_answer": "",
+			"was_correct": false,
+			"answered_date": "",
+			"attempts": [],
+		}
+	_history[qid] = rec
+	_seen_ids[qid] = true
+	if persist:
+		save_seen()
+	return rec
+
+
+## Record the player's answer locally along with today's date and correctness!
+func record_answer(qid: String, chosen_answer: String, correct_answer: String, persist: bool = true) -> Dictionary:
+	if qid == "":
+		return {}
+	var today := today_str()
+	var rec: Dictionary
+	if _history.has(qid):
+		rec = _history[qid] as Dictionary
+		rec["last_seen"] = today
+		if str(rec.get("first_seen", "")) == "":
+			rec["first_seen"] = today
+		if int(rec.get("times_seen", 0)) <= 0:
+			rec["times_seen"] = 1
+	else:
+		rec = {
+			"first_seen": today,
+			"last_seen": today,
+			"times_seen": 1,
+			"answered": false,
+			"last_answer": "",
+			"was_correct": false,
+			"answered_date": "",
+			"attempts": [],
+		}
+	var is_ok: bool = chosen_answer.strip_edges().to_lower() == correct_answer.strip_edges().to_lower()
+	rec["answered"] = true
+	rec["last_answer"] = chosen_answer
+	rec["was_correct"] = is_ok
+	rec["answered_date"] = today
+	var atts: Array = rec.get("attempts", [])
+	atts.append({"date": today, "answer": chosen_answer, "correct": is_ok})
+	if atts.size() > 12:
+		atts = atts.slice(atts.size() - 12, atts.size())
+	rec["attempts"] = atts
+	_history[qid] = rec
+	_seen_ids[qid] = true
+	if persist:
+		save_seen()
+	return rec
+
+
 func mark_seen(qid: String, persist: bool = true) -> void:
-	if qid != "":
-		_seen_ids[qid] = true
-		if persist:
-			save_seen()
+	record_seen(qid, persist)
 
 
 ## Draw `count` multiple-choice questions, avoiding seen IDs until the matching pool is exhausted.
-## Optional `filters` keys:
-##   - "source_types": Array[String] (e.g. ["open_trivia_db", "ai_authored"])
-##   - "min_difficulty": int (1..5)
-##   - "max_difficulty": int (1..5)
-##   - "cluster_id": String/int (once unsupervised clusters are imported)
-##   - "show_type": String (e.g. "Syndicated", "Masters", "Pop Culture")
-##   - "mark_as_seen": bool (default true)
-##   - "persist_seen": bool (default false; caller can call save_seen() at round end)
 func draw(count: int, filters: Dictionary = {}) -> Array:
 	ensure_loaded()
 	var matching: Array = _filter_pool(filters)
@@ -165,7 +314,7 @@ func draw(count: int, filters: Dictionary = {}) -> Array:
 		var prepared: Dictionary = prepare_question(raw)
 		out.append(prepared)
 		if do_mark:
-			_seen_ids[str(raw.get("id", ""))] = true
+			record_seen(str(raw.get("id", "")), false)
 
 	if do_mark and do_persist:
 		save_seen()
@@ -173,13 +322,23 @@ func draw(count: int, filters: Dictionary = {}) -> Array:
 
 
 ## Build a gameplay-ready question dictionary with shuffled `choices` and `correct_index`.
-func prepare_question(raw: Dictionary) -> Dictionary:
+## If `stable_seed != 0`, produces a deterministic choice order for that question (great for browser inspection).
+func prepare_question(raw: Dictionary, stable_seed: int = 0) -> Dictionary:
 	var ans: String = str(raw.get("answer", ""))
 	var dists: Array = raw.get("distractors", [])
 	var choices: Array = [ans]
 	for d in dists:
 		choices.append(str(d))
-	_shuffle_array(choices)
+	if stable_seed != 0:
+		var srng := RandomNumberGenerator.new()
+		srng.seed = stable_seed
+		for i in range(choices.size() - 1, 0, -1):
+			var j: int = srng.randi_range(0, i)
+			var tmp = choices[i]
+			choices[i] = choices[j]
+			choices[j] = tmp
+	else:
+		_shuffle_array(choices)
 	var correct_idx: int = choices.find(ans)
 	return {
 		"id": str(raw.get("id", "")),
@@ -205,6 +364,7 @@ func _filter_pool(filters: Dictionary) -> Array:
 	var max_d: int = int(filters.get("max_difficulty", 5))
 	var want_cluster: String = str(filters.get("cluster_id", ""))
 	var want_show: String = str(filters.get("show_type", ""))
+	var ans_filter: String = str(filters.get("answered_filter", "all")) # "all" | "answered" | "unanswered"
 
 	var out: Array = []
 	for q in _cached_questions:
@@ -217,6 +377,11 @@ func _filter_pool(filters: Dictionary) -> Array:
 		if want_cluster != "" and str(qd.get("cluster_id", "")) != want_cluster:
 			continue
 		if want_show != "" and str(qd.get("show_type", "")) != want_show:
+			continue
+		var qid: String = str(qd.get("id", ""))
+		if ans_filter == "answered" and not is_answered(qid):
+			continue
+		if ans_filter == "unanswered" and is_answered(qid):
 			continue
 		out.append(qd)
 	return out

@@ -2658,10 +2658,10 @@ const TITLE_GAME_INFO := {
 	},
 	"johnbox": {
 		"title": "JOHNBOX & TRIVIA SURVIVAL ISLAND",
-		"meta": "1–4 Players (Party)",
-		"desc": "Work in Progress of various jackbox type games",
-		"version": "v0.3",
-		"updated": "Dec 3, 2026",
+		"meta": "1–12 Players (Party & Trivia)",
+		"desc": "Pastel-styled Trivia Survival Island hub with a 1,400-question searchable Question Bank & local answer tracker, plus work-in-progress jackbox type games.",
+		"version": "v0.4",
+		"updated": "Dec 22, 2026",
 		"clips": ["res://assets/launcher_previews/johnbox_1.webp", "res://assets/launcher_previews/johnbox_2.webp"],
 	},
 	"bioslop": {

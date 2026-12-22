@@ -10,27 +10,27 @@ const IDLE := 0
 const HAPPY := 1
 const SCARED := 2
 
-const INK := Color(0.08, 0.05, 0.12)
+const INK := Color("3b2f47")
 const FEET := 60.0
 
-## id is the index. "col" tints the lobby tile; "fly" = floats (no feet on the ground).
+## id is the index. "col" tints the pastel lobby tile; "fly" = floats (no feet on the ground).
 const CAST := [
-	{"name": "Boo-Hoo", "blurb": "A ghost who is scared of everyone. Including you.", "col": "c9c3ff", "fly": true},
-	{"name": "Wick", "blurb": "Burns the midnight oil. And, slowly, himself.", "col": "ffcf6b", "fly": false},
-	{"name": "Gourdon", "blurb": "Smiles with his whole face. He is all face.", "col": "ff8a2b", "fly": false},
-	{"name": "Flapjack", "blurb": "Hangs around upside down. Mostly at breakfast.", "col": "9a7ce0", "fly": true},
-	{"name": "Rattles", "blurb": "Nine lives. Zero fur. Still purrs.", "col": "8f93b5", "fly": false},
-	{"name": "Wrappy", "blurb": "All wrapped up in his own little world.", "col": "e0cfa4", "fly": false},
-	{"name": "Gloop", "blurb": "Leaves a trail everywhere. Apologises for it.", "col": "6fdc6a", "fly": false},
-	{"name": "Purl", "blurb": "Eight legs. Knits eight scarves. Wears one.", "col": "ff7fb0", "fly": false},
-	{"name": "Hootsworth", "blurb": "Keeps asking who. Never finds out.", "col": "c99a62", "fly": false},
-	{"name": "Count Nibbles", "blurb": "Only drinks tomato juice. Mostly.", "col": "d0435a", "fly": false},
-	{"name": "Bubbles", "blurb": "Always brewing something. Usually soup.", "col": "55c98e", "fly": false},
-	{"name": "Morel", "blurb": "A fun guy to be with.", "col": "e2483c", "fly": false},
-	{"name": "Patches", "blurb": "Sewn together from leftover hugs.", "col": "6aa0e8", "fly": false},
-	{"name": "Caw-lin", "blurb": "Collects shiny things and terrible puns.", "col": "5e6a9e", "fly": false},
-	{"name": "Peepers", "blurb": "Sees everything. Says nothing. Blinks a lot.", "col": "3fc4c4", "fly": true},
-	{"name": "Drizzle", "blurb": "Brings the gloom. Also brings snacks.", "col": "a9b4c8", "fly": true},
+	{"name": "Boo-Hoo", "blurb": "A ghost who is scared of everyone. Including you.", "col": "dfd8fc", "fly": true},
+	{"name": "Wick", "blurb": "Burns the midnight oil. And, slowly, himself.", "col": "fce6a6", "fly": false},
+	{"name": "Gourdon", "blurb": "Smiles with his whole face. He is all face.", "col": "fbc59f", "fly": false},
+	{"name": "Flapjack", "blurb": "Hangs around upside down. Mostly at breakfast.", "col": "d5c4f4", "fly": true},
+	{"name": "Rattles", "blurb": "Nine lives. Zero fur. Still purrs.", "col": "cdd2e8", "fly": false},
+	{"name": "Wrappy", "blurb": "All wrapped up in his own little world.", "col": "f1e3c4", "fly": false},
+	{"name": "Gloop", "blurb": "Leaves a trail everywhere. Apologises for it.", "col": "b8ecc0", "fly": false},
+	{"name": "Purl", "blurb": "Eight legs. Knits eight scarves. Wears one.", "col": "fac3d7", "fly": false},
+	{"name": "Hootsworth", "blurb": "Keeps asking who. Never finds out.", "col": "ebd1b4", "fly": false},
+	{"name": "Count Nibbles", "blurb": "Only drinks tomato juice. Mostly.", "col": "f5b8c5", "fly": false},
+	{"name": "Bubbles", "blurb": "Always brewing something. Usually soup.", "col": "aee8d3", "fly": false},
+	{"name": "Morel", "blurb": "A fun guy to be with.", "col": "f7b7b2", "fly": false},
+	{"name": "Patches", "blurb": "Sewn together from leftover hugs.", "col": "b9dcf7", "fly": false},
+	{"name": "Caw-lin", "blurb": "Collects shiny things and terrible puns.", "col": "c3cce8", "fly": false},
+	{"name": "Peepers", "blurb": "Sees everything. Says nothing. Blinks a lot.", "col": "aee8ea", "fly": true},
+	{"name": "Drizzle", "blurb": "Brings the gloom. Also brings snacks.", "col": "d7e2f2", "fly": true},
 ]
 
 
@@ -78,7 +78,7 @@ static func draw(ci: CanvasItem, id: int, base: Transform2D, t: float, mood: int
 	ci.draw_set_transform_matrix(base)
 	var lift := clampf(-off.y / 60.0, 0.0, 0.6)
 	var sh := _ell(Vector2(0, FEET + 4), 46.0 * (1.0 - lift * 0.6), 9.0 * (1.0 - lift * 0.6), 20)
-	ci.draw_colored_polygon(sh, Color(0, 0, 0, 0.22))
+	ci.draw_colored_polygon(sh, Color(0.23, 0.18, 0.28, 0.14))
 	ci.draw_set_transform_matrix(base * Transform2D(rot, sc, 0.0, off + Vector2(0, FEET)) * Transform2D(0.0, Vector2.ONE, 0.0, Vector2(0, -FEET)))
 	match id:
 		0: _ghost(ci, t, mood, ph)

@@ -10,6 +10,7 @@ signal closed          # Back: return to the JohnBOX menu
 signal hints_changed   # the footer's button hints changed; read hints()
 
 const UI := preload("res://scripts/ui_kit.gd")
+const P := preload("res://scripts/tsi_pastel_theme.gd")
 const SR := 22050
 const BACK_RECT := Rect2(40, 752, 250, 74)
 
@@ -188,22 +189,18 @@ func _tick(_d: float) -> void:
 
 func _draw() -> void:
 	var t: float = Game.now()
-	draw_rect(Rect2(Vector2.ZERO, size), col.darkened(0.55))
-	var mid := size * Vector2(0.5, 0.5)
-	var far := size.length()
-	for i in 12:
-		var a := t * 0.05 + TAU * i / 12.0
-		draw_colored_polygon(PackedVector2Array([mid, mid + Vector2.from_angle(a) * far, mid + Vector2.from_angle(a + TAU / 24.0) * far]), col.darkened(0.45))
 	var fit := _fit()
+	P.draw_pastel_backdrop(self, size, fit, t, true)
 	draw_set_transform_matrix(fit)
-	# title banner
-	var f: Font = UI.font_title()
-	var w := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 60).x
-	draw_style_box(UI.panel(col, UI.INK, 30, 6, 0), Rect2(800 - w * 0.5 - 40, 22, w + 80, 92))
-	UI.draw_text(self, f, Vector2(800 - w * 0.5, 90), title, 60, Color.WHITE, 12)
+	# pastel stationery title banner
+	var f: Font = P.font_display()
+	var w := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
+	var ban_r := Rect2(800.0 - w * 0.5 - 48.0, 24.0, w + 96.0, 76.0)
+	P.draw_pill(self, ban_r, col.lerp(P.PAPER, 0.52), col.lerp(P.INK, 0.28), 2)
+	P.draw_text_centered(self, f, ban_r.get_center(), title, 48, P.INK)
 	_draw_page(t, fit)
 	draw_set_transform_matrix(fit)
-	button("back", BACK_RECT, "Back", Color("241046"))
+	button("back", BACK_RECT, "← Back", P.PAPER)
 
 
 ## Override: the page's own drawing (in 1600x900 coordinates).
@@ -211,25 +208,26 @@ func _draw_page(_t: float, _fit_xf: Transform2D) -> void:
 	pass
 
 
-## A chunky button that bounces when pressed and glows gold when selected.
-func button(id: String, r: Rect2, label: String, bg: Color, fs: int = 34) -> void:
+## A soft pastel button that gently pops when pressed and glows buttercream when selected.
+func button(id: String, r: Rect2, label: String, bg: Color, fs: int = 30) -> void:
 	var on := is_sel(id)
 	var k := maxf(0.0, 1.0 - since(id) / 0.35)
-	var sc := (1.05 if on else 1.0) - 0.08 * k * absf(sin(since(id) * 20.0))
+	var sc := (1.04 if on else 1.0) - 0.06 * k * absf(sin(since(id) * 20.0))
 	draw_set_transform_matrix(_fit() * Transform2D(0.0, Vector2(sc, sc), 0.0, r.get_center()))
 	var b := Rect2(-r.size * 0.5, r.size)
-	draw_style_box(UI.panel(UI.GOLD if on else bg, UI.INK if on else UI.CREAM, 24, 5, 0), b)
-	var f: Font = UI.font_title()
+	var pastel_bg: Color = P.BUTTER if on else bg.lerp(P.PAPER, 0.45)
+	P.draw_card(self, b, pastel_bg, P.INK if on else bg.lerp(P.INK, 0.25), 22, 3 if on else 2, 0.1)
+	var f: Font = P.font_ui()
 	while fs > 16 and f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > r.size.x - 24:
 		fs -= 2
-	text_c(f, label, Vector2(0, fs * 0.36), fs, UI.INK if on else Color.WHITE, 0 if on else 8)
+	P.draw_text_centered(self, f, Vector2.ZERO, label, fs, P.INK)
 	draw_set_transform_matrix(_fit())
 
 
-## Gold selection outline around a non-button item.
+## Pastel selection outline around a non-button item.
 func cursor(r: Rect2, t: float) -> void:
-	var g := 6.0 + sin(t * 6.0) * 2.0
-	draw_style_box(UI.panel(Color(0, 0, 0, 0), UI.GOLD, 26, 6, 0), r.grow(g))
+	var g := 6.0 + sin(t * 5.0) * 2.0
+	draw_style_box(UI.panel(Color(0, 0, 0, 0), P.PEACH_DEEP, 26, 4, 0), r.grow(g))
 
 
 func text_c(f: Font, s: String, p: Vector2, fs: int, c: Color, outline: int) -> void:
@@ -278,25 +276,25 @@ func bubble(r: Rect2, tail: Vector2, fs: int = 30) -> void:
 	var bx := clampf(tl.x, b.position.x + 40, b.end.x - 40)
 	var by := b.end.y - 4 if tl.y > 0 else b.position.y + 4
 	var tri := PackedVector2Array([Vector2(bx - 30, by), tl, Vector2(bx + 30, by)])
-	draw_colored_polygon(tri, Color.WHITE)
-	draw_polyline(tri, UI.INK, 5.0, true)
-	draw_style_box(UI.panel(Color.WHITE, UI.INK, 26, 5, 0), b)
-	draw_colored_polygon(PackedVector2Array([tri[0] + Vector2(4, -6 if tl.y > 0 else 6), tri[1] * 0.92 + Vector2(bx, by) * 0.08, tri[2] + Vector2(-4, -6 if tl.y > 0 else 6)]), Color.WHITE)
-	var lines := wrap_text(_say, UI.font(), fs, r.size.x - 44)
+	draw_colored_polygon(tri, P.PAPER)
+	draw_polyline(tri, P.LAVENDER_DEEP, 3.0, true)
+	P.draw_card(self, b, P.PAPER, P.LAVENDER, 24, 2, 0.12)
+	draw_colored_polygon(PackedVector2Array([tri[0] + Vector2(4, -5 if tl.y > 0 else 5), tri[1] * 0.92 + Vector2(bx, by) * 0.08, tri[2] + Vector2(-4, -5 if tl.y > 0 else 5)]), P.PAPER)
+	var lines := wrap_text(_say, P.font_body(), fs, r.size.x - 44)
 	var y := -lines.size() * fs * 1.25 * 0.5 + fs * 0.9
 	for ln in lines:
-		text_c(UI.font(), ln, Vector2(0, y), fs, UI.INK, 0)
+		P.draw_text_centered(self, P.font_body(), Vector2(0, y - fs * 0.3), ln, fs, P.INK)
 		y += fs * 1.25
 	draw_set_transform_matrix(_fit())
 
 
-## Cartoon eyes (shared look with johnbox.gd's pictures).
+## Soft pastel cartoon eyes.
 func eyes(c: Vector2, gap: float, r: float, look: Vector2 = Vector2.ZERO, shocked: bool = false) -> void:
 	for s: float in [-1.0, 1.0]:
 		var e := c + Vector2(gap * s, 0)
-		draw_circle(e, r + 3, UI.INK)
-		draw_circle(e, r, Color.WHITE)
-		draw_circle(e + look * r * 0.35, r * (0.3 if shocked else 0.55), UI.INK)
+		draw_circle(e, r + 2.5, P.INK)
+		draw_circle(e, r, P.PAPER)
+		draw_circle(e + look * r * 0.35, r * (0.3 if shocked else 0.52), P.INK)
 
 
 func ellipse(c: Vector2, rx: float, ry: float, n: int = 28) -> PackedVector2Array:
@@ -307,16 +305,16 @@ func ellipse(c: Vector2, rx: float, ry: float, n: int = 28) -> PackedVector2Arra
 	return pts
 
 
-func blob(pts: PackedVector2Array, fill: Color, w: float = 5.0) -> void:
+func blob(pts: PackedVector2Array, fill: Color, w: float = 4.5) -> void:
 	draw_colored_polygon(pts, fill)
 	var ring := pts.duplicate()
 	ring.append(pts[0])
-	draw_polyline(ring, UI.INK, w, true)
+	draw_polyline(ring, P.INK, w, true)
 
 
-func disc(c: Vector2, r: float, fill: Color, w: float = 5.0) -> void:
+func disc(c: Vector2, r: float, fill: Color, w: float = 4.5) -> void:
 	draw_circle(c, r, fill)
-	draw_arc(c, r, 0.0, TAU, 32, UI.INK, w, true)
+	draw_arc(c, r, 0.0, TAU, 32, P.INK, w, true)
 
 
 # ------------------------------------------------------------------ noises

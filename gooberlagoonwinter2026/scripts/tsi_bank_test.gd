@@ -99,9 +99,53 @@ func _run() -> void:
 			filter_ok = false
 	_check(filter_ok, "source_type + difficulty filtering works cleanly")
 
-	# Clean up temp seen file
+	# Test local per-question history: day seen (YYYY-MM-DD), answer recording, accuracy, answered/unanswered filtering & reload persistence!
+	var q_a: Dictionary = all_q[0]
+	var q_b: Dictionary = all_q[1]
+	var q_c: Dictionary = all_q[2]
+	var id_a: String = str(q_a["id"])
+	var id_b: String = str(q_b["id"])
+	var id_c: String = str(q_c["id"])
+	var today: String = BANK.today_str()
+	_check(today.length() == 10 and today[4] == "-" and today[7] == "-", "today_str() returns YYYY-MM-DD (%s)" % today)
+
+	var hist_tmp := "user://tsi_hist_test_tmp.json"
+	if FileAccess.file_exists(hist_tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(hist_tmp))
+	var hbank := BANK.new(hist_tmp)
+	hbank.record_seen(id_c, true)
+	hbank.record_answer(id_a, str(q_a["answer"]), str(q_a["answer"]), true)
+	var wrong_choice: String = str((q_b["distractors"] as Array)[0])
+	hbank.record_answer(id_b, wrong_choice, str(q_b["answer"]), true)
+
+	# Reload from disk into a fresh instance
+	var hbank2 := BANK.new(hist_tmp)
+	var rec_a: Dictionary = hbank2.get_history(id_a)
+	var rec_b: Dictionary = hbank2.get_history(id_b)
+	var rec_c: Dictionary = hbank2.get_history(id_c)
+	_check(hbank2.is_seen(id_c) and not hbank2.is_answered(id_c) and str(rec_c.get("first_seen", "")) == today, "record_seen persists day_seen without marking answered")
+	_check(hbank2.is_answered(id_a) and bool(rec_a.get("was_correct", false)) and str(rec_a.get("answered_date", "")) == today and str(rec_a.get("last_answer", "")) == str(q_a["answer"]), "record_answer persists correct answer + date")
+	_check(hbank2.is_answered(id_b) and not bool(rec_b.get("was_correct", true)) and str(rec_b.get("last_answer", "")) == wrong_choice, "record_answer persists incorrect answer cleanly")
+	var st: Dictionary = hbank2.stats()
+	_check(int(st["answered"]) == 2 and int(st["correct"]) == 1 and int(st["seen"]) == 3 and int(st["unanswered"]) == tot - 2, "stats() computes answered/unanswered/seen/correct accurately (%s)" % str(st))
+	var only_ans: Array = hbank2.draw(10, {"answered_filter": "answered", "mark_as_seen": false})
+	_check(only_ans.size() == 2, "answered_filter='answered' returns exactly the 2 answered questions (%d)" % only_ans.size())
+	var only_unans: Array = hbank2.draw(20, {"answered_filter": "unanswered", "mark_as_seen": false})
+	var leaked_ans := false
+	for item in only_unans:
+		var iid: String = str((item as Dictionary)["id"])
+		if iid == id_a or iid == id_b:
+			leaked_ans = true
+	_check(only_unans.size() == 20 and not leaked_ans, "answered_filter='unanswered' excludes answered questions cleanly")
+	var p1: Dictionary = hbank2.prepare_question(q_a, 98765)
+	var p2: Dictionary = hbank2.prepare_question(q_a, 98765)
+	_check(p1["choices"] == p2["choices"], "deterministic prepare_question keeps stable A-D choice order")
+
+	# Clean up temp files
 	if FileAccess.file_exists(seen_tmp):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(seen_tmp))
+	if FileAccess.file_exists(hist_tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(hist_tmp))
 
 	print("==== TSI BANK TEST DONE ==== pass %d fail %d" % [_pass, _fail])
 	get_tree().quit(0 if _fail == 0 else 1)
