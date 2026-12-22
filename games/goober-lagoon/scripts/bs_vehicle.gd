@@ -198,6 +198,12 @@ func board(p: Node) -> void:
 	occupants[s] = p
 	gun_aim[s] = Vector2(facing, 0)
 	state = "ride"
+	if s > 0 and main != null and not bool(main.get("brawl")):
+		# Co-Op Multi-Crew Gunner Boarding Boost!
+		hp = minf(max_hp, hp + max_hp * 0.12)
+		if main.get("fx") != null:
+			main.fx.spark(global_position + Vector3(0, box_size.y * 0.7, 0), Color("7dffea"))
+			main.fx.text(global_position + Vector3(0, box_size.y + 0.8, 0), "GUNNER IN!", Color("7dffea"), 0.95)
 	team = 0
 	_squash = 0.35
 	if s == 0 and p.get("slot") != null:

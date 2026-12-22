@@ -414,6 +414,24 @@ static func wind_force(stage: Dictionary, t: float, hazards_on: bool = true) -> 
 	return signf(cyc) * 145.0 * ((absf(cyc) - 0.62) / 0.38)
 
 
+static func stadium_mode(stage: Dictionary, t: float, hazards_on: bool = true) -> String:
+	if not hazards_on or str(stage.get("id", "")) != "stadium":
+		return "neutral"
+	var modes := ["neutral", "ice", "volcano", "sky"]
+	return str(modes[int(floorf(t / 16.0)) % modes.size()])
+
+
+static func great_slop_cannon_phase(stage: Dictionary, t: float, hazards_on: bool = true) -> Dictionary:
+	if not hazards_on or str(stage.get("id", "")) != "great_slop":
+		return {"state": "idle", "prog": 0.0}
+	var cyc := fmod(t, 11.0)
+	if cyc >= 7.5 and cyc < 9.0:
+		return {"state": "charge", "prog": (cyc - 7.5) / 1.5}
+	elif cyc >= 9.0 and cyc < 9.6:
+		return {"state": "fire", "prog": (cyc - 9.0) / 0.6}
+	return {"state": "idle", "prog": 0.0}
+
+
 static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t: float, jumbo_text: String = "") -> void:
 	var top: Color = stage["sky_top"]
 	var bot: Color = stage["sky_bot"]
@@ -732,11 +750,44 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 			if font != null:
 				c.draw_string(font, Vector2(sr.position.x, sr.position.y + 28.0), "MOS GOOBER CANTINA", HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 18, Color("ffba42"))
 		"starship":
-			# Star-Ship Great Slop blazing twin thrusters & nose plasma cannon!
+			# Star-Ship Great Slop blazing twin thrusters & nose plasma cannon (w/ telegraphed laser!)
 			c.draw_circle(Vector2(main_r.end.x + 18.0, main_r.get_center().y), 24.0 + sin(t * 24.0) * 5.0, Color(0.35, 0.86, 1.0, 0.65))
 			c.draw_circle(Vector2(main_r.end.x + 26.0, main_r.get_center().y), 13.0, Color.WHITE)
+			var muz := Vector2(main_r.position.x - 54.0, main_r.position.y + 29.0)
 			c.draw_rect(Rect2(main_r.position.x - 54.0, main_r.position.y + 18.0, 56.0, 22.0), Color("526484"), true)
-			c.draw_circle(Vector2(main_r.position.x - 54.0, main_r.position.y + 29.0), 10.0 + sin(t * 8.0) * 3.0, Color("6ceeff"))
+			var cph := great_slop_cannon_phase(stage, t, hazards_on)
+			var cst: String = str(cph["state"])
+			if cst == "charge":
+				var cpr: float = float(cph["prog"])
+				c.draw_line(muz, muz + Vector2(-560.0, 0.0), Color(1.0, 0.72, 0.18, 0.35 + cpr * 0.55), 3.0 + cpr * 6.0)
+				c.draw_circle(muz, 14.0 + cpr * 18.0, Color(1.0, 0.78, 0.24, 0.7))
+				c.draw_circle(muz, 8.0 + cpr * 8.0, Color.WHITE)
+			elif cst == "fire":
+				c.draw_line(muz, muz + Vector2(-620.0, 0.0), Color(0.35, 0.92, 1.0, 0.55), 44.0)
+				c.draw_line(muz, muz + Vector2(-620.0, 0.0), Color("7ceeff"), 24.0)
+				c.draw_line(muz, muz + Vector2(-620.0, 0.0), Color.WHITE, 11.0)
+				c.draw_circle(muz, 26.0, Color.WHITE)
+			else:
+				c.draw_circle(muz, 10.0 + sin(t * 8.0) * 3.0, Color("6ceeff"))
+		"stadium":
+			var smode := stadium_mode(stage, t, hazards_on)
+			if smode == "volcano":
+				# Glowing thermal magma vent in center of Slop Stadium!
+				c.draw_rect(Rect2(-115.0, main_r.position.y - 160.0, 230.0, 160.0), Color(1.0, 0.34, 0.10, 0.14), true)
+				for vi in 8:
+					var vp_p := fmod(t * 1.4 + float(vi) * 0.13, 1.0)
+					var vx := -95.0 + float(vi) * 27.0 + sin(t * 6.0 + float(vi)) * 8.0
+					c.draw_circle(Vector2(vx, main_r.position.y - vp_p * 175.0), 5.0 * (1.0 - vp_p * 0.5), Color(1.0, 0.65, 0.22, 1.0 - vp_p))
+			elif smode == "ice":
+				for si in 14:
+					var sx := -360.0 + float(si) * 55.0 + sin(t * 2.2 + float(si)) * 18.0
+					var sy := -220.0 + fmod(t * 95.0 + float(si * 43), 370.0)
+					c.draw_circle(Vector2(sx, sy), 3.6, Color(0.84, 0.96, 1.0, 0.72))
+			elif smode == "sky":
+				for wi in 10:
+					var wx := -320.0 + float(wi) * 72.0
+					var wy := main_r.position.y - fmod(t * 175.0 + float(wi * 51), 320.0)
+					c.draw_line(Vector2(wx, wy), Vector2(wx, wy - 38.0), Color(0.65, 0.94, 1.0, 0.36), 3.2)
 		"castle":
 			# Twin Castle Turrets with crimson fluttering banners!
 			var ty := main_r.position.y
@@ -773,7 +824,15 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 			"asteroid":
 				top_col = Color("c87686"); body_col = Color("5a4668"); under_col = Color("342842")
 			"stadium":
-				top_col = Color("4cd858"); body_col = Color("3a4a64"); under_col = Color("242e42")
+				var sm_t := stadium_mode(stage, t, hazards_on)
+				if sm_t == "ice":
+					top_col = Color("8cecff"); body_col = Color("3a5476"); under_col = Color("243652")
+				elif sm_t == "volcano":
+					top_col = Color("ff6228"); body_col = Color("522e2a"); under_col = Color("321a18")
+				elif sm_t == "sky":
+					top_col = Color("9effec"); body_col = Color("345a6e"); under_col = Color("203c4c")
+				else:
+					top_col = Color("4cd858"); body_col = Color("3a4a64"); under_col = Color("242e42")
 			"colosseum":
 				top_col = Color("e6c88a"); body_col = Color("7a5846"); under_col = Color("4c342a")
 			"shard":
@@ -805,6 +864,17 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 				var rw := r.size.x / 6.0
 				var rcol := Color.from_hsv(fmod(float(ri) / 6.0 + t * 0.45, 1.0), 0.92, 1.0)
 				c.draw_rect(Rect2(r.position.x + float(ri) * rw, r.position.y, rw + 1.0, 18.0), rcol, true)
+			if hazards_on:
+				# Glowing Turbo Boost Chevron Pads on outer edges of Rainbow Road!
+				for bpad in [[-230.0, 1.0], [230.0, -1.0]]:
+					var bx_p: float = float(bpad[0])
+					var bdir: float = float(bpad[1])
+					for ci in 3:
+						var cx_p := bx_p + (float(ci) - 1.0) * 18.0 * bdir + fmod(t * 40.0, 12.0) * bdir
+						var cy_p := r.position.y + 9.0
+						c.draw_polyline(PackedVector2Array([
+							Vector2(cx_p - 6.0 * bdir, cy_p - 5.5), Vector2(cx_p + 5.0 * bdir, cy_p), Vector2(cx_p - 6.0 * bdir, cy_p + 5.5),
+						]), Color.WHITE, 3.0)
 		c.draw_line(Vector2(r.position.x, r.position.y + 18.0), Vector2(r.end.x, r.position.y + 18.0), ink, 2.5)
 		var pulse := 0.65 + 0.35 * sin(t * 3.5)
 		c.draw_rect(Rect2(r.get_center().x - 46.0, r.position.y + 34.0, 92.0, 12.0), Color(acc.r, acc.g, acc.b, pulse), true)

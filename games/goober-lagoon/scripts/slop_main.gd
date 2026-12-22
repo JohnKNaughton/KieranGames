@@ -323,6 +323,7 @@ func _read_device(dev: int) -> Dictionary:
 
 	var out := {
 		"mx": float(cur["mx"]), "my": float(cur["my"]),
+		"cx": 0.0, "cy": 0.0, "c_atk": false,
 		"jump_h": bool(cur["jump"]), "jump_p": bool(cur["jump"]) and not bool(prev.get("jump", false)),
 		"atk_h": bool(cur["atk"]), "atk_p": bool(cur["atk"]) and not bool(prev.get("atk", false)),
 		"spc_p": bool(cur["spc"]) and not bool(prev.get("spc", false)),
@@ -337,10 +338,10 @@ func _read_device(dev: int) -> Dictionary:
 	var c_now := Vector2(float(cur["cx"]), float(cur["cy"])).length() > 0.55
 	var c_prev := Vector2(float(prev.get("cx", 0.0)), float(prev.get("cy", 0.0))).length() > 0.55
 	if c_now and not c_prev:
-		out["mx"] = clampf(float(cur["cx"]) * 1.25, -1.0, 1.0)
-		out["my"] = clampf(float(cur["cy"]) * 1.25, -1.0, 1.0)
-		out["atk_p"] = true
-		out["atk_h"] = false
+		# True Melee C-Stick: preserves Left-Stick air drift while firing instant Smash/Aerial!
+		out["cx"] = clampf(float(cur["cx"]) * 1.25, -1.0, 1.0)
+		out["cy"] = clampf(float(cur["cy"]) * 1.25, -1.0, 1.0)
+		out["c_atk"] = true
 	_prev_btns[dev] = cur
 	return out
 
@@ -849,6 +850,7 @@ func _step_battle(dt: float) -> void:
 	last_combo_n = int(ctx["last_combo"])
 	last_combo_dmg = float(ctx["last_combo_dmg"])
 	_step_projectiles(dt, ctx)
+	_step_stage_hazards(stage, ctx)
 	_step_items(dt, ctx)
 	_step_assists(dt, ctx)
 	if sudden_death:
@@ -1021,6 +1023,25 @@ func _step_boss(dt: float, ctx: Dictionary) -> void:
 				boss["state_t"] = 0.0
 				boss["atk_cd"] = 1.55
 	boss["pos"] = pos
+
+
+func _step_stage_hazards(stage: Dictionary, ctx: Dictionary) -> void:
+	if not hazards_on:
+		return
+	var cph := STAGES.great_slop_cannon_phase(stage, battle_t, hazards_on)
+	if str(cph["state"]) == "fire":
+		var main_r: Rect2 = stage["solids"][0]
+		var beam_y := main_r.position.y + 29.0
+		var beam_x := main_r.position.x - 54.0
+		if float(cph["prog"]) < 0.08:
+			audio.play_sfx("laser", -1.5, 0.65)
+			shake_mag = maxf(shake_mag, 12.0)
+		for f in fighters:
+			if f.state in ["ko", "dodge", "held"] or f.invuln > 0.0:
+				continue
+			if f.pos.x <= beam_x and f.pos.x >= beam_x - 620.0 and absf(f.pos.y - beam_y) <= 34.0:
+				f.apply_hit(null, 18.0, 260.0, 1.28, 36.0, -1.0, false, true, ctx, false, 1.0, true)
+				f.invuln = maxf(f.invuln, 0.45)
 
 
 func _training_dummy_input(f: RefCounted, dt: float, ctx: Dictionary) -> Dictionary:
@@ -1607,6 +1628,10 @@ func _step_results(_dt: float) -> void:
 
 
 func _jumbo_feed() -> String:
+	var stage := STAGES.get_stage(selected_stage)
+	var smode := STAGES.stadium_mode(stage, battle_t, hazards_on)
+	if smode != "neutral":
+		return "STAGE SHIFT: %s ARENA!" % smode.to_upper()
 	if last_ko_msg != "":
 		return last_ko_msg
 	if fighters.is_empty():

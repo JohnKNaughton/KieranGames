@@ -206,6 +206,18 @@ func part_broken(p: Node3D) -> void:
 		return    # the killing shot broke a part: don't heal/stagger, let it die
 	var c := p.global_position + Vector3(p.box.get_center().x, p.box.get_center().y, 0)
 	_boom(c, 2.2, "m")
+	if main != null and not bool(main.get("brawl")):
+		if main.has_method("hitstop"):
+			main.hitstop(0.06)
+		_shake(0.45)
+		for pl in (main.players as Array):
+			if is_instance_valid(pl) and pl.alive:
+				main.add_score(int(pl.slot), 500, null)
+		if main.get("fx") != null:
+			main.fx.confetti(c, 18)
+			main.fx.text(c + Vector3(0, 1.5, 0), "ARMOR BREAK! +500", Color("ffd23f"), 1.2)
+		if main.has_method("spawn_pickup"):
+			main.spawn_pickup("gem", c)
 	_on_part_broken(p)
 
 

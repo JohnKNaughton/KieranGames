@@ -880,6 +880,18 @@ static func draw_projectile(c: CanvasItem, p: Dictionary) -> void:
 			c.draw_line(pos, p1, Color(col.r, col.g, col.b, 0.42), r * 2.6)
 			c.draw_line(pos, p1, col.lightened(0.25), r * 1.4)
 			c.draw_line(pos, p1, Color.WHITE, r * 0.65)
+		"thrown_bat":
+			var spin_b := float(p.get("life", 0.0)) * 22.0
+			var db := Vector2(cos(spin_b), sin(spin_b))
+			c.draw_line(pos - db * 20.0, pos + db * 22.0, Color("121520"), 11.0)
+			c.draw_line(pos - db * 19.0, pos + db * 21.0, Color("ffe066"), 7.0)
+			c.draw_circle(pos + db * 21.0, 5.5, Color.WHITE)
+		"thrown_sword":
+			var spin_s := float(p.get("life", 0.0)) * 24.0
+			var ds := Vector2(cos(spin_s), sin(spin_s))
+			c.draw_line(pos - ds * 24.0, pos + ds * 24.0, Color(0.35, 0.94, 1.0, 0.45), 14.0)
+			c.draw_line(pos - ds * 22.0, pos + ds * 22.0, Color("7ceeff"), 7.0)
+			c.draw_line(pos - ds * 22.0, pos + ds * 22.0, Color.WHITE, 3.0)
 		_:
 			c.draw_circle(pos, r + 3.5, Color(col.r, col.g, col.b, 0.38))
 			c.draw_circle(pos, r, col)

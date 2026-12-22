@@ -277,6 +277,33 @@ func _physics_process(delta: float) -> void:
 		var best: Array = []
 		var sweep := Rect2(a2, b2 - a2).abs().grow(float(d["r"]))
 		var bteam: int = d["team"]
+		# GOO GRENADE AIRBURST!! Shooting a friendly mid-air Goo Grenade triggers a boosted sky shockwave!
+		if bteam == 0 and kind != "goo" and not bool(d.get("child", false)) and main != null:
+			var airburst_hit := false
+			for gb in b:
+				if gb == d or String(gb["kind"]) != "goo" or int(gb["team"]) != 0 or float(gb["life"]) <= 0.0 or float(gb["age"]) < 0.08:
+					continue
+				var gp: Vector3 = gb["p"]
+				var gr := Rect2(gp.x - 0.78, gp.y - 0.78, 1.56, 1.56)
+				if seg_rect(a2, b2, gr, float(d["r"])) >= 0.0:
+					var ab_boom := float(gb["boom"])
+					var ab_dmg := float(gb["dmg"])
+					gb["boom"] = 0.0
+					gb["life"] = -1.0
+					var sh_ab = d["shooter"] if is_instance_valid(d["shooter"]) else null
+					main.explode(gp, ab_boom * 1.45, ab_dmg * 1.35, 0, "m", sh_ab)
+					if sh_ab != null and sh_ab.get("slot") != null:
+						main.add_score(int(sh_ab.get("slot")), 200, gp + Vector3(0, 0.8, 0))
+					if main.fx != null:
+						main.fx.goo(gp, 20, Color("a6ff4f"))
+						main.fx.confetti(gp, 14)
+						main.fx.text(gp + Vector3(0, 1.2, 0), "AIRBURST! +200", Color("b8ff55"), 1.15)
+					main.hitstop(0.05)
+					airburst_hit = true
+					break
+			if airburst_hit:
+				dead = true
+				continue
 		for tg in _targets:
 			if not sweep.intersects(tg[1]):
 				continue
