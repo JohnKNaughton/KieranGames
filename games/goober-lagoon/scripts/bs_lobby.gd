@@ -420,6 +420,84 @@ func _input_tick() -> void:
 			_say("ui_move")
 
 
+func _input(event: InputEvent) -> void:
+	if not visible or not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if not mb.pressed:
+		return
+	var mp := mb.position
+	var vs := size
+	if mb.button_index == MOUSE_BUTTON_RIGHT:
+		if help_open:
+			help_open = false
+			_say("ui_back")
+			get_viewport().set_input_as_handled()
+		elif joined().is_empty():
+			_say("ui_back")
+			back.emit()
+			get_viewport().set_input_as_handled()
+		return
+	if mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if help_open:
+		help_open = false
+		_say("ui_back")
+		get_viewport().set_input_as_handled()
+		return
+	# Click HOW TO PLAY footer
+	if start_t < 0.0 and mp.y >= vs.y - 108.0 and mp.y <= vs.y - 46.0:
+		help_open = true
+		_say("ui_ok")
+		get_viewport().set_input_as_handled()
+		return
+	# Click EASY / ARCADE difficulty box
+	var dr := Rect2(vs.x * 0.5 - 450.0, 720.0, 900.0, 112.0)
+	if dr.has_point(mp):
+		difficulty = "arcade" if difficulty == "easy" else "easy"
+		_say("ui_move")
+		get_viewport().set_input_as_handled()
+		return
+	# Click any of the 4 hero cards
+	for i in 4:
+		var r := card_rect(i)
+		if not r.has_point(mp):
+			continue
+		var s = slots[i]
+		if s == null:
+			join(-1)
+			get_viewport().set_input_as_handled()
+			return
+		var br := Rect2(r.position.x + 24.0, r.end.y - 58.0, r.size.x - 48.0, 46.0)
+		if br.has_point(mp) or bool(s["ready"]):
+			s["ready"] = not bool(s["ready"])
+			if bool(s["ready"]):
+				_say("ui_ok")
+				_announce("hero_" + hero_id(i))
+				if _all_ready():
+					start_t = COUNTDOWN
+			else:
+				start_t = -1.0
+				_say("ui_back")
+			get_viewport().set_input_as_handled()
+			return
+		var row := str(s.get("row", "hero"))
+		if mp.x < r.position.x + r.size.x * 0.35 or mp.x > r.position.x + r.size.x * 0.65:
+			var dir := -1 if mp.x < r.get_center().x else 1
+			if row == "hero" or _hats_s == null:
+				s["hero_i"] = (int(s["hero_i"]) + dir + roster.size()) % roster.size()
+			else:
+				_hats_s.cycle(i, row, dir)
+			_build_model(i)
+			_say("hat_pop" if row == "hat" and _hats_s != null else ("skin_swap" if row == "skin" and _hats_s != null else "ui_move"))
+		elif _hats_s != null:
+			var ri := (PICK_ROWS.find(row) + 1) % PICK_ROWS.size()
+			s["row"] = PICK_ROWS[ri]
+			_say("ui_move")
+		get_viewport().set_input_as_handled()
+		return
+
+
 func _finish() -> void:
 	var p := party()
 	if p.is_empty():

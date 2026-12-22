@@ -140,6 +140,8 @@ var streak_t := 0.0
 var rescues := 0
 var jumps := 0
 var base_max_hp := 5       # max_hp before the "max_hp" mod
+var bonus_max_hp := 0      # per-hero bonus HP (e.g. Slop Titan mode)
+var bonus_scale := 1.0     # per-hero visual scale multiplier (e.g. Slop Titan mode)
 var _scale_now := 1.0
 var _head_now := 1.0
 var _head_model: Node = null
@@ -234,14 +236,14 @@ func _bomb_max() -> int:
 
 ## live mods: max_hp changes heal/trim, hero_scale resizes the model
 func _sync_mods() -> void:
-	var want := maxi(1, base_max_hp + int(_mod("max_hp", 0)))
+	var want := maxi(1, base_max_hp + int(_mod("max_hp", 0)) + bonus_max_hp)
 	if want != max_hp:
 		var dlt := want - max_hp
 		max_hp = want
 		hp = clampi(hp + maxi(dlt, 0), 1 if alive else 0, max_hp)
 	if model == null:
 		return
-	var sc := float(_mod("hero_scale", 1.0))
+	var sc := float(_mod("hero_scale", 1.0)) * bonus_scale
 	if sc != _scale_now:
 		_scale_now = sc
 		model.scale = Vector3.ONE * sc
@@ -1320,19 +1322,25 @@ func on_kill_streak(at: Vector3) -> void:
 	streak_t = 3.6
 	if main == null or main.brawl:
 		return
-	if streak in [3, 5, 8, 12, 20]:
+	if streak in [3, 5, 8, 12, 15, 20]:
 		main.add_score(slot, streak * 50, at + Vector3(0, 1.1, 0))
 		if main.fx != null:
 			var label := "%dx STREAK!" % streak
-			if streak >= 12:
+			var col := Color("ffd23f")
+			if streak >= 15:
+				label = "%dx GODLIKE!!" % streak
+				col = Color("ff66ff")
+			elif streak >= 12:
 				label = "%dx UNSTOPPABLE!" % streak
 			elif streak >= 8:
 				label = "%dx SLOP LEGEND!" % streak
 			elif streak >= 5:
 				label = "%dx ON FIRE!" % streak
-			main.fx.text(at + Vector3(0, 1.8, 0), label, Color("ffd23f"), 1.05)
+			main.fx.text(at + Vector3(0, 1.8, 0), label, col, 1.2 if streak >= 15 else 1.05)
 			if streak >= 5:
-				main.fx.confetti(at + Vector3(0, 1.0, 0), 14)
+				main.fx.confetti(at + Vector3(0, 1.0, 0), 22 if streak >= 15 else 14)
+			if streak >= 15:
+				main.fx.spark(at + Vector3(0, 1.2, 0), Color("ffd23f"))
 
 
 func _shoot() -> void:

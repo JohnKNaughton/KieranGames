@@ -30,6 +30,7 @@ func _ready() -> void:
 	_bgm_tracks["tropical"] = _build_bgm_tropical()
 	_bgm_tracks["fountain"] = _build_bgm_fountain()
 	_bgm_tracks["epic"] = _build_bgm_epic()
+	_bgm_tracks["rainbow"] = _build_bgm_rainbow()
 
 
 func _safe_bus(prefer: String) -> String:
@@ -87,6 +88,8 @@ func _build_sfx_bank() -> void:
 	_sfx_bank["charge"] = _synth_tone(0.18, 440.0, 980.0, 0.42, "tri")
 	_sfx_bank["taunt"] = _synth_chord([587.33, 880.0, 1174.66], 0.22, 0.46)
 	_sfx_bank["hammer"] = _synth_hit(0.22, 195.0, 52.0, 0.92)
+	_sfx_bank["boss_roar"] = _synth_hit(0.48, 120.0, 32.0, 0.96)
+	_sfx_bank["boss_defeat"] = _synth_chord([261.63, 329.63, 392.0, 523.25, 659.25, 1046.5], 0.78, 0.85)
 	_sfx_bank["shine"] = _synth_tone(0.11, 1320.0, 1760.0, 0.55, "tri")
 	_sfx_bank["laser"] = _synth_tone(0.10, 1180.0, 310.0, 0.45, "saw")
 	_sfx_bank["jump"] = _synth_tone(0.11, 240.0, 560.0, 0.36, "tri")
@@ -425,3 +428,18 @@ static func _build_bgm_epic() -> AudioStreamWAV:
 		34, 34, 41, 34, 36, 36, 43, 36, 38, 38, 45, 38, 34, 34, 33, 33,
 		34, 34, 36, 36, 38, 38, 41, 41, 34, 34, 33, 33, 38, 38, 45, 38,
 	], 0.22, 6060)
+
+
+static func _build_bgm_rainbow() -> AudioStreamWAV:
+	# Rainbow Road-Slop 158 BPM bright neon arcade synthwave!
+	return _build_seq(158.0, [
+		72, 76, 79, 84, 83, 79, 76, 79, 74, 77, 81, 86, 84, 81, 79, 76,
+		72, 76, 79, 88, 86, 84, 81, 79, 77, 81, 84, 86, 84, 83, 79, 0,
+		84, 0, 83, 84, 86, 0, 84, 81, 79, 0, 76, 79, 81, 79, 76, 74,
+		72, 74, 76, 79, 81, 84, 86, 88, 91, 0, 88, 86, 84, 0, 79, 0,
+	], [
+		48, 55, 48, 55, 52, 59, 52, 59, 50, 57, 50, 57, 55, 62, 55, 62,
+		48, 55, 48, 55, 53, 60, 53, 60, 50, 57, 55, 62, 48, 55, 48, 55,
+		53, 60, 53, 60, 50, 57, 50, 57, 48, 55, 48, 55, 55, 62, 55, 62,
+		53, 60, 55, 62, 57, 64, 55, 62, 53, 60, 55, 62, 48, 55, 48, 55,
+	], 0.32, 7070)

@@ -2667,8 +2667,8 @@ const TITLE_GAME_INFO := {
 	"bioslop": {
 		"title": "BIOSLOP & SUPER SLOP BROS",
 		"meta": "1–8 Players (Co-op & Melee)",
-		"desc": "Includes BIOSLOP (4-player Metal Slug type coop side scrolling adventure) AND Super Slop Bros (8-player competitive Melee platform fighter with 216 wacky crossover characters, 8 stages, Free-For-All & Teams!).",
-		"version": "v2.0",
+		"desc": "Includes BIOSLOP (4-player Metal Slug type coop side scrolling adventure, 10 Pillow Brawl arenas & 6 party modes) AND Super Slop Bros (8-player competitive Melee platform fighter with 240 wacky crossover characters, 16 stages, Stock/Time/Stamina & Co-Op Boss Raid!).",
+		"version": "v2.5",
 		"updated": "Dec 21, 2026",
 		"clips": ["res://assets/launcher_previews/bioslop_1.webp", "res://assets/launcher_previews/bioslop_2.webp"],
 	},

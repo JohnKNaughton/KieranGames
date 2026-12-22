@@ -128,6 +128,7 @@ func collect(p: Node) -> void:
 	if main.fx != null:
 		var lk: Array = LOOK.get(kind, ["?", Color.WHITE])
 		main.fx.text(at + Vector3(0, 0.6, 0), String(W.get_w(kind)["name"]) if W.is_weapon(kind) else String(lk[0]), lk[1], 0.9)
-		main.fx.confetti(at, 10)
+		main.fx.spark(at, lk[1])
+		main.fx.confetti(at, 12)
 	main.on_pickup(p, kind)
 	queue_free()

@@ -17,6 +17,8 @@ var alt_idx: int = 0
 # Live match & award stats
 var stocks: int = 3
 var percent: float = 0.0
+var hp: float = 150.0
+var max_hp: float = 150.0
 var kos: int = 0
 var falls: int = 0
 var dmg_dealt: float = 0.0
@@ -123,7 +125,7 @@ var ai_want_shield: float = 0.0
 var ai_prev_jump: bool = false
 
 
-func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: int, p_is_cpu: bool, p_cpu_lvl: int, p_team: int, p_alt: int = 0) -> void:
+func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: int, p_is_cpu: bool, p_cpu_lvl: int, p_team: int, p_alt: int = 0, p_stamina: float = 150.0) -> void:
 	slot = p_slot
 	data = fighter_data
 	is_cpu = p_is_cpu
@@ -132,6 +134,8 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 	alt_idx = posmod(p_alt, 4)
 	stocks = p_stocks
 	percent = 0.0
+	max_hp = maxf(50.0, p_stamina)
+	hp = max_hp
 	kos = 0
 	falls = 0
 	dmg_dealt = 0.0
@@ -181,6 +185,7 @@ func respawn(spawn_pos: Vector2) -> void:
 	vel = Vector2.ZERO
 	facing = 1.0 if spawn_pos.x <= 0.0 else -1.0
 	percent = 0.0
+	hp = max_hp
 	jumps_left = max_jumps
 	on_ground = false
 	on_soft_plat = false
@@ -742,7 +747,8 @@ func _check_blast_zones(stage: Dictionary, ctx: Dictionary) -> void:
 		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 18.0)
 
 	falls += 1
-	stocks = maxi(0, stocks - 1)
+	if str(ctx.get("rule_mode", "stock")) != "time":
+		stocks = maxi(0, stocks - 1)
 	if last_hit_by >= 0 and last_hit_by != slot:
 		for other in ctx["fighters"]:
 			if other.slot == last_hit_by:
@@ -1093,7 +1099,28 @@ func _step_attack(dt: float, mx: float, my: float, jump_p: bool, spc_p: bool, ct
 
 func _check_melee_hits(ctx: Dictionary) -> void:
 	var hb_pos := pos + hitbox_off
+	var rule_mode: String = str(ctx.get("rule_mode", "stock"))
 	var team_mode: bool = bool(ctx.get("team_mode", false))
+	# Hit Master Slop Hand in Boss Raid mode!
+	if ctx.has("boss"):
+		var boss_d: Dictionary = ctx["boss"]
+		if bool(boss_d.get("alive", false)) and not move_hit_ids.has(-99):
+			var bpos: Vector2 = boss_d["pos"]
+			if hb_pos.distance_to(bpos) <= hitbox_rad + 76.0:
+				move_hit_ids.append(-99)
+				var bdmg := move_dmg * (1.25 if arch == "swordie" else 1.0)
+				boss_d["hp"] = maxf(0.0, float(boss_d["hp"]) - bdmg)
+				boss_d["hit_flash"] = 0.14
+				dmg_dealt += bdmg
+				hitstop_t = maxf(hitstop_t, 0.055)
+				_sfx(ctx, "hit_heavy" if bdmg >= 12.0 else "hit_med", -3.0, randf_range(0.92, 1.08))
+				_vfx(ctx, "hit", bpos.lerp(hb_pos, 0.42), 0.28, Color("ffe855"), 38.0)
+				ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 8.5)
+				if float(boss_d["hp"]) <= 0.0:
+					kos += 1
+					ctx["last_ko_msg"] = "%s DEFEATED MASTER SLOP HAND!" % str(data["name"]).to_upper()
+	if rule_mode == "boss":
+		return
 	for other in ctx["fighters"]:
 		if other == self or other.state in ["ko", "dodge", "held"] or other.invuln > 0.0:
 			continue
@@ -1179,8 +1206,30 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 		if meteor:
 			attacker.spikes_landed += 1
 
+	var rule_mode: String = str(ctx.get("rule_mode", "stock"))
+	if rule_mode == "stamina":
+		hp = maxf(0.0, hp - dmg)
+		if hp <= 0.0:
+			falls += 1
+			stocks = maxi(0, stocks - 1)
+			if attacker != null and attacker != self:
+				attacker.kos += 1
+				ctx["last_ko_msg"] = "%s KO'd %s!" % [str(attacker.data["name"]).to_upper(), str(data["name"]).to_upper()]
+			ctx["kill_flash"] = 0.24
+			ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 22.0)
+			_vfx(ctx, "killspark", pos, 0.46, Color("ff2430"), 95.0)
+			_vfx(ctx, "text", pos + Vector2(-50.0, -40.0), 0.9, Color("ff4448"), 20.0, Vector2.UP, "STAMINA KO!")
+			_sfx(ctx, "ko", -1.5, 1.05)
+			state = "ko"
+			hitbox_active = false
+			grab_victim = null
+			grab_holder = null
+			ko_timer = 1.15
+			return
+
 	var rage_k := 1.0 + clampf((attacker.percent - 100.0) / 50.0, 0.0, 1.0) * 0.12 if (attacker != null and attacker.percent >= 100.0) else 1.0
-	var kb_raw := (((percent + dmg) * (dmg + 4.0) / 14.5) + 1.4) * (200.0 / (weight + 100.0)) * kbg * rage_k + bkb
+	var kb_pct := 28.0 if rule_mode == "stamina" else percent
+	var kb_raw := (((kb_pct + dmg) * (dmg + 4.0) / 14.5) + 1.4) * (200.0 / (weight + 100.0)) * kbg * rage_k + bkb
 	var kb_speed := clampf(kb_raw * 1.38, 120.0, 1520.0)
 	if ctx.has("last_launch"):
 		ctx["last_launch"] = kb_speed
@@ -1325,6 +1374,27 @@ func compute_ai_input(dt: float, ctx: Dictionary) -> Dictionary:
 		out["jump_p"] = randf() < 0.5
 		out["atk_p"] = not bool(out["jump_p"])
 		return out
+
+	# Co-op Boss Raid AI: team up to take down Master Slop Hand!
+	if str(ctx.get("rule_mode", "stock")) == "boss" and ctx.has("boss"):
+		var boss_d: Dictionary = ctx["boss"]
+		if bool(boss_d.get("alive", false)):
+			var bpos: Vector2 = boss_d["pos"]
+			var bdiff: Vector2 = bpos - pos
+			if absf(bdiff.x) > 58.0:
+				out["mx"] = signf(bdiff.x)
+			if bdiff.y < -48.0 and absf(bdiff.x) < 190.0 and randf() < 0.16 * aggro + 0.05:
+				out["jump_p"] = true
+				out["jump_h"] = true
+			if absf(bdiff.x) < 115.0 and absf(bdiff.y) < 115.0 and randf() < aggro * 0.35 + 0.08:
+				out["mx"] = signf(bdiff.x) * 0.5
+				if bdiff.y < -30.0:
+					out["my"] = -0.85
+				out["atk_p"] = true
+			elif absf(bdiff.x) < 380.0 and special_cd <= 0.0 and randf() < aggro * 0.09:
+				out["mx"] = signf(bdiff.x) * 0.8
+				out["spc_p"] = true
+			return out
 
 	var target: RefCounted = null
 	var best_d := 99999.0

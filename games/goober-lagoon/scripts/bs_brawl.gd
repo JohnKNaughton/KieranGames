@@ -38,13 +38,14 @@ const HILL_EVERY := 20.0
 const CRATE_ITEMS := ["heavy", "flame", "laser", "rocket", "spread", "goo", "heart"]
 const RIDES := ["slop_camel", "hop_mech", "slop_camel", "hop_mech", "slop_camel"]
 const AWARDS_PATH := "res://scripts/bs_awards.gd"
-const MODE_IDS := ["brawl", "potato", "hill", "crown", "coins"]
+const MODE_IDS := ["brawl", "potato", "hill", "crown", "coins", "titan"]
 const MODES := {
 	"brawl": {"name": "PILLOW BRAWL", "win": 10, "word": "BONKS", "dmg": 1.0, "tip": "Bonk your buddies!"},
 	"potato": {"name": "HOT POTATO", "win": 5, "word": "POINTS", "dmg": 0.0, "tip": "Touch someone to pass the goo bomb!"},
 	"hill": {"name": "KING OF THE SLOP HILL", "win": 15, "word": "POINTS", "dmg": 1.0, "tip": "Stand alone in the glowing zone!"},
 	"crown": {"name": "GOLDEN SLOP CROWN", "win": 15, "word": "POINTS", "dmg": 1.0, "tip": "Grab the crown & keep it on your head to score!"},
 	"coins": {"name": "GOLDEN COIN RUSH", "win": 25, "word": "COINS", "dmg": 1.0, "tip": "Grab coins & rubies — bonk rivals to spill their stash!"},
+	"titan": {"name": "SLOP TITAN", "win": 10, "word": "POINTS", "dmg": 1.0, "tip": "Team up to topple the giant 6-heart Titan (+2)! Titan gets +1 per bonk!"},
 }
 const HOT_RING := """
 shader_type spatial;
@@ -104,6 +105,7 @@ var holder: Node = null        # HOT POTATO: who has the bomb
 var fuse := 0.0
 var pops := 0
 var crown_holder: Node = null  # GOLDEN SLOP CROWN: who wears the crown
+var titan_holder: Node = null  # SLOP TITAN: the giant 6-heart boss player!
 
 var _t := 0.0                  # round clock (s, counts while not paused)
 var _intro := 0.0
@@ -135,6 +137,7 @@ var _crown_dropper: Node = null
 var _crown_acc := {}
 var _coins: Array = []          # GOLDEN COIN RUSH: [{n: Node3D, p: Vector3, v: Vector3, val: int, life: float}]
 var _coin_t := 0.6
+var _titan_ring: MeshInstance3D = null
 var timer_a := 1.0             # the round timer's fade (down while a hero is behind it)
 var _base_y := {}              # KING OF THE SLOP HILL bots: slot -> the y they last stood on
 var _flee := {}                # HOT POTATO bots: slot -> [goal Vector2, re-pick at _t]
@@ -297,6 +300,7 @@ func _reset_round() -> void:
 	_crown_acc = {}
 	_clear_coins()
 	_coin_t = 0.5
+	_clear_titan()
 	_mode_props()
 	if ResourceLoader.exists(AWARDS_PATH):
 		load(AWARDS_PATH).begin(main, party)   # AWARDS' stat tracker for this round
@@ -377,6 +381,8 @@ func _physics_process(dt: float) -> void:
 			_crown_step(dt)
 		"coins":
 			_coins_step(dt)
+		"titan":
+			_titan_step(dt)
 	for p in main.players:
 		p.score = int(bonks.get(int(p.slot), 0))
 	_crate_step(dt)
@@ -640,6 +646,7 @@ func _shutdown() -> void:
 		return
 	_close_podium()
 	_clear_drops()
+	_clear_titan()
 	if main != null and is_instance_valid(main):
 		for p in main.players:
 			var bt = p.get_node_or_null("Bot") if is_instance_valid(p) else null
@@ -704,10 +711,25 @@ func _on_hook(nm: String, d: Dictionary) -> void:
 				if mode == "brawl":
 					bonks[asl] = int(bonks.get(asl, 0)) + 1
 					att2.score = int(bonks[asl])
-				if main.fx != null:
+				elif mode == "titan":
+					if p == titan_holder:
+						bonks[asl] = int(bonks.get(asl, 0)) + 2
+						att2.score = int(bonks[asl])
+						if main.fx != null:
+							main.fx.text((att2 as Node3D).global_position + Vector3(0, 3.0, 0), "TITAN SLAIN! +2", Color("ffd23f"), 1.35)
+							main.fx.confetti((att2 as Node3D).global_position + Vector3(0, 1.4, 0), 18)
+						_set_titan(att2)
+					elif att2 == titan_holder:
+						bonks[asl] = int(bonks.get(asl, 0)) + 1
+						att2.score = int(bonks[asl])
+						if main.fx != null:
+							main.fx.text((att2 as Node3D).global_position + Vector3(0, 3.4, 0), "TITAN SMASH! +1", Color("ff4f6a"), 1.25)
+				if main.fx != null and mode != "titan":
 					main.fx.text((att2 as Node3D).global_position + Vector3(0, 2.6, 0), "BONK! +1" if mode == "brawl" else "BONK!", att2.color, 1.2)
 				main.play_sfx("bonk_point", (att2 as Node3D).global_position)
 				main.emit_hook("brawl_bonk", {"by": att2, "target": p})
+			elif mode == "titan" and p == titan_holder:
+				_clear_titan()
 			if p == holder:
 				_drop_bomb()
 			if p == crown_holder:
@@ -765,6 +787,9 @@ func _mode_props() -> void:
 	if _crown != null and is_instance_valid(_crown):
 		_crown.queue_free()
 	_crown = null
+	if _titan_ring != null and is_instance_valid(_titan_ring):
+		_titan_ring.queue_free()
+	_titan_ring = null
 	var ms = main.mission
 	if mode == "potato":
 		_bomb = Node3D.new()
@@ -912,6 +937,21 @@ func _mode_props() -> void:
 			_crown.add_child(gem)
 		_crown_pos = Vector3((ax0() + ax1()) * 0.5, 7.2, 0.0)
 		_crown.global_position = _crown_pos
+	elif mode == "titan":
+		_titan_ring = MeshInstance3D.new()
+		_titan_ring.name = "TitanRing"
+		var pm_t := PlaneMesh.new()
+		pm_t.size = Vector2(4.4, 2.6)
+		_titan_ring.mesh = pm_t
+		var rsh_t := Shader.new()
+		rsh_t.code = HOT_RING
+		var rm_t := ShaderMaterial.new()
+		rm_t.shader = rsh_t
+		rm_t.render_priority = 2
+		_titan_ring.material_override = rm_t
+		_titan_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_titan_ring.visible = false
+		ms.add_child(_titan_ring)
 
 
 func _set_hill_col(c: Color) -> void:
@@ -1286,6 +1326,53 @@ func _coins_step(dt: float) -> void:
 	_coins = keep
 
 
+func _clear_titan() -> void:
+	titan_holder = null
+	if main != null and is_instance_valid(main):
+		for q in main.players:
+			if is_instance_valid(q):
+				q.set("bonus_max_hp", 0)
+				q.set("bonus_scale", 1.0)
+				if q.has_method("_sync_mods"):
+					q._sync_mods()
+	if _titan_ring != null and is_instance_valid(_titan_ring):
+		_titan_ring.visible = false
+
+
+func _set_titan(who: Node) -> void:
+	_clear_titan()
+	if who == null or not is_instance_valid(who) or not who.alive:
+		return
+	titan_holder = who
+	who.set("bonus_max_hp", 3)
+	who.set("bonus_scale", 1.55)
+	if who.has_method("_sync_mods"):
+		who._sync_mods()
+	who.hp = who.max_hp
+	if main != null:
+		main.play_sfx("horn_start", (who as Node3D).global_position)
+		if main.fx != null:
+			main.fx.text((who as Node3D).global_position + Vector3(0, 3.4, 0), "NEW SLOP TITAN!", Color("ff5a7a"), 1.35)
+			main.fx.confetti((who as Node3D).global_position + Vector3(0, 1.5, 0), 16)
+
+
+func _titan_step(_dt: float) -> void:
+	if titan_holder == null or not is_instance_valid(titan_holder) or not titan_holder.alive:
+		var alive := _living()
+		if not alive.is_empty():
+			_set_titan(alive[randi() % alive.size()])
+	if _titan_ring != null and is_instance_valid(_titan_ring):
+		if titan_holder != null and is_instance_valid(titan_holder) and titan_holder.alive:
+			_titan_ring.visible = true
+			var rg = titan_holder.get("ring")
+			var on_fl: bool = (titan_holder is CharacterBody3D) and (titan_holder as CharacterBody3D).is_on_floor()
+			var gp: Vector3 = (titan_holder as Node3D).global_position + Vector3(0, 0.06, 0) if on_fl else ((rg as Node3D).global_position if rg is Node3D and (rg as Node3D).visible else (titan_holder as Node3D).global_position + Vector3(0, 0.06, 0))
+			_titan_ring.global_position = gp + Vector3(0, 0.02, 0)
+			_titan_ring.set_instance_shader_parameter("flash", 0.5 + 0.5 * sin(_t * 6.5))
+		else:
+			_titan_ring.visible = false
+
+
 ## BOTS: where a bot should head in this mode (Vector2), or null = just fight.
 func bot_goal(p: Node) -> Variant:
 	if state != "play" or main == null:
@@ -1354,6 +1441,22 @@ func bot_goal(p: Node) -> Variant:
 					bc_s = sc_c
 					best_c = Vector2(cp.x, cp.y)
 			return best_c
+		"titan":
+			if titan_holder != null and is_instance_valid(titan_holder) and titan_holder.alive:
+				if titan_holder != p:
+					var tp: Vector3 = (titan_holder as Node3D).global_position
+					return Vector2(tp.x, tp.y)
+				var me5: Vector3 = (p as Node3D).global_position
+				var near_t: Node3D = null
+				var bd5 := 1e9
+				for q in main.players:
+					if q == p or not q.alive:
+						continue
+					var dd5: float = (q as Node3D).global_position.distance_to(me5)
+					if dd5 < bd5:
+						bd5 = dd5
+						near_t = q
+				return Vector2(near_t.global_position.x, near_t.global_position.y) if near_t != null else null
 	return null
 
 
@@ -1399,6 +1502,8 @@ func win_target() -> int:
 		w = int(w - maxi(0, main.players.size() - 2) * 1.5)   # 2 heroes: 15, 3: 13, 4: 12 (more pile-ups)
 	elif mode == "coins" and main != null:
 		w = clampi(w - (4 - main.players.size()) * 3, 18, w)
+	elif mode == "titan" and main != null:
+		w = clampi(w - (4 - main.players.size()) * 1, 7, w)
 	return w
 
 
@@ -1621,6 +1726,20 @@ func _draw_ui() -> void:
 			var tab2 := Rect2(pr2.get_center().x - 68, pr2.end.y + (32.0 if kh_c != "" else -6.0), 136, 30)
 			UI.draw_rr(_cv, tab2, cc, 12)
 			UI.draw_text(_cv, f, Vector2(tab2.position.x, tab2.position.y + 22), "★ CROWN ★", 19, Color(0.12, 0.07, 0.02), 0, HORIZONTAL_ALIGNMENT_CENTER, tab2.size.x)
+		elif state == "play" and mode == "titan" and titan_holder != null and is_instance_valid(titan_holder) and main.hud != null and main.hud.has_method("panel_rect"):
+			var pr3: Rect2 = main.hud.panel_rect(int(titan_holder.slot), vs)
+			var gl3 := 0.5 + 0.5 * sin(_t * 7.0)
+			var tc3 := Color("ff3b5c").lerp(Color("ffd23f"), gl3)
+			var sb3 := StyleBoxFlat.new()
+			sb3.draw_center = false
+			sb3.border_color = tc3
+			sb3.set_border_width_all(7)
+			sb3.set_corner_radius_all(24)
+			_cv.draw_style_box(sb3, pr3.grow(5.0))
+			var kh_t := str(main.hud.key_hint(titan_holder)) if main.hud.has_method("key_hint") else ""
+			var tab3 := Rect2(pr3.get_center().x - 84, pr3.end.y + (32.0 if kh_t != "" else -6.0), 168, 30)
+			UI.draw_rr(_cv, tab3, tc3, 12)
+			UI.draw_text(_cv, f, Vector2(tab3.position.x, tab3.position.y + 22), "★ SLOP TITAN ★", 18, Color(0.12, 0.03, 0.05), 0, HORIZONTAL_ALIGNMENT_CENTER, tab3.size.x)
 		if state == "play" and _t < 0.9:
 			UI.draw_text(_cv, f, Vector2(0, vs.y * 0.45), "GO!" if mode != "brawl" else "BONK!", 120, Color("ff7a5a"), 16, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 		if state == "intro":

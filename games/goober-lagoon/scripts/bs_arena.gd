@@ -23,6 +23,8 @@ const ARENAS := [
 	["SLOP VOLCANO", "core"],
 	["CLOUDPERCH SKYDECK", "launch"],
 	["GOOBER GALLEON", "beach"],
+	["NEON ARCADE", "city"],
+	["CRYSTAL CAVERNS", "trench"],
 ]
 const X0 := -1.0
 const X1 := 31.0
@@ -208,6 +210,45 @@ func _build_arena() -> void:
 			pads = [Vector3(2.2, 2.1, 0), Vector3(27.8, 2.1, 0), Vector3(10.0, 4.6, 0), Vector3(20.0, 4.6, 0), Vector3(15.0, 8.5, 0), Vector3(11.5, 0, 0), Vector3(18.5, 0, 0)]
 			hills = [Rect2(12.0, 0.0, 6.0, 3.0), Rect2(11.0, 8.5, 8.0, 3.0), Rect2(7.2, 4.6, 5.6, 3.0)]
 			hill_routes = [[], [4.5, 25.5], [4.5]]
+		8:
+			# NEON ARCADE: retro cabinet battle deck with twin corner springs, central stage & high balconies!
+			Kit.ground(self, X0 - 2.0, X1 + 2.0, 0.0, st)
+			Kit.block(self, 11.5, 0.0, 7.0, 1.8, st)
+			Kit.platform(self, 11.0, 4.4, 8.0, st)
+			Kit.platform(self, 1.5, 6.8, 6.0, st)
+			Kit.platform(self, 22.5, 6.8, 6.0, st)
+			Kit.platform(self, 12.0, 9.2, 6.0, st)
+			Play.spring(self, 2.2, 0.0, 10.2, st)
+			Play.spring(self, 27.8, 0.0, 10.2, st)
+			Play.mushroom(self, 9.2, 0.0, st, 6.6)
+			Play.mushroom(self, 20.8, 0.0, st, 6.6)
+			Kit.prop(self, "lamp", 5.5, 0.0, -2.2)
+			Kit.prop(self, "lamp", 24.5, 0.0, -2.2)
+			Kit.prop(self, "girder", 15.0, 4.4, -2.6)
+			Kit.prop(self, "antenna", 15.0, 9.2, -2.4)
+			pads = [Vector3(4.0, 0, 0), Vector3(26.0, 0, 0), Vector3(4.5, 6.8, 0), Vector3(25.5, 6.8, 0), Vector3(15.0, 4.4, 0), Vector3(15.0, 9.2, 0), Vector3(15.0, 1.8, 0)]
+			hills = [Rect2(11.0, 4.4, 8.0, 3.0), Rect2(12.0, 9.2, 6.0, 3.0), Rect2(1.5, 6.8, 6.0, 3.0)]
+			hill_routes = [[9.2, 20.8], [9.2, 20.8], [2.2]]
+		9:
+			# CRYSTAL CAVERNS: glowing underground grotto with central bouncy chasm, geysers & crystal bridges!
+			Kit.ground(self, X0 - 2.0, 11.0, 0.0, st)
+			Kit.ground(self, 19.0, X1 + 2.0, 0.0, st)
+			Kit.ground(self, 11.0, 19.0, -2.4, st)
+			Play.bounce_goo(self, 11.0, 19.0, -2.4, st, 8.2)
+			Kit.platform(self, 3.0, 3.5, 6.2, st)
+			Kit.platform(self, 20.8, 3.5, 6.2, st)
+			Kit.platform(self, 10.5, 6.4, 9.0, st)
+			Kit.platform(self, 12.2, 9.6, 5.6, st)
+			Play.updraft(self, 1.4, 0.0, 1.7, 8.2, st)
+			Play.updraft(self, 26.9, 0.0, 1.7, 8.2, st)
+			Play.spring(self, 9.8, 0.0, 9.8, st)
+			Play.spring(self, 20.2, 0.0, 9.8, st)
+			Kit.prop(self, "coral", 5.5, 0.0, -2.4, 1.4)
+			Kit.prop(self, "coral", 24.5, 0.0, -2.4, 1.4)
+			Kit.prop(self, "column", 15.0, 6.4, -2.6, 1.2)
+			pads = [Vector3(4.0, 0, 0), Vector3(26.0, 0, 0), Vector3(6.0, 3.5, 0), Vector3(24.0, 3.5, 0), Vector3(15.0, 6.4, 0), Vector3(15.0, 9.6, 0), Vector3(8.0, 0, 0)]
+			hills = [Rect2(10.5, 6.4, 9.0, 3.0), Rect2(3.0, 3.5, 6.2, 3.0), Rect2(20.8, 3.5, 6.2, 3.0)]
+			hill_routes = [[9.8, 20.2], [1.4], [26.9]]
 		_:
 			# MOON BOUNCE: low gravity, two seesaws, high ledges, a fan by each wall. Narrower
 			# than the others (walls at 3 / 27): low gravity spreads fights out on a wide screen.

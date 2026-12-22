@@ -910,6 +910,106 @@ static func draw_vfx(c: CanvasItem, v: Dictionary) -> void:
 				c.draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_CENTER, 340.0, 18, Color(col.r, col.g, col.b, inv))
 
 
+static func draw_master_hand(c: CanvasItem, b: Dictionary, t: float) -> void:
+	if not bool(b.get("alive", false)):
+		return
+	var pos: Vector2 = b["pos"]
+	var st: String = str(b.get("state", "hover"))
+	var phase: int = int(b.get("phase", 1))
+	var flash: float = float(b.get("hit_flash", 0.0))
+	var fdir: float = float(b.get("facing", -1.0))
+	var ink := Color("121520")
+	var glove := Color("ff6e68") if flash > 0.0 else (Color("fff0f5") if phase == 2 else Color("f4f6fc"))
+	var shade := Color("e64c4c") if flash > 0.0 else (Color("d4b8dc") if phase == 2 else Color("c8d0e4"))
+	var cuff := Color("841c3c") if phase == 2 else Color("3c2478")
+
+	# Phase 2 Enraged Crimson-Violet Aura + Crackling Energy!
+	if phase == 2:
+		var pulse := 1.0 + sin(t * 9.0) * 0.1
+		c.draw_circle(pos, 96.0 * pulse, Color(0.95, 0.14, 0.28, 0.18))
+		c.draw_arc(pos, 88.0 * pulse, 0.0, TAU, 26, Color(1.0, 0.28, 0.42, 0.65), 4.0)
+		for li in 6:
+			var la := t * 2.8 + float(li) * TAU / 6.0
+			var lp1 := pos + Vector2(cos(la), sin(la)) * 72.0
+			var lp2 := pos + Vector2(cos(la + 0.18), sin(la + 0.18)) * 102.0
+			c.draw_line(lp1, lp2, Color("ff5470"), 3.0)
+	else:
+		c.draw_circle(pos, 84.0, Color(0.55, 0.42, 1.0, 0.12))
+
+	# Royal Floating Wrist Cuff behind palm
+	var cuff_c := pos + Vector2(-fdir * 52.0, -28.0)
+	c.draw_colored_polygon(_ellipse_pts(cuff_c, 26.0, 36.0, 14), ink)
+	c.draw_colored_polygon(_ellipse_pts(cuff_c, 22.0, 32.0, 14), cuff)
+	c.draw_arc(cuff_c, 22.0, 0.0, TAU, 14, Color("ffd43b"), 3.2)
+	c.draw_circle(cuff_c + Vector2(fdir * 4.0, 0.0), 8.0, Color("ff4468") if phase == 2 else Color("68e8ff"))
+
+	if st == "slam":
+		# Clenched Giant Fist slamming straight down!
+		c.draw_colored_polygon(_ellipse_pts(pos, 66.0, 62.0, 18), ink)
+		c.draw_colored_polygon(_ellipse_pts(pos, 61.0, 57.0, 18), glove)
+		for ki in 4:
+			var kx := pos.x - 36.0 + float(ki) * 24.0
+			c.draw_circle(Vector2(kx, pos.y + 42.0), 17.0, ink)
+			c.draw_circle(Vector2(kx, pos.y + 42.0), 13.5, glove)
+			c.draw_circle(Vector2(kx, pos.y + 48.0), 6.0, Color("ff9238"))
+		# Curled thumb across knuckles
+		c.draw_line(pos + Vector2(-38.0 * fdir, 14.0), pos + Vector2(18.0 * fdir, 26.0), ink, 26.0)
+		c.draw_line(pos + Vector2(-38.0 * fdir, 14.0), pos + Vector2(18.0 * fdir, 26.0), shade, 19.0)
+	elif st == "laser":
+		# Finger-Gun Pointing Pose with charging plasma orb!
+		c.draw_colored_polygon(_ellipse_pts(pos, 52.0, 46.0, 16), ink)
+		c.draw_colored_polygon(_ellipse_pts(pos, 47.0, 41.0, 16), glove)
+		# Pointing index & middle fingers
+		var tip1 := pos + Vector2(fdir * 102.0, -10.0)
+		var tip2 := pos + Vector2(fdir * 96.0, 10.0)
+		c.draw_line(pos + Vector2(fdir * 20.0, -12.0), tip1, ink, 24.0)
+		c.draw_line(pos + Vector2(fdir * 20.0, -12.0), tip1, glove, 17.0)
+		c.draw_line(pos + Vector2(fdir * 18.0, 10.0), tip2, ink, 22.0)
+		c.draw_line(pos + Vector2(fdir * 18.0, 10.0), tip2, shade, 15.0)
+		# Raised thumb
+		var th_tip := pos + Vector2(fdir * 12.0, -64.0)
+		c.draw_line(pos + Vector2(0.0, -24.0), th_tip, ink, 22.0)
+		c.draw_line(pos + Vector2(0.0, -24.0), th_tip, glove, 15.0)
+		# Plasma charge orb at fingertips
+		var orb_p := (tip1 + tip2) * 0.5 + Vector2(fdir * 14.0, 0.0)
+		var orad := 16.0 + sin(t * 26.0) * 5.0
+		c.draw_circle(orb_p, orad * 1.45, Color(1.0, 0.25, 0.45, 0.48))
+		c.draw_circle(orb_p, orad, Color("ff5c8a") if phase == 2 else Color("64e8ff"))
+		c.draw_circle(orb_p, orad * 0.48, Color.WHITE)
+	else:
+		# Open Menacing Hover / Sweeping Slap Hand!
+		var spread := 1.25 if st == "slap" else 1.0
+		c.draw_colored_polygon(_ellipse_pts(pos, 56.0, 48.0, 16), ink)
+		c.draw_colored_polygon(_ellipse_pts(pos, 51.0, 43.0, 16), glove)
+		# Four articulated fingers dangling & flexing
+		for fi in 4:
+			var sway := sin(t * 4.2 + float(fi) * 0.9) * 8.0
+			var bx := pos.x + (-30.0 + float(fi) * 20.0) * spread
+			var base_p := Vector2(bx, pos.y + 24.0)
+			var mid_p := base_p + Vector2(fdir * 10.0 + sway * 0.5, 34.0)
+			var tip_p := mid_p + Vector2(fdir * 16.0 + sway, 30.0 if fi in [1, 2] else 22.0)
+			c.draw_line(base_p, mid_p, ink, 21.0)
+			c.draw_line(mid_p, tip_p, ink, 19.0)
+			c.draw_line(base_p, mid_p, glove, 14.5)
+			c.draw_line(mid_p, tip_p, glove, 12.5)
+			c.draw_circle(tip_p, 7.0, glove)
+		# Expressive Thumb
+		var t_base := pos + Vector2(fdir * 38.0, 4.0)
+		var t_tip := t_base + Vector2(fdir * 34.0, 26.0 + sin(t * 3.8) * 6.0)
+		c.draw_line(t_base, t_tip, ink, 22.0)
+		c.draw_line(t_base, t_tip, glove, 15.0)
+		c.draw_circle(t_tip, 7.5, glove)
+		if st == "slap":
+			for si in 3:
+				var sy := pos.y - 24.0 + float(si) * 24.0
+				c.draw_line(pos + Vector2(-fdir * 75.0, sy - pos.y), pos + Vector2(-fdir * 145.0, sy - pos.y), Color(1.0, 0.9, 0.5, 0.65), 4.0)
+
+	# Three signature classic cartoon glove back-creases!
+	for gi in 3:
+		var gx := pos.x - 16.0 + float(gi) * 16.0
+		c.draw_line(Vector2(gx, pos.y - 22.0), Vector2(gx + (float(gi) - 1.0) * 5.0, pos.y + 8.0), shade.darkened(0.28), 3.2)
+
+
 static func _ellipse_pts(center: Vector2, rx: float, ry: float, segs: int, close: bool = false) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	var n := segs + (1 if close else 0)

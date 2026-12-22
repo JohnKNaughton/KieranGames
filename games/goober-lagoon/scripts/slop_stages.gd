@@ -281,6 +281,101 @@ const STAGES := [
 			Vector2(-150.0, 130.0), Vector2(150.0, 130.0), Vector2(-185.0, -125.0), Vector2(185.0, -125.0),
 		],
 	},
+	{
+		"id": "poke_floats",
+		"name": "Poke-Slop Floats",
+		"subtitle": "Melee Sky Parade  •  3 Giant Bobbing Balloons!",
+		"tag": "CHAOTIC",
+		"music": "tropical",
+		"sky_top": Color("1a52b8"),
+		"sky_bot": Color("ff9cc8"),
+		"accent": Color("ff66b2"),
+		"theme": "floats",
+		"solids": [Rect2(-240.0, 152.0, 480.0, 82.0)],
+		"plats": [
+			{"x": -240.0, "y": 24.0, "w": 155.0, "ax": 55.0, "ay": 46.0, "spd": 0.95, "ph": 0.0},
+			{"x": 240.0, "y": 24.0, "w": 155.0, "ax": 55.0, "ay": 46.0, "spd": 0.85, "ph": 2.1},
+			{"x": 0.0, "y": -92.0, "w": 175.0, "ax": 85.0, "ay": 26.0, "spd": 1.1, "ph": 4.2},
+		],
+		"blast": Rect2(-840.0, -540.0, 1680.0, 1020.0),
+		"wind": false,
+		"spawns": [
+			Vector2(-160.0, 120.0), Vector2(160.0, 120.0), Vector2(-240.0, -10.0), Vector2(240.0, -10.0),
+			Vector2(0.0, -125.0), Vector2(-75.0, 120.0), Vector2(75.0, 120.0), Vector2(0.0, 120.0),
+		],
+	},
+	{
+		"id": "great_slop",
+		"name": "Star-Ship Great Slop",
+		"subtitle": "Corneria Battleship  •  Hyperspace Hull & Fin Deck",
+		"tag": "CLASSIC",
+		"music": "epic",
+		"sky_top": Color("070c26"),
+		"sky_bot": Color("244a96"),
+		"accent": Color("6ceeff"),
+		"theme": "starship",
+		"solids": [
+			Rect2(-400.0, 146.0, 800.0, 86.0),
+			Rect2(170.0, 26.0, 190.0, 48.0),
+		],
+		"plats": [
+			{"x": -230.0, "y": 38.0, "w": 175.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": -20.0, "y": -42.0, "w": 165.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": 265.0, "y": -92.0, "w": 150.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+		],
+		"blast": Rect2(-900.0, -550.0, 1800.0, 1040.0),
+		"wind": false,
+		"spawns": [
+			Vector2(-280.0, 114.0), Vector2(250.0, -6.0), Vector2(-110.0, 114.0), Vector2(60.0, 114.0),
+			Vector2(-230.0, 4.0), Vector2(-20.0, -76.0), Vector2(265.0, -126.0), Vector2(-20.0, 114.0),
+		],
+	},
+	{
+		"id": "slop_castle",
+		"name": "Slop Castle Rooftops",
+		"subtitle": "Golden Sunset Battlements  •  Twin Turrets & Canopy",
+		"tag": "RETRO 64",
+		"music": "battle",
+		"sky_top": Color("46225a"),
+		"sky_bot": Color("ff9e52"),
+		"accent": Color("ffe055"),
+		"theme": "castle",
+		"solids": [Rect2(-380.0, 148.0, 760.0, 96.0)],
+		"plats": [
+			{"x": -250.0, "y": 14.0, "w": 165.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": 250.0, "y": 14.0, "w": 165.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+			{"x": 0.0, "y": -64.0, "w": 220.0, "ax": 0.0, "ay": 0.0, "spd": 0.0, "ph": 0.0},
+		],
+		"blast": Rect2(-850.0, -540.0, 1700.0, 1020.0),
+		"wind": false,
+		"spawns": [
+			Vector2(-240.0, 116.0), Vector2(240.0, 116.0), Vector2(-250.0, -20.0), Vector2(250.0, -20.0),
+			Vector2(0.0, -98.0), Vector2(-95.0, 116.0), Vector2(95.0, 116.0), Vector2(0.0, 116.0),
+		],
+	},
+	{
+		"id": "rainbow_road",
+		"name": "Rainbow Road-Slop",
+		"subtitle": "Neon Space Highway  •  Prism Track & Star Gliders",
+		"tag": "NEON RACE",
+		"music": "rainbow",
+		"sky_top": Color("050618"),
+		"sky_bot": Color("1a1448"),
+		"accent": Color("ff5ce6"),
+		"theme": "rainbow",
+		"solids": [Rect2(-355.0, 146.0, 710.0, 82.0)],
+		"plats": [
+			{"x": -190.0, "y": 32.0, "w": 150.0, "ax": 48.0, "ay": 0.0, "spd": 1.3, "ph": 0.0},
+			{"x": 190.0, "y": 32.0, "w": 150.0, "ax": 48.0, "ay": 0.0, "spd": 1.3, "ph": 3.14},
+			{"x": 0.0, "y": -84.0, "w": 170.0, "ax": 0.0, "ay": 22.0, "spd": 1.6, "ph": 0.8},
+		],
+		"blast": Rect2(-830.0, -535.0, 1660.0, 1015.0),
+		"wind": false,
+		"spawns": [
+			Vector2(-250.0, 114.0), Vector2(250.0, 114.0), Vector2(-120.0, 114.0), Vector2(120.0, 114.0),
+			Vector2(-190.0, -2.0), Vector2(190.0, -2.0), Vector2(0.0, -118.0), Vector2(0.0, 114.0),
+		],
+	},
 ]
 
 
@@ -483,6 +578,49 @@ static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t:
 				var cy := vp_size.y * (0.22 + float(i % 3) * 0.14)
 				c.draw_circle(Vector2(cx, cy), 48.0, Color(1, 1, 1, 0.34))
 				c.draw_circle(Vector2(cx + 38.0, cy + 8.0), 36.0, Color(1, 1, 1, 0.34))
+		"floats":
+			# Pastel sunset parade sky with drifting confetti clouds + giant background balloons!
+			for i in 10:
+				var cx := fmod(float(i) * 210.0 + t * (14.0 + float(i % 3) * 7.0), vp_size.x + 240.0) - 120.0
+				var cy := vp_size.y * (0.58 + float(i % 3) * 0.14)
+				c.draw_circle(Vector2(cx, cy), 52.0, Color(1.0, 0.92, 0.96, 0.35))
+				c.draw_circle(Vector2(cx + 42.0, cy + 8.0), 38.0, Color(1.0, 0.92, 0.96, 0.35))
+			for bi in 3:
+				var bx := vp_size.x * (0.18 + float(bi) * 0.32) + sin(t * 0.9 + float(bi) * 2.0) * 32.0
+				var by := vp_size.y * (0.26 + float(bi % 2) * 0.16) + cos(t * 1.2 + float(bi)) * 18.0
+				var bcol: Color = [Color("ff80b8"), Color("ffe055"), Color("6ceeff")][bi]
+				c.draw_circle(Vector2(bx, by), 44.0, Color(bcol.r, bcol.g, bcol.b, 0.34))
+				c.draw_line(Vector2(bx, by + 44.0), Vector2(bx, by + 94.0), Color(1, 1, 1, 0.28), 2.0)
+		"starship":
+			# Hyperspace streaking star lines + distant mothership fleet!
+			for i in 48:
+				var sx := vp_size.x - fmod(t * (280.0 + float(i % 5) * 95.0) + float(i * 91), vp_size.x + 140.0) + 70.0
+				var sy := fmod(float(i * 137 + 23) * 17.0, vp_size.y)
+				c.draw_line(Vector2(sx, sy), Vector2(sx + 28.0 + float(i % 4) * 14.0, sy), Color(0.75, 0.94, 1.0, 0.55), 2.0)
+			var py_pl := Vector2(vp_size.x * 0.16, vp_size.y * 0.72)
+			c.draw_circle(py_pl, 115.0, Color("2e6ec8"))
+			c.draw_circle(py_pl + Vector2(-28.0, -24.0), 38.0, Color("56b868"))
+		"castle":
+			# Dramatic golden-orange setting sun + distant castle wall battlements!
+			var sun_p := Vector2(vp_size.x * 0.5, vp_size.y * 0.44)
+			c.draw_circle(sun_p, 115.0, Color(1.0, 0.72, 0.32, 0.22))
+			c.draw_circle(sun_p, 66.0, Color("ffd466"))
+			var cy_w := vp_size.y * 0.76
+			c.draw_rect(Rect2(0.0, cy_w, vp_size.x, vp_size.y - cy_w), Color("3c243a"), true)
+			for i in 14:
+				var bx := float(i) * (vp_size.x / 14.0)
+				c.draw_rect(Rect2(bx + 12.0, cy_w - 28.0, 48.0, 28.0), Color("3c243a"), true)
+		"rainbow":
+			# Deep neon starfield + giant prism rainbow arch sweeping across the sky!
+			for i in 64:
+				var sx := fmod(float(i * 193 + 31) * 11.3, vp_size.x)
+				var sy := fmod(float(i * 127 + 19) * 17.9, vp_size.y * 0.92)
+				var rc_s := Color.from_hsv(fmod(t * 0.4 + float(i) * 0.08, 1.0), 0.75, 1.0)
+				c.draw_circle(Vector2(sx, sy), 1.8 + float(i % 3) * 0.8, Color(rc_s.r, rc_s.g, rc_s.b, 0.65))
+			var arch_c := Vector2(vp_size.x * 0.5, vp_size.y * 0.95)
+			for ri in 6:
+				var col_r := Color.from_hsv(fmod(float(ri) / 6.0 + t * 0.18, 1.0), 0.88, 1.0)
+				c.draw_arc(arch_c, vp_size.x * 0.44 - float(ri) * 16.0, PI * 1.05, PI * 1.95, 40, Color(col_r.r, col_r.g, col_r.b, 0.24), 14.0)
 		_:
 			c.draw_circle(Vector2(vp_size.x * 0.5, vp_size.y * 0.24), 104.0, Color(acc.r, acc.g, acc.b, 0.14))
 			for px_k in [0.14, 0.86]:
@@ -593,6 +731,21 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 			var font := ThemeDB.fallback_font
 			if font != null:
 				c.draw_string(font, Vector2(sr.position.x, sr.position.y + 28.0), "MOS GOOBER CANTINA", HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 18, Color("ffba42"))
+		"starship":
+			# Star-Ship Great Slop blazing twin thrusters & nose plasma cannon!
+			c.draw_circle(Vector2(main_r.end.x + 18.0, main_r.get_center().y), 24.0 + sin(t * 24.0) * 5.0, Color(0.35, 0.86, 1.0, 0.65))
+			c.draw_circle(Vector2(main_r.end.x + 26.0, main_r.get_center().y), 13.0, Color.WHITE)
+			c.draw_rect(Rect2(main_r.position.x - 54.0, main_r.position.y + 18.0, 56.0, 22.0), Color("526484"), true)
+			c.draw_circle(Vector2(main_r.position.x - 54.0, main_r.position.y + 29.0), 10.0 + sin(t * 8.0) * 3.0, Color("6ceeff"))
+		"castle":
+			# Twin Castle Turrets with crimson fluttering banners!
+			var ty := main_r.position.y
+			for bx in [-260.0, 260.0]:
+				var px := float(bx)
+				c.draw_rect(Rect2(px - 26.0, ty - 130.0, 52.0, 130.0), Color("6a5c72"), true)
+				c.draw_rect(Rect2(px - 32.0, ty - 144.0, 64.0, 16.0), Color("867690"), true)
+				c.draw_rect(Rect2(px - 10.0, ty - 106.0, 20.0, 62.0), Color("df3638"), true)
+				c.draw_circle(Vector2(px, ty - 78.0), 6.0, Color("ffe055"))
 
 	for s in solids:
 		var r: Rect2 = s
@@ -627,12 +780,31 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 				top_col = Color("6c627e"); body_col = Color("322c42"); under_col = Color("1e182a")
 			"temple":
 				top_col = Color("d8cfa8"); body_col = Color("747082"); under_col = Color("484458")
+			"floats":
+				top_col = Color("ff80c4"); body_col = Color("64468a"); under_col = Color("3c285a")
+			"starship":
+				top_col = Color("86d8ff"); body_col = Color("425270"); under_col = Color("263046")
+			"castle":
+				top_col = Color("d8c494"); body_col = Color("6e5e74"); under_col = Color("46384c")
+			"rainbow":
+				top_col = Color.from_hsv(fmod(t * 0.35, 1.0), 0.85, 1.0); body_col = Color("262252"); under_col = Color("161238")
 
-		if theme != "temple" or r == solids[solids.size() - 1]:
+		if (theme != "temple" or r == solids[solids.size() - 1]) and not (theme == "starship" and r != main_r):
 			c.draw_colored_polygon(under, under_col)
+		elif theme == "starship" and r != main_r:
+			# Sleek angled wing-fin strut joining the upper Star-Ship fin deck to the main hull!
+			c.draw_colored_polygon(PackedVector2Array([
+				Vector2(r.position.x + 22.0, r.end.y - 2.0), Vector2(r.end.x - 10.0, r.end.y - 2.0),
+				Vector2(r.end.x - 24.0, main_r.position.y + 4.0), Vector2(r.position.x + 56.0, main_r.position.y + 4.0),
+			]), Color("2a364e"))
 		c.draw_rect(r.grow(3.0), ink, true)
 		c.draw_rect(r, body_col, true)
 		c.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 18.0), top_col, true)
+		if theme == "rainbow":
+			for ri in 6:
+				var rw := r.size.x / 6.0
+				var rcol := Color.from_hsv(fmod(float(ri) / 6.0 + t * 0.45, 1.0), 0.92, 1.0)
+				c.draw_rect(Rect2(r.position.x + float(ri) * rw, r.position.y, rw + 1.0, 18.0), rcol, true)
 		c.draw_line(Vector2(r.position.x, r.position.y + 18.0), Vector2(r.end.x, r.position.y + 18.0), ink, 2.5)
 		var pulse := 0.65 + 0.35 * sin(t * 3.5)
 		c.draw_rect(Rect2(r.get_center().x - 46.0, r.position.y + 34.0, 92.0, 12.0), Color(acc.r, acc.g, acc.b, pulse), true)
