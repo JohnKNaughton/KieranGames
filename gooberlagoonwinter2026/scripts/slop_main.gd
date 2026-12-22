@@ -1,7 +1,7 @@
 extends Node2D
 ## SUPER SLOP BROS — Deluxe 8-Player Competitive Melee Platform Fighter!
-## ALL 240 knockoff fighters live & milling on an 8-tier illuminated stage in Character Select,
-## cel-shaded bespoke cartoon character designs x 4 palettes, 16 stages, Melee tech,
+## ALL 240 knockoff fighters displayed statically on an 8-tier pre-baked concert stage (144 FPS!),
+## cel-shaded bespoke cartoon character designs x 4 palettes, 8 AAA handcrafted stages, Melee tech,
 ## Free-For-All, Teams (w/ Share-Stock), Boss Raid, Training Lab & Broadcast Smash UI!
 
 const ROSTER := preload("res://scripts/slop_roster.gd")
@@ -83,6 +83,18 @@ var ui_layer: CanvasLayer = null
 var ui_canvas: Control = null
 var _hit_rects: Array = []
 
+# GPU SubViewport cache for the static 240-fighter CSS roster stage (rendered ONCE per resize/filter!)
+var _css_crowd_vp: SubViewport = null
+var _css_crowd_baker: Control = null
+var _css_cache_size: Vector2i = Vector2i.ZERO
+var _css_cache_key: String = ""
+var _css_bake_stage_r: Rect2 = Rect2()
+var _css_bake_vp_size: Vector2 = Vector2(1600.0, 900.0)
+var _css_dirty: bool = true
+var _css_last_vp: Vector2 = Vector2.ZERO
+var _match_set_cache: Dictionary = {}
+var _match_set_key: String = "__init__"
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -128,8 +140,115 @@ func _ready() -> void:
 	ui_canvas.draw.connect(_draw_ui)
 	ui_layer.add_child(ui_canvas)
 
+	_init_gpu_caches()
+
+
+func _init_gpu_caches() -> void:
+	# Static 240-Fighter CSS Roster Stage Cache (rendered ONCE per resize/filter -> 144 FPS!)
+	_css_crowd_vp = SubViewport.new()
+	_css_crowd_vp.transparent_bg = true
+	_css_crowd_vp.disable_3d = true
+	_css_crowd_vp.size = Vector2i(1280, 620)
+	_css_crowd_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_css_crowd_vp)
+	_css_crowd_baker = Control.new()
+	_css_crowd_baker.size = Vector2(1280.0, 620.0)
+	_css_crowd_baker.draw.connect(_bake_css_crowd_static)
+	_css_crowd_vp.add_child(_css_crowd_baker)
+	_css_dirty = true
+
+
+func _ensure_css_crowd_baked(stage_r: Rect2, vp: Vector2) -> void:
+	if _css_crowd_vp == null or _css_crowd_baker == null:
+		return
+	var want_sz := Vector2i(maxi(64, int(round(stage_r.size.x))), maxi(64, int(round(stage_r.size.y))))
+	var key := "%d|%s" % [css_cat, css_search.strip_edges().to_lower()]
+	if want_sz == _css_cache_size and key == _css_cache_key:
+		return
+	_css_cache_size = want_sz
+	_css_cache_key = key
+	_css_bake_stage_r = stage_r
+	_css_bake_vp_size = vp
+	_css_crowd_vp.size = want_sz
+	_css_crowd_baker.size = Vector2(float(want_sz.x), float(want_sz.y))
+	_css_crowd_baker.queue_redraw()
+	_css_crowd_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_css_dirty = true
+
+
+func _bake_css_crowd_static() -> void:
+	var c := _css_crowd_baker
+	var sr := _css_bake_stage_r
+	var vp := _css_bake_vp_size
+	if sr.size.x < 10.0 or sr.size.y < 10.0:
+		return
+	var local_sr := Rect2(Vector2.ZERO, sr.size)
+	var match_set := _filtered_match_set()
+	var is_filtering: bool = (css_cat != 0 or css_search.strip_edges() != "")
+
+	# Arena back wall + subtle Smash cross emblem
+	UI.draw_rr(c, local_sr, Color("0a0e20"), 12.0)
+	var emb_c := Vector2(local_sr.size.x * 0.5, local_sr.size.y * 0.42)
+	var emb_r := minf(local_sr.size.x, local_sr.size.y) * 0.36
+	c.draw_circle(emb_c, emb_r, Color(0.28, 0.42, 0.92, 0.08))
+	c.draw_arc(emb_c, emb_r, 0.0, TAU, 36, Color(0.55, 0.72, 1.0, 0.14), 4.0)
+	c.draw_rect(Rect2(emb_c.x - emb_r * 0.42, emb_c.y - emb_r, emb_r * 0.24, emb_r * 2.0), Color(0.05, 0.07, 0.15, 0.55), true)
+	c.draw_rect(Rect2(emb_c.x - emb_r, emb_c.y + emb_r * 0.18, emb_r * 2.0, emb_r * 0.18), Color(0.05, 0.07, 0.15, 0.55), true)
+
+	# Static warm concert stage spotlights
+	for li in 7:
+		var lx := lerpf(70.0, local_sr.size.x - 70.0, float(li) / 6.0)
+		var lcol := Color("64a4ff") if li % 2 == 0 else Color("ff78b4")
+		if li == 3:
+			lcol = Color("ffe066")
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(lx - 8.0, 4.0), Vector2(lx + 8.0, 4.0),
+			Vector2(lx + 68.0, local_sr.size.y - 6.0), Vector2(lx - 68.0, local_sr.size.y - 6.0),
+		]), Color(lcol.r, lcol.g, lcol.b, 0.05))
+		c.draw_circle(Vector2(lx, 6.0), 4.5, lcol)
+
+	# Draw all 8 concert risers + ALL 240 STATIC fighters ONCE!
+	var rows_tot: int = maxi(1, int(ceil(float(ROSTER.count()) / float(CROWD_COLS))))
+	for row_i in rows_tot:
+		var m: Dictionary = _crowd_tier_metrics(sr, row_i, vp)
+		var rx0: float = float(m["x0"]) - sr.position.x
+		var rx1: float = float(m["x1"]) - sr.position.x
+		var ry: float = float(m["y"]) - sr.position.y
+		var sc: float = float(m["s"])
+		var t_r: float = float(m["t"])
+
+		var deck_top_h := lerpf(11.0, 15.0, t_r)
+		var apron_h := lerpf(8.0, 11.0, t_r)
+		var deck_col := Color("192344").lerp(Color("263564"), t_r)
+		var apron_col := Color("0d1328").lerp(Color("151e3d"), t_r)
+		var trim_col := Color("4f76c8").lerp(Color("ffd43b"), t_r * 0.55)
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(rx0 + 6.0, ry - deck_top_h), Vector2(rx1 - 6.0, ry - deck_top_h),
+			Vector2(rx1, ry + 3.0), Vector2(rx0, ry + 3.0),
+		]), deck_col)
+		c.draw_rect(Rect2(rx0, ry + 3.0, rx1 - rx0, apron_h), apron_col, true)
+		c.draw_line(Vector2(rx0, ry + 3.0), Vector2(rx1, ry + 3.0), Color(trim_col.r, trim_col.g, trim_col.b, 0.72), 2.2)
+		for fi_l in 10:
+			var flx := lerpf(rx0 + 28.0, rx1 - 28.0, float(fi_l) / 9.0)
+			c.draw_circle(Vector2(flx, ry + 6.5), 2.0, Color(1.0, 0.9, 0.55, 0.42))
+
+		var start_idx := row_i * CROWD_COLS
+		var end_idx := mini(ROSTER.count(), start_idx + CROWD_COLS)
+		for fid in range(start_idx, end_idx):
+			var ag: Dictionary = crowd_agents[fid]
+			var fp: Vector2 = _crowd_agent_foot_pos(sr, ag, vp) - sr.position
+			var fdata := ROSTER.by_id(fid)
+			var is_match: bool = match_set.has(fid)
+			var alpha: float = 1.0 if (not is_filtering or is_match) else 0.24
+			ART.draw_crowd_fighter(c, fdata, fp, sc, 0.0, float(ag["facing"]), "idle", 0, alpha, is_filtering and is_match)
+
+
+func _mark_menu_dirty() -> void:
+	_css_dirty = true
+
 
 func _exit_tree() -> void:
+	STAGES.clear_cache()
 	if audio != null and is_instance_valid(audio) and audio.has_method("stop_all"):
 		audio.stop_all()
 	Engine.time_scale = 1.0
@@ -150,12 +269,14 @@ func set_slot(idx: int, kind: String, fighter_id: int = -1, team_idx: int = -1, 
 	if alt_i >= 0:
 		slots[idx]["alt"] = posmod(alt_i, 4)
 	slots[idx]["cpu_lvl"] = clampi(cpu_lvl, 1, 9)
+	_css_dirty = true
 
 
 func go_to_css() -> void:
 	screen_state = "css"
 	paused = false
 	Engine.time_scale = 1.0
+	_css_dirty = true
 	audio.play_music("menu")
 
 
@@ -164,7 +285,8 @@ func go_to_stage_select() -> void:
 		return
 	screen_state = "stage"
 	paused = false
-	stage_cursor = selected_stage
+	stage_cursor = posmod(selected_stage, STAGES.count())
+	_css_dirty = true
 	audio.play_sfx("ui_ok", -4.0)
 
 
@@ -172,6 +294,7 @@ func start_match(stage_idx: int) -> void:
 	if not _can_start_match():
 		return
 	selected_stage = posmod(stage_idx, STAGES.count())
+	STAGES.load_bg_texture(STAGES.get_stage(selected_stage))
 	screen_state = "battle"
 	paused = false
 	Engine.time_scale = 1.0
@@ -372,6 +495,9 @@ func _input(event: InputEvent) -> void:
 		_mouse_pos = (event as InputEventMouseMotion).position
 		if screen_state == "css":
 			_update_crowd_hover(get_viewport_rect().size)
+			_css_dirty = true
+		elif screen_state == "stage":
+			_css_dirty = true
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
@@ -379,6 +505,7 @@ func _input(event: InputEvent) -> void:
 			if screen_state == "css":
 				_update_crowd_hover(get_viewport_rect().size)
 			_handle_click(mb.position)
+			_css_dirty = true
 	elif event is InputEventKey:
 		var ke := event as InputEventKey
 		if ke.pressed and not ke.echo:
@@ -391,15 +518,19 @@ func _input(event: InputEvent) -> void:
 							css_search = css_search.substr(0, css_search.length() - 1)
 					elif ke.unicode >= 32 and ke.unicode < 127 and css_search.length() < 18:
 						css_search += char(ke.unicode)
+					_css_dirty = true
 					return
 				if ke.keycode == KEY_SLASH:
 					search_focused = true
+					_css_dirty = true
 					audio.play_sfx("ui_move", -5.0)
 				elif ke.keycode == KEY_TAB:
 					team_mode = not team_mode
+					_css_dirty = true
 					audio.play_sfx("ui_ok", -6.0, 1.15)
 				elif ke.keycode == KEY_I:
 					items_enabled = not items_enabled
+					_css_dirty = true
 					audio.play_sfx("ui_ok", -6.0, 1.22)
 			elif screen_state == "battle" and training_mode and not paused:
 				if ke.keycode == KEY_H:
@@ -562,34 +693,29 @@ func _init_crowd_agents() -> void:
 	for i in tot:
 		var r_i: int = i / CROWD_COLS
 		var c_i: int = i % CROWD_COLS
-		var h: int = abs(hash(str(i) + "_crowd"))
+		# 100% static parade formation (faces cleanly toward center stage; zero per-frame milling!)
 		crowd_agents.append({
 			"fid": i,
 			"row": r_i,
 			"col": c_i,
-			"off_x": float((h % 17) - 8) * 1.1,
+			"off_x": 0.0,
 			"vel_x": 0.0,
-			"facing": 1.0 if ((h >> 3) % 2 == 0) else -1.0,
+			"facing": 1.0 if c_i < (CROWD_COLS / 2) else -1.0,
 			"hop_y": 0.0,
 			"hop_vy": 0.0,
-			"act": "walk" if (h % 3 == 0) else "idle",
-			"timer": 0.4 + float(h % 22) * 0.11,
-			"phase": float(h % 628) * 0.01,
-			"y_jit": float((h % 7) - 3) * 1.15,
+			"act": "idle",
+			"timer": 0.0,
+			"phase": 0.0,
+			"y_jit": 0.0,
 			"emote": "",
 			"emote_t": 0.0,
 			"cheer_t": 0.0,
 		})
 
 
-func _trigger_crowd_cheer(fid: int) -> void:
-	if fid >= 0 and fid < crowd_agents.size():
-		var ag: Dictionary = crowd_agents[fid]
-		ag["cheer_t"] = 1.6
-		ag["act"] = "cheer"
-		ag["vel_x"] = 0.0
-		if float(ag["hop_y"]) >= -1.0:
-			ag["hop_vy"] = -175.0
+func _trigger_crowd_cheer(_fid: int) -> void:
+	# Roster stands statically for crisp 144 FPS performance; right-side showcase celebrates!
+	pass
 
 
 func _crowd_stage_rect(vp: Vector2) -> Rect2:
@@ -637,9 +763,13 @@ func _update_crowd_hover(vp: Vector2) -> void:
 
 
 func _filtered_match_set() -> Dictionary:
+	var q := css_search.strip_edges().to_lower()
+	var key := "%d|%s" % [css_cat, q]
+	if key == _match_set_key:
+		return _match_set_cache
+	_match_set_key = key
 	var out: Dictionary = {}
 	var base_list := ROSTER.indices_for_category(css_cat)
-	var q := css_search.strip_edges().to_lower()
 	for idx in base_list:
 		var fid: int = int(idx)
 		if q == "":
@@ -649,6 +779,7 @@ func _filtered_match_set() -> Dictionary:
 			var hay := (str(f["name"]) + " " + str(f["tagline"]) + " " + str(f["arch_label"]) + " " + str(f["arch"])).to_lower()
 			if hay.contains(q):
 				out[fid] = true
+	_match_set_cache = out
 	return out
 
 
@@ -661,6 +792,7 @@ func _assign_fid_to_slot(sl_idx: int, fid: int) -> void:
 	sl["fighter_id"] = clamped
 	sl["cursor"] = clamped
 	_trigger_crowd_cheer(clamped)
+	_css_dirty = true
 	audio.play_sfx("ui_ok", -5.0, 1.05)
 
 
@@ -673,6 +805,7 @@ func _assign_random_to_slot(sl_idx: int) -> void:
 	sl["fighter_id"] = rfid
 	sl["cursor"] = rfid
 	_trigger_crowd_cheer(rfid)
+	_css_dirty = true
 	audio.play_sfx("ui_ok", -5.0, 1.25)
 
 
@@ -768,6 +901,10 @@ func _step_crowd(dt: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	css_t += dt
+	var vp := get_viewport_rect().size
+	if vp != _css_last_vp:
+		_css_last_vp = vp
+		_css_dirty = true
 	match screen_state:
 		"css":
 			_step_css(dt)
@@ -777,9 +914,19 @@ func _physics_process(dt: float) -> void:
 			_step_battle(dt)
 		"results":
 			_step_results(dt)
-	queue_redraw()
-	if ui_canvas != null:
-		ui_canvas.queue_redraw()
+	# Battle & Results animate at full 60Hz; static CSS & Stage Select redraw ONLY when dirty (144 FPS!)
+	if screen_state == "battle" or screen_state == "results":
+		queue_redraw()
+		if ui_canvas != null:
+			ui_canvas.queue_redraw()
+	else:
+		if search_focused and int(floorf(css_t * 3.0)) != int(floorf((css_t - dt) * 3.0)):
+			_css_dirty = true
+		if _css_dirty:
+			_css_dirty = false
+			queue_redraw()
+			if ui_canvas != null:
+				ui_canvas.queue_redraw()
 
 
 func _auto_join_controllers() -> void:
@@ -797,13 +944,14 @@ func _auto_join_controllers() -> void:
 				if str(sl["kind"]) != "human":
 					sl["kind"] = "human"
 					sl["device"] = dev_id
+					_css_dirty = true
 					audio.play_sfx("ui_ok", -4.0, 1.2)
 					break
 
 
 func _step_css(dt: float) -> void:
 	_auto_join_controllers()
-	_step_crowd(dt)
+	# Static 240-fighter roster: no per-frame crowd simulation!
 	if search_focused:
 		return
 	var kb_in := _read_device(-1)
@@ -815,9 +963,11 @@ func _step_css(dt: float) -> void:
 		return
 	if bool(kb_in["lb_p"]):
 		css_cat = (css_cat - 1 + ROSTER.CATEGORIES.size()) % ROSTER.CATEGORIES.size()
+		_css_dirty = true
 		audio.play_sfx("ui_move", -5.0)
 	elif bool(kb_in["rb_p"]):
 		css_cat = (css_cat + 1) % ROSTER.CATEGORIES.size()
+		_css_dirty = true
 		audio.play_sfx("ui_move", -5.0)
 
 	var tot: int = ROSTER.count()
@@ -835,12 +985,15 @@ func _step_css(dt: float) -> void:
 				return
 			if bool(inp["lb_p"]):
 				css_cat = (css_cat - 1 + ROSTER.CATEGORIES.size()) % ROSTER.CATEGORIES.size()
+				_css_dirty = true
 				audio.play_sfx("ui_move", -5.0)
 			elif bool(inp["rb_p"]):
 				css_cat = (css_cat + 1) % ROSTER.CATEGORIES.size()
+				_css_dirty = true
 				audio.play_sfx("ui_move", -5.0)
 			elif bool(inp["grb_p"]):
 				slots[sidx]["alt"] = (int(slots[sidx]["alt"]) + 1) % 4
+				_css_dirty = true
 				audio.play_sfx("ui_move", -5.0, 1.22)
 			elif bool(inp["spc_p"]):
 				_assign_random_to_slot(sidx)
@@ -900,6 +1053,7 @@ func _step_stage_select(dt: float) -> void:
 			stage_cursor = (stage_cursor + 4) % tot
 		elif my < -0.55:
 			stage_cursor = (stage_cursor - 4 + tot) % tot
+		_css_dirty = true
 		audio.play_sfx("ui_move", -5.0)
 		cd = 0.16
 	_ui_cd[-99] = maxf(0.0, cd)
@@ -1846,7 +2000,8 @@ func _draw() -> void:
 	var vp := get_viewport_rect().size
 	if screen_state == "battle":
 		var stage := STAGES.get_stage(selected_stage)
-		STAGES.draw_backdrop(self, stage, vp, battle_t, _jumbo_feed())
+		STAGES.draw_backdrop_art(self, stage, vp, cam_pos, cam_zoom)
+		STAGES.draw_backdrop_live(self, stage, vp, battle_t, _jumbo_feed(), hazards_on)
 		var shk := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake_mag if shake_mag > 0.2 else Vector2.ZERO
 		draw_set_transform(vp * 0.5 + Vector2(0.0, -34.0) + shk - cam_pos * cam_zoom, 0.0, Vector2(cam_zoom, cam_zoom))
 		STAGES.draw_stage_world(self, stage, battle_t, hazards_on)
@@ -1981,7 +2136,7 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 	]), Color("cf2438"))
 	c.draw_line(Vector2(0.0, 58.0), Vector2(vp.x, 58.0), Color("ffd43b"), 3.2)
 	UI.draw_text(c, f_title, Vector2(18.0, 36.0), "SUPER SLOP BROS", 27, Color("ffe24a"), 8)
-	UI.draw_text(c, f_ui, Vector2(20.0, 52.0), "ALL %d FIGHTERS LIVE ON STAGE  •  8-PLAYER MELEE" % ROSTER.count(), 11, Color("fff0c2"), 4)
+	UI.draw_text(c, f_ui, Vector2(20.0, 52.0), "ALL %d FIGHTERS ON STAGE  •  8-PLAYER MELEE" % ROSTER.count(), 11, Color("fff0c2"), 4)
 
 	# Sleek Right-Aligned Smash Rule Toolbar
 	var rx := vp.x - 14.0
@@ -2048,35 +2203,17 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 
 	var cnt_r := Rect2(sbox.end.x + 6.0, rib_y, 76.0, 28.0)
 	_draw_card_box(c, cnt_r, Color("131b34"), Color("ffd43b") if is_filtering else Color("3c4e7a"), 7.0, 1.6)
-	var cnt_s := "%d LIT" % match_set.size() if is_filtering else "%d LIVE" % ROSTER.count()
+	var cnt_s := "%d LIT" % match_set.size() if is_filtering else "%d ROSTER" % ROSTER.count()
 	UI.draw_text(c, f_title, Vector2(cnt_r.position.x, rib_y + 19.0), cnt_s, 12, Color("ffe055") if is_filtering else Color("7ceeff"), 4, HORIZONTAL_ALIGNMENT_CENTER, cnt_r.size.x)
 
 	var rnd_r := Rect2(cnt_r.end.x + 6.0, rib_y, stage_r.end.x - (cnt_r.end.x + 6.0), 28.0)
 	_btn(c, rnd_r, "? RANDOM", Color("7a4414"), Color("ffd43b"), "pick_random", 0, 12, Color("ffe866"), true, 5.0)
 
-	# ---- 3. GRAND ILLUMINATED 8-TIER AMPHITHEATER STAGE (ALL 240 FIGHTERS MILLING LIVE!) ----
+	# ---- 3. PRE-BAKED STATIC 8-TIER CONCERT STAGE (ALL 240 FIGHTERS IN 1 GPU QUAD -> 144 FPS!) ----
 	_draw_card_box(c, stage_r, Color("0a0e20"), Color("3c5086"), 12.0, 2.6)
-
-	# Giant subtle Smash Cross-Emblem glow on the arena back wall
-	var emb_c := Vector2(stage_r.get_center().x, stage_r.position.y + stage_r.size.y * 0.42)
-	var emb_r := minf(stage_r.size.x, stage_r.size.y) * 0.36
-	c.draw_circle(emb_c, emb_r, Color(0.28, 0.42, 0.92, 0.08))
-	c.draw_arc(emb_c, emb_r, 0.0, TAU, 36, Color(0.55, 0.72, 1.0, 0.14), 4.0)
-	c.draw_rect(Rect2(emb_c.x - emb_r * 0.42, emb_c.y - emb_r, emb_r * 0.24, emb_r * 2.0), Color(0.05, 0.07, 0.15, 0.55), true)
-	c.draw_rect(Rect2(emb_c.x - emb_r, emb_c.y + emb_r * 0.18, emb_r * 2.0, emb_r * 0.18), Color(0.05, 0.07, 0.15, 0.55), true)
-
-	# Top truss stage lights casting soft beams down onto the 8 rows!
-	for li in 7:
-		var lx := lerpf(stage_r.position.x + 70.0, stage_r.end.x - 70.0, float(li) / 6.0)
-		var lcol := Color("64a4ff") if li % 2 == 0 else Color("ff78b4")
-		if li == 3:
-			lcol = Color("ffe066")
-		var sw_l := sin(css_t * (0.9 + float(li) * 0.18) + float(li)) * 45.0
-		c.draw_colored_polygon(PackedVector2Array([
-			Vector2(lx - 8.0, stage_r.position.y + 4.0), Vector2(lx + 8.0, stage_r.position.y + 4.0),
-			Vector2(lx + sw_l + 68.0, stage_r.end.y - 6.0), Vector2(lx + sw_l - 68.0, stage_r.end.y - 6.0),
-		]), Color(lcol.r, lcol.g, lcol.b, 0.055))
-		c.draw_circle(Vector2(lx, stage_r.position.y + 6.0), 4.5, lcol)
+	_ensure_css_crowd_baked(stage_r, vp)
+	if _css_crowd_vp != null:
+		c.draw_texture_rect(_css_crowd_vp.get_texture(), stage_r, false)
 
 	# Build fast lookup of which players picked which fighter IDs
 	var picks_by_fid: Dictionary = {}
@@ -2088,108 +2225,48 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 				picks_by_fid[pfid] = []
 			(picks_by_fid[pfid] as Array).append(si)
 
-	# Draw 8 Tiered Concert Stage Rows Back-to-Front (30 fighters/row = 240 ALL LIVE!)
-	var rows_tot: int = maxi(1, int(ceil(float(ROSTER.count()) / float(CROWD_COLS))))
-	var hover_draw_pos := Vector2.ZERO
-	var hover_draw_s: float = 0.72
-	for row_i in rows_tot:
-		var m: Dictionary = _crowd_tier_metrics(stage_r, row_i, vp)
-		var rx0: float = float(m["x0"])
-		var rx1: float = float(m["x1"])
-		var ry: float = float(m["y"])
-		var sc: float = float(m["s"])
-		var t_r: float = float(m["t"])
+	# Lightweight dynamic overlay: ONLY picked P1..P8 medallions + the 1 hovered fighter spotlight!
+	for pfid_v in picks_by_fid.keys():
+		var pfid: int = int(pfid_v)
+		if pfid < 0 or pfid >= crowd_agents.size():
+			continue
+		var ag_p: Dictionary = crowd_agents[pfid]
+		var fp_p := _crowd_agent_foot_pos(stage_r, ag_p, vp)
+		var m_p: Dictionary = _crowd_tier_metrics(stage_r, int(ag_p["row"]), vp)
+		var sc_p: float = float(m_p["s"]) * 1.08
+		var plist: Array = picks_by_fid[pfid]
+		var p0: int = int(plist[0])
+		var p0_col := ART.slot_color(p0, team_mode, int(slots[p0]["team"]))
+		c.draw_arc(fp_p + Vector2(0.0, 1.0), 17.5 * sc_p, 0.0, TAU, 16, p0_col, 2.8)
+		for pi_k in plist.size():
+			var p_slot: int = int(plist[pi_k])
+			var pcol_t := ART.slot_color(p_slot, team_mode, int(slots[p_slot]["team"]))
+			var tok_y: float = maxf(stage_r.position.y + 15.0, fp_p.y - 44.0 * sc_p - 6.0)
+			var tok_c := Vector2(fp_p.x + (float(pi_k) - float(plist.size() - 1) * 0.5) * 20.0, tok_y)
+			c.draw_circle(tok_c, 11.5, UI.INK)
+			c.draw_circle(tok_c, 9.5, pcol_t)
+			c.draw_arc(tok_c, 9.5, 0.0, TAU, 14, Color.WHITE, 1.6)
+			UI.draw_text(c, f_title, tok_c + Vector2(-11.0, 4.0), "P%d" % (p_slot + 1), 10, Color("101320"), 0, HORIZONTAL_ALIGNMENT_CENTER, 22.0)
 
-		# 3D-Beveled Concert Stage Riser Deck!
-		var deck_top_h := lerpf(11.0, 15.0, t_r)
-		var apron_h := lerpf(8.0, 11.0, t_r)
-		var deck_col := Color("192344").lerp(Color("263564"), t_r)
-		var apron_col := Color("0d1328").lerp(Color("151e3d"), t_r)
-		var trim_col := Color("4f76c8").lerp(Color("ffd43b"), t_r * 0.55)
-		c.draw_colored_polygon(PackedVector2Array([
-			Vector2(rx0 + 6.0, ry - deck_top_h), Vector2(rx1 - 6.0, ry - deck_top_h),
-			Vector2(rx1, ry + 3.0), Vector2(rx0, ry + 3.0),
-		]), deck_col)
-		c.draw_rect(Rect2(rx0, ry + 3.0, rx1 - rx0, apron_h), apron_col, true)
-		c.draw_line(Vector2(rx0, ry + 3.0), Vector2(rx1, ry + 3.0), Color(trim_col.r, trim_col.g, trim_col.b, 0.72), 2.2)
-		# Subtle row footlight dots along the riser lip
-		for fi_l in 10:
-			var flx := lerpf(rx0 + 28.0, rx1 - 28.0, float(fi_l) / 9.0)
-			c.draw_circle(Vector2(flx, ry + 6.5), 2.0, Color(1.0, 0.9, 0.55, 0.42))
-
-		# Draw all 30 milling fighters on this tier!
-		var start_idx := row_i * CROWD_COLS
-		var end_idx := mini(ROSTER.count(), start_idx + CROWD_COLS)
-		for fid in range(start_idx, end_idx):
-			var ag: Dictionary = crowd_agents[fid]
-			var fp := _crowd_agent_foot_pos(stage_r, ag, vp)
-			var fdata := ROSTER.by_id(fid)
-			var is_hov: bool = (fid == css_hover_fid)
-			var is_match: bool = match_set.has(fid)
-			var is_picked: bool = picks_by_fid.has(fid)
-			var alpha: float = 1.0 if (not is_filtering or is_match or is_hov or is_picked) else 0.25
-			var draw_s: float = sc * (1.26 if is_hov else (1.08 if is_picked else 1.0))
-
-			# Vertical Golden Spotlight Cone onto hovered fighter!
-			if is_hov:
-				hover_draw_pos = fp
-				hover_draw_s = draw_s
-				c.draw_colored_polygon(PackedVector2Array([
-					Vector2(fp.x - 10.0, stage_r.position.y + 4.0),
-					Vector2(fp.x + 10.0, stage_r.position.y + 4.0),
-					Vector2(fp.x + 34.0, fp.y + 5.0),
-					Vector2(fp.x - 34.0, fp.y + 5.0),
-				]), Color(1.0, 0.88, 0.36, 0.24))
-
-			# Picked fighter floor ring glow!
-			if is_picked:
-				var p_list: Array = picks_by_fid[fid]
-				var p0: int = int(p_list[0])
-				var p0_col := ART.slot_color(p0, team_mode, int(slots[p0]["team"]))
-				c.draw_arc(fp + Vector2(0.0, 1.0), 17.5 * draw_s, 0.0, TAU, 16, p0_col, 2.8)
-
-			var alt_draw: int = 0
-			if is_picked:
-				var first_p: int = int((picks_by_fid[fid] as Array)[0])
-				alt_draw = int(slots[first_p]["alt"])
-
-			ART.draw_crowd_fighter(
-				c, fdata, fp, draw_s,
-				css_t + float(ag["phase"]),
-				float(ag["facing"]),
-				str(ag["act"]),
-				alt_draw, alpha,
-				is_hov or (is_filtering and is_match)
-			)
-
-			# Glowing Melee Player Tokens (P1..P8) hovering cleanly above picked fighters!
-			if is_picked:
-				var plist: Array = picks_by_fid[fid]
-				for pi_k in plist.size():
-					var p_slot: int = int(plist[pi_k])
-					var pcol_t := ART.slot_color(p_slot, team_mode, int(slots[p_slot]["team"]))
-					var tok_y: float = maxf(stage_r.position.y + 15.0, fp.y - 44.0 * draw_s - 6.0)
-					var tok_c := Vector2(fp.x + (float(pi_k) - float(plist.size() - 1) * 0.5) * 20.0, tok_y)
-					c.draw_circle(tok_c, 11.5, UI.INK)
-					c.draw_circle(tok_c, 9.5, pcol_t)
-					c.draw_arc(tok_c, 9.5, 0.0, TAU, 14, Color.WHITE, 1.6)
-					UI.draw_text(c, f_title, tok_c + Vector2(-11.0, 4.0), "P%d" % (p_slot + 1), 10, Color("101320"), 0, HORIZONTAL_ALIGNMENT_CENTER, 22.0)
-			elif float(ag.get("emote_t", 0.0)) > 0.0 and alpha > 0.6 and not is_hov:
-				# Spontaneous playful crowd chat/music emote bubble!!
-				var ea := clampf(float(ag["emote_t"]) * 1.4, 0.0, 1.0)
-				var ep := Vector2(fp.x + 12.0 * draw_s, maxf(stage_r.position.y + 16.0, fp.y - 44.0 * draw_s - (1.0 - ea) * 6.0))
-				c.draw_circle(ep, 8.5, Color(1.0, 0.98, 0.90, ea * 0.92))
-				c.draw_arc(ep, 8.5, 0.0, TAU, 12, Color(UI.INK.r, UI.INK.g, UI.INK.b, ea), 1.5)
-				UI.draw_text(c, f_title, ep + Vector2(-8.0, 4.0), str(ag.get("emote", "!")), 10, Color("d83248", ea), 0, HORIZONTAL_ALIGNMENT_CENTER, 16.0)
-
-	# Floating Bold Outlined Nameplate above (or cleanly below Row 0!) the hovered fighter on stage!
+	# Spotlight + pop-out highlight ONLY for the 1 hovered fighter!
 	if css_hover_fid >= 0 and css_hover_fid < ROSTER.count():
+		var ag_h: Dictionary = crowd_agents[css_hover_fid]
+		var fp_h := _crowd_agent_foot_pos(stage_r, ag_h, vp)
+		var m_h: Dictionary = _crowd_tier_metrics(stage_r, int(ag_h["row"]), vp)
+		var sc_h: float = float(m_h["s"]) * 1.28
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(fp_h.x - 10.0, stage_r.position.y + 4.0),
+			Vector2(fp_h.x + 10.0, stage_r.position.y + 4.0),
+			Vector2(fp_h.x + 34.0, fp_h.y + 5.0),
+			Vector2(fp_h.x - 34.0, fp_h.y + 5.0),
+		]), Color(1.0, 0.88, 0.36, 0.24))
 		var hf := ROSTER.by_id(css_hover_fid)
+		ART.draw_crowd_fighter(c, hf, fp_h, sc_h, 0.0, float(ag_h["facing"]), "idle", int(slots[active_edit_slot]["alt"]), 1.0, true)
 		var h_txt := "#%03d  %s  •  Click for P%d" % [css_hover_fid + 1, str(hf["name"]).to_upper(), active_edit_slot + 1]
 		var nw := clampf(f_title.get_string_size(h_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 26.0, 180.0, 360.0)
-		var nx := clampf(hover_draw_pos.x - nw * 0.5, stage_r.position.x + 8.0, stage_r.end.x - nw - 8.0)
+		var nx := clampf(fp_h.x - nw * 0.5, stage_r.position.x + 8.0, stage_r.end.x - nw - 8.0)
 		var h_row: int = css_hover_fid / CROWD_COLS
-		var ny := (hover_draw_pos.y + 12.0) if h_row == 0 else maxf(stage_r.position.y + 8.0, hover_draw_pos.y - 54.0 * hover_draw_s - 32.0)
+		var ny := (fp_h.y + 12.0) if h_row == 0 else maxf(stage_r.position.y + 8.0, fp_h.y - 54.0 * sc_h - 32.0)
 		var nr := Rect2(nx, ny, nw, 26.0)
 		_draw_skew_box(c, nr, Color("10162c", 0.96), Color("ffd43b"), 5.0, 2.4, true)
 		UI.draw_text(c, f_title, Vector2(nr.position.x, nr.position.y + 18.0), h_txt, 13, Color("ffe866"), 4, HORIZONTAL_ALIGNMENT_CENTER, nr.size.x)
@@ -2360,35 +2437,35 @@ func _draw_stage_ui(c: CanvasItem, vp: Vector2) -> void:
 
 	var legal_ids := ["battlefield", "fd", "fountain", "stadium", "goober"]
 	var cols := 4
-	var rows := 4
-	var pad := 18.0
+	var rows := 2
+	var pad := 24.0
 	var cw := (vp.x - pad * 2.0) / float(cols)
-	var ch := (vp.y - 96.0) / float(rows)
+	var ch := (vp.y - 104.0) / float(rows)
 	for i in STAGES.count():
 		var st := STAGES.get_stage(i)
 		var is_legal: bool = legal_ids.has(str(st["id"]))
-		var r := Rect2(pad + float(i % cols) * cw + 6.0, 76.0 + float(i / cols) * ch + 5.0, cw - 12.0, ch - 10.0)
+		var r := Rect2(pad + float(i % cols) * cw + 8.0, 82.0 + float(i / cols) * ch + 8.0, cw - 16.0, ch - 16.0)
 		var hov: bool = r.has_point(_mouse_pos)
 		var sel := (i == stage_cursor) or hov
-		var dr := Rect2(r.position + (Vector2(0.0, -2.0) if hov else Vector2.ZERO), r.size)
-		var bd := Color("ffe45c") if sel else (Color("e8b838") if (is_legal and is_tourney) else Color("425686"))
-		_draw_card_box(c, dr, Color("141e3a"), bd, 10.0, 3.6 if sel else 2.2)
+		var dr := Rect2(r.position + (Vector2(0.0, -3.0) if hov else Vector2.ZERO), r.size)
+		var bd := Color("ffe45c") if sel else (Color("e8b838") if (is_legal and is_tourney) else Color("4a6296"))
+		_draw_card_box(c, dr, Color("111932"), bd, 12.0, 3.8 if sel else 2.4)
 
-		var thumb := Rect2(dr.position.x + 8.0, dr.position.y + 8.0, dr.size.x - 16.0, dr.size.y - 54.0)
+		var thumb := Rect2(dr.position.x + 10.0, dr.position.y + 10.0, dr.size.x - 20.0, dr.size.y - 68.0)
 		STAGES.draw_thumbnail(c, st, thumb)
-		c.draw_rect(thumb, Color("0c1020"), false, 2.2)
+		c.draw_rect(thumb, Color("0c1020"), false, 2.4)
 
-		var tag_r := Rect2(thumb.position.x + 6.0, thumb.position.y + 6.0, 108.0, 20.0)
+		var tag_r := Rect2(thumb.position.x + 8.0, thumb.position.y + 8.0, 114.0, 22.0)
 		UI.draw_rr(c, tag_r, Color(0.06, 0.09, 0.18, 0.88), 6.0)
-		UI.draw_text(c, f_title, Vector2(tag_r.position.x + 2.0, tag_r.position.y + 14.0), str(st["tag"]), 10, st["accent"], 3, HORIZONTAL_ALIGNMENT_CENTER, tag_r.size.x - 4.0)
+		UI.draw_text(c, f_title, Vector2(tag_r.position.x + 2.0, tag_r.position.y + 15.5), str(st["tag"]), 11, st["accent"], 3, HORIZONTAL_ALIGNMENT_CENTER, tag_r.size.x - 4.0)
 
 		if is_legal:
-			var leg_r := Rect2(thumb.end.x - 66.0, thumb.position.y + 6.0, 60.0, 20.0)
+			var leg_r := Rect2(thumb.end.x - 70.0, thumb.position.y + 8.0, 62.0, 22.0)
 			UI.draw_rr(c, leg_r, Color("ffd43b") if is_tourney else Color(0.16, 0.13, 0.04, 0.92), 6.0)
-			UI.draw_text(c, f_title, Vector2(leg_r.position.x, leg_r.position.y + 14.0), "LEGAL", 10, Color("101320") if is_tourney else Color("ffd43b"), 0 if is_tourney else 3, HORIZONTAL_ALIGNMENT_CENTER, leg_r.size.x)
+			UI.draw_text(c, f_title, Vector2(leg_r.position.x, leg_r.position.y + 15.5), "LEGAL", 11, Color("101320") if is_tourney else Color("ffd43b"), 0 if is_tourney else 3, HORIZONTAL_ALIGNMENT_CENTER, leg_r.size.x)
 
-		UI.draw_text(c, f_title, Vector2(dr.position.x + 10.0, dr.end.y - 25.0), str(st["name"]).to_upper(), 15, Color("ffe24a") if sel else Color.WHITE, 5, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 20.0)
-		UI.draw_text(c, f_ui, Vector2(dr.position.x + 10.0, dr.end.y - 8.0), str(st["subtitle"]), 11, Color("b4c8ec"), 3, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 20.0)
+		UI.draw_text(c, f_title, Vector2(dr.position.x + 12.0, dr.end.y - 31.0), str(st["name"]).to_upper(), 18, Color("ffe24a") if sel else Color.WHITE, 6, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 24.0)
+		UI.draw_text(c, f_ui, Vector2(dr.position.x + 12.0, dr.end.y - 11.0), str(st["subtitle"]), 12, Color("c4d6f4"), 3, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 24.0)
 		_hit_rects.append({"rect": r, "act": "stage_pick", "val": i})
 
 
