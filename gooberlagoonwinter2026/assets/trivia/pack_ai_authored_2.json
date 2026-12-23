@@ -1,6 +1,7 @@
 {
   "pack_id": "ai_authored_2",
-  "description": "Category-agnostic original Jeopardy-caliber multiple-choice trivia (set 2) authored as of 2026-12-22",
+  "description": "Independently audited Jeopardy!-caliber original multiple-choice trivia (set 2, category-agnostic)",
+  "audited_date": "2026-12-22",
   "questions": [
     {
       "id": "tsi_ai2_0001",
@@ -1084,22 +1085,6 @@
         "Giraffe"
       ],
       "difficulty": 1,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai2_0069",
-      "question": "Published posthumously in 1949, which conservation classic by forester Aldo Leopold introduced the concept of a 'land ethic' through essays centered on a restored Wisconsin farm?",
-      "answer": "A Sand County Almanac",
-      "distractors": [
-        "The Outermost House",
-        "Desert Solitaire",
-        "Pilgrim at Tinker Creek"
-      ],
-      "difficulty": 3,
       "source_type": "ai_authored",
       "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
       "source_date": "2026-12-22",

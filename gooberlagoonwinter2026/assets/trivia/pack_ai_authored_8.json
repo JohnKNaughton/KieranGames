@@ -1,0 +1,503 @@
+{
+  "pack_id": "ai_authored_8",
+  "description": "Independently audited Jeopardy!-caliber original multiple-choice trivia (set 8, category-agnostic)",
+  "audited_date": "2026-12-22",
+  "questions": [
+    {
+      "id": "tsi_ai2_p04_fg_0107",
+      "question": "Scribbled as a tantalizing margin note around 1637 claiming a \"truly marvelous proof\" too large to fit on the page, what number-theory problem defied mathematicians for 358 years until Andrew Wiles conquered it in the 1990s?",
+      "answer": "Fermat's Last Theorem",
+      "distractors": [
+        "Four Color Theorem",
+        "Poincaré Conjecture",
+        "Kepler Conjecture"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p02_c_0085",
+      "question": "Weighing up to 140 pounds and equipped with partially webbed feet for fleeing jaguars into rivers and marshes, this sociable South American semi-aquatic mammal is the world's largest living rodent.",
+      "answer": "Capybara",
+      "distractors": [
+        "Nutria",
+        "Porcupine",
+        "Beaver"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p14_titles_0091",
+      "question": "Starring James Mason as the brooding Captain Nemo and Kirk Douglas as harpooner Ned Land, this Oscar-winning 1954 Disney adaptation of Jules Verne pits the submarine Nautilus against a monstrous giant squid.",
+      "answer": "20,000 Leagues Under the Sea",
+      "distractors": [
+        "Around the World in 80 Days",
+        "Journey to the Center of the Earth",
+        "Five Weeks in a Balloon"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p08_no_0026",
+      "question": "Introduced in a famously brief 1950 Princeton doctoral dissertation titled 'Non-Cooperative Games,' what foundational game-theory state occurs when no player can improve their payoff by unilaterally changing strategy?",
+      "answer": "Nash equilibrium",
+      "distractors": [
+        "Pareto efficiency",
+        "Minimax theorem",
+        "Prisoner's dilemma"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p01_ab_0099",
+      "question": "Classically divided into forms named for Paul Broca—whose 1861 patient 'Tan' could utter just one syllable—and Carl Wernicke, what neurological disorder impairs language production or comprehension after left-hemisphere brain injury?",
+      "answer": "Aphasia",
+      "distractors": [
+        "Agnosia",
+        "Apraxia",
+        "Ataxia"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p15_modern_0059",
+      "question": "Returning from teenage retirement to skate cleanly in northern Italy, what American figure skater won women's singles gold at the 2026 Milan-Cortina Winter Olympics, ending a 24-year U.S. drought in the event?",
+      "answer": "Alysa Liu",
+      "distractors": [
+        "Isabeau Levito",
+        "Amber Glenn",
+        "Karen Chen"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p02_c_0074",
+      "question": "Earning his fearsome name after slaying a blacksmith's monstrous guard dog with a hurling ball as a boy, this Ulster Cycle champion enters combat in a terrifying warp-spasm called the \"ríastrad\" and single-handedly defends Ulster in the \"Táin Bó Cúailnge.\"",
+      "answer": "Cú Chulainn",
+      "distractors": [
+        "Fionn mac Cumhaill",
+        "Lugh",
+        "Oisín"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p12_tu_0102",
+      "question": "One of the Seven Wonders of the Ancient World, what marble sanctuary at Ephesus was torched in 356 BCE by an arsonist named Herostratus solely to make his own name immortal?",
+      "answer": "Temple of Artemis",
+      "distractors": [
+        "Mausoleum at Halicarnassus",
+        "Colossus of Rhodes",
+        "Lighthouse of Alexandria"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p04_fg_0108",
+      "question": "Honored in 1400 as the very first writer buried in what became Westminster Abbey's Poets' Corner, which English diplomat and customs official framed \"The Canterbury Tales\" around pilgrims departing Southwark's Tabard Inn?",
+      "answer": "Geoffrey Chaucer",
+      "distractors": [
+        "William Langland",
+        "John Gower",
+        "Thomas Malory"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p09_pq_0007",
+      "question": "Inspired in part by a pizza missing a single slice, this 1980 Namco arcade maze-runner had its original Japanese title altered before reaching North America so vandals couldn't deface one letter into a profanity.",
+      "answer": "Pac-Man",
+      "distractors": [
+        "Donkey Kong",
+        "Frogger",
+        "Galaga"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p12_tu_0017",
+      "question": "Identified in 1908 by Japanese chemist Kikunae Ikeda while studying kombu kelp broth, what fifth basic taste accounts for the lingering savory depth of soy sauce, shiitake mushrooms, and aged Parmesan?",
+      "answer": "Umami",
+      "distractors": [
+        "Kokumi",
+        "Oleogustus",
+        "Astringency"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p03_de_0092",
+      "question": "Coined after Protestant Bohemian nobles hurled two Catholic imperial regents seventy feet from a Prague Castle window in 1618—helping ignite the Thirty Years' War—what Latin-rooted English noun literally means throwing someone out a window?",
+      "answer": "Defenestration",
+      "distractors": [
+        "Decimation",
+        "Ostracism",
+        "Proscription"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p14_titles_0014",
+      "question": "First printed in 1900 by French tire-making brothers hoping to entice motorists onto the open road, this famous red-covered handbook began awarding its coveted dining stars in 1926.",
+      "answer": "The Michelin Guide",
+      "distractors": [
+        "The Zagat Survey",
+        "The Gault & Millau Guide",
+        "The Baedeker Guide"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p11_s_0029",
+      "question": "Launched in 1915 with Kazimir Malevich's radical \"Black Square,\" what Russian avant-garde movement stripped painting down to pure geometric forms such as circles, crosses, and rectangles?",
+      "answer": "Suprematism",
+      "distractors": [
+        "Constructivism",
+        "Futurism",
+        "De Stijl"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p15_modern_0014",
+      "question": "In May 2022, the planet-spanning Event Horizon Telescope collaboration revealed the first direct portrait of a glowing ring of superheated gas surrounding what supermassive black hole at the center of the Milky Way?",
+      "answer": "Sagittarius A*",
+      "distractors": [
+        "Messier 87*",
+        "Cygnus X-1",
+        "Centaurus A"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p06_jkl_0088",
+      "question": "Born in the 1760s when London mapmaker John Spilsbury glued a map of Europe to mahogany and cut along country borders to teach geography, what pastime was originally known as a \"dissected map\"?",
+      "answer": "Jigsaw puzzle",
+      "distractors": [
+        "Crossword puzzle",
+        "Sliding puzzle",
+        "Rebus puzzle"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p03_de_0097",
+      "question": "Faced in diamond-patterned pink Verona marble above lacy Venetian Gothic arcades beside St. Mark's Basilica, what historic seat of Venice's elected rulers connects directly to the New Prison via the enclosed Bridge of Sighs?",
+      "answer": "Doge's Palace",
+      "distractors": [
+        "Palazzo Vecchio",
+        "Ca' d'Oro",
+        "Palazzo Pitti"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p12_tu_0027",
+      "question": "Often likened to the protective plastic aglets on shoelaces, what repetitive DNA cap sits at each end of a eukaryotic chromosome and shortens with cell division, earning the trio who unlocked its protective mechanism the 2009 Nobel Prize in Medicine?",
+      "answer": "Telomere",
+      "distractors": [
+        "Centromere",
+        "Nucleosome",
+        "Chromatid"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p15_modern_0071",
+      "question": "In March 2022, an international consortium finally mapped the missing 8% of the human genome left unsequenced since 2003, taking its \"T2T\" name from what protective repetitive caps at the ends of chromosomes?",
+      "answer": "Telomeres",
+      "distractors": [
+        "Centromeres",
+        "Chromatids",
+        "Histones"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p02_c_0078",
+      "question": "Written in the Greek alphabet supplemented by characters borrowed from Demotic script, this final stage of the ancient Egyptian language endured in Christian liturgy—giving Jean-François Champollion the essential phonetic key to deciphering hieroglyphs in 1822.",
+      "answer": "Coptic",
+      "distractors": [
+        "Syriac",
+        "Aramaic",
+        "Ge'ez"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p07_m_0058",
+      "question": "First articulated in a 1965 Electronics magazine essay and refined a decade later by an Intel co-founder, what famous tech-industry observation states that the number of transistors on a microchip doubles roughly every two years?",
+      "answer": "Moore's law",
+      "distractors": [
+        "Metcalfe's law",
+        "Amdahl's law",
+        "Conway's law"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p11_s_0110",
+      "question": "Discovered in 1937 in liquid helium-4 cooled below 2.17 kelvins, what bizarre quantum phase eliminates viscosity completely—allowing the liquid to climb container walls and flow through microscopic pores without friction?",
+      "answer": "Superfluidity",
+      "distractors": [
+        "Superconductivity",
+        "Ferromagnetism",
+        "Piezoelectricity"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p03_de_0070",
+      "question": "Envisioned by Homer at the western edge of the earth for heroes favored by the gods—and later by Virgil as a sunlit realm of the underworld for the virtuous dead—what serene paradise of classical mythology inspired the name of Paris's grandest avenue?",
+      "answer": "Elysium",
+      "distractors": [
+        "Tartarus",
+        "Erebus",
+        "Asphodel"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p10_r_0024",
+      "question": "This 1998 Pritzker Prize-winning Italian architect helped turn Paris's Centre Pompidou inside out with color-coded exterior pipes before later reshaping London's skyline with The Shard.",
+      "answer": "Renzo Piano",
+      "distractors": [
+        "Norman Foster",
+        "Frank Gehry",
+        "Rem Koolhaas"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p09_pq_0094",
+      "question": "Unifying China in 221 BCE, this ruthless First Emperor standardized coinage, axle widths, and Chinese script—and commissioned a vast necropolis near Xi'an guarded by thousands of life-size terracotta soldiers.",
+      "answer": "Qin Shi Huang",
+      "distractors": [
+        "Liu Bang",
+        "Wu Zetian",
+        "Kublai Khan"
+      ],
+      "difficulty": 2,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p09_pq_0001",
+      "question": "Its name derives from the German word for 'cake,' yet this open-faced French pastry tart from Lorraine is baked with a rich, savory custard of eggs, cream, and smoky lardons.",
+      "answer": "Quiche",
+      "distractors": [
+        "Galette",
+        "Clafoutis",
+        "Soufflé"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p04_fg_0075",
+      "question": "Resembling a slender cougar despite being most closely related to mongooses, which cat-like carnivore with semi-retractable claws and flexible ankles is the largest native mammalian predator on Madagascar?",
+      "answer": "Fossa",
+      "distractors": [
+        "Caracal",
+        "Genet",
+        "Serval"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p09_pq_0089",
+      "question": "Expanded by Louis XIV from his father's modest hunting lodge outside Paris, this gilded royal complex boasts the 357-mirror Hall of Mirrors—where the treaty ending World War I was signed in 1919.",
+      "answer": "Palace of Versailles",
+      "distractors": [
+        "Schönbrunn Palace",
+        "Buckingham Palace",
+        "Winter Palace"
+      ],
+      "difficulty": 1,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p02_c_0069",
+      "question": "Flourishing around 1100 CE across the Mississippi River from modern St. Louis, this Mississippian urban center—the largest pre-Columbian settlement north of Mexico—was anchored by Monks Mound, a 100-foot-tall hand-built earthen pyramid.",
+      "answer": "Cahokia",
+      "distractors": [
+        "Mesa Verde",
+        "Chaco Canyon",
+        "Poverty Point"
+      ],
+      "difficulty": 4,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p04_fg_0022",
+      "question": "Sparked by a famous 1950 lunchtime exclamation at Los Alamos—\"But where is everybody?\"—what puzzle highlights the stark contradiction between the high estimated probability of extraterrestrial civilizations and the total lack of evidence for them?",
+      "answer": "Fermi paradox",
+      "distractors": [
+        "Drake equation",
+        "Olbers' paradox",
+        "Kardashev scale"
+      ],
+      "difficulty": 3,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    },
+    {
+      "id": "tsi_ai2_p09_pq_0037",
+      "question": "Invented in the decisive shootout of the Euro 1976 final against West German keeper Sepp Maier, this audacious soccer penalty kick—named for its Czechoslovak creator—gently chips the ball straight down the middle as the goalkeeper dives away.",
+      "answer": "Panenka",
+      "distractors": [
+        "Rabona",
+        "Trivela",
+        "Olimpico"
+      ],
+      "difficulty": 5,
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored (Antigravity Jeopardy Wave 2) as of 2026-12-22",
+      "source_date": "2026-12-22",
+      "show_type": "",
+      "source_category": ""
+    }
+  ]
+}

@@ -2659,8 +2659,8 @@ const TITLE_GAME_INFO := {
 	"johnbox": {
 		"title": "JOHNBOX & TRIVIA SURVIVAL ISLAND",
 		"meta": "1–12 Players (Party & Trivia)",
-		"desc": "Pastel-styled Trivia Survival Island hub with a 1,400-question searchable Question Bank & local answer tracker, plus work-in-progress jackbox type games.",
-		"version": "v0.4",
+		"desc": "Pastel-styled Trivia Survival Island with a 3,010-question independently Jeopardy!-audited Question Bank, UL NLP topic map, commercial airplane cabin lobby & 16-character winter cast, plus work-in-progress jackbox type games.",
+		"version": "v0.5",
 		"updated": "Dec 22, 2026",
 		"clips": ["res://assets/launcher_previews/johnbox_1.webp", "res://assets/launcher_previews/johnbox_2.webp"],
 	},

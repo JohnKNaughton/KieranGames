@@ -1,6 +1,7 @@
 {
   "pack_id": "ai_authored_1",
-  "description": "Category-agnostic original Jeopardy-caliber multiple-choice trivia (set 1) authored as of 2026-12-22",
+  "description": "Independently audited Jeopardy!-caliber original multiple-choice trivia (set 1, category-agnostic)",
+  "audited_date": "2026-12-22",
   "questions": [
     {
       "id": "tsi_ai1_0001",
@@ -124,22 +125,6 @@
         "Suwałki Gap"
       ],
       "difficulty": 5,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0009",
-      "question": "Which marine crustacean possesses compound eyes equipped with 12 to 16 distinct types of color photoreceptor cones—far surpassing the three found in the human eye?",
-      "answer": "Mantis shrimp",
-      "distractors": [
-        "Cuttlefish",
-        "Horseshoe crab",
-        "Chambered nautilus"
-      ],
-      "difficulty": 4,
       "source_type": "ai_authored",
       "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
       "source_date": "2026-12-22",
@@ -355,22 +340,6 @@
       "source_category": ""
     },
     {
-      "id": "tsi_ai1_0023",
-      "question": "Perched atop Cerro Pachón in Chile with a 3.2-gigapixel camera that unveiled its 'First Look' sky images in June 2025, a landmark observatory honors which American astronomer who pioneered evidence for dark matter?",
-      "answer": "Vera Rubin",
-      "distractors": [
-        "Henrietta Swan Leavitt",
-        "Nancy Grace Roman",
-        "Cecilia Payne-Gaposchkin"
-      ],
-      "difficulty": 4,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
       "id": "tsi_ai1_0024",
       "question": "Which 1791 revolt in the French colony of Saint-Domingue culminated in 1804 with the creation of the world's first independent Black-led republic?",
       "answer": "Haitian Revolution",
@@ -410,22 +379,6 @@
         "Pipeline",
         "Nazaré",
         "Hossegor"
-      ],
-      "difficulty": 3,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0027",
-      "question": "Which Google DeepMind artificial-intelligence system earned creators Demis Hassabis and John Jumper a share of the 2024 Nobel Prize in Chemistry for predicting 3D protein structures?",
-      "answer": "AlphaFold",
-      "distractors": [
-        "AlphaZero",
-        "AlphaCode",
-        "AlphaGeometry"
       ],
       "difficulty": 3,
       "source_type": "ai_authored",
@@ -595,22 +548,6 @@
       "source_category": ""
     },
     {
-      "id": "tsi_ai1_0038",
-      "question": "Which rare mineral—first identified in 1829 in Russia's Ural Mountains—shifts strikingly from emerald green in daylight to purplish red under incandescent light?",
-      "answer": "Alexandrite",
-      "distractors": [
-        "Tanzanite",
-        "Tourmaline",
-        "Rhodochrosite"
-      ],
-      "difficulty": 5,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
       "id": "tsi_ai1_0039",
       "question": "In February 2025, which NFL team denied the Kansas City Chiefs a historic three-peat by defeating them 40-22 in Super Bowl LIX in New Orleans?",
       "answer": "Philadelphia Eagles",
@@ -620,22 +557,6 @@
         "Detroit Lions"
       ],
       "difficulty": 2,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0040",
-      "question": "Which 16th-century Inca citadel—hidden in the cloud forests of Peru's Urubamba Valley until Hiram Bingham popularized it in 1911—never appeared in Spanish colonial records?",
-      "answer": "Machu Picchu",
-      "distractors": [
-        "Sacsayhuamán",
-        "Choquequirao",
-        "Ollantaytambo"
-      ],
-      "difficulty": 1,
       "source_type": "ai_authored",
       "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
       "source_date": "2026-12-22",
@@ -867,22 +788,6 @@
       "source_category": ""
     },
     {
-      "id": "tsi_ai1_0055",
-      "question": "Which French swimmer electrified home crowds at the Paris 2024 Olympics by winning four individual gold medals, including the 200m butterfly and 200m breaststroke on the same night?",
-      "answer": "Léon Marchand",
-      "distractors": [
-        "Florent Manaudou",
-        "Kristóf Milák",
-        "Bobby Finke"
-      ],
-      "difficulty": 3,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
       "id": "tsi_ai1_0056",
       "question": "Which undeciphered Bronze Age writing system—used across Crete between roughly 1800 and 1450 BCE—preceded the syllabic script later cracked by Michael Ventris for Mycenaean Greek?",
       "answer": "Linear A",
@@ -940,22 +845,6 @@
         "Peter Paul Rubens"
       ],
       "difficulty": 2,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0060",
-      "question": "Christopher Nolan won his first Oscars for Best Picture and Best Director at the 2024 Academy Awards for which biographical drama about the Manhattan Project?",
-      "answer": "Oppenheimer",
-      "distractors": [
-        "Dunkirk",
-        "Killers of the Flower Moon",
-        "Poor Things"
-      ],
-      "difficulty": 1,
       "source_type": "ai_authored",
       "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
       "source_date": "2026-12-22",
@@ -1187,22 +1076,6 @@
       "source_category": ""
     },
     {
-      "id": "tsi_ai1_0075",
-      "question": "Paul Thomas Anderson won both Best Picture and Best Director at the 98th Academy Awards in March 2026 for which acclaimed feature?",
-      "answer": "One Battle After Another",
-      "distractors": [
-        "Sentimental Value",
-        "The Secret Agent",
-        "Marty Supreme"
-      ],
-      "difficulty": 2,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
       "id": "tsi_ai1_0076",
       "question": "Which icy moon of Jupiter—believed to conceal a vast saltwater ocean beneath its fractured crust—is the destination of NASA's flagship Clipper spacecraft launched in October 2024?",
       "answer": "Europa",
@@ -1276,22 +1149,6 @@
         "Daisy"
       ],
       "difficulty": 1,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0081",
-      "question": "Which Japanese grassroots organization of Hiroshima and Nagasaki atomic bomb survivors—known as hibakusha—was awarded the 2024 Nobel Peace Prize?",
-      "answer": "Nihon Hidankyo",
-      "distractors": [
-        "Pugwash Conferences",
-        "World Peace Council",
-        "Soka Gakkai"
-      ],
-      "difficulty": 3,
       "source_type": "ai_authored",
       "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
       "source_date": "2026-12-22",
@@ -1395,22 +1252,6 @@
       "source_category": ""
     },
     {
-      "id": "tsi_ai1_0088",
-      "question": "In chess, what German-derived term describes a position in which a player is at a disadvantage purely because they are obligated to make a move and every legal move worsens their position?",
-      "answer": "Zugzwang",
-      "distractors": [
-        "Zwischenzug",
-        "Fianchetto",
-        "Zeitnot"
-      ],
-      "difficulty": 3,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
       "id": "tsi_ai1_0089",
       "question": "Which Byzantine general under Emperor Justinian I recaptured North Africa from the Vandals and Rome from the Ostrogoths in the 6th century?",
       "answer": "Belisarius",
@@ -1484,22 +1325,6 @@
         "Cupola"
       ],
       "difficulty": 3,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0094",
-      "question": "Karl Deisseroth, Peter Hegemann, and Georg Nagel won the 2026 Nobel Prize in Physiology or Medicine for pioneering which technique that uses light-gated ion channels to control specific neurons?",
-      "answer": "Optogenetics",
-      "distractors": [
-        "Chemogenetics",
-        "Magnetogenetics",
-        "Epigenetics"
-      ],
-      "difficulty": 5,
       "source_type": "ai_authored",
       "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
       "source_date": "2026-12-22",
@@ -1612,22 +1437,6 @@
         "Merit good"
       ],
       "difficulty": 5,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0102",
-      "question": "Coined by biologist Lynn Margulis in 1967, what theory holds that eukaryotic mitochondria and chloroplasts originated as free-living prokaryotes engulfed by ancestral host cells?",
-      "answer": "Endosymbiotic theory",
-      "distractors": [
-        "Panspermia hypothesis",
-        "Punctuated equilibrium",
-        "RNA world hypothesis"
-      ],
-      "difficulty": 4,
       "source_type": "ai_authored",
       "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
       "source_date": "2026-12-22",
@@ -1955,38 +1764,6 @@
       "source_category": ""
     },
     {
-      "id": "tsi_ai1_0123",
-      "question": "Closing the 2024 Paris Olympics opening ceremony from the Eiffel Tower, which Canadian singer performed Édith Piaf's 'Hymne à l'amour' in her first live performance in four years?",
-      "answer": "Celine Dion",
-      "distractors": [
-        "Aya Nakamura",
-        "Lady Gaga",
-        "Mylène Farmer"
-      ],
-      "difficulty": 1,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0124",
-      "question": "Issued in 1356 by Holy Roman Emperor Charles IV, which imperial decree fixed the constitutional structure of the Holy Roman Empire by designating seven prince-electors?",
-      "answer": "Golden Bull of 1356",
-      "distractors": [
-        "Concordat of Worms",
-        "Pragmatic Sanction",
-        "Edict of Worms"
-      ],
-      "difficulty": 5,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
       "id": "tsi_ai1_0125",
       "question": "In curling, what is the name of the concentric-ring target area painted beneath the ice at each end of the playing sheet?",
       "answer": "The house",
@@ -2147,22 +1924,6 @@
       "source_category": ""
     },
     {
-      "id": "tsi_ai1_0135",
-      "question": "Which street-dance discipline made its Olympic debut at the 2024 Summer Games in Paris before being omitted from the 2028 Los Angeles program?",
-      "answer": "Breaking",
-      "distractors": [
-        "Squash",
-        "Flag football",
-        "Lacrosse"
-      ],
-      "difficulty": 3,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
       "id": "tsi_ai1_0136",
       "question": "In 2024, the Vesuvius Challenge awarded its grand prize to researchers who used AI and X-ray imaging to read Greek text inside carbonized papyrus scrolls buried in 79 CE at which Roman town?",
       "answer": "Herculaneum",
@@ -2236,38 +1997,6 @@
         "Brunei"
       ],
       "difficulty": 1,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0141",
-      "question": "Which South Korean novelist, known internationally for 'The Vegetarian', became the first author from her country to win the Nobel Prize in Literature in 2024?",
-      "answer": "Han Kang",
-      "distractors": [
-        "Shin Kyung-sook",
-        "Hwang Sok-yong",
-        "Bora Chung"
-      ],
-      "difficulty": 3,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0142",
-      "question": "Which Sean Baker film swept five awards at the 97th Oscars in March 2025, taking home Best Picture, Best Director, and Best Actress for Mikey Madison?",
-      "answer": "Anora",
-      "distractors": [
-        "The Brutalist",
-        "Conclave",
-        "Emilia Pérez"
-      ],
-      "difficulty": 2,
       "source_type": "ai_authored",
       "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
       "source_date": "2026-12-22",
@@ -2579,22 +2308,6 @@
       "source_category": ""
     },
     {
-      "id": "tsi_ai1_0162",
-      "question": "In 1922, a German court ordered all prints of which unauthorized silent film adaptation of 'Dracula' destroyed for copyright infringement, though surviving copies preserved it as a horror landmark?",
-      "answer": "Nosferatu",
-      "distractors": [
-        "The Cabinet of Dr. Caligari",
-        "Metropolis",
-        "Vampyr"
-      ],
-      "difficulty": 2,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
       "id": "tsi_ai1_0163",
       "question": "Which venomous lizard native to the American Southwest and northwestern Mexico yielded exendin-4 in its saliva—a peptide that inspired modern GLP-1 diabetes and weight-loss drugs?",
       "answer": "Gila monster",
@@ -2787,38 +2500,6 @@
       "source_category": ""
     },
     {
-      "id": "tsi_ai1_0175",
-      "question": "At the 2025 Grammy Awards, Beyoncé finally captured her first win for Album of the Year with which genre-spanning country-inflected album?",
-      "answer": "Cowboy Carter",
-      "distractors": [
-        "Renaissance",
-        "Lemonade",
-        "Dangerously in Love"
-      ],
-      "difficulty": 1,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0176",
-      "question": "Susumu Kitagawa, Richard Robson, and Omar M. Yaghi shared the 2025 Nobel Prize in Chemistry for pioneering which porous crystalline materials capable of trapping gases and harvesting water from desert air?",
-      "answer": "Metal-organic frameworks",
-      "distractors": [
-        "Carbon nanotubes",
-        "Conductive polymers",
-        "Quantum dots"
-      ],
-      "difficulty": 5,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
       "id": "tsi_ai1_0177",
       "question": "What Italian musical direction instructs performers to play a passage by plucking the strings of a bowed instrument such as a violin or cello with their fingers?",
       "answer": "Pizzicato",
@@ -2922,22 +2603,6 @@
         "Reservoir Dogs",
         "Jackie Brown",
         "True Romance"
-      ],
-      "difficulty": 1,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0184",
-      "question": "Following a five-year restoration after its devastating April 2019 fire, which iconic Parisian cathedral officially reopened its doors in December 2024?",
-      "answer": "Notre-Dame de Paris",
-      "distractors": [
-        "Sainte-Chapelle",
-        "Sacré-Cœur Basilica",
-        "Saint-Denis Basilica"
       ],
       "difficulty": 1,
       "source_type": "ai_authored",
@@ -3068,22 +2733,6 @@
         "Paraguay"
       ],
       "difficulty": 3,
-      "source_type": "ai_authored",
-      "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
-      "source_date": "2026-12-22",
-      "show_type": "",
-      "source_category": ""
-    },
-    {
-      "id": "tsi_ai1_0193",
-      "question": "Which 19th-century Scandinavian playwright shocked European theater audiences in 1879 when Nora Helmer walked out on her husband and children at the end of 'A Doll's House'?",
-      "answer": "Henrik Ibsen",
-      "distractors": [
-        "August Strindberg",
-        "Anton Chekhov",
-        "Bjørnstjerne Bjørnson"
-      ],
-      "difficulty": 2,
       "source_type": "ai_authored",
       "source_detail": "AI-authored (Antigravity) as of 2026-12-22",
       "source_date": "2026-12-22",

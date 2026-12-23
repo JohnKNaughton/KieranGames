@@ -30,35 +30,50 @@ func _run() -> void:
 
 	BANK.ensure_loaded(true)
 	var tot: int = BANK.total_count()
-	_check(tot >= 1000, "loaded >= 1,000 flat category-agnostic questions (got %d)" % tot)
+	_check(tot >= 2800, "loaded >= 2,800 audited category-agnostic questions (got %d)" % tot)
 
 	var by_src: Dictionary = BANK.counts_by_source_type()
 	print("  info counts_by_source_type=", by_src)
-	_check(int(by_src.get("open_trivia_db", 0)) >= 300, "has >= 300 Open Trivia DB questions (%d)" % int(by_src.get("open_trivia_db", 0)))
-	_check(int(by_src.get("the_trivia_api", 0)) >= 300, "has >= 300 The Trivia API questions (%d)" % int(by_src.get("the_trivia_api", 0)))
-	_check(int(by_src.get("ai_authored", 0)) >= 350, "has >= 350 unbucketed AI-authored questions (%d)" % int(by_src.get("ai_authored", 0)))
+	_check(int(by_src.get("open_trivia_db", 0)) >= 300, "has >= 300 audited Open Trivia DB questions (%d)" % int(by_src.get("open_trivia_db", 0)))
+	_check(int(by_src.get("the_trivia_api", 0)) >= 500, "has >= 500 audited The Trivia API questions (%d)" % int(by_src.get("the_trivia_api", 0)))
+	_check(int(by_src.get("ai_authored", 0)) >= 2000, "has >= 2,000 audited unbucketed AI-authored questions (%d)" % int(by_src.get("ai_authored", 0)))
 
-	# Validate every single entry has 4 distinct options + provenance fields + uncategorized AI entries
+	# Validate every single entry has 4 distinct options + provenance fields + unique IDs + zero HTML entities + uncategorized AI entries
 	var bad_opts := 0
 	var bad_prov := 0
 	var ai_has_cat := 0
+	var dup_ids := 0
+	var bad_html := 0
+	var seen_ids_check: Dictionary = {}
 	var all_q: Array = BANK.all_questions()
 	for q in all_q:
 		var qd: Dictionary = q
+		var qid: String = str(qd.get("id", ""))
+		if qid == "" or seen_ids_check.has(qid):
+			dup_ids += 1
+		seen_ids_check[qid] = true
+		var qtxt: String = str(qd.get("question", ""))
 		var ans: String = str(qd.get("answer", ""))
 		var dists: Array = qd.get("distractors", [])
+		if qtxt.contains("&quot;") or qtxt.contains("&#039;") or ans.contains("&quot;") or ans.contains("&#039;"):
+			bad_html += 1
 		if ans == "" or dists.size() != 3:
 			bad_opts += 1
 		else:
 			var uniq: Dictionary = {ans.to_lower(): true}
 			for d in dists:
-				uniq[str(d).to_lower()] = true
+				var ds: String = str(d)
+				if ds.contains("&quot;") or ds.contains("&#039;"):
+					bad_html += 1
+				uniq[ds.to_lower()] = true
 			if uniq.size() != 4:
 				bad_opts += 1
 		if str(qd.get("source_type", "")) == "" or str(qd.get("source_detail", "")) == "" or str(qd.get("source_date", "")) == "":
 			bad_prov += 1
 		if str(qd.get("source_type", "")) == "ai_authored" and str(qd.get("source_category", "")) != "":
 			ai_has_cat += 1
+	_check(dup_ids == 0, "every question has a unique non-empty id (dup=%d)" % dup_ids)
+	_check(bad_html == 0, "zero unescaped HTML entities across all questions and choices (bad=%d)" % bad_html)
 	_check(bad_opts == 0, "every question has 4 distinct non-empty choices (bad=%d)" % bad_opts)
 	_check(bad_prov == 0, "every question carries source_type, source_detail & source_date (bad=%d)" % bad_prov)
 	_check(ai_has_cat == 0, "AI-authored questions have zero self-assigned categories (bad=%d)" % ai_has_cat)

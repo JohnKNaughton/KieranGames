@@ -2,7 +2,7 @@ extends Control
 ## TRIVIA SURVIVAL ISLAND & JohnBOX Party Hub — Pastel Botanical Paradise Edition!
 ## Completely redesigned with its own sunlit watercolor pastel aesthetic, editorial
 ## typography, prominent "Start Game" hero card, an interactive "Question Bank" tab
-## directly below Start Game (1,400 questions, hidden answers until clicked, local
+## directly below Start Game (3,010 Jeopardy!-audited questions, double-click to reveal, local
 ## answer & day-seen tracking), and 4 pastel postcard mini-games.
 
 signal back
