@@ -14,11 +14,22 @@ const UI := preload("res://scripts/ui_kit.gd")
 const MAX_PLAYERS := 8
 const CROWD_COLS := 30
 const CROWD_ROWS := 8
+const PROFILE_PATH := "user://slop_profile.json"
+const VOL_NAMES := ["OFF", "LOW", "MED", "FULL"]
 
 # Game flow states: "css" | "stage" | "battle" | "results"
 var screen_state: String = "css"
 var paused: bool = false
 var pause_sel: int = 0
+var pause_slot: int = 0
+var results_sel: int = 0
+var results_lock_t: float = 0.0
+var music_lvl: int = 3
+var sfx_lvl: int = 3
+var profile: Dictionary = {"matches": 0, "best_combo": 0, "fighters": {}, "prefs": {}}
+var ko_toast_msg: String = ""
+var ko_toast_t: float = 0.0
+var _prev_ko_msg: String = ""
 
 # Match rules
 var rule_mode: String = "stock" # "stock" | "time" | "stamina" | "boss"
@@ -133,6 +144,9 @@ func _ready() -> void:
 
 	audio = AUDIO_SCR.new()
 	add_child(audio)
+	_load_profile()
+	audio.set_music_level(music_lvl)
+	audio.set_sfx_level(sfx_lvl)
 	audio.play_music("menu")
 
 	var starter_ids := [0, 13, 10, 134, 16, 11, 204, 198]
@@ -386,6 +400,100 @@ func _mark_menu_dirty() -> void:
 	_css_dirty = true
 
 
+func _load_profile() -> void:
+	if not FileAccess.file_exists(PROFILE_PATH):
+		return
+	var f := FileAccess.open(PROFILE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var d: Dictionary = parsed
+	profile["matches"] = int(d.get("matches", 0))
+	profile["best_combo"] = int(d.get("best_combo", 0))
+	if typeof(d.get("fighters", null)) == TYPE_DICTIONARY:
+		profile["fighters"] = (d["fighters"] as Dictionary).duplicate(true)
+	if typeof(d.get("prefs", null)) == TYPE_DICTIONARY:
+		var pr: Dictionary = d["prefs"]
+		profile["prefs"] = pr.duplicate(true)
+		var rm: String = str(pr.get("rule_mode", rule_mode))
+		if rm in ["stock", "time", "stamina", "boss"]:
+			rule_mode = rm
+		stock_count = clampi(int(pr.get("stock_count", stock_count)), 1, 9)
+		time_mins = clampi(int(pr.get("time_mins", time_mins)), 1, 5)
+		stamina_hp = clampi(int(pr.get("stamina_hp", stamina_hp)), 100, 300)
+		item_freq = clampi(int(pr.get("item_freq", item_freq)), 0, 2)
+		items_enabled = item_freq > 0
+		hazards_on = bool(pr.get("hazards_on", hazards_on))
+		team_mode = bool(pr.get("team_mode", team_mode))
+		music_lvl = clampi(int(pr.get("music_lvl", music_lvl)), 0, 3)
+		sfx_lvl = clampi(int(pr.get("sfx_lvl", sfx_lvl)), 0, 3)
+
+
+func _save_profile() -> void:
+	profile["prefs"] = {
+		"rule_mode": rule_mode,
+		"stock_count": stock_count,
+		"time_mins": time_mins,
+		"stamina_hp": stamina_hp,
+		"item_freq": item_freq,
+		"hazards_on": hazards_on,
+		"team_mode": team_mode,
+		"music_lvl": music_lvl,
+		"sfx_lvl": sfx_lvl,
+	}
+	var f := FileAccess.open(PROFILE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(profile))
+		f.close()
+
+
+func _record_match_result() -> void:
+	if training_mode or fighters.is_empty():
+		return
+	profile["matches"] = int(profile.get("matches", 0)) + 1
+	var frec: Dictionary = profile.get("fighters", {})
+	for ft in fighters:
+		var fnm: String = str(ft.data.get("name", ""))
+		if fnm == "":
+			continue
+		var cur: Dictionary = frec.get(fnm, {"w": 0, "ko": 0, "p": 0})
+		cur["p"] = int(cur.get("p", 0)) + 1
+		cur["ko"] = int(cur.get("ko", 0)) + int(ft.kos)
+		if winner_slots.has(int(ft.slot)):
+			cur["w"] = int(cur.get("w", 0)) + 1
+		frec[fnm] = cur
+		if int(ft.max_combo) > int(profile.get("best_combo", 0)):
+			profile["best_combo"] = int(ft.max_combo)
+	profile["fighters"] = frec
+	_save_profile()
+
+
+func fighter_record(fighter_name: String) -> Dictionary:
+	var frec: Dictionary = profile.get("fighters", {})
+	return frec.get(fighter_name, {"w": 0, "ko": 0, "p": 0})
+
+
+func _cycle_music_lvl(delta: int = 1) -> void:
+	music_lvl = posmod(music_lvl + delta, 4)
+	if audio != null:
+		audio.set_music_level(music_lvl)
+	_save_profile()
+	_css_dirty = true
+
+
+func _cycle_sfx_lvl(delta: int = 1) -> void:
+	sfx_lvl = posmod(sfx_lvl + delta, 4)
+	if audio != null:
+		audio.set_sfx_level(sfx_lvl)
+		if sfx_lvl > 0:
+			audio.play_sfx("ui_ok", -5.0, 1.0 + float(sfx_lvl) * 0.08)
+	_save_profile()
+	_css_dirty = true
+
+
 func _exit_tree() -> void:
 	STAGES.clear_cache()
 	if audio != null and is_instance_valid(audio) and audio.has_method("stop_all"):
@@ -465,6 +573,9 @@ func start_match(stage_idx: int) -> void:
 	_last_strafe_cyc = -1
 	_fired_stage_uids.clear()
 	last_ko_msg = ""
+	_prev_ko_msg = ""
+	ko_toast_msg = ""
+	ko_toast_t = 0.0
 	winner_text = ""
 	winner_slots.clear()
 	shake_mag = 0.0
@@ -749,20 +860,36 @@ func _input(event: InputEvent) -> void:
 					audio.play_sfx("ui_move", -5.0)
 				elif ke.keycode == KEY_TAB:
 					team_mode = not team_mode
+					_save_profile()
 					_css_dirty = true
 					audio.play_sfx("ui_ok", -6.0, 1.15)
 				elif ke.keycode == KEY_I:
-					items_enabled = not items_enabled
+					item_freq = (item_freq + 1) % 3
+					items_enabled = item_freq > 0
+					_save_profile()
 					_css_dirty = true
-					audio.play_sfx("ui_ok", -6.0, 1.22)
-			elif screen_state == "battle" and training_mode and not paused:
+					audio.play_sfx("ui_ok", -6.0, 1.05 + float(item_freq) * 0.14)
+			elif screen_state == "stage":
 				if ke.keycode == KEY_H:
+					hazards_on = not hazards_on
+					_save_profile()
+					_css_dirty = true
+					audio.play_sfx("ui_ok", -5.0, 1.15 if hazards_on else 0.92)
+				elif ke.keycode == KEY_R:
+					start_match(randi() % STAGES.count())
+				elif ke.keycode == KEY_T:
+					rule_mode = "stock"; stock_count = 4; items_enabled = false; item_freq = 0; hazards_on = false; training_mode = false
+					_save_profile()
+					_css_dirty = true
+					audio.play_sfx("go", -5.0, 1.08)
+			elif screen_state == "battle" and training_mode and not paused:
+				if ke.keycode == KEY_V or ke.keycode == KEY_F1:
 					show_hitboxes = not show_hitboxes
 					audio.play_sfx("ui_move", -5.0)
-				elif ke.keycode == KEY_T:
+				elif ke.keycode == KEY_T or ke.keycode == KEY_F2:
 					dummy_mode = (dummy_mode + 1) % 4
 					audio.play_sfx("ui_move", -5.0, 1.1)
-				elif ke.keycode == KEY_R:
+				elif ke.keycode == KEY_R or ke.keycode == KEY_F3:
 					for f in fighters:
 						f.percent = 0.0
 					last_combo_n = 0
@@ -840,15 +967,18 @@ func _handle_click(mp: Vector2) -> void:
 				audio.play_sfx("ui_ok", -4.0, 1.3)
 			"mode_toggle":
 				team_mode = not team_mode
+				_save_profile()
 				audio.play_sfx("ui_ok", -5.0, 1.12)
 			"rule_toggle":
 				var r_order := ["stock", "time", "stamina", "boss"]
 				var r_idx := (r_order.find(rule_mode) + 1) % r_order.size()
 				rule_mode = str(r_order[r_idx])
+				_save_profile()
 				audio.play_sfx("ui_ok", -4.0, 1.15)
 			"items_toggle":
 				item_freq = (item_freq + 1) % 3
 				items_enabled = item_freq > 0
+				_save_profile()
 				audio.play_sfx("ui_ok", -5.0, 1.05 + float(item_freq) * 0.14)
 			"stock_dec":
 				if rule_mode == "time":
@@ -857,6 +987,7 @@ func _handle_click(mp: Vector2) -> void:
 					stamina_hp = maxi(100, stamina_hp - 50)
 				else:
 					stock_count = maxi(1, stock_count - 1)
+				_save_profile()
 				audio.play_sfx("ui_move", -5.0)
 			"stock_inc":
 				if rule_mode == "time":
@@ -865,6 +996,7 @@ func _handle_click(mp: Vector2) -> void:
 					stamina_hp = mini(300, stamina_hp + 50)
 				else:
 					stock_count = mini(9, stock_count + 1)
+				_save_profile()
 				audio.play_sfx("ui_move", -5.0)
 			"preset_4p":
 				for i in MAX_PLAYERS:
@@ -893,6 +1025,7 @@ func _handle_click(mp: Vector2) -> void:
 				start_match(randi() % STAGES.count())
 			"hazards_toggle":
 				hazards_on = not hazards_on
+				_save_profile()
 				audio.play_sfx("ui_ok", -5.0, 1.15 if hazards_on else 0.92)
 			"tourney_preset":
 				rule_mode = "stock"
@@ -901,7 +1034,12 @@ func _handle_click(mp: Vector2) -> void:
 				item_freq = 0
 				hazards_on = false
 				training_mode = false
+				_save_profile()
 				audio.play_sfx("go", -5.0, 1.08)
+			"music_cycle":
+				_cycle_music_lvl(1)
+			"sfx_cycle":
+				_cycle_sfx_lvl(1)
 			"back_css":
 				go_to_css()
 			"pause_resume":
@@ -1006,7 +1144,8 @@ func _filtered_match_set() -> Dictionary:
 			out[fid] = true
 		else:
 			var f := ROSTER.by_id(fid)
-			var hay := (str(f["name"]) + " " + str(f["tagline"]) + " " + str(f["arch_label"]) + " " + str(f["arch"])).to_lower()
+			var mvs_s: String = " ".join(PackedStringArray(f.get("moves", [])))
+			var hay := (str(f["name"]) + " " + str(f["tagline"]) + " " + str(f["arch_label"]) + " " + str(f["arch"]) + " " + str(f.get("quirk_label", "")) + " " + str(f.get("quirk_desc", "")) + " " + str(f.get("final_name", "")) + " " + mvs_s).to_lower()
 			if hay.contains(q):
 				out[fid] = true
 	_match_set_cache = out
@@ -1284,6 +1423,19 @@ func _step_stage_select(dt: float) -> void:
 				my = float(gi["my"])
 			if bool(gi["jump_p"]) or bool(gi["start_p"]):
 				ok = true
+			if bool(gi["grb_p"]):
+				hazards_on = not hazards_on
+				_save_profile()
+				_css_dirty = true
+				audio.play_sfx("ui_ok", -5.0, 1.15 if hazards_on else 0.92)
+			if bool(gi["atk_p"]):
+				start_match(randi() % STAGES.count())
+				return
+			if bool(gi["lb_p"]) or bool(gi["rb_p"]):
+				rule_mode = "stock"; stock_count = 4; items_enabled = false; item_freq = 0; hazards_on = false; training_mode = false
+				_save_profile()
+				_css_dirty = true
+				audio.play_sfx("go", -5.0, 1.08)
 			if bool(gi["back_p"]) or bool(gi["spc_p"]):
 				go_to_css()
 				audio.play_sfx("ui_back", -5.0)
@@ -1311,6 +1463,7 @@ func _step_battle(dt: float) -> void:
 		return
 	var kb_in := _read_device(-1)
 	var pause_trig := bool(kb_in["back_p"]) or (bool(kb_in["start_p"]) and not paused)
+	var pauser_slot := 0
 	var pad_ins: Dictionary = {-1: kb_in}
 	if _has_kb2_human():
 		pad_ins[-2] = _read_device(-2)
@@ -1330,43 +1483,59 @@ func _step_battle(dt: float) -> void:
 					if _try_share_stock(f_match):
 						continue
 				pause_trig = true
+				pauser_slot = int(sl["slot"])
 
 	if pause_trig and game_end_t <= 0.0:
 		paused = not paused
-		pause_sel = 0
+		if paused:
+			pause_sel = 0
+			pause_slot = pauser_slot
 		audio.play_sfx("ui_ok" if paused else "ui_back", -5.0)
 		return
 
 	if paused:
 		var p_my: float = float(kb_in["my"])
+		var p_mx: float = float(kb_in["mx"])
 		var p_ok: bool = bool(kb_in["jump_p"]) or bool(kb_in["start_p"]) or bool(kb_in["atk_p"])
+		var p_cancel: bool = false
 		for d in pad_ins.keys():
 			if int(d) >= 0:
 				var gi: Dictionary = pad_ins[d]
 				if absf(float(gi["my"])) > 0.55:
 					p_my = float(gi["my"])
+				if absf(float(gi["mx"])) > 0.55:
+					p_mx = float(gi["mx"])
 				if bool(gi["jump_p"]) or bool(gi["atk_p"]):
 					p_ok = true
+				if bool(gi["spc_p"]) or bool(gi["back_p"]):
+					p_cancel = true
+		if p_cancel:
+			paused = false
+			audio.play_sfx("ui_back", -5.0)
+			return
 		var pcd := float(_ui_cd.get(-88, 0.0)) - dt
 		if pcd <= 0.0 and absf(p_my) > 0.55:
-			pause_sel = (pause_sel + (1 if p_my > 0.0 else 5)) % 6
+			pause_sel = (pause_sel + (1 if p_my > 0.0 else 7)) % 8
 			audio.play_sfx("ui_move", -5.0)
 			pcd = 0.16
+		elif pcd <= 0.0 and absf(p_mx) > 0.55 and (pause_sel == 4 or pause_sel == 5):
+			var d_v := 1 if p_mx > 0.0 else -1
+			if pause_sel == 4:
+				_cycle_music_lvl(d_v)
+			else:
+				_cycle_sfx_lvl(d_v)
+			pcd = 0.18
 		_ui_cd[-88] = maxf(0.0, pcd)
 		if p_ok:
 			match pause_sel:
-				0:
-					paused = false
-				1:
-					start_match(selected_stage)
-				2:
-					go_to_stage_select()
-				3:
-					go_to_css()
-				4:
-					back_to_bioslop()
-				5:
-					back_to_goober()
+				0: paused = false
+				1: start_match(selected_stage)
+				2: go_to_stage_select()
+				3: go_to_css()
+				4: _cycle_music_lvl(1)
+				5: _cycle_sfx_lvl(1)
+				6: back_to_bioslop()
+				7: back_to_goober()
 		return
 
 	if countdown_t > 0.0:
@@ -1385,7 +1554,10 @@ func _step_battle(dt: float) -> void:
 		if game_end_t <= 0.0:
 			Engine.time_scale = 1.0
 			screen_state = "results"
+			results_sel = 0
+			results_lock_t = 0.65
 			audio.play_music("menu")
+			audio.play_sfx("victory", -2.0, 1.0)
 		return
 
 	# Dramatic Nintendo Final Smash Cut-In Splash Freeze!
@@ -1401,6 +1573,7 @@ func _step_battle(dt: float) -> void:
 	ko_zoom_t = maxf(0.0, ko_zoom_t - dt)
 	crowd_cd = maxf(0.0, crowd_cd - dt)
 	last_launch_arc_t = maxf(0.0, last_launch_arc_t - dt)
+	ko_toast_t = maxf(0.0, ko_toast_t - dt)
 	for hk in _haz_cds.keys():
 		var hnv: float = float(_haz_cds[hk]) - dt
 		if hnv <= 0.0:
@@ -1458,6 +1631,10 @@ func _step_battle(dt: float) -> void:
 	ko_zoom_pos = ctx["ko_zoom_pos"] as Vector2
 	crowd_cd = float(ctx["crowd_cd"])
 	last_ko_msg = str(ctx["last_ko_msg"])
+	if last_ko_msg != "" and last_ko_msg != _prev_ko_msg:
+		_prev_ko_msg = last_ko_msg
+		ko_toast_msg = last_ko_msg
+		ko_toast_t = 2.6
 	last_launch_spd = float(ctx["last_launch"])
 	last_launch_v = ctx["last_launch_v"] as Vector2
 	last_launch_p = ctx["last_launch_p"] as Vector2
@@ -2683,14 +2860,14 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 						p["hit_ids"] = hit_list
 						is_hit = true
 				else:
-					is_hit = f.pos.distance_to(pos) <= rad + 20.0 * f.scale_vis
+					is_hit = f.pos.distance_to(pos) <= rad + 20.0 * f.eff_scale()
 				if is_hit:
 					# Respect brief per-fighter hit cooldown on multi-hit stage objects (tornado/racer/boulder/beachball!)
 					if p.has("hit_cds") and (p["hit_cds"] as Dictionary).has(f.slot):
 						continue
 					# Reflector OR Powershield auto-reflects projectiles at 1.45x speed!
 					var ps_ref: bool = (f.state == "shield" and float(f.shield_age) <= 0.095)
-					if (f.reflect_t > 0.0 or ps_ref) and kind != "thunder" and kind != "final_beam" and kind != "tornado":
+					if (f.reflect_t > 0.0 or ps_ref) and not (kind in ["thunder", "final_beam", "tornado", "moon_drop", "sonic_wave", "turret_drone"]):
 						p["owner"] = f.slot
 						p["team"] = f.team
 						p["vel"] = -(p["vel"] as Vector2) * 1.45
@@ -2854,7 +3031,7 @@ func _check_victory() -> void:
 					else:
 						f.stocks = 0
 						f.state = "ko"
-				audio.play_sfx("final_smash", -2.0, 1.1)
+				audio.play_sfx("sudden_death", -1.5, 1.0)
 				vfx.append({"kind": "text", "pos": Vector2(-95.0, -60.0), "t": 0.0, "dur": 1.6, "col": Color("ff4448"), "rad": 24.0, "txt": "SUDDEN DEATH! 300%!"})
 		return
 
@@ -2894,7 +3071,7 @@ func _check_victory() -> void:
 						f.respawn(spawns[i % spawns.size()])
 						f.percent = 300.0
 						f.respawn_t = 0.0
-					audio.play_sfx("final_smash", -2.0, 1.1)
+					audio.play_sfx("sudden_death", -1.5, 1.0)
 					vfx.append({"kind": "text", "pos": Vector2(-95.0, -60.0), "t": 0.0, "dur": 1.6, "col": Color("ff4448"), "rad": 24.0, "txt": "SUDDEN DEATH! 300%!"})
 					return
 				winner_text = "DRAW GAME!"
@@ -2902,28 +3079,51 @@ func _check_victory() -> void:
 
 
 func _trigger_game_end() -> void:
-	game_end_t = 1.65
+	# 0.65s scaled at 0.35x = punchy ~1.85s real-time Nintendo "GAME!" slow-mo finish!
+	game_end_t = 0.65
 	Engine.time_scale = 0.35
+	_record_match_result()
 	audio.play_sfx("game", -1.5)
 
 
-func _step_results(_dt: float) -> void:
+func _step_results(dt: float) -> void:
 	if search_focused:
 		return
+	if results_lock_t > 0.0:
+		results_lock_t = maxf(0.0, results_lock_t - dt)
+		# Still consume presses cleanly so held/mashed finish-frame taps don't leak!
+		_read_device(-1)
+		for sl_l in slots:
+			if str(sl_l["kind"]) == "human" and int(sl_l["device"]) >= 0:
+				_read_device(int(sl_l["device"]))
+		return
 	var kb_in := _read_device(-1)
-	var rematch := bool(kb_in["start_p"]) or bool(kb_in["jump_p"])
+	var r_mx: float = float(kb_in["mx"])
+	var r_ok := bool(kb_in["start_p"]) or bool(kb_in["jump_p"]) or bool(kb_in["atk_p"])
 	var to_css := bool(kb_in["back_p"])
 	for sl in slots:
 		if str(sl["kind"]) == "human" and int(sl["device"]) >= 0:
 			var gi := _read_device(int(sl["device"]))
-			if bool(gi["start_p"]) or bool(gi["jump_p"]):
-				rematch = true
+			if absf(float(gi["mx"])) > 0.55:
+				r_mx = float(gi["mx"])
+			if bool(gi["start_p"]) or bool(gi["jump_p"]) or bool(gi["atk_p"]):
+				r_ok = true
 			if bool(gi["back_p"]) or bool(gi["spc_p"]):
 				to_css = true
-	if rematch:
-		start_match(selected_stage)
-	elif to_css:
+	var rcd := float(_ui_cd.get(-77, 0.0)) - dt
+	if rcd <= 0.0 and absf(r_mx) > 0.55:
+		results_sel = (results_sel + (1 if r_mx > 0.0 else 3)) % 4
+		audio.play_sfx("ui_move", -5.0)
+		rcd = 0.16
+	_ui_cd[-77] = maxf(0.0, rcd)
+	if to_css:
 		go_to_css()
+	elif r_ok:
+		match results_sel:
+			0: start_match(selected_stage)
+			1: go_to_stage_select()
+			2: go_to_css()
+			3: back_to_bioslop()
 
 
 func _jumbo_feed() -> String:
@@ -3315,10 +3515,12 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 	var pcol := ART.slot_color(active_edit_slot, team_mode, int(slots[active_edit_slot]["team"]))
 	var fc1: Color = pf["col1"]
 
-	# Top Slot Ribbon
+	# Top Slot Ribbon + Fighter Career Record Chip (when played!)
 	UI.draw_rr(c, Rect2(sp_r.position.x, sp_r.position.y, sp_r.size.x, 30.0), pcol, 10.0)
 	c.draw_rect(Rect2(sp_r.position.x, sp_r.position.y + 16.0, sp_r.size.x, 14.0), pcol, true)
-	UI.draw_text(c, f_title, Vector2(sp_r.position.x + 10.0, sp_r.position.y + 21.0), "P%d SHOWCASE  •  #%03d  •  ALT %d" % [active_edit_slot + 1, preview_fid + 1, preview_alt + 1], 13, Color("101320"), 0, HORIZONTAL_ALIGNMENT_LEFT, sp_r.size.x - 20.0)
+	var frec_s := fighter_record(str(pf["name"]))
+	var rec_s := " • %dW/%dK" % [int(frec_s.get("w", 0)), int(frec_s.get("ko", 0))] if int(frec_s.get("p", 0)) > 0 else " • ALT %d" % (preview_alt + 1)
+	UI.draw_text(c, f_title, Vector2(sp_r.position.x + 10.0, sp_r.position.y + 21.0), "P%d SHOWCASE • #%03d%s" % [active_edit_slot + 1, preview_fid + 1, rec_s], 12, Color("101320"), 0, HORIZONTAL_ALIGNMENT_LEFT, sp_r.size.x - 20.0)
 
 	# Animated Large Fighter Studio Stage (scales gracefully from 900p to 1200p!)
 	var studio_h := clampf(sp_r.size.y * 0.285, 134.0, 238.0)
@@ -3450,17 +3652,24 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 			_draw_cached_portrait(c, i, p_center, 27.0)
 			UI.draw_text(c, f_title, Vector2(r.position.x + 4.0, r.position.y + 118.0), str(fdata["name"]), 13, Color.WHITE, 4, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 8.0)
 
+			# Responsive bottom micro-buttons (zero overlap even at 1280x720 with Teams + CPU!)
 			var by := r.end.y - 29.0
-			var bx := r.position.x + 5.0
+			var row_btns: Array = []
 			if team_mode:
 				var tc: Color = ART.TEAM_COLORS[int(sl["team"])]
-				_btn(c, Rect2(bx, by, 44.0, 23.0), str(ART.TEAM_NAMES[int(sl["team"])]), tc, Color.WHITE, "slot_team", i, 10, Color("101320"), true, 0.0)
-				bx += 47.0
+				row_btns.append([str(ART.TEAM_NAMES[int(sl["team"])]), tc, Color.WHITE, "slot_team", Color("101320")])
 			if kind == "cpu":
-				_btn(c, Rect2(bx, by, 40.0, 23.0), "Lv%d" % int(sl["cpu_lvl"]), Color("243256"), Color("7ceeff"), "slot_lvl", i, 10, Color("7ceeff"), true, 0.0)
-				bx += 43.0
-			_btn(c, Rect2(r.end.x - 81.0, by, 36.0, 23.0), "C%d" % (int(sl["alt"]) + 1), Color("243254"), Color("9ec5ff"), "slot_alt", i, 10, Color("e6f0ff"), true, 0.0)
-			_btn(c, Rect2(r.end.x - 42.0, by, 37.0, 23.0), "RND", Color("5c3a14"), Color("ffd43b"), "slot_rnd", i, 10, Color("ffe866"), true, 0.0)
+				row_btns.append(["Lv%d" % int(sl["cpu_lvl"]), Color("243256"), Color("7ceeff"), "slot_lvl", Color("7ceeff")])
+			row_btns.append(["C%d" % (int(sl["alt"]) + 1), Color("243254"), Color("9ec5ff"), "slot_alt", Color("e6f0ff")])
+			row_btns.append(["RND", Color("5c3a14"), Color("ffd43b"), "slot_rnd", Color("ffe866")])
+			var gap_b := 3.0
+			var usable_w := r.size.x - 10.0
+			var bw_u := (usable_w - gap_b * float(row_btns.size() - 1)) / float(row_btns.size())
+			var fs_b := 9 if bw_u < 37.0 else 10
+			for bi_c in row_btns.size():
+				var rb: Array = row_btns[bi_c]
+				var bx_c := r.position.x + 5.0 + float(bi_c) * (bw_u + gap_b)
+				_btn(c, Rect2(bx_c, by, bw_u, 23.0), str(rb[0]), rb[1], rb[2], str(rb[3]), i, fs_b, rb[4], true, 0.0)
 
 
 func _draw_stage_ui(c: CanvasItem, vp: Vector2) -> void:
@@ -3475,28 +3684,32 @@ func _draw_stage_ui(c: CanvasItem, vp: Vector2) -> void:
 	UI.draw_text(c, f_title, Vector2(22.0, 44.0), "SELECT BATTLE STAGE", 29, Color("ffe24a"), 8)
 
 	var is_tourney := (rule_mode == "stock" and stock_count == 4 and not items_enabled and not hazards_on)
-	_btn(c, Rect2(vp.x - 690.0, 13.0, 174.0, 40.0), "MELEE TOURNEY!" if is_tourney else "MELEE 4-STK RULES", Color("c99214") if is_tourney else Color("243052"), Color("ffe866") if is_tourney else Color("7894c8"), "tourney_preset", 0, 13, Color("101320") if is_tourney else Color("e8f0ff"), true, 6.0)
-	_btn(c, Rect2(vp.x - 504.0, 13.0, 156.0, 40.0), "HAZARDS: ON" if hazards_on else "HAZARDS: OFF", Color("228448") if hazards_on else Color("5c2c38"), Color("9bff6a") if hazards_on else Color("ff9292"), "hazards_toggle", 0, 13, Color.WHITE, true, 6.0)
-	_btn(c, Rect2(vp.x - 336.0, 13.0, 160.0, 40.0), "? RANDOM STAGE", Color("7a2cb8"), Color("ffd43b"), "stage_random", 0, 14, Color.WHITE, true, 6.0)
-	_btn(c, Rect2(vp.x - 164.0, 13.0, 146.0, 40.0), "◀ FIGHTERS", Color("283454"), Color("829ed4"), "back_css", 0, 14, Color.WHITE, true, 6.0)
+	var st_rx := vp.x - 16.0
+	_btn(c, Rect2(st_rx - 140.0, 13.0, 140.0, 40.0), "◀ FIGHTERS", Color("283454"), Color("829ed4"), "back_css", 0, 13, Color.WHITE, true, 6.0)
+	st_rx -= 150.0
+	_btn(c, Rect2(st_rx - 154.0, 13.0, 154.0, 40.0), "? RANDOM STAGE", Color("7a2cb8"), Color("ffd43b"), "stage_random", 0, 13, Color.WHITE, true, 6.0)
+	st_rx -= 164.0
+	_btn(c, Rect2(st_rx - 148.0, 13.0, 148.0, 40.0), "HAZARDS: ON" if hazards_on else "HAZARDS: OFF", Color("228448") if hazards_on else Color("5c2c38"), Color("9bff6a") if hazards_on else Color("ff9292"), "hazards_toggle", 0, 12, Color.WHITE, true, 6.0)
+	st_rx -= 158.0
+	_btn(c, Rect2(st_rx - 168.0, 13.0, 168.0, 40.0), "MELEE TOURNEY!" if is_tourney else "MELEE 4-STK RULES", Color("c99214") if is_tourney else Color("243052"), Color("ffe866") if is_tourney else Color("7894c8"), "tourney_preset", 0, 12, Color("101320") if is_tourney else Color("e8f0ff"), true, 6.0)
 
 	var legal_ids := ["battlefield", "fd", "fountain", "stadium", "goober"]
 	var cols := 4
 	var rows := 2
-	var pad := 24.0
+	var pad := 22.0
 	var cw := (vp.x - pad * 2.0) / float(cols)
-	var ch := (vp.y - 104.0) / float(rows)
+	var ch := (vp.y - 130.0) / float(rows)
 	for i in STAGES.count():
 		var st := STAGES.get_stage(i)
 		var is_legal: bool = legal_ids.has(str(st["id"]))
-		var r := Rect2(pad + float(i % cols) * cw + 8.0, 82.0 + float(i / cols) * ch + 8.0, cw - 16.0, ch - 16.0)
+		var r := Rect2(pad + float(i % cols) * cw + 8.0, 80.0 + float(i / cols) * ch + 8.0, cw - 16.0, ch - 16.0)
 		var hov: bool = r.has_point(_mouse_pos)
 		var sel := (i == stage_cursor) or hov
 		var dr := Rect2(r.position + (Vector2(0.0, -3.0) if hov else Vector2.ZERO), r.size)
 		var bd := Color("ffe45c") if sel else (Color("e8b838") if (is_legal and is_tourney) else Color("4a6296"))
 		_draw_card_box(c, dr, Color("111932"), bd, 12.0, 3.8 if sel else 2.4)
 
-		var thumb := Rect2(dr.position.x + 10.0, dr.position.y + 10.0, dr.size.x - 20.0, dr.size.y - 68.0)
+		var thumb := Rect2(dr.position.x + 10.0, dr.position.y + 10.0, dr.size.x - 20.0, dr.size.y - 64.0)
 		STAGES.draw_thumbnail(c, st, thumb)
 		c.draw_rect(thumb, Color("0c1020"), false, 2.4)
 
@@ -3516,9 +3729,14 @@ func _draw_stage_ui(c: CanvasItem, vp: Vector2) -> void:
 		UI.draw_rr(c, ev_r, Color(0.12, 0.08, 0.03, 0.88) if hazards_on else Color(0.05, 0.14, 0.11, 0.88), 5.0)
 		UI.draw_text(c, f_title, Vector2(ev_r.position.x, ev_r.position.y + 14.0), ev_lbl, 10, Color("ffe066") if hazards_on else Color("7effb2"), 3, HORIZONTAL_ALIGNMENT_CENTER, ev_w)
 
-		UI.draw_text(c, f_title, Vector2(dr.position.x + 12.0, dr.end.y - 31.0), str(st["name"]).to_upper(), 18, Color("ffe24a") if sel else Color.WHITE, 6, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 24.0)
-		UI.draw_text(c, f_ui, Vector2(dr.position.x + 12.0, dr.end.y - 11.0), str(st["subtitle"]), 12, Color("c4d6f4"), 3, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 24.0)
+		UI.draw_text(c, f_title, Vector2(dr.position.x + 12.0, dr.end.y - 29.0), str(st["name"]).to_upper(), 17 if dr.size.x >= 320.0 else 14, Color("ffe24a") if sel else Color.WHITE, 6, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 24.0)
+		UI.draw_text(c, f_ui, Vector2(dr.position.x + 12.0, dr.end.y - 10.0), str(st["subtitle"]), 11, Color("c4d6f4"), 3, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 24.0)
 		_hit_rects.append({"rect": r, "act": "stage_pick", "val": i})
+
+	# Sleek Bottom Controller Hint Strip!
+	var hint_r := Rect2(24.0, vp.y - 38.0, vp.x - 48.0, 28.0)
+	UI.draw_rr(c, hint_r, Color(0.07, 0.10, 0.21, 0.90), 8.0)
+	UI.draw_text(c, f_ui, Vector2(hint_r.position.x, hint_r.position.y + 19.0), "PAD / KB:  [X / Enter] Start Battle   •   [△ / H] Toggle Hazards   •   [□ / R] Random Stage   •   [L1 / T] Melee 4-Stock Tourney   •   [○ / Esc] Fighters", 12, Color("cfe0ff"), 3, HORIZONTAL_ALIGNMENT_CENTER, hint_r.size.x)
 
 
 func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
@@ -3625,8 +3843,8 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 				UI.draw_text(c, f_ui, Vector2(26.0, 74.0), "MOVE: —  (Perform any move for Frame Data)", 12, Color("9ab0d8"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
 				UI.draw_text(c, f_ui, Vector2(26.0, 94.0), "DI ARC: Gold = No DI  •  Cyan = Max DI Cone", 11, Color("7ceeff"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
 			UI.draw_text(c, f_ui, Vector2(26.0, 116.0), "TECH: WD %d  •  L-CAN %d  •  TECH %d  •  PARRY %d" % [int(p1_f.wavedashes_landed), int(p1_f.lcancels_landed), int(p1_f.techs_landed), int(p1_f.parries_landed)], 11, Color("d8c4ff"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
-		UI.draw_text(c, f_ui, Vector2(26.0, 138.0), "[H] Hitboxes: %s   [T] CPU: %s" % ["ON" if show_hitboxes else "OFF", d_lbls[dummy_mode]], 12, Color("a6e8b0"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
-		UI.draw_text(c, f_ui, Vector2(26.0, 158.0), "[R] Reset Damage to 0%  •  Shield+Diag = Wavedash", 11, Color("b8c8e8"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
+		UI.draw_text(c, f_ui, Vector2(26.0, 138.0), "[V / F1] Hitboxes: %s   [T] CPU: %s" % ["ON" if show_hitboxes else "OFF", d_lbls[dummy_mode]], 12, Color("a6e8b0"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
+		UI.draw_text(c, f_ui, Vector2(26.0, 158.0), "[R] Reset 0%  •  [H] Grab  •  Shield+Diag = Wavedash", 11, Color("b8c8e8"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
 
 	# Top-Center Master Slop Hand Boss Raid Health Bar!
 	if rule_mode == "boss" and not training_mode and not boss.is_empty():
@@ -3662,6 +3880,21 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 		var ph_r := Rect2((vp.x - ph_w) * 0.5, 10.0, ph_w, 30.0)
 		_draw_skew_box(c, ph_r, Color(0.06, 0.08, 0.18, 0.88), ph_col, 6.0, 2.2, true)
 		UI.draw_text(c, f_title, Vector2(ph_r.position.x, ph_r.position.y + 20.0), ph_txt, 12, ph_col, 4, HORIZONTAL_ALIGNMENT_CENTER, ph_w)
+
+	# Pulsing SUDDEN DEATH Top Badge!
+	if sudden_death:
+		var sd_col := Color("ff3238") if int(battle_t * 8.0) % 2 == 0 else Color("ffe855")
+		var sd_r := Rect2((vp.x - 260.0) * 0.5, 44.0, 260.0, 28.0)
+		_draw_skew_box(c, sd_r, Color(0.20, 0.03, 0.05, 0.94), sd_col, 6.0, 2.4, true)
+		UI.draw_text(c, f_title, Vector2(sd_r.position.x, sd_r.position.y + 19.0), "⚡ SUDDEN DEATH • 300%!", 13, sd_col, 5, HORIZONTAL_ALIGNMENT_CENTER, 260.0)
+
+	# Sleek Broadcast KO Ticker Toast!
+	if ko_toast_t > 0.0 and ko_toast_msg != "" and not training_mode:
+		var ka_t := clampf(ko_toast_t / 0.45, 0.0, 1.0)
+		var kt_w := clampf(f_title.get_string_size("★ " + ko_toast_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 36.0, 220.0, 460.0)
+		var kt_r := Rect2(16.0, 10.0, kt_w, 30.0)
+		_draw_skew_box(c, kt_r, Color(0.16, 0.05, 0.09, 0.90 * ka_t), Color(1.0, 0.84, 0.28, ka_t), 6.0, 2.2, true)
+		UI.draw_text(c, f_title, Vector2(kt_r.position.x, kt_r.position.y + 20.0), "★ " + ko_toast_msg, 12, Color(1.0, 0.92, 0.45, ka_t), 4, HORIZONTAL_ALIGNMENT_CENTER, kt_w)
 
 	# Top-Right Sleek Match Info Pill
 	var clock_s := ""
@@ -3721,6 +3954,12 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 		elif float(f.giga_t) > 0.0:
 			badge_txt = "GIGA-SLOP! %.1fs" % float(f.giga_t)
 			badge_col = Color("ff8a28")
+		elif float(f.freeze_t) > 0.0:
+			badge_txt = "❄ FROZEN! %.1fs" % float(f.freeze_t)
+			badge_col = Color("7ceeff")
+		elif float(f.turbo_aura_t) > 0.0:
+			badge_txt = "⚡ OVERDRIVE! %.1fs" % float(f.turbo_aura_t)
+			badge_col = Color("ffe855")
 		elif float(f.size_t) > 0.0:
 			badge_txt = ("GIANT! %.1fs" if float(f.size_mul) > 1.1 else "MINI! %.1fs") % float(f.size_t)
 			badge_col = Color("ff6254") if float(f.size_mul) > 1.1 else Color("c87aff")
@@ -3791,7 +4030,8 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 				var hp_col := Color("6eff72") if hp_f > 0.5 else (Color("ffe055") if hp_f > 0.25 else Color("ff3842"))
 				UI.draw_text(c, f_title, Vector2(dr.position.x + pr * 2.0 + 16.0, dr.position.y + 42.0), "%d HP" % int(ceil(float(f.hp))), 28 if n <= 6 else 21, hp_col, 6, HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - pr * 2.0 - 28.0)
 			else:
-				UI.draw_text(c, f_title, Vector2(dr.position.x + pr * 2.0 + 14.0, dr.position.y + 50.0), "%d%%" % int(f.percent), pct_fs, pct_col, 8, HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - pr * 2.0 - 24.0)
+				var hit_pop := 6 if float(f.hit_flash) > 0.0 else 0
+				UI.draw_text(c, f_title, Vector2(dr.position.x + pr * 2.0 + 14.0, dr.position.y + 50.0), "%d%%" % int(f.percent), pct_fs + hit_pop, Color.WHITE if hit_pop > 0 else pct_col, 8, HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - pr * 2.0 - 24.0)
 		else:
 			var out_lbl := "START: SHARE" if (team_mode and not f.is_cpu) else "OUT"
 			UI.draw_text(c, f_title, Vector2(dr.position.x + pr * 2.0 + 14.0, dr.position.y + 48.0), out_lbl, 15 if team_mode else 24, Color("9ec5ff") if team_mode else Color("7c869e"), 5, HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - pr * 2.0 - 26.0)
@@ -3803,36 +4043,103 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 		elif f.stocks > max_icons:
 			UI.draw_text(c, f_title, Vector2(dot_x + 15.0, dot_y + 4.0), "x%d" % f.stocks, 14, Color("ffe24a"), 4, HORIZONTAL_ALIGNMENT_LEFT, 54.0)
 
-	# Dramatic Outlined Countdown & GAME! Banners
+	# Dramatic Animated Nintendo Countdown & GAME! Banners
 	if countdown_t > 0.0:
-		var cd_s := str(int(ceil(countdown_t))) if countdown_t > 0.35 else "GO!!"
-		var cd_col := Color("ffe24a") if countdown_t > 0.35 else Color("7eff68")
-		UI.draw_text(c, f_title, Vector2(0.0, vp.y * 0.46), cd_s, 102, cd_col, 14, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
+		var is_go := countdown_t <= 0.35
+		var cd_s := "GO!!" if is_go else str(int(ceil(countdown_t)))
+		var frac := 1.0 - fmod(countdown_t, 1.0) if not is_go else (1.0 - clampf(countdown_t / 0.35, 0.0, 1.0))
+		var pop_fs := int(round(lerpf(132.0, 96.0, clampf(frac * 2.4, 0.0, 1.0))))
+		var cd_col := Color("7eff68") if is_go else Color("ffe24a")
+		c.draw_arc(Vector2(vp.x * 0.5, vp.y * 0.42), lerpf(42.0, 195.0, frac), 0.0, TAU, 32, Color(cd_col.r, cd_col.g, cd_col.b, (1.0 - frac) * 0.72), 6.0)
+		UI.draw_text(c, f_title, Vector2(0.0, vp.y * 0.46), cd_s, pop_fs, cd_col, 14, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 	elif game_end_t > 0.0:
-		UI.draw_text(c, f_title, Vector2(0.0, vp.y * 0.47), "GAME!", 116, Color("ff4852"), 16, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
+		var gp_e := 1.0 - clampf(game_end_t / 0.65, 0.0, 1.0)
+		var g_fs := int(round(lerpf(148.0, 114.0, clampf(gp_e * 3.0, 0.0, 1.0))))
+		c.draw_arc(Vector2(vp.x * 0.5, vp.y * 0.43), lerpf(55.0, 260.0, gp_e), 0.0, TAU, 36, Color(1.0, 0.28, 0.32, (1.0 - gp_e) * 0.8), 8.0)
+		UI.draw_text(c, f_title, Vector2(0.0, vp.y * 0.48), "GAME!", g_fs, Color("ff4852"), 16, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 
-	# Polished Rounded Pause Modal
+	# Commercial Nintendo Pause Modal + Live Fighter Move List & Audio Controls!
 	if paused:
-		c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.04, 0.06, 0.14, 0.78), true)
-		var pw := 460.0
-		var ph := 424.0
-		var pr_m := Rect2((vp.x - pw) * 0.5, (vp.y - ph) * 0.5, pw, ph)
-		_draw_card_box(c, pr_m, Color("111830"), Color("ffd43b"), 16.0, 3.2)
-		UI.draw_text(c, f_title, Vector2(pr_m.position.x, pr_m.position.y + 46.0), "PAUSED", 34, Color("ffe24a"), 8, HORIZONTAL_ALIGNMENT_CENTER, pw)
+		c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.04, 0.06, 0.14, 0.82), true)
+		var left_w := 396.0
+		var right_w := 364.0
+		var gap_m := 18.0
+		var tot_w := left_w + right_w + gap_m
+		var ph := 496.0
+		var mx0 := (vp.x - tot_w) * 0.5
+		var my0 := (vp.y - ph) * 0.5
+
+		# Left Card: Pause Actions & Live Music/SFX Volume Controls
+		var pr_m := Rect2(mx0, my0, left_w, ph)
+		_draw_card_box(c, pr_m, Color("111830"), Color("ffd43b"), 14.0, 3.0)
+		UI.draw_text(c, f_title, Vector2(pr_m.position.x, pr_m.position.y + 40.0), "PAUSED", 30, Color("ffe24a"), 7, HORIZONTAL_ALIGNMENT_CENTER, left_w)
 		var p_btns := [
 			["RESUME MATCH", "pause_resume", Color("22a446")],
 			["RESTART MATCH", "pause_restart", Color("2658a8")],
 			["CHANGE STAGE", "go_stage", Color("2c4678")],
 			["ALL %d FIGHTERS" % ROSTER.count(), "back_css", Color("483286")],
+			["MUSIC VOL:  %s" % str(VOL_NAMES[music_lvl]), "music_cycle", Color("204e68")],
+			["SFX VOL:  %s" % str(VOL_NAMES[sfx_lvl]), "sfx_cycle", Color("204e68")],
 			["BACK TO BIOSLOP", "back_bioslop", Color("5c2c3c")],
 			["BACK TO GOOBER LAGOON", "back_goober", Color("442c30")],
 		]
-		var by := pr_m.position.y + 72.0
+		var by := pr_m.position.y + 62.0
 		for pi in p_btns.size():
 			var pb: Array = p_btns[pi]
 			var sel := pi == pause_sel
-			_btn(c, Rect2(pr_m.position.x + 36.0, by, pw - 72.0, 46.0), ("▶  " + str(pb[0]) + "  ◀") if sel else str(pb[0]), (pb[2] as Color).lightened(0.16) if sel else pb[2], Color.WHITE if sel else Color("ffd43b"), str(pb[1]), 0, 16, Color.WHITE, true, 6.0)
-			by += 54.0
+			_btn(c, Rect2(pr_m.position.x + 26.0, by, left_w - 52.0, 42.0), ("▶  " + str(pb[0]) + "  ◀") if sel else str(pb[0]), (pb[2] as Color).lightened(0.16) if sel else pb[2], Color.WHITE if sel else Color("ffd43b"), str(pb[1]), 0, 14, Color.WHITE, true, 5.0)
+			by += 50.0
+		UI.draw_text(c, f_ui, Vector2(pr_m.position.x, pr_m.end.y - 14.0), "[○ / ESC] Resume  •  [◄/►] Volume  •  [X / Enter] Confirm", 10, Color("9eb4df"), 2, HORIZONTAL_ALIGNMENT_CENTER, left_w)
+
+		# Right Card: Live Fighter Move List & Quirk Reference!
+		var ml_r := Rect2(mx0 + left_w + gap_m, my0, right_w, ph)
+		_draw_card_box(c, ml_r, Color("111830"), Color("68e8ff"), 14.0, 2.8)
+		var pf_obj: RefCounted = null
+		for ft_p in fighters:
+			if int(ft_p.slot) == pause_slot:
+				pf_obj = ft_p
+				break
+		if pf_obj == null and not fighters.is_empty():
+			pf_obj = fighters[0]
+		if pf_obj != null:
+			var fdp: Dictionary = pf_obj.data
+			var pcol_p := ART.slot_color(int(pf_obj.slot), team_mode, int(pf_obj.team))
+			UI.draw_rr(c, Rect2(ml_r.position.x, ml_r.position.y, ml_r.size.x, 34.0), pcol_p, 12.0)
+			c.draw_rect(Rect2(ml_r.position.x, ml_r.position.y + 18.0, ml_r.size.x, 16.0), pcol_p, true)
+			UI.draw_text(c, f_title, Vector2(ml_r.position.x + 12.0, ml_r.position.y + 23.0), "P%d MOVE LIST  •  %s" % [int(pf_obj.slot) + 1, str(fdp["arch_label"]).to_upper()], 12, Color("101320"), 0, HORIZONTAL_ALIGNMENT_CENTER, ml_r.size.x - 24.0)
+			var p_ctr_m := Vector2(ml_r.position.x + 58.0, ml_r.position.y + 84.0)
+			c.draw_circle(p_ctr_m, 34.0, Color(pcol_p.r, pcol_p.g, pcol_p.b, 0.24))
+			c.draw_arc(p_ctr_m, 34.0, 0.0, TAU, 20, pcol_p, 2.6)
+			_draw_cached_portrait(c, int(pf_obj.slot), p_ctr_m, 30.0)
+			UI.draw_text(c, f_title, Vector2(ml_r.position.x + 104.0, ml_r.position.y + 74.0), str(fdp["name"]).to_upper(), 20, Color("ffe24a"), 6, HORIZONTAL_ALIGNMENT_LEFT, ml_r.size.x - 116.0)
+			UI.draw_text(c, f_ui, Vector2(ml_r.position.x + 104.0, ml_r.position.y + 98.0), "\"%s\"" % str(fdp["tagline"]), 11, Color("d4e2ff"), 3, HORIZONTAL_ALIGNMENT_LEFT, ml_r.size.x - 116.0)
+
+			var pq_r := Rect2(ml_r.position.x + 16.0, ml_r.position.y + 130.0, ml_r.size.x - 32.0, 42.0)
+			_draw_card_box(c, pq_r, Color("26183c"), Color("d482ff"), 8.0, 1.8)
+			UI.draw_text(c, f_title, Vector2(pq_r.position.x + 10.0, pq_r.position.y + 17.0), "⚡ PASSIVE QUIRK: " + str(fdp.get("quirk_label", "")), 11, Color("ffe87a"), 3, HORIZONTAL_ALIGNMENT_LEFT, pq_r.size.x - 20.0)
+			UI.draw_text(c, f_ui, Vector2(pq_r.position.x + 10.0, pq_r.position.y + 34.0), str(fdp.get("quirk_desc", "")), 11, Color.WHITE, 2, HORIZONTAL_ALIGNMENT_LEFT, pq_r.size.x - 20.0)
+
+			var my_l := pq_r.end.y + 20.0
+			UI.draw_text(c, f_title, Vector2(ml_r.position.x + 18.0, my_l), "SPECIAL MOVES (○ / G)", 12, Color("ffd43b"), 4, HORIZONTAL_ALIGNMENT_LEFT, ml_r.size.x - 36.0)
+			my_l += 10.0
+			var mvs_p: Array = fdp["moves"]
+			var m_meta := [["NEUTRAL + B", Color("5098ff")], ["SIDE + B", Color("ff6b4a")], ["UP + B", Color("48d878")], ["DOWN + B", Color("c868ff")]]
+			for mi_p in mini(4, mvs_p.size()):
+				var br_p := Rect2(ml_r.position.x + 16.0, my_l + float(mi_p) * 38.0, ml_r.size.x - 32.0, 32.0)
+				UI.draw_rr(c, br_p, Color("172240"), 7.0)
+				UI.draw_rr(c, Rect2(br_p.position.x + 4.0, br_p.position.y + 5.0, 88.0, 22.0), m_meta[mi_p][1], 5.0)
+				UI.draw_text(c, f_title, Vector2(br_p.position.x + 4.0, br_p.position.y + 20.0), str(m_meta[mi_p][0]), 10, Color("101320"), 0, HORIZONTAL_ALIGNMENT_CENTER, 88.0)
+				UI.draw_text(c, f_title, Vector2(br_p.position.x + 100.0, br_p.position.y + 21.0), str(mvs_p[mi_p]), 13, Color.WHITE, 3, HORIZONTAL_ALIGNMENT_LEFT, br_p.size.x - 108.0)
+
+			var pfs_r := Rect2(ml_r.position.x + 16.0, my_l + 158.0, ml_r.size.x - 32.0, 34.0)
+			_draw_skew_box(c, pfs_r, Color("2e1d08"), Color("ffd43b"), 5.0, 2.0, false)
+			UI.draw_text(c, f_title, Vector2(pfs_r.position.x + 8.0, pfs_r.position.y + 22.0), "★ FINAL: " + str(fdp.get("final_name", "SUPER SLOP SMASH!")), 12, Color("ffe866"), 4, HORIZONTAL_ALIGNMENT_CENTER, pfs_r.size.x - 16.0)
+
+			var tech_r := Rect2(ml_r.position.x + 16.0, ml_r.end.y - 84.0, ml_r.size.x - 32.0, 70.0)
+			UI.draw_rr(c, tech_r, Color("0b1022"), 9.0)
+			UI.draw_text(c, f_title, Vector2(tech_r.position.x + 10.0, tech_r.position.y + 18.0), "MELEE PRO TECH REFERENCE", 11, Color("7ceeff"), 3, HORIZONTAL_ALIGNMENT_LEFT, tech_r.size.x - 20.0)
+			UI.draw_text(c, f_ui, Vector2(tech_r.position.x + 10.0, tech_r.position.y + 37.0), "• Wavedash: Jump + Diag-Down Shield  • Parry: Tap Shield", 10, Color("d4e2ff"), 2, HORIZONTAL_ALIGNMENT_LEFT, tech_r.size.x - 20.0)
+			UI.draw_text(c, f_ui, Vector2(tech_r.position.x + 10.0, tech_r.position.y + 56.0), "• L-Cancel: Shield right before landing  • Right Stick: C-Smash", 10, Color("ffe28a"), 2, HORIZONTAL_ALIGNMENT_LEFT, tech_r.size.x - 20.0)
 
 
 func _draw_results_ui(c: CanvasItem, vp: Vector2) -> void:
@@ -3849,23 +4156,26 @@ func _draw_results_ui(c: CanvasItem, vp: Vector2) -> void:
 	# Bold Winner Banner
 	UI.draw_text(c, f_title, Vector2(0.0, 68.0), winner_text, 44, Color("ffe24a"), 10, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 
-	# Full-Body Celebrating Champions on Gleaming Golden Podiums!
+	# Full-Body Celebrating Champions on Gleaming Golden Podiums (scales cleanly for 1..8 winners!)
 	var wn: int = maxi(1, winner_slots.size())
+	var pod_sp := minf(185.0, (vp.x - 200.0) / maxf(1.0, float(wn - 1))) if wn > 1 else 0.0
+	var pod_w := clampf(pod_sp * 0.78, 86.0, 132.0) if wn > 1 else 132.0
+	var fig_s := 2.15 if wn <= 4 else (1.75 if wn <= 6 else 1.48)
 	for wi in winner_slots.size():
 		var wslot: int = int(winner_slots[wi])
 		for f in fighters:
 			if f.slot == wslot:
-				var cx := vp.x * 0.5 + (float(wi) - float(wn - 1) * 0.5) * 185.0
+				var cx := vp.x * 0.5 + (float(wi) - float(wn - 1) * 0.5) * pod_sp
 				var pcol := ART.slot_color(f.slot, team_mode, f.team)
 				# Vertical victory spotlight!
 				c.draw_colored_polygon(PackedVector2Array([
-					Vector2(cx - 28.0, 0.0), Vector2(cx + 28.0, 0.0),
-					Vector2(cx + 95.0, 260.0), Vector2(cx - 95.0, 260.0),
+					Vector2(cx - 24.0, 0.0), Vector2(cx + 24.0, 0.0),
+					Vector2(cx + pod_w * 0.72, 260.0), Vector2(cx - pod_w * 0.72, 260.0),
 				]), Color(1.0, 0.88, 0.36, 0.16))
 				# 3D-Shaded Gold Podium Pedestal
-				_draw_skew_box(c, Rect2(cx - 66.0, 224.0, 132.0, 32.0), Color("b8841c"), Color("ffe866"), 7.0, 2.6, true)
-				c.draw_line(Vector2(cx - 60.0, 226.0), Vector2(cx + 70.0, 226.0), pcol, 4.0)
-				ART.draw_showcase_fighter(c, f.data, Vector2(cx, 220.0), 2.15, css_t + float(wi) * 0.7, int(f.alt_idx), "cheer")
+				_draw_skew_box(c, Rect2(cx - pod_w * 0.5, 224.0, pod_w, 32.0), Color("b8841c"), Color("ffe866"), 7.0, 2.6, true)
+				c.draw_line(Vector2(cx - pod_w * 0.45, 226.0), Vector2(cx + pod_w * 0.52, 226.0), pcol, 4.0)
+				ART.draw_showcase_fighter(c, f.data, Vector2(cx, 220.0), fig_s, css_t + float(wi) * 0.7, int(f.alt_idx), "cheer")
 
 	# Glossy 4-Card Match Awards Strip!
 	if not fighters.is_empty():
@@ -3944,10 +4254,18 @@ func _draw_results_ui(c: CanvasItem, vp: Vector2) -> void:
 		UI.draw_text(c, f_title, Vector2(tx + 870.0, ry + row_h * 0.62), "%d%%" % int(f.dmg_dealt), 15, Color("7ceeff"), 4, HORIZONTAL_ALIGNMENT_RIGHT, 125.0)
 		ry += row_h
 
-	var by := vp.y - 74.0
-	var bw := 224.0
+	var by := vp.y - 80.0
+	var bw := minf(224.0, (vp.x - 110.0) * 0.25)
 	var bx0 := (vp.x - (bw * 4.0 + 48.0)) * 0.5
-	_btn(c, Rect2(bx0, by, bw, 48.0), "REMATCH! ▶", Color("22a844"), Color("9bff6a"), "results_rematch", 0, 18, Color.WHITE, true, 7.0)
-	_btn(c, Rect2(bx0 + bw + 16.0, by, bw, 48.0), "CHANGE STAGE", Color("2658a8"), Color("7ceeff"), "go_stage", 0, 16, Color.WHITE, true, 7.0)
-	_btn(c, Rect2(bx0 + (bw + 16.0) * 2.0, by, bw, 48.0), "ALL %d FIGHTERS" % ROSTER.count(), Color("5832a8"), Color("d8a4ff"), "back_css", 0, 16, Color.WHITE, true, 7.0)
-	_btn(c, Rect2(bx0 + (bw + 16.0) * 3.0, by, bw, 48.0), "BACK TO BIOSLOP", Color("542c38"), Color("ff9292"), "back_bioslop", 0, 16, Color.WHITE, true, 7.0)
+	var r_btns := [
+		["REMATCH!", Color("22a844"), Color("9bff6a"), "results_rematch"],
+		["CHANGE STAGE", Color("2658a8"), Color("7ceeff"), "go_stage"],
+		["ALL %d FIGHTERS" % ROSTER.count(), Color("5832a8"), Color("d8a4ff"), "back_css"],
+		["BACK TO BIOSLOP", Color("542c38"), Color("ff9292"), "back_bioslop"],
+	]
+	for rbi in 4:
+		var rb_d: Array = r_btns[rbi]
+		var is_rsel := (rbi == results_sel)
+		var lbl_r := ("▶ " + str(rb_d[0]) + " ◀") if is_rsel else str(rb_d[0])
+		_btn(c, Rect2(bx0 + float(rbi) * (bw + 16.0), by, bw, 46.0), lbl_r, (rb_d[1] as Color).lightened(0.14) if is_rsel else rb_d[1], Color("ffe855") if is_rsel else rb_d[2], str(rb_d[3]), 0, 15 if bw < 210.0 else 17, Color.WHITE, true, 7.0)
+	UI.draw_text(c, f_ui, Vector2(0.0, vp.y - 10.0), "◄/► Select   •   [X / Enter] Confirm   •   [○ / Esc] Fighters   •   Career Matches: %d   •   Best Combo: %d HIT" % [int(profile.get("matches", 0)), int(profile.get("best_combo", 0))], 11, Color("b4c8ee"), 3, HORIZONTAL_ALIGNMENT_CENTER, vp.x)

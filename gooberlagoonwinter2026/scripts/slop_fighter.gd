@@ -272,27 +272,6 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 		scale_vis *= 0.84
 	elif quirk == "giant_boss":
 		scale_vis *= 1.22
-	size_mul = 1.0
-	size_t = 0.0
-	giga_t = 0.0
-	turbo_aura_t = 0.0
-	freeze_t = 0.0
-	active_spc_id = ""
-	sky_blessing_t = 0.0
-	warp_cd = 0.0
-	land_squash_t = 0.0
-	skid_t = 0.0
-	jump_spin_t = 0.0
-	carry_vel = Vector2.ZERO
-	ray_ammo = 0
-	fire_fuel = 0.0
-	fire_tick_cd = 0.0
-	warp_star_t = 0.0
-	warp_star_phase = ""
-	firefox_t = 0.0
-	omni_t = 0.0
-	omni_hits = 0
-	omni_victim = null
 
 	pos = spawn_pos
 	prev_pos = spawn_pos
@@ -1940,7 +1919,7 @@ func _exec_final_smash(ctx: Dictionary) -> void:
 			# CHRONO TIME FREEZE!! Freezes all rivals in slow-mo while caster enters Overdrive!
 			var team_mode: bool = bool(ctx.get("team_mode", false))
 			turbo_aura_t = 4.8
-			_sfx(ctx, "warp_pad", -1.0, 0.65)
+			_sfx(ctx, "freeze", -1.0, 0.85)
 			_vfx(ctx, "ring", pos, 0.65, Color("64f2ff"), 260.0)
 			for other in ctx["fighters"]:
 				if other == self or other.state == "ko":
@@ -2070,14 +2049,14 @@ func _exec_special_move(mid: String, slot_tag: String, mx: float, my: float, ctx
 			reflect_t = 0.26
 			var swp := _spawn_proj(ctx, "sonic_wave", pos, Vector2.ZERO, 10.5, 205.0, 0.96, 62.0, 26.0, 0.34, Color("72f2ff"))
 			swp["hit_cds"] = {}
-			_sfx(ctx, "taunt", -2.5, randf_range(0.95, 1.25))
+			_sfx(ctx, "honk", -2.5, randf_range(0.92, 1.18))
 			_vfx(ctx, "ring", pos, 0.32, Color("ffe866"), 68.0)
 			_vfx(ctx, "text", pos + Vector2(-46.0, -40.0), 0.55, Color("ffe866"), 15.0, Vector2.UP, "HONK!!")
 			_begin_move(m_tag, "fwd", 0.30, 0.03, 0.16, 9.0, 190.0, 0.85, 62.0, Vector2.ZERO, 52.0, false, false, false)
 			special_cd = 0.34
 		"frost_beam":
 			_spawn_proj(ctx, "frost_beam", pos + Vector2(facing * 28.0, -4.0), Vector2(facing * 790.0, 0.0), 9.0, 145.0, 0.72, 46.0, 14.0, 0.82, Color("7ceeff"))
-			_sfx(ctx, "shine", -4.0, 1.45)
+			_sfx(ctx, "freeze", -4.0, 1.15)
 			_vfx(ctx, "ring", pos + Vector2(facing * 24.0, -4.0), 0.20, Color("7ceeff"), 24.0)
 			_begin_move(m_tag, "fwd", 0.28, 0.99, 0.99, 0.0, 0.0, 0.0, 46.0, Vector2.ZERO, 0.0, false, false, false)
 			special_cd = 0.32
@@ -2733,7 +2712,7 @@ func _check_melee_hits(ctx: Dictionary) -> void:
 				d_final *= 1.55
 				kb_final *= 1.32
 				sw = true
-				_sfx(ctx, "tipper", -2.5, 1.25)
+				_sfx(ctx, "crit", -2.5, randf_range(0.96, 1.12))
 				_vfx(ctx, "hit", other.pos, 0.34, Color("ffe855"), 48.0)
 				_vfx(ctx, "text", other.pos + Vector2(-50.0, -44.0), 0.70, Color("ffe855"), 17.0, Vector2.UP, "CRIT! +4 MULT!")
 			# Quirk: LIFE-STEAL drains a touch of % on melee hits!
@@ -3067,6 +3046,32 @@ func compute_ai_input(dt: float, ctx: Dictionary) -> Dictionary:
 		out["atk_p"] = not bool(out["jump_p"])
 		return out
 
+	# Priority 2: Unleash Final Smash deliberately when aligned with target!
+	if final_ready and on_ground and randf() < aggro * 0.25 + 0.08:
+		for f_t in ctx["fighters"]:
+			if f_t == self or f_t.state == "ko":
+				continue
+			if bool(ctx.get("team_mode", false)) and f_t.team == team:
+				continue
+			if absf(f_t.pos.y - pos.y) < 120.0 or kit_f in ["time_freeze", "moon_drop", "meteor", "giga", "bullet_hell"]:
+				out["mx"] = signf(f_t.pos.x - pos.x) * 0.35
+				out["spc_p"] = true
+				return out
+
+	# Priority 3: Chase & crack the Smash Ball when one is floating onstage!
+	if not final_ready and ctx.has("items") and randf() < aggro * 0.65 + 0.20:
+		for it_ai in ctx["items"]:
+			if str(it_ai.get("kind", "")) == "slopball" and float(it_ai.get("life", 0.0)) > 0.0:
+				var sb_diff: Vector2 = (it_ai["pos"] as Vector2) - pos
+				if sb_diff.length() < 420.0:
+					out["mx"] = signf(sb_diff.x)
+					if sb_diff.y < -36.0 and (on_ground or jumps_left > 0) and randf() < 0.22:
+						out["jump_p"] = true
+						out["jump_h"] = true
+					if sb_diff.length() < 92.0 and randf() < 0.45:
+						out["atk_p"] = true
+					return out
+
 	# Co-op Boss Raid AI: team up to take down Master Slop Hand!
 	if str(ctx.get("rule_mode", "stock")) == "boss" and ctx.has("boss"):
 		var boss_d: Dictionary = ctx["boss"]
@@ -3177,8 +3182,11 @@ func compute_ai_input(dt: float, ctx: Dictionary) -> Dictionary:
 				else:
 					out["mx"] = signf(diff.x) * (0.85 if randf() < 0.45 else 0.25)
 					out["atk_p"] = true
-	elif adx > 130.0 and adx < 460.0 and ady < 75.0 and special_cd <= 0.0:
-		if randf() < aggro * 0.075:
+	elif adx > 130.0 and adx < 460.0 and ady < 75.0:
+		if held_item in ["ray_gun", "fire_flower"] and randf() < aggro * 0.16 + 0.04:
+			out["mx"] = signf(diff.x) * 0.35
+			out["atk_p"] = true
+		elif special_cd <= 0.0 and randf() < aggro * 0.075:
 			var sp_r := randf()
 			if sp_r < 0.22 and kit_d in ["turbo_aura", "turret_drone", "banana_trap", "item_conjure", "quake_stomp", "drop_bomb", "black_hole_mini"]:
 				out["my"] = 1.0

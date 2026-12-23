@@ -13,6 +13,24 @@ var _sfx_last_ms: Dictionary = {}
 var _bgm_player: AudioStreamPlayer = null
 var _bgm_tracks: Dictionary = {}
 var _bgm_cur := ""
+var music_level: int = 3 # 0=MUTE, 1=LOW, 2=MED, 3=FULL
+var sfx_level: int = 3   # 0=MUTE, 1=LOW, 2=MED, 3=FULL
+const VOL_LEVEL_DB := [-80.0, -14.0, -6.0, 0.0]
+
+
+func set_music_level(lvl: int) -> void:
+	music_level = clampi(lvl, 0, 3)
+	if _bgm_player != null:
+		_bgm_player.volume_db = -9.0 + float(VOL_LEVEL_DB[music_level])
+		if music_level == 0 and _bgm_player.playing:
+			_bgm_player.stop()
+		elif music_level > 0 and _bgm_cur != "" and not _bgm_player.playing and _bgm_tracks.has(_bgm_cur):
+			_bgm_player.stream = _bgm_tracks[_bgm_cur]
+			_bgm_player.play()
+
+
+func set_sfx_level(lvl: int) -> void:
+	sfx_level = clampi(lvl, 0, 3)
 
 
 func _ready() -> void:
@@ -55,7 +73,7 @@ func _safe_bus(prefer: String) -> String:
 
 
 func play_sfx(id: String, vol_db: float = -4.0, pitch: float = 1.0) -> void:
-	if not _sfx_bank.has(id) or _sfx_players.is_empty():
+	if sfx_level <= 0 or not _sfx_bank.has(id) or _sfx_players.is_empty():
 		return
 	var now_ms := Time.get_ticks_msec()
 	var prev_ms: int = int(_sfx_last_ms.get(id, -999))
@@ -65,7 +83,7 @@ func play_sfx(id: String, vol_db: float = -4.0, pitch: float = 1.0) -> void:
 	var p: AudioStreamPlayer = _sfx_players[_sfx_idx % _sfx_players.size()]
 	_sfx_idx += 1
 	p.stream = _sfx_bank[id]
-	p.volume_db = vol_db
+	p.volume_db = vol_db + float(VOL_LEVEL_DB[sfx_level])
 	p.pitch_scale = clampf(pitch, 0.6, 1.65)
 	p.play()
 
@@ -81,6 +99,11 @@ func play_music(track: String) -> void:
 	if not _bgm_tracks.has(track):
 		_bgm_player.stop()
 		_bgm_cur = ""
+		return
+	_bgm_player.volume_db = -9.0 + float(VOL_LEVEL_DB[music_level])
+	if music_level <= 0:
+		_bgm_cur = track
+		_bgm_player.stop()
 		return
 	if _bgm_cur == track and _bgm_player.playing:
 		return
@@ -150,6 +173,12 @@ func _build_sfx_bank() -> void:
 	_sfx_bank["final_cutin"] = _synth_final_cutin()
 	_sfx_bank["warp_pad"] = _synth_arpeggio([587.33, 880.0, 1174.66, 1760.0], 0.28, 0.52)
 	_sfx_bank["lightning"] = _synth_spike()
+	# Gold-Master Commercial Polish SFX!
+	_sfx_bank["victory"] = _synth_arpeggio([523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5], 0.72, 0.62)
+	_sfx_bank["freeze"] = _synth_chord([1318.51, 1760.0, 2637.02], 0.34, 0.52)
+	_sfx_bank["honk"] = _synth_honk()
+	_sfx_bank["crit"] = _synth_arpeggio([1174.66, 1567.98, 2349.32], 0.20, 0.62)
+	_sfx_bank["sudden_death"] = _synth_chord([196.0, 277.18, 392.0, 554.37], 0.62, 0.72)
 
 
 static func _pack_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -479,6 +508,24 @@ static func _synth_final_cutin() -> AudioStreamWAV:
 	return _pack_wav(buf)
 
 
+static func _synth_honk() -> AudioStreamWAV:
+	# Expressive cartoon goose/horn HONK!!
+	var n := int(0.24 * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		var env := minf(1.0, k * 24.0) * pow(1.0 - k, 1.2)
+		var freq := lerpf(395.0, 325.0, k) + sin(k * TAU * 3.0) * 18.0
+		ph += freq / float(RATE)
+		var frac := ph - floorf(ph)
+		var saw := frac * 2.0 - 1.0
+		var nasal := sin(ph * TAU * 2.0) * 0.45 + sin(ph * TAU * 3.0) * 0.35 + saw * 0.35
+		buf[i] = clampf(nasal * env * 0.62, -1.0, 1.0)
+	return _pack_wav(buf)
+
+
 static func _midi_hz(m: int) -> float:
 	return 440.0 * pow(2.0, float(m - 69) / 12.0)
 
@@ -501,20 +548,28 @@ static func _build_seq(bpm: float, lead: Array, bass: Array, duty: float, seed_v
 				break
 			var k := float(j) / float(s_len)
 			var t := float(idx) / float(RATE)
-			var b_env := pow(1.0 - k, 1.1)
+			var b_env := pow(1.0 - k, 1.05)
 			var b_ph := fmod(t * bf, 1.0)
-			var b_val := ((b_ph * 2.0 - 1.0) * 0.4 + sin(t * TAU * bf) * 0.6) * b_env * 0.26
+			var b_val := ((b_ph * 2.0 - 1.0) * 0.32 + sin(t * TAU * bf) * 0.50 + sin(t * TAU * bf * 0.5) * 0.22) * b_env * 0.27
 			var l_val := 0.0
 			if lf > 0.0:
-				var l_env := minf(1.0, k * 16.0) * pow(1.0 - k, 0.75)
+				var l_env := minf(1.0, k * 16.0) * pow(1.0 - k, 0.72)
 				var ph := fmod(t * lf, 1.0)
-				l_val = ((1.0 if ph < duty else -1.0) * 0.5 + sin(t * TAU * lf * 1.003) * 0.5) * l_env * 0.22
+				l_val = ((1.0 if ph < duty else -1.0) * 0.44 + sin(t * TAU * lf * 1.003) * 0.44 + sin(t * TAU * lf * 2.0) * 0.12) * l_env * 0.22
 			var drum := 0.0
 			if s % 4 == 0:
-				drum += sin(TAU * lerpf(130.0, 40.0, minf(1.0, k * 3.5)) * k * step_s) * pow(1.0 - minf(1.0, k * 3.5), 2.0) * 0.26
+				drum += sin(TAU * lerpf(135.0, 40.0, minf(1.0, k * 3.5)) * k * step_s) * pow(1.0 - minf(1.0, k * 3.5), 2.0) * 0.26
 			elif s % 4 == 2:
-				drum += rng.randf_range(-1.0, 1.0) * pow(1.0 - minf(1.0, k * 4.0), 2.0) * 0.20
+				drum += rng.randf_range(-1.0, 1.0) * pow(1.0 - minf(1.0, k * 4.0), 2.0) * 0.19
+			if s % 2 == 1 and k < 0.18:
+				drum += rng.randf_range(-1.0, 1.0) * pow(1.0 - k / 0.18, 2.2) * 0.06
 			buf[idx] = clampf(b_val + l_val + drum, -0.95, 0.95)
+	# Seamless 64-sample loop crossfade to eliminate any loop-boundary click!
+	var xf := mini(64, total / 8)
+	for xi in xf:
+		var a := float(xi) / float(xf)
+		buf[xi] *= a
+		buf[total - 1 - xi] *= a
 	return _pack_wav(buf, true)
 
 

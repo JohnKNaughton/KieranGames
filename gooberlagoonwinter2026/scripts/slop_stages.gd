@@ -147,7 +147,7 @@ const STAGES := [
 		"name": "Grand Prix Mega-Dome",
 		"subtitle": "4 Wild Biomes • Go-Karts, Snowballs & Lava Pillars",
 		"tag": "TRANSFORMING",
-		"music": "battle",
+		"music": "rainbow",
 		"sky_top": Color("0b152a"),
 		"sky_bot": Color("305482"),
 		"accent": Color("7eff52"),

@@ -172,6 +172,13 @@ func _run() -> void:
 	sb_it["last_attacker"] = p1.slot
 	ssb._step_battle(1.0 / 60.0)
 	_check(p1.final_ready == true, "items: shattered Smash Ball granted Final Smash to breaker")
+	# Reset Final Smash state before testing individual item pickups (since smart CPU AI now unleashes Finals deliberately!)
+	p1.final_ready = false
+	ssb.final_cutin = {}
+	p1.invuln = 0.0
+	p1.state = "idle"
+	p1.on_ground = true
+	p1.vel = Vector2.ZERO
 
 	# 3c. Super Mushroom Giant Mode -> Lightning Shrink -> Warp Star -> Ray Gun -> Fire Flower -> Bumper!
 	ssb.items.clear()
@@ -338,6 +345,79 @@ func _run() -> void:
 		elif str(fdh["name"]) == "The Moon Itself" and str(fdh["kit_f"]) == "moon_drop":
 			moon_ok = true
 	_check(sai_ok and sanz_ok and moon_ok, "kits: iconic handcrafted fighters (Saitama, Sanz, The Moon Itself) match bespoke kits")
+
+	# 6. Commercial Gold-Master QA: Audio/Volume, Search-by-Quirk, Profile Persistence,
+	#    Results Grace Lockout, Sudden Death, 8P Boss Raid, & Giant Hurtbox Scaling!
+	var prof_path: String = ssb.PROFILE_PATH
+	var prof_existed: bool = FileAccess.file_exists(prof_path)
+	var prof_backup: String = FileAccess.get_file_as_string(prof_path) if prof_existed else ""
+	var stage_mus: Dictionary = {}
+	for sm_i in STAGES.count():
+		var m_id: String = str(STAGES.get_stage(sm_i).get("music", ""))
+		stage_mus[m_id] = true
+		ssb.audio.play_music(m_id)
+	_check(stage_mus.size() == 6, "audio: all 6 distinct battle BGM tracks assigned across 8 stages (%d/6)" % stage_mus.size())
+	var has_new_sfx: bool = ssb.audio._sfx_bank.has("victory") and ssb.audio._sfx_bank.has("freeze") and ssb.audio._sfx_bank.has("honk") and ssb.audio._sfx_bank.has("crit") and ssb.audio._sfx_bank.has("sudden_death")
+	_check(has_new_sfx, "audio: all 5 gold-master SFX synthesized (victory/freeze/honk/crit/sudden_death)")
+	ssb.audio.set_music_level(0)
+	ssb.audio.set_sfx_level(2)
+	_check(ssb.audio.music_level == 0 and ssb.audio.sfx_level == 2, "audio: live Music & SFX volume levels adjust cleanly")
+	ssb.audio.set_music_level(3)
+	ssb.audio.set_sfx_level(3)
+
+	# Spotlight search discovers fighters by Passive Quirk & Special Move name!
+	ssb.css_cat = 0
+	ssb.css_search = "gaster"
+	var m_gaster: Dictionary = ssb._filtered_match_set()
+	ssb.css_search = "+4 mult"
+	var m_mult: Dictionary = ssb._filtered_match_set()
+	ssb.css_search = ""
+	_check(m_gaster.size() >= 1 and m_mult.size() >= 1, "css: spotlight search matches moves & quirks (gaster=%d, +4mult=%d)" % [m_gaster.size(), m_mult.size()])
+
+	# Results celebration grace lockout prevents accidental frame-1 skip!
+	ssb.screen_state = "results"
+	ssb.results_sel = 0
+	ssb.results_lock_t = 0.65
+	ssb._latch_btn(-1, "jump")
+	ssb._step_results(1.0 / 60.0)
+	_check(ssb.screen_state == "results" and ssb.results_lock_t > 0.5, "results: 0.65s celebration grace lock prevents accidental mash-to-skip")
+
+	# Boss Raid 8P Co-Op victory triggers cleanly!
+	ssb.rule_mode = "boss"
+	ssb.training_mode = false
+	for sl8 in 8:
+		ssb.set_slot(sl8, "cpu", sl8, 0, 6, 0)
+	ssb.start_match(5)
+	ssb.countdown_t = 0.0
+	ssb.boss["hp"] = 0.0
+	ssb._step_battle(1.0 / 60.0)
+	_check(not bool(ssb.boss.get("alive", true)) and ssb.winner_slots.size() == 8 and ssb.game_end_t > 0.0 and ssb.game_end_t <= 0.70, "boss: 8P Co-Op Raid victory triggers punchy GAME! finish (%d winners)" % ssb.winner_slots.size())
+	Engine.time_scale = 1.0
+
+	# Profile fighter career record tracks wins & KOs!
+	var rec_p0: Dictionary = ssb.fighter_record(str(ROSTER.by_id(0)["name"]))
+	_check(int(rec_p0.get("w", 0)) >= 1 and int(ssb.profile.get("matches", 0)) >= 1, "profile: career records & rules persist cleanly (matches=%d)" % int(ssb.profile.get("matches", 0)))
+
+	# Giant fighter projectile hurtbox respects eff_scale()!
+	ssb.rule_mode = "stock"
+	ssb.start_match(0)
+	ssb.countdown_t = 0.0
+	var g_f = ssb.fighters[1]
+	g_f.respawn_t = 0.0; g_f.invuln = 0.0; g_f.pos = Vector2(100.0, 140.0)
+	g_f.size_mul = 1.85; g_f.size_t = 5.0; g_f.percent = 0.0
+	ssb.projs.clear()
+	ssb.projs.append({"owner": 0, "team": 0, "kind": "laser", "pos": Vector2(100.0 + 46.0, 140.0), "vel": Vector2(-10.0, 0.0), "dmg": 10.0, "bkb": 150.0, "kbg": 0.5, "ang": 45.0, "rad": 14.0, "life": 1.0, "col": Color.RED})
+	ssb._step_projectiles(1.0 / 60.0, c_in)
+	_check(g_f.percent > 0.0, "combat: projectile hurtbox scales accurately with Giant eff_scale() (pct=%.1f%%)" % g_f.percent)
+
+	# Restore user's real profile cleanly so automated tests never pollute save data!
+	if prof_existed:
+		var wf := FileAccess.open(prof_path, FileAccess.WRITE)
+		if wf != null:
+			wf.store_string(prof_backup)
+			wf.close()
+	elif FileAccess.file_exists(prof_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(prof_path))
 
 	ssb.queue_free()
 	await get_tree().process_frame
