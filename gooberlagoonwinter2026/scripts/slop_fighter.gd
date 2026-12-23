@@ -888,6 +888,21 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 								_vfx(ctx, "ring", pos, 0.26, Color("58ffea"), 32.0)
 								_vfx(ctx, "text", pos + Vector2(-38.0, -34.0), 0.5, Color("58ffea"), 14.0, Vector2.UP, "BOOST!")
 								break
+					# Thematic Stage Bounce Pads (Beach Umbrellas, Castle Awnings, Hyper-Springs, Aether Pads!)
+					if haz_g and boost_cd <= 0.0:
+						for sp_v in STAGES.bounce_pads(ctx["stage"], float(ctx["time"]), haz_g):
+							var sp: Dictionary = sp_v
+							var spr: Rect2 = sp["rect"]
+							if pos.x >= spr.position.x - 8.0 and pos.x <= spr.end.x + 8.0 and absf((pos.y + 22.0 * eff_scale()) - spr.end.y) < 30.0:
+								vel.y = float(sp.get("vy", -760.0))
+								on_ground = false
+								state = "air"
+								jumps_left = max_jumps
+								boost_cd = 0.45
+								_sfx(ctx, "bumper", -2.5, 1.18)
+								_vfx(ctx, "ring", pos, 0.30, sp["col"], 46.0)
+								_vfx(ctx, "text", pos + Vector2(-42.0, -36.0), 0.55, sp["col"], 15.0, Vector2.UP, "BOING!!")
+								break
 					# Sunken Sanctuary Ancient Warp Pedestals (press Down on pad to warp!)
 					if haz_g and warp_cd <= 0.0 and my > 0.45:
 						for wp_v in STAGES.warp_pads(ctx["stage"], haz_g):
@@ -2623,18 +2638,37 @@ func compute_ai_input(dt: float, ctx: Dictionary) -> Dictionary:
 		out["mx"] = -1.0 if pos.x > 0.0 else 1.0
 		return out
 
-	# Priority 1: Reliable stage recovery
-	var off_left := pos.x < main_r.position.x + 12.0
-	var off_right := pos.x > main_r.end.x - 12.0
-	if not on_ground and (off_left or off_right or pos.y > main_r.position.y + 20.0):
-		var home_x := main_r.position.x + 40.0 if off_left else (main_r.end.x - 40.0 if off_right else 0.0)
+	# Priority 1: Smart Multi-Island / Poké-Float Stage Recovery (checks ALL live solids & floats!)
+	var stage_t_ai: float = float(ctx.get("time", 0.0))
+	var haz_ai: bool = bool(ctx.get("hazards", true))
+	var over_deck := false
+	var nearest_deck := main_r
+	var best_deck_d := 1e9
+	for s_ai in STAGES.all_solids(stage, stage_t_ai, haz_ai):
+		var sr_ai: Rect2 = s_ai
+		if pos.x >= sr_ai.position.x + 10.0 and pos.x <= sr_ai.end.x - 10.0 and pos.y <= sr_ai.position.y + 16.0:
+			over_deck = true
+		var dd_s := pos.distance_to(Vector2(clampf(pos.x, sr_ai.position.x + 30.0, sr_ai.end.x - 30.0), sr_ai.position.y))
+		if dd_s < best_deck_d:
+			best_deck_d = dd_s
+			nearest_deck = sr_ai
+	for pd_ai_v in STAGES.all_platforms(stage, stage_t_ai, haz_ai):
+		var pr_ai: Rect2 = (pd_ai_v as Dictionary)["rect"]
+		if pos.x >= pr_ai.position.x + 8.0 and pos.x <= pr_ai.end.x - 8.0 and pos.y <= pr_ai.position.y + 10.0:
+			over_deck = true
+		var dd_p := pos.distance_to(Vector2(pr_ai.get_center().x, pr_ai.position.y))
+		if dd_p < best_deck_d - 45.0:
+			best_deck_d = dd_p
+			nearest_deck = pr_ai
+	if not on_ground and (not over_deck or pos.y > nearest_deck.position.y + 24.0):
+		var home_x := clampf(pos.x, nearest_deck.position.x + 36.0, nearest_deck.end.x - 36.0)
 		out["mx"] = clampf((home_x - pos.x) / 70.0, -1.0, 1.0)
-		if pos.y > main_r.position.y - 25.0 and vel.y > -40.0:
+		if pos.y > nearest_deck.position.y - 25.0 and vel.y > -40.0:
 			if jumps_left > 0 and not ai_prev_jump:
 				out["jump_p"] = true
 				out["jump_h"] = true
 				ai_prev_jump = true
-			elif jumps_left == 0 and pos.y > main_r.position.y + 15.0:
+			elif jumps_left == 0 and pos.y > nearest_deck.position.y + 15.0:
 				out["my"] = -1.0
 				out["spc_p"] = true
 				ai_prev_jump = false

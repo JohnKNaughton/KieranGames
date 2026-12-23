@@ -49,7 +49,36 @@ func _run() -> void:
 		if saw_haz:
 			haz_stages += 1
 	_check(dyn_plat_stages >= 7, "stages: >=7 stages feature dynamic/moving platforms (%d)" % dyn_plat_stages)
-	_check(haz_stages >= 5, "stages: >=5 stages have telegraphed active hazards (%d)" % haz_stages)
+	_check(haz_stages >= 7, "stages: >=7 stages have telegraphed active hazards (%d)" % haz_stages)
+
+	# Verify ALL 8 stages cycle >= 3 distinct thematic phases AND spawn wacky thematic projectiles/objects!
+	var multi_phase_stages := 0
+	var wave_event_stages := 0
+	var bounce_stage_cnt := 0
+	for si2 in STAGES.count():
+		var st2 := STAGES.get_stage(si2)
+		var ph_seen: Dictionary = {}
+		var saw_wave := false
+		var saw_bounce := false
+		for ti2 in 80:
+			var t2 := float(ti2) * 0.72
+			var phd := STAGES.stage_phase(st2, t2, true)
+			ph_seen[str(phd["id"])] = true
+			if not STAGES.stage_wave_events(st2, t2, true).is_empty():
+				saw_wave = true
+			if not STAGES.stage_wave_events(st2, t2, false).is_empty():
+				_check(false, "stage %s leaked wave event when hazards_on=false" % str(st2["id"]))
+			if not STAGES.bounce_pads(st2, t2, true).is_empty():
+				saw_bounce = true
+		if ph_seen.size() >= 3:
+			multi_phase_stages += 1
+		if saw_wave:
+			wave_event_stages += 1
+		if saw_bounce:
+			bounce_stage_cnt += 1
+	_check(multi_phase_stages == 8, "stages: ALL 8 stages cycle >=3 constantly-changing thematic phases (%d/8)" % multi_phase_stages)
+	_check(wave_event_stages == 8, "stages: ALL 8 stages spawn wacky thematic projectiles/roaming dangers (%d/8)" % wave_event_stages)
+	_check(bounce_stage_cnt >= 5, "stages: >=5 stages feature interactive Bounce Pads (%d)" % bounce_stage_cnt)
 	_check(not STAGES.sky_ring(STAGES.get_stage(0), 5.0, true).is_empty(), "battlefield: Golden Sky-Ring active")
 	_check(STAGES.all_solids(STAGES.get_stage(4), 36.0, true).size() == 3, "stadium volcano: twin obsidian pillars rise")
 	_check(STAGES.boost_pads(STAGES.get_stage(4), 52.0, true).size() == 2, "stadium sky: twin turbo boost pads active")

@@ -2954,6 +2954,138 @@ static func draw_projectile(c: CanvasItem, p: Dictionary) -> void:
 			c.draw_circle(pos, 14.0, Color("121520"))
 			c.draw_circle(pos, 11.2, col)
 			c.draw_circle(pos, 5.2, Color.WHITE)
+		# ---- WACKY THEMATIC STAGE OBJECTS & DANGEROUS PROJECTILES! ----
+		"boulder", "snowball", "trebuchet":
+			var spin_b := float(p.get("life", 0.0)) * 7.5
+			if kind == "trebuchet":
+				var tv_b: Vector2 = p["vel"]
+				var tdir_b := -tv_b.normalized() if tv_b.length() > 10.0 else Vector2(-1.0, -0.4).normalized()
+				var tperp_b := Vector2(-tdir_b.y, tdir_b.x)
+				# Blazing siege comet tail behind flaming trebuchet boulder!
+				c.draw_colored_polygon(PackedVector2Array([
+					pos + tperp_b * (r * 0.95), pos + tdir_b * (r * 3.4), pos - tperp_b * (r * 0.95),
+				]), Color(1.0, 0.36, 0.08, 0.56))
+				c.draw_colored_polygon(PackedVector2Array([
+					pos + tperp_b * (r * 0.52), pos + tdir_b * (r * 2.2), pos - tperp_b * (r * 0.52),
+				]), Color(1.0, 0.88, 0.32, 0.78))
+				c.draw_circle(pos, r * 1.42, Color(1.0, 0.42, 0.12, 0.34))
+			c.draw_circle(pos, r + 3.0, Color("121520"))
+			c.draw_circle(pos, r, col)
+			c.draw_circle(pos + Vector2(-r * 0.25, -r * 0.25), r * 0.45, col.lightened(0.28))
+			for ci_b in 3:
+				var ca := spin_b + float(ci_b) * TAU / 3.0
+				var dp := pos + Vector2(cos(ca), sin(ca)) * (r * 0.52)
+				c.draw_circle(dp, r * 0.20, col.darkened(0.32) if kind != "trebuchet" else Color("ffe866"))
+		"tornado":
+			var t_tw := float(p.get("life", 0.0)) * 12.0
+			# Tapered Hyrule Castle 64 Gale Funnel Cone + Swirling Vortex Rings + Flying Leaves!
+			var cone_pts := PackedVector2Array([
+				Vector2(pos.x - 16.0, pos.y + 42.0), Vector2(pos.x + 16.0, pos.y + 42.0),
+				Vector2(pos.x + 62.0 + sin(t_tw) * 10.0, pos.y - 102.0), Vector2(pos.x - 62.0 + sin(t_tw) * 10.0, pos.y - 102.0),
+			])
+			c.draw_colored_polygon(cone_pts, Color(col.r, col.g, col.b, 0.24))
+			c.draw_colored_polygon(_ellipse_pts(Vector2(pos.x, pos.y + 40.0), 34.0, 10.0, 14), Color(1.0, 1.0, 1.0, 0.42))
+			for ring_i in 7:
+				var u := float(ring_i) / 6.0
+				var ry_t := pos.y + 38.0 - u * 138.0
+				var rw := lerpf(16.0, 58.0, u)
+				var rx_off := sin(t_tw + float(ring_i) * 1.1) * (6.0 + u * 12.0)
+				c.draw_colored_polygon(_ellipse_pts(Vector2(pos.x + rx_off, ry_t), rw, 10.0, 14), Color(col.r, col.g, col.b, 0.30))
+				c.draw_polyline(_ellipse_pts(Vector2(pos.x + rx_off, ry_t), rw, 10.0, 14, true), Color(1.0, 1.0, 1.0, 0.72), 2.5)
+			for li_t in 5:
+				var lu := float(li_t) / 4.0
+				var la := t_tw * 1.4 + float(li_t) * 1.7
+				var lp := Vector2(pos.x + cos(la) * lerpf(24.0, 66.0, lu), pos.y + 24.0 - lu * 122.0)
+				c.draw_circle(lp, 4.5, col.lightened(0.35))
+		"racer":
+			var rv_k: Vector2 = p["vel"]
+			var rd := 1.0 if rv_k.x >= 0.0 else -1.0
+			# Speeding Go-Kart / Screaming Podracer with turbo exhaust trail!
+			c.draw_line(pos + Vector2(-rd * 28.0, 0.0), pos + Vector2(-rd * 104.0, 0.0), Color(col.r, col.g, col.b, 0.55), 14.0, true)
+			c.draw_line(pos + Vector2(-rd * 26.0, 0.0), pos + Vector2(-rd * 80.0, 0.0), Color("ffe866", 0.85), 6.0, true)
+			var body_k := PackedVector2Array([
+				pos + Vector2(-rd * 30.0, -10.0), pos + Vector2(rd * 18.0, -14.0),
+				pos + Vector2(rd * 36.0, 4.0), pos + Vector2(rd * 30.0, 14.0), pos + Vector2(-rd * 30.0, 14.0),
+			])
+			c.draw_colored_polygon(body_k, col)
+			c.draw_polyline(PackedVector2Array([body_k[0], body_k[1], body_k[2], body_k[3], body_k[4], body_k[0]]), Color("121520"), 2.6)
+			c.draw_circle(pos + Vector2(rd * 2.0, -16.0), 10.0, Color.WHITE)
+			c.draw_circle(pos + Vector2(rd * 5.0, -16.0), 5.0, Color("182038"))
+			c.draw_circle(pos + Vector2(-rd * 18.0, 15.0), 9.0, Color("141824"))
+			c.draw_circle(pos + Vector2(rd * 18.0, 15.0), 9.0, Color("141824"))
+			c.draw_circle(pos + Vector2(-rd * 18.0, 15.0), 4.0, Color("ffe45c"))
+			c.draw_circle(pos + Vector2(rd * 18.0, 15.0), 4.0, Color("ffe45c"))
+		"beachball":
+			var bb_a := float(p.get("life", 0.0)) * 5.0
+			c.draw_circle(pos, r + 2.8, Color("121520"))
+			c.draw_circle(pos, r, Color.WHITE)
+			var bcols := [Color("ff4454"), Color("ffd838"), Color("38c8ff"), Color("58e268")]
+			for bi_b in 4:
+				var a0 := bb_a + float(bi_b) * PI * 0.5
+				var a1 := a0 + PI * 0.34
+				c.draw_colored_polygon(PackedVector2Array([pos, pos + Vector2(cos(a0), sin(a0)) * r, pos + Vector2(cos((a0 + a1) * 0.5), sin((a0 + a1) * 0.5)) * r, pos + Vector2(cos(a1), sin(a1)) * r]), bcols[bi_b])
+			c.draw_circle(pos, r * 0.22, Color.WHITE)
+			c.draw_arc(pos, r, 0.0, TAU, 20, Color("121520"), 2.4)
+		"koi":
+			var kv: Vector2 = p["vel"]
+			var kdir := kv.normalized() if kv.length() > 1.0 else Vector2.RIGHT
+			var kperp := Vector2(-kdir.y, kdir.x)
+			c.draw_colored_polygon(PackedVector2Array([
+				pos + kdir * 32.0, pos + kperp * 15.0, pos - kdir * 26.0, pos - kperp * 15.0,
+			]), Color("ff6c28"))
+			c.draw_colored_polygon(PackedVector2Array([
+				pos - kdir * 22.0, pos - kdir * 42.0 + kperp * 14.0, pos - kdir * 42.0 - kperp * 14.0,
+			]), Color("fff2e2"))
+			c.draw_circle(pos + kdir * 6.0, 9.0, Color.WHITE)
+			c.draw_circle(pos + kdir * 18.0 + kperp * 4.0, 3.6, Color("121520"))
+		"daruma":
+			var da := float(p.get("life", 0.0)) * 6.0
+			var f_off := Vector2(cos(da) * 2.5, sin(da) * 2.5)
+			c.draw_circle(pos, r + 2.8, Color("121520"))
+			c.draw_circle(pos, r, Color("e62c38"))
+			c.draw_arc(pos, r * 0.85, 0.0, TAU, 18, Color("ffd94a"), 2.4)
+			c.draw_colored_polygon(_ellipse_pts(pos + f_off + Vector2(0.0, -3.0), r * 0.62, r * 0.44, 14), Color("ffe8c2"))
+			# Classic fierce painted Japanese Daruma eyebrows, eyes & mustache!
+			c.draw_circle(pos + f_off + Vector2(-7.0, -3.0), 4.6, Color.WHITE)
+			c.draw_circle(pos + f_off + Vector2(7.0, -3.0), 4.6, Color.WHITE)
+			c.draw_circle(pos + f_off + Vector2(-7.0, -3.0), 2.6, Color("121520"))
+			c.draw_circle(pos + f_off + Vector2(7.0, -3.0), 2.6, Color("121520"))
+			c.draw_line(pos + f_off + Vector2(-13.0, -10.0), pos + f_off + Vector2(-3.0, -7.5), Color("121520"), 3.2)
+			c.draw_line(pos + f_off + Vector2(13.0, -10.0), pos + f_off + Vector2(3.0, -7.5), Color("121520"), 3.2)
+			c.draw_line(pos + f_off + Vector2(-11.0, 4.0), pos + f_off + Vector2(0.0, 2.0), Color("121520"), 2.8)
+			c.draw_line(pos + f_off + Vector2(11.0, 4.0), pos + f_off + Vector2(0.0, 2.0), Color("121520"), 2.8)
+			c.draw_rect(Rect2(pos.x - 5.0, pos.y + 11.0, 10.0, 5.0), Color("ffd94a"), true)
+		"cannonball":
+			c.draw_circle(pos, r + 3.0, Color("121520"))
+			c.draw_circle(pos, r, Color("2e344a"))
+			c.draw_circle(pos + Vector2(-r * 0.3, -r * 0.3), r * 0.32, Color("7e88a6"))
+			c.draw_circle(pos + Vector2(r * 0.45, -r * 0.55), 6.0, col)
+		"detonator":
+			var blink_d := int(float(p.get("life", 0.0)) * 14.0) % 2 == 0
+			c.draw_circle(pos, r + 2.5, Color("121520"))
+			c.draw_circle(pos, r, col)
+			c.draw_circle(pos, r * 0.42, Color("ff3238") if blink_d else Color("ffe866"))
+			c.draw_arc(pos, r + 6.0, 0.0, TAU, 16, Color(1.0, 0.36, 0.24, 0.72 if blink_d else 0.22), 2.4)
+		"icicle":
+			c.draw_colored_polygon(PackedVector2Array([
+				pos + Vector2(-10.0, -26.0), pos + Vector2(10.0, -26.0), pos + Vector2(0.0, 22.0),
+			]), Color("84f4ff"))
+			c.draw_colored_polygon(PackedVector2Array([
+				pos + Vector2(-4.0, -24.0), pos + Vector2(4.0, -24.0), pos + Vector2(0.0, 14.0),
+			]), Color.WHITE)
+		"rune_disc":
+			var ra := float(p.get("life", 0.0)) * 16.0
+			c.draw_circle(pos, r + 4.0, Color(col.r, col.g, col.b, 0.32))
+			c.draw_circle(pos, r, col)
+			for ti_r in 8:
+				var a_r := ra + float(ti_r) * TAU / 8.0
+				c.draw_line(pos + Vector2(cos(a_r), sin(a_r)) * (r * 0.7), pos + Vector2(cos(a_r), sin(a_r)) * (r + 9.0), Color.WHITE, 3.2)
+			c.draw_circle(pos, r * 0.42, Color("141828"))
+		"wisp":
+			var wp := sin(float(p.get("life", 0.0)) * 14.0) * 4.0
+			c.draw_circle(pos, r * 1.45 + wp, Color(col.r, col.g, col.b, 0.30))
+			c.draw_circle(pos, r, col)
+			c.draw_circle(pos, r * 0.50, Color.WHITE)
 		_:
 			c.draw_circle(pos, r + 3.5, Color(col.r, col.g, col.b, 0.38))
 			c.draw_circle(pos, r, col)
