@@ -24,6 +24,7 @@ var pause_sel: int = 0
 var rule_mode: String = "stock" # "stock" | "time" | "stamina" | "boss"
 var team_mode: bool = false
 var items_enabled: bool = false
+var item_freq: int = 0 # 0=OFF, 1=MED, 2=HIGH (CHAOS!)
 var hazards_on: bool = true
 var training_mode: bool = false
 var show_hitboxes: bool = false
@@ -70,6 +71,12 @@ var crowd_cd: float = 0.0
 var countdown_t: float = 0.0
 var game_end_t: float = 0.0
 var kill_flash: float = 0.0
+var final_cutin: Dictionary = {}
+var ko_zoom_t: float = 0.0
+var ko_zoom_pos: Vector2 = Vector2.ZERO
+var _haz_cds: Dictionary = {}
+var _last_stad_mode: String = "neutral"
+var _last_strafe_cyc: int = -1
 var last_ko_msg: String = ""
 var winner_text: String = ""
 var winner_slots: Array = []
@@ -317,6 +324,12 @@ func start_match(stage_idx: int) -> void:
 	countdown_t = 0.0 if training_mode else 2.4
 	game_end_t = 0.0
 	kill_flash = 0.0
+	final_cutin = {}
+	ko_zoom_t = 0.0
+	ko_zoom_pos = Vector2.ZERO
+	_haz_cds.clear()
+	_last_stad_mode = "neutral"
+	_last_strafe_cyc = -1
 	last_ko_msg = ""
 	winner_text = ""
 	winner_slots.clear()
@@ -619,8 +632,9 @@ func _handle_click(mp: Vector2) -> void:
 				rule_mode = str(r_order[r_idx])
 				audio.play_sfx("ui_ok", -4.0, 1.15)
 			"items_toggle":
-				items_enabled = not items_enabled
-				audio.play_sfx("ui_ok", -5.0, 1.22)
+				item_freq = (item_freq + 1) % 3
+				items_enabled = item_freq > 0
+				audio.play_sfx("ui_ok", -5.0, 1.05 + float(item_freq) * 0.14)
 			"stock_dec":
 				if rule_mode == "time":
 					time_mins = maxi(1, time_mins - 1)
@@ -669,6 +683,7 @@ func _handle_click(mp: Vector2) -> void:
 				rule_mode = "stock"
 				stock_count = 4
 				items_enabled = false
+				item_freq = 0
 				hazards_on = false
 				training_mode = false
 				audio.play_sfx("go", -5.0, 1.08)
@@ -1143,11 +1158,25 @@ func _step_battle(dt: float) -> void:
 			audio.play_music("menu")
 		return
 
+	# Dramatic Nintendo Final Smash Cut-In Splash Freeze!
+	if not final_cutin.is_empty():
+		final_cutin["t"] = float(final_cutin["t"]) - dt
+		if float(final_cutin["t"]) <= 0.0:
+			final_cutin = {}
+		return
+
 	battle_t += dt
 	shake_mag = maxf(0.0, shake_mag - dt * 42.0)
 	kill_flash = maxf(0.0, kill_flash - dt)
+	ko_zoom_t = maxf(0.0, ko_zoom_t - dt)
 	crowd_cd = maxf(0.0, crowd_cd - dt)
 	last_launch_arc_t = maxf(0.0, last_launch_arc_t - dt)
+	for hk in _haz_cds.keys():
+		var hnv: float = float(_haz_cds[hk]) - dt
+		if hnv <= 0.0:
+			_haz_cds.erase(hk)
+		else:
+			_haz_cds[hk] = hnv
 
 	var stage := STAGES.get_stage(selected_stage)
 	var prev_lv := last_launch_v
@@ -1165,6 +1194,9 @@ func _step_battle(dt: float) -> void:
 		"audio": audio,
 		"shake": shake_mag,
 		"kill_flash": kill_flash,
+		"final_cutin": final_cutin,
+		"ko_zoom_t": ko_zoom_t,
+		"ko_zoom_pos": ko_zoom_pos,
 		"crowd_cd": crowd_cd,
 		"last_ko_msg": last_ko_msg,
 		"last_launch": last_launch_spd,
@@ -1191,6 +1223,9 @@ func _step_battle(dt: float) -> void:
 
 	shake_mag = float(ctx["shake"])
 	kill_flash = float(ctx["kill_flash"])
+	final_cutin = ctx["final_cutin"] as Dictionary
+	ko_zoom_t = float(ctx["ko_zoom_t"])
+	ko_zoom_pos = ctx["ko_zoom_pos"] as Vector2
 	crowd_cd = float(ctx["crowd_cd"])
 	last_ko_msg = str(ctx["last_ko_msg"])
 	last_launch_spd = float(ctx["last_launch"])
@@ -1379,20 +1414,70 @@ func _step_boss(dt: float, ctx: Dictionary) -> void:
 func _step_stage_hazards(stage: Dictionary, ctx: Dictionary) -> void:
 	if not hazards_on:
 		return
-	var cph := STAGES.great_slop_cannon_phase(stage, battle_t, hazards_on)
-	if str(cph["state"]) == "fire":
-		var main_r: Rect2 = stage["solids"][0]
-		var beam_y := main_r.position.y + 29.0
-		var beam_x := main_r.position.x - 54.0
-		if float(cph["prog"]) < 0.08:
-			audio.play_sfx("laser", -1.5, 0.65)
-			shake_mag = maxf(shake_mag, 12.0)
+	var sid: String = str(stage.get("id", ""))
+	if sid == "stadium":
+		var sm := STAGES.stadium_mode(stage, battle_t, true)
+		if sm != _last_stad_mode:
+			_last_stad_mode = sm
+			audio.play_sfx("stage_shift", -2.5, 1.0)
+			shake_mag = maxf(shake_mag, 10.0)
+			_push_text_vfx(Vector2(-95.0, -90.0), 1.25, Color("ffe866"), "ARENA SHIFT: %s!" % sm.to_upper())
+	for hz_v in STAGES.stage_hazards(stage, battle_t, true):
+		var hz: Dictionary = hz_v
+		if str(hz["phase"]) != "active":
+			continue
+		var hkind: String = str(hz["kind"])
+		var hpos: Vector2 = hz["pos"]
+		var hrad: float = float(hz["rad"])
+		var hdir: float = float(hz["dir"])
+		var prog: float = float(hz["prog"])
+		if hkind == "strafe":
+			var scyc := int(floorf(battle_t / 14.0))
+			if scyc != _last_strafe_cyc:
+				_last_strafe_cyc = scyc
+				audio.play_sfx("laser", -1.5, 0.72)
+				shake_mag = maxf(shake_mag, 8.0)
+				for si_s in 2:
+					projs.append({
+						"owner": -88, "team": -88, "kind": "laser",
+						"pos": hpos + Vector2(-hdir * float(si_s) * 90.0, float(si_s - 0.5) * 18.0),
+						"vel": Vector2(hdir * 720.0, 0.0),
+						"dmg": 11.0, "bkb": 205.0, "kbg": 1.05,
+						"ang": 42.0, "rad": 14.0, "life": 1.8, "col": Color("ff4448"),
+					})
+			continue
+		if hkind == "geyser":
+			continue
+		if prog < 0.08:
+			if hkind == "spire_bolt":
+				audio.play_sfx("lightning", -2.0, 0.92)
+				shake_mag = maxf(shake_mag, 11.0)
+			elif hkind == "comet":
+				audio.play_sfx("hit_heavy", -2.0, 0.85)
+				shake_mag = maxf(shake_mag, 12.0)
+			elif hkind == "lava_vent" or hkind == "beacon_flare":
+				audio.play_sfx("fire_stream", -2.5, 0.85)
+		var hdmg: float = float(hz.get("dmg", 12.0))
+		var hbkb: float = float(hz.get("bkb", 220.0))
+		var hkbg: float = float(hz.get("kbg", 1.1))
+		var hang: float = float(hz.get("ang", 68.0))
 		for f in fighters:
 			if f.state in ["ko", "dodge", "held"] or f.invuln > 0.0:
 				continue
-			if f.pos.x <= beam_x and f.pos.x >= beam_x - 620.0 and absf(f.pos.y - beam_y) <= 34.0:
-				f.apply_hit(null, 18.0, 260.0, 1.28, 36.0, -1.0, false, true, ctx, false, 1.0, true)
-				f.invuln = maxf(f.invuln, 0.45)
+			var hkey := "%s_%d" % [hkind, int(f.slot)]
+			if _haz_cds.has(hkey):
+				continue
+			var hit_ok := false
+			if hkind == "spire_bolt":
+				hit_ok = absf(f.pos.x - hpos.x) <= hrad and f.pos.y <= hpos.y + 135.0
+			else:
+				hit_ok = f.pos.distance_to(hpos) <= hrad + 20.0 * f.eff_scale()
+			if hit_ok:
+				_haz_cds[hkey] = 0.72
+				var dx := hdir if absf(hdir) > 0.1 else signf(f.pos.x - hpos.x)
+				if absf(dx) < 0.1:
+					dx = 1.0
+				f.apply_hit(null, hdmg, hbkb, hkbg, hang, dx, false, true, ctx, false, 1.0, hkind == "spire_bolt")
 
 
 func _training_dummy_input(f: RefCounted, dt: float, ctx: Dictionary) -> Dictionary:
@@ -1424,7 +1509,7 @@ func _step_sudden_death(dt: float, stage: Dictionary) -> void:
 
 
 func _spawn_assist(owner_f: RefCounted) -> void:
-	var kinds := ["biplane", "whale", "kraken", "xwing", "aurelion"]
+	var kinds := ["biplane", "whale", "kraken", "xwing", "aurelion", "gravesby", "tusk", "wren"]
 	var k: String = str(kinds[randi() % kinds.size()])
 	var pcol := ART.slot_color(owner_f.slot, team_mode, owner_f.team)
 	var start_p := Vector2(-620.0 * owner_f.facing, -40.0)
@@ -1436,22 +1521,27 @@ func _spawn_assist(owner_f: RefCounted) -> void:
 		start_p = Vector2(-660.0 * owner_f.facing, -135.0)
 	elif k == "aurelion":
 		start_p = Vector2(-520.0 * owner_f.facing, 60.0)
+	elif k == "gravesby":
+		start_p = Vector2(0.0, -175.0)
+	elif k == "tusk":
+		start_p = Vector2(-540.0 * owner_f.facing, 112.0)
+	elif k == "wren":
+		start_p = Vector2(-460.0 * owner_f.facing, -75.0)
 	assists.append({
 		"kind": k, "owner": owner_f.slot, "team": owner_f.team,
-		"pos": start_p, "dir": owner_f.facing, "life": 4.2,
-		"col": pcol, "fire_cd": 0.2, "hit_cds": {},
+		"pos": start_p, "dir": owner_f.facing, "life": 4.4,
+		"col": pcol, "fire_cd": 0.25, "hit_cds": {},
 	})
 	var label := "CAPT. BARNABY!"
 	match k:
-		"whale":
-			label = "MOBY CLOUD!"
-		"kraken":
-			label = "PINCH-A-KRAKEN!"
-		"xwing":
-			label = "GOOBER X-WING!"
-		"aurelion":
-			label = "AURELION SUN-STAG!"
-	vfx.append({"kind": "text", "pos": owner_f.pos + Vector2(-70.0, -48.0), "t": 0.0, "dur": 1.1, "col": pcol, "rad": 22.0, "txt": label})
+		"whale": label = "MOBY CLOUD!"
+		"kraken": label = "PINCH-A-KRAKEN!"
+		"xwing": label = "GOOBER X-WING!"
+		"aurelion": label = "AURELION SUN-STAG!"
+		"gravesby": label = "SIR GRAVESBY QUIZ!"
+		"tusk": label = "TUSK-TUSK FROST!"
+		"wren": label = "WREN BOOMERANG!"
+	vfx.append({"kind": "text", "pos": owner_f.pos + Vector2(-74.0, -48.0), "t": 0.0, "dur": 1.15, "col": pcol, "rad": 22.0, "txt": label})
 	audio.play_sfx("item_get", -2.0, 0.85)
 
 
@@ -1503,6 +1593,34 @@ func _step_assists(dt: float, ctx: Dictionary) -> void:
 					a["fire_cd"] = 0.42
 					projs.append({"owner": owner_slot, "team": a_team, "kind": "thunder", "pos": Vector2(pos.x, 120.0), "vel": Vector2.ZERO, "dmg": 14.0, "bkb": 240.0, "kbg": 1.22, "ang": 76.0, "rad": 28.0, "life": 0.28, "col": Color("ffe066")})
 					audio.play_sfx("tipper", -5.0, 0.95)
+			"gravesby":
+				# Sir Gravesby hovers & rains glowing trivia-bolt lightning columns!
+				pos.x = sin(battle_t * 1.9) * 210.0
+				pos.y = -175.0 + cos(battle_t * 3.1) * 18.0
+				a["fire_cd"] = float(a["fire_cd"]) - dt
+				if float(a["fire_cd"]) <= 0.0:
+					a["fire_cd"] = 0.58
+					var tx_g := randf_range(-270.0, 270.0)
+					projs.append({"owner": owner_slot, "team": a_team, "kind": "thunder", "pos": Vector2(tx_g, 130.0), "vel": Vector2.ZERO, "dmg": 14.0, "bkb": 235.0, "kbg": 1.20, "ang": 78.0, "rad": 30.0, "life": 0.26, "col": Color("d4a4ff")})
+					audio.play_sfx("lightning", -4.5, 1.15)
+			"tusk":
+				# Tusk-Tusk Holiday Narwhal charges across deck unleashing sparkling frost waves!
+				pos.x += dir * 370.0 * dt
+				pos.y = 112.0 + sin(battle_t * 9.0) * 14.0
+				a["fire_cd"] = float(a["fire_cd"]) - dt
+				if float(a["fire_cd"]) <= 0.0:
+					a["fire_cd"] = 0.34
+					projs.append({"owner": owner_slot, "team": a_team, "kind": "wave", "pos": pos + Vector2(dir * 52.0, -4.0), "vel": Vector2(dir * 520.0, -40.0), "dmg": 12.0, "bkb": 225.0, "kbg": 1.12, "ang": 62.0, "rad": 24.0, "life": 0.9, "col": Color("7ceeff")})
+					audio.play_sfx("shine", -5.5, 1.28)
+			"wren":
+				# Wren soars in figure-8 & flings looping golden boomerangs!
+				pos.x = sin(battle_t * 1.6) * 320.0
+				pos.y = -90.0 + sin(battle_t * 3.2) * 42.0
+				a["fire_cd"] = float(a["fire_cd"]) - dt
+				if float(a["fire_cd"]) <= 0.0:
+					a["fire_cd"] = 0.52
+					projs.append({"owner": owner_slot, "team": a_team, "kind": "boomerang", "pos": pos + Vector2(dir * 26.0, 0.0), "vel": Vector2(dir * 540.0, 95.0), "dmg": 11.0, "bkb": 205.0, "kbg": 1.04, "ang": 52.0, "rad": 22.0, "life": 1.45, "b_accel": -dir * 740.0, "col": Color("ffe45c")})
+					audio.play_sfx("dodge", -5.0, 1.25)
 		a["pos"] = pos
 		var hit_r := 76.0 if kind == "whale" else (68.0 if kind == "kraken" else (58.0 if kind == "aurelion" else 42.0))
 		var owner_f: RefCounted = null
@@ -1551,94 +1669,350 @@ func _try_share_stock(eliminated: RefCounted) -> bool:
 	return false
 
 
+func _spawn_item(kind: String, pos: Vector2, vel: Vector2 = Vector2(0.0, 60.0), beam: float = 0.65) -> Dictionary:
+	var hp_val := 22.0 if kind == "slopball" else (12.0 if kind == "crate" else 1.0)
+	var it := {
+		"kind": kind,
+		"pos": pos,
+		"vel": vel,
+		"life": 22.0 if kind in ["slopball", "crate"] else 18.0,
+		"seed": randf() * TAU,
+		"hp": hp_val,
+		"max_hp": hp_val,
+		"hit_flash": 0.0,
+		"spawn_beam": beam,
+		"age": 0.0,
+		"on_ground": false,
+		"walking": false,
+		"walk_dir": 1.0 if randf() < 0.5 else -1.0,
+		"deployed": false,
+		"deploy_t": 0.0,
+		"last_attacker": -1,
+		"owner": -1,
+		"hit_cds": {},
+	}
+	items.append(it)
+	return it
+
+
 func _step_items(dt: float, ctx: Dictionary) -> void:
 	var stage: Dictionary = ctx["stage"]
 	var main_r: Rect2 = stage["solids"][0]
+	var max_it := 5 if item_freq >= 2 else 3
 	if items_enabled:
 		item_spawn_t -= dt
-		if item_spawn_t <= 0.0 and items.size() < 3:
-			item_spawn_t = randf_range(5.0, 8.5)
-			var kinds := ["tomato", "bat", "star", "bomb", "capsule", "slopball", "hammer", "beam_sword"]
+		if item_spawn_t <= 0.0 and items.size() < max_it:
+			item_spawn_t = randf_range(2.6, 4.6) if item_freq >= 2 else randf_range(4.8, 7.8)
+			var kinds := [
+				"crate", "crate", "tomato", "heart", "bat", "beam_sword", "ray_gun", "fire_flower",
+				"star", "hammer", "bomb", "bumper", "capsule", "slopball",
+				"mushroom_big", "mushroom_mini", "warp_star", "lightning",
+			]
 			var k: String = str(kinds[randi() % kinds.size()])
-			items.append({
-				"kind": k,
-				"pos": Vector2(randf_range(main_r.position.x + 50.0, main_r.end.x - 50.0), -260.0 if k != "slopball" else -60.0),
-				"vel": Vector2(0.0, 60.0),
-				"life": 18.0,
-				"seed": randf() * TAU,
-			})
+			# Only 1 Smash Ball at a time!
+			if k == "slopball":
+				for ex_it in items:
+					if str(ex_it.get("kind", "")) == "slopball":
+						k = "crate"
+						break
+			var sx := randf_range(main_r.position.x + 55.0, main_r.end.x - 55.0)
+			_spawn_item(k, Vector2(sx, -270.0 if k != "slopball" else -65.0), Vector2(0.0, 50.0), 0.65)
 	if items.is_empty():
 		return
 
+	var solids_i := STAGES.all_solids(stage, battle_t, hazards_on)
+	var plats_i := STAGES.all_platforms(stage, battle_t, hazards_on)
 	var keep: Array = []
+	var newly_spawned: Array = []
 	for it in items:
 		it["life"] = float(it["life"]) - dt
+		it["age"] = float(it.get("age", 0.0)) + dt
+		it["hit_flash"] = maxf(0.0, float(it.get("hit_flash", 0.0)) - dt)
+		it["spawn_beam"] = maxf(0.0, float(it.get("spawn_beam", 0.0)) - dt)
+		it["deploy_t"] = maxf(0.0, float(it.get("deploy_t", 0.0)) - dt)
 		if float(it["life"]) <= 0.0:
 			continue
+		var kind: String = str(it["kind"])
 		var vel: Vector2 = it["vel"]
 		var pos: Vector2 = it["pos"]
-		if str(it["kind"]) == "slopball":
-			# Floating Slop Ball weaves gracefully across the stage!
-			pos.x = sin(battle_t * 0.9 + float(it["seed"])) * (main_r.size.x * 0.42)
-			pos.y = -45.0 + cos(battle_t * 1.45 + float(it["seed"])) * 95.0
+		var rad_i := 22.0 if kind == "crate" else 14.0
+
+		# Handle shattered Wooden Crate bursting into 2-3 surprise items!
+		if kind == "crate" and float(it.get("hp", 12.0)) <= 0.0:
+			audio.play_sfx("crate_break", -1.5, 0.92)
+			shake_mag = maxf(shake_mag, 9.0)
+			vfx.append({"kind": "hit", "pos": pos, "t": 0.0, "dur": 0.34, "col": Color("d89a48"), "rad": 52.0, "seed": randf() * TAU})
+			_push_text_vfx(pos + Vector2(-56.0, -36.0), 0.72, Color("ffe488"), "CRATE SMASH!!")
+			var loot_pool := ["tomato", "heart", "bat", "beam_sword", "ray_gun", "fire_flower", "star", "bomb", "bumper", "capsule", "mushroom_big", "mushroom_mini", "warp_star", "lightning", "hammer"]
+			var drop_n := 2 + (randi() % 2)
+			for di_l in drop_n:
+				var lk: String = str(loot_pool[randi() % loot_pool.size()])
+				var lvx := (float(di_l) - float(drop_n - 1) * 0.5) * 145.0 + randf_range(-35.0, 35.0)
+				newly_spawned.append({"kind": lk, "pos": pos + Vector2(0.0, -14.0), "vel": Vector2(lvx, -260.0), "beam": 0.0})
+			continue
+
+		# Handle shattered Smash Ball granting Archetype Final Smash to the breaker!
+		if kind == "slopball" and float(it.get("hp", 22.0)) <= 0.0:
+			var att_slot: int = int(it.get("last_attacker", -1))
+			var winner_f: RefCounted = null
+			for cand in fighters:
+				if cand.slot == att_slot and cand.state != "ko":
+					winner_f = cand
+					break
+			if winner_f == null and not fighters.is_empty():
+				winner_f = fighters[0]
+			if winner_f != null:
+				winner_f.final_ready = true
+				var fn_s: String = str(winner_f.data.get("final_name", "FINAL SMASH!"))
+				audio.play_sfx("final_smash", -2.0, 1.15)
+				shake_mag = maxf(shake_mag, 16.0)
+				vfx.append({"kind": "killspark", "pos": pos, "t": 0.0, "dur": 0.45, "col": Color("ffe855"), "rad": 86.0, "seed": randf() * TAU})
+				_push_text_vfx(winner_f.pos + Vector2(-78.0, -48.0), 1.25, Color("ffe855"), "FINAL SMASH READY! [B]")
+				vfx.append({"kind": "ring", "pos": pos, "t": 0.0, "dur": 0.40, "col": Color("ff78d8"), "rad": 78.0})
+			continue
+
+		# Physics per item type
+		if kind == "slopball":
+			# Floating Smash Ball weaves evasively across the stage!
+			var tx := sin(battle_t * 0.92 + float(it["seed"])) * (main_r.size.x * 0.44)
+			var ty := -55.0 + cos(battle_t * 1.48 + float(it["seed"])) * 98.0
+			pos = pos.lerp(Vector2(tx, ty), clampf(dt * 4.5, 0.0, 1.0)) + vel * dt
+			vel *= pow(0.08, dt)
+		elif kind == "bumper" and bool(it.get("deployed", false)):
+			# Deployed spinning Smash Bumper slows to a floating hover mid-air!
+			pos += vel * dt
+			vel *= pow(0.04, dt)
+		elif kind == "spring_pad":
+			# Wildcard Stage Trampoline gently settles onto floor/platform
+			vel.y = minf(vel.y + 780.0 * dt, 340.0)
+			var ny_s := pos.y + vel.y * dt
+			for sr_v in solids_i:
+				var sr: Rect2 = sr_v
+				if pos.x >= sr.position.x and pos.x <= sr.end.x and pos.y + 10.0 <= sr.position.y + 16.0 and ny_s + 10.0 >= sr.position.y:
+					ny_s = sr.position.y - 10.0
+					vel.y = 0.0
+					break
+			pos.y = ny_s
 		else:
-			vel.y = minf(vel.y + 720.0 * dt, 340.0)
-			var ny := pos.y + vel.y * dt
-			if pos.x > main_r.position.x and pos.x < main_r.end.x and pos.y + 14.0 <= main_r.position.y + 12.0 and ny + 14.0 >= main_r.position.y:
-				ny = main_r.position.y - 14.0
-				vel.y = 0.0
-			pos.y = ny
+			# Real bouncing physics on ALL solids AND dynamic soft platforms!
+			vel.y = minf(vel.y + 780.0 * dt, 420.0)
+			var prev_y := pos.y
+			pos += vel * dt
+			var landed := false
+			for sr_v in solids_i:
+				var sr: Rect2 = sr_v
+				if pos.x > sr.position.x and pos.x < sr.end.x and vel.y >= 0.0 and prev_y + rad_i <= sr.position.y + 16.0 and pos.y + rad_i >= sr.position.y:
+					pos.y = sr.position.y - rad_i
+					if absf(vel.y) > 130.0:
+						vel.y = -vel.y * 0.36
+						vel.x *= 0.72
+					else:
+						vel.y = 0.0
+						vel.x = move_toward(vel.x, 0.0, 540.0 * dt)
+					landed = true
+					break
+			if not landed and vel.y >= 0.0:
+				for pd_v in plats_i:
+					var pd: Dictionary = pd_v
+					var pr: Rect2 = pd["rect"]
+					if pos.x > pr.position.x and pos.x < pr.end.x and prev_y + rad_i <= pr.position.y + 16.0 and pos.y + rad_i >= pr.position.y:
+						pos.y = pr.position.y - rad_i
+						pos += (pd["vel"] as Vector2) * dt
+						if absf(vel.y) > 130.0:
+							vel.y = -vel.y * 0.32
+							vel.x *= 0.72
+						else:
+							vel.y = 0.0
+							vel.x = move_toward(vel.x, 0.0, 540.0 * dt)
+						landed = true
+						break
+			it["on_ground"] = landed
+
+			# Walking Bob-Slop AI: after 2.2s on ground, sprouts legs and marches toward nearest fighter!
+			if kind == "bomb":
+				if landed and float(it["age"]) >= 2.2:
+					it["walking"] = true
+				if bool(it.get("walking", false)):
+					var near_dx := float(it.get("walk_dir", 1.0))
+					var best_bd := 420.0
+					for f_b in fighters:
+						if f_b.state != "ko":
+							var dd: float = pos.distance_to(f_b.pos as Vector2)
+							if dd < best_bd:
+								best_bd = dd
+								near_dx = signf(f_b.pos.x - pos.x) if absf(f_b.pos.x - pos.x) > 8.0 else near_dx
+					it["walk_dir"] = near_dx
+					vel.x = near_dx * 115.0
+					if float(it["age"]) >= 6.4:
+						_explode_bobomb(pos, null, ctx)
+						continue
+
 		it["pos"] = pos
 		it["vel"] = vel
 
+		# Deployed Bumper & Spring Pad interactions (stay active, don't get consumed!)
+		if kind == "bumper" and bool(it.get("deployed", false)):
+			var hcds: Dictionary = it.get("hit_cds", {})
+			for hk in hcds.keys():
+				var nv: float = float(hcds[hk]) - dt
+				if nv <= 0.0:
+					hcds.erase(hk)
+				else:
+					hcds[hk] = nv
+			it["hit_cds"] = hcds
+			if float(it.get("deploy_t", 0.0)) <= 0.0:
+				for f in fighters:
+					if f.state in ["ko", "dodge", "held"] or f.invuln > 0.0 or hcds.has(f.slot):
+						continue
+					if f.pos.distance_to(pos) <= 38.0 + 18.0 * f.eff_scale():
+						hcds[f.slot] = 0.42
+						var bdir: Vector2 = ((f.pos as Vector2) - pos).normalized()
+						if bdir.length() < 0.1:
+							bdir = Vector2(1.0, -0.5).normalized()
+						audio.play_sfx("bumper", -1.5, randf_range(0.92, 1.12))
+						vfx.append({"kind": "ring", "pos": pos, "t": 0.0, "dur": 0.30, "col": Color("ff58a8"), "rad": 52.0})
+						vfx.append({"kind": "text", "pos": pos + Vector2(-36.0, -34.0), "t": 0.0, "dur": 0.55, "col": Color("ffe855"), "rad": 16.0, "txt": "BOING!!"})
+						f.apply_hit(null, 9.0, 290.0, 1.28, 42.0, signf(bdir.x) if absf(bdir.x) > 0.1 else 1.0, false, true, ctx)
+			keep.append(it)
+			continue
+
+		if kind == "spring_pad":
+			var sp_cds: Dictionary = it.get("hit_cds", {})
+			for hk in sp_cds.keys():
+				var nv: float = float(sp_cds[hk]) - dt
+				if nv <= 0.0:
+					sp_cds.erase(hk)
+				else:
+					sp_cds[hk] = nv
+			it["hit_cds"] = sp_cds
+			for f in fighters:
+				if f.state in ["ko", "ledge", "held"] or sp_cds.has(f.slot):
+					continue
+				if f.vel.y >= -60.0 and f.pos.distance_to(pos) <= 40.0:
+					sp_cds[f.slot] = 0.40
+					f.vel.y = -f.jump_v * 1.48
+					f.on_ground = false
+					f.state = "air"
+					f.jumps_left = f.max_jumps
+					audio.play_sfx("spring", -2.5, randf_range(0.98, 1.14))
+					vfx.append({"kind": "ring", "pos": pos, "t": 0.0, "dur": 0.28, "col": Color("ff4858"), "rad": 42.0})
+					vfx.append({"kind": "text", "pos": pos + Vector2(-34.0, -32.0), "t": 0.0, "dur": 0.45, "col": Color("ffe866"), "rad": 14.0, "txt": "SPRING!"})
+			keep.append(it)
+			continue
+
+		# Standard Fighter Touch / Pickup Interactions (Crates & Smash Ball must be broken by attacking/grabbing!)
 		var picked := false
 		for f in fighters:
 			if f.state in ["ko", "ledge", "held"]:
 				continue
-			if f.pos.distance_to(pos) < 40.0:
-				var kind: String = str(it["kind"])
+			if kind == "crate":
+				continue
+			if kind == "slopball":
+				# Fast aerials/dashes colliding directly into Smash Ball also chip 5 HP so even wild clashes crack it!
+				if f.pos.distance_to(pos) < 34.0 * f.eff_scale() and f.vel.length() > 380.0 and float(it.get("hit_flash", 0.0)) <= 0.0:
+					it["hp"] = float(it.get("hp", 22.0)) - 6.0
+					it["hit_flash"] = 0.22
+					it["last_attacker"] = f.slot
+					it["vel"] = f.vel.normalized() * 240.0
+					audio.play_sfx("parry", -4.0, 1.25)
+					vfx.append({"kind": "ring", "pos": pos, "t": 0.0, "dur": 0.22, "col": Color("ffe855"), "rad": 36.0})
+				continue
+			if f.pos.distance_to(pos) < 40.0 * maxf(1.0, f.eff_scale()):
 				match kind:
-					"slopball":
-						f.final_ready = true
-						audio.play_sfx("final_smash", -3.0, 1.15)
-						vfx.append({"kind": "hit", "pos": pos, "t": 0.0, "dur": 0.42, "col": Color("ffe855"), "rad": 72.0, "seed": randf() * TAU})
-						vfx.append({"kind": "text", "pos": f.pos + Vector2(-72.0, -44.0), "t": 0.0, "dur": 1.1, "col": Color("ffe855"), "rad": 22.0, "txt": "FINAL SMASH READY! [B]"})
 					"capsule":
 						_spawn_assist(f)
 					"tomato":
-						f.percent = maxf(0.0, f.percent - 35.0)
+						f.percent = maxf(0.0, f.percent - 30.0)
+						f.hp = minf(f.max_hp, f.hp + 30.0)
 						audio.play_sfx("heal", -3.0)
-						vfx.append({"kind": "text", "pos": f.pos + Vector2(-48.0, -34.0), "t": 0.0, "dur": 0.85, "col": Color("7eff68"), "rad": 20.0, "txt": "-35% HEAL!"})
+						_push_text_vfx(f.pos + Vector2(-48.0, -34.0), 0.85, Color("7eff68"), "-30% TOMATO!")
+					"heart":
+						f.percent = maxf(0.0, f.percent - 60.0)
+						f.hp = minf(f.max_hp, f.hp + 60.0)
+						audio.play_sfx("heal", -2.0, 1.15)
+						vfx.append({"kind": "ring", "pos": f.pos, "t": 0.0, "dur": 0.40, "col": Color("ff5888"), "rad": 52.0})
+						_push_text_vfx(f.pos + Vector2(-58.0, -38.0), 0.95, Color("ff7aa8"), "-60% HEART!!")
 					"star":
 						f.star_t = 7.0
 						audio.play_sfx("item_get", -2.5, 1.15)
-						vfx.append({"kind": "text", "pos": f.pos + Vector2(-52.0, -34.0), "t": 0.0, "dur": 0.9, "col": Color("ffe838"), "rad": 22.0, "txt": "STARMAN!!"})
+						_push_text_vfx(f.pos + Vector2(-52.0, -34.0), 0.9, Color("ffe838"), "STARMAN!!")
 					"bat":
 						f.held_item = "bat"
 						audio.play_sfx("item_get", -3.0, 0.95)
-						vfx.append({"kind": "text", "pos": f.pos + Vector2(-60.0, -34.0), "t": 0.0, "dur": 0.9, "col": Color("ffe066"), "rad": 22.0, "txt": "HOME-RUN BAT!"})
+						_push_text_vfx(f.pos + Vector2(-60.0, -34.0), 0.9, Color("ffe066"), "HOME-RUN BAT!")
 					"hammer":
 						f.hammer_t = 5.5
 						audio.play_sfx("hammer", -2.0, 1.0)
-						vfx.append({"kind": "text", "pos": f.pos + Vector2(-60.0, -34.0), "t": 0.0, "dur": 1.0, "col": Color("ffd43b"), "rad": 22.0, "txt": "GOLDEN HAMMER!!"})
+						_push_text_vfx(f.pos + Vector2(-60.0, -34.0), 1.0, Color("ffd43b"), "GOLDEN HAMMER!!")
 					"beam_sword":
 						f.held_item = "beam_sword"
 						audio.play_sfx("laser", -3.0, 1.35)
-						vfx.append({"kind": "text", "pos": f.pos + Vector2(-60.0, -34.0), "t": 0.0, "dur": 0.9, "col": Color("7ceeff"), "rad": 22.0, "txt": "BEAM SWORD!"})
+						_push_text_vfx(f.pos + Vector2(-60.0, -34.0), 0.9, Color("7ceeff"), "BEAM SWORD!")
+					"ray_gun":
+						f.held_item = "ray_gun"
+						f.ray_ammo = 8
+						audio.play_sfx("item_get", -2.5, 1.25)
+						_push_text_vfx(f.pos + Vector2(-58.0, -34.0), 0.9, Color("64ff88"), "RAY GUN (8 SHOTS)!")
+					"fire_flower":
+						f.held_item = "fire_flower"
+						f.fire_fuel = 2.8
+						audio.play_sfx("fire_stream", -3.0, 1.15)
+						_push_text_vfx(f.pos + Vector2(-58.0, -34.0), 0.9, Color("ff7a28"), "FIRE FLOWER!!")
+					"bumper":
+						f.held_item = "bumper"
+						audio.play_sfx("bumper", -3.5, 1.2)
+						_push_text_vfx(f.pos + Vector2(-58.0, -34.0), 0.9, Color("ff58a8"), "BUMPER! [ATK] DROP")
+					"mushroom_big":
+						f.size_mul = 1.55
+						f.size_t = 8.5
+						audio.play_sfx("grow", -2.0, 1.0)
+						vfx.append({"kind": "ring", "pos": f.pos, "t": 0.0, "dur": 0.42, "col": Color("ff4848"), "rad": 64.0})
+						_push_text_vfx(f.pos + Vector2(-62.0, -48.0), 1.0, Color("ff6254"), "GIANT MODE!!")
+					"mushroom_mini":
+						f.size_mul = 0.62
+						f.size_t = 7.5
+						audio.play_sfx("shrink", -2.0, 1.05)
+						vfx.append({"kind": "ring", "pos": f.pos, "t": 0.0, "dur": 0.36, "col": Color("b24aff"), "rad": 42.0})
+						_push_text_vfx(f.pos + Vector2(-52.0, -34.0), 0.95, Color("c87aff"), "TINY MUSHROOM!")
+					"warp_star":
+						f.warp_star_t = 2.05
+						f.warp_star_phase = "rise"
+						f.warp_star_x = f.pos.x
+						audio.play_sfx("warp_up", -1.5, 1.0)
+						vfx.append({"kind": "ring", "pos": f.pos, "t": 0.0, "dur": 0.42, "col": Color("ffe855"), "rad": 58.0})
+						_push_text_vfx(f.pos + Vector2(-58.0, -42.0), 0.95, Color("ffe855"), "WARP STAR!!")
+					"lightning":
+						audio.play_sfx("lightning", -1.5, 1.0)
+						shake_mag = maxf(shake_mag, 12.0)
+						_push_text_vfx(f.pos + Vector2(-68.0, -42.0), 1.0, Color("ffe838"), "LIGHTNING SHRINK!!")
+						for rival in fighters:
+							if rival == f or rival.state == "ko":
+								continue
+							if team_mode and rival.team == f.team:
+								continue
+							rival.size_mul = 0.64
+							rival.size_t = 6.5
+							vfx.append({"kind": "ring", "pos": rival.pos, "t": 0.0, "dur": 0.34, "col": Color("ffe838"), "rad": 42.0})
 					"bomb":
-						# BOB-SLOP EXPLOSION!!
-						audio.play_sfx("ko", -3.5, 1.25)
-						shake_mag = maxf(shake_mag, 16.0)
-						vfx.append({"kind": "hit", "pos": pos, "t": 0.0, "dur": 0.45, "col": Color("ff7a28"), "rad": 95.0, "seed": randf() * TAU})
-						for other in fighters:
-							if other.state != "ko" and other.pos.distance_to(pos) < 115.0:
-								var dx := signf(other.pos.x - pos.x) if absf(other.pos.x - pos.x) > 4.0 else 1.0
-								other.apply_hit(f, 22.0, 275.0, 1.38, 62.0, dx, false, true, ctx)
+						_explode_bobomb(pos, f, ctx)
 				picked = true
 				break
 		if not picked:
 			keep.append(it)
 	items = keep
+	for ns in newly_spawned:
+		_spawn_item(str(ns["kind"]), ns["pos"] as Vector2, ns["vel"] as Vector2, float(ns["beam"]))
+
+
+func _explode_bobomb(pos: Vector2, trigger_f: RefCounted, ctx: Dictionary) -> void:
+	audio.play_sfx("ko", -2.5, 1.22)
+	shake_mag = maxf(shake_mag, 18.0)
+	vfx.append({"kind": "killspark", "pos": pos, "t": 0.0, "dur": 0.44, "col": Color("ff7a28"), "rad": 115.0, "seed": randf() * TAU})
+	vfx.append({"kind": "ring", "pos": pos, "t": 0.0, "dur": 0.40, "col": Color("ffe866"), "rad": 120.0})
+	for other in fighters:
+		if other.state != "ko" and other.pos.distance_to(pos) < 128.0:
+			var dx := signf(other.pos.x - pos.x) if absf(other.pos.x - pos.x) > 4.0 else 1.0
+			other.apply_hit(trigger_f, 24.0, 290.0, 1.44, 62.0, dx, false, true, ctx)
 
 
 func _step_projectiles(dt: float, ctx: Dictionary) -> void:
@@ -1653,9 +2027,48 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 		var vel: Vector2 = p["vel"]
 		var owner_slot: int = int(p["owner"])
 		var p_team: int = int(p["team"])
-		if kind == "arc" or kind == "bomb":
-			vel.y += 980.0 * dt
+		if kind == "arc" or kind == "bomb" or kind == "fireball" or kind == "tjolt" or kind == "thrown_bomb" or kind == "thrown_crate":
+			vel.y += (860.0 if kind == "fireball" else 980.0) * dt
 			p["vel"] = vel
+		elif kind == "boomerang":
+			vel.x += float(p.get("b_accel", 0.0)) * dt
+			p["vel"] = vel
+		elif kind == "helix_wave":
+			vel.y = sin(float(p["life"]) * 12.0) * 320.0
+			p["vel"] = vel
+		elif kind == "black_hole":
+			# Astral Singularity pulls ALL rival fighters strongly inward, then detonates at end of life!
+			var bh_p: Vector2 = p["pos"]
+			var owner_bh: RefCounted = null
+			for cand in fighters:
+				if cand.slot == owner_slot:
+					owner_bh = cand
+					break
+			for f_bh in fighters:
+				if f_bh.slot == owner_slot or f_bh.state in ["ko", "dodge"] or f_bh.invuln > 0.0:
+					continue
+				if (rule_mode == "boss" and not training_mode and owner_slot >= 0) or (team_mode and f_bh.team == p_team and owner_slot >= 0):
+					continue
+				var pull_v: Vector2 = bh_p - f_bh.pos
+				var pd_bh := pull_v.length()
+				if pd_bh < 440.0 and pd_bh > 12.0:
+					f_bh.vel += pull_v.normalized() * (1350.0 * dt)
+			if float(p["life"]) <= 0.14 and not bool(p.get("detonated", false)):
+				p["detonated"] = true
+				audio.play_sfx("warp_boom", -1.0, 0.95)
+				shake_mag = maxf(shake_mag, 22.0)
+				vfx.append({"kind": "killspark", "pos": bh_p, "t": 0.0, "dur": 0.50, "col": Color("d482ff"), "rad": 135.0, "seed": randf() * TAU})
+				vfx.append({"kind": "ring", "pos": bh_p, "t": 0.0, "dur": 0.45, "col": Color("7ceeff"), "rad": 150.0})
+				for f_bh2 in fighters:
+					if f_bh2.slot == owner_slot or f_bh2.state in ["ko", "dodge"] or f_bh2.invuln > 0.0:
+						continue
+					if (rule_mode == "boss" and not training_mode and owner_slot >= 0) or (team_mode and f_bh2.team == p_team and owner_slot >= 0):
+						continue
+					if f_bh2.pos.distance_to(bh_p) <= 215.0:
+						var dx_b := signf(f_bh2.pos.x - bh_p.x) if absf(f_bh2.pos.x - bh_p.x) > 4.0 else 1.0
+						f_bh2.apply_hit(owner_bh, float(p["dmg"]), float(p["bkb"]), float(p["kbg"]), 62.0, dx_b, false, true, ctx, true)
+			keep.append(p)
+			continue
 		elif kind == "missile":
 			# Gentle Homing Missile curves toward nearest opposing target!
 			var m_pos: Vector2 = p["pos"]
@@ -1679,6 +2092,61 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 				p["vel"] = vel
 		var pos: Vector2 = (p["pos"] as Vector2) + vel * dt
 		p["pos"] = pos
+		# Bouncy Plumber Fireball & Ground-Crawling Thunder Jolt bounce/hug stage solids!
+		if kind == "fireball" or kind == "tjolt" or kind == "chaos_meteor":
+			var main_r_b: Rect2 = stage["solids"][0]
+			if pos.x >= main_r_b.position.x and pos.x <= main_r_b.end.x and pos.y >= main_r_b.position.y - float(p["rad"]) * 0.6 and vel.y > 0.0:
+				if kind == "fireball":
+					pos.y = main_r_b.position.y - float(p["rad"]) * 0.6
+					vel.y = -290.0
+					p["pos"] = pos
+					p["vel"] = vel
+					vfx.append({"kind": "smoke", "pos": pos, "t": 0.0, "dur": 0.16, "col": Color("ff8a24"), "rad": 10.0})
+				elif kind == "tjolt":
+					pos.y = main_r_b.position.y - 8.0
+					vel.y = 0.0
+					p["pos"] = pos
+					p["vel"] = vel
+				elif kind == "chaos_meteor":
+					# Chaos Meteor Storm crashes & explodes on the stage deck!
+					audio.play_sfx("hit_heavy", -2.5, randf_range(0.78, 1.0))
+					shake_mag = maxf(shake_mag, 12.0)
+					vfx.append({"kind": "hit", "pos": pos, "t": 0.0, "dur": 0.36, "col": Color("ffe855"), "rad": 78.0, "seed": randf() * TAU})
+					var owner_cm: RefCounted = null
+					for cand in fighters:
+						if cand.slot == owner_slot:
+							owner_cm = cand
+							break
+					for f_cm in fighters:
+						if f_cm.slot == owner_slot or f_cm.state in ["ko", "dodge", "held"] or f_cm.invuln > 0.0:
+							continue
+						if (rule_mode == "boss" and not training_mode and owner_slot >= 0) or (team_mode and f_cm.team == p_team and owner_slot >= 0):
+							continue
+						if f_cm.pos.distance_to(pos) <= 95.0:
+							var dx_cm := signf(f_cm.pos.x - pos.x) if absf(f_cm.pos.x - pos.x) > 4.0 else 1.0
+							f_cm.apply_hit(owner_cm, float(p["dmg"]), float(p["bkb"]), float(p["kbg"]), 66.0, dx_cm, false, true, ctx)
+					continue
+		# Projectiles also crack Wooden Crates & the Smash Ball!!
+		if owner_slot >= 0 and not items.is_empty():
+			for it_p in items:
+				var ik_p: String = str(it_p.get("kind", ""))
+				if ik_p != "crate" and ik_p != "slopball":
+					continue
+				if float(it_p.get("life", 0.0)) <= 0.0:
+					continue
+				var ip_p: Vector2 = it_p["pos"]
+				if ip_p.distance_to(pos) <= float(p["rad"]) + 24.0:
+					it_p["hp"] = float(it_p.get("hp", 12.0)) - maxf(3.5, float(p["dmg"]))
+					it_p["hit_flash"] = 0.14
+					it_p["last_attacker"] = owner_slot
+					it_p["vel"] = vel.normalized() * 190.0 if vel.length() > 1.0 else Vector2(0.0, -140.0)
+					audio.play_sfx("crate_break" if ik_p == "crate" else "parry", -4.0, 1.1)
+					vfx.append({"kind": "hit", "pos": ip_p, "t": 0.0, "dur": 0.22, "col": Color("ffe866"), "rad": 26.0, "seed": randf() * TAU})
+					if kind != "final_beam" and kind != "helix_wave":
+						p["life"] = 0.0
+					break
+			if float(p["life"]) <= 0.0:
+				continue
 		# Mage Arc-Fire erupts into a lingering Flame Pillar on touching the stage floor!
 		if kind == "arc_fire":
 			var main_r_f: Rect2 = stage["solids"][0]
@@ -1794,7 +2262,19 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 							owner_f = cand
 							break
 					var dx := signf(vel.x) if absf(vel.x) > 1.0 else signf(f.pos.x - pos.x)
-					f.apply_hit(owner_f, float(p["dmg"]), float(p["bkb"]), float(p["kbg"]), float(p["ang"]), dx, false, kind == "thunder" or kind == "final_beam", ctx, kind == "final_beam")
+					if kind == "thrown_bomb":
+						_explode_bobomb(pos, owner_f, ctx)
+						hit_any = true
+						break
+					elif kind == "thrown_mini":
+						f.size_mul = 0.62
+						f.size_t = 7.5
+						audio.play_sfx("shrink", -2.0, 1.08)
+						vfx.append({"kind": "text", "pos": f.pos + Vector2(-46.0, -34.0), "t": 0.0, "dur": 0.85, "col": Color("c87aff"), "rad": 18.0, "txt": "SHRUNK!!"})
+					elif kind == "thrown_crate":
+						audio.play_sfx("crate_break", -1.5, 0.92)
+						vfx.append({"kind": "hit", "pos": pos, "t": 0.0, "dur": 0.34, "col": Color("d89a48"), "rad": 50.0, "seed": randf() * TAU})
+					f.apply_hit(owner_f, float(p["dmg"]), float(p["bkb"]), float(p["kbg"]), float(p["ang"]), dx, false, kind in ["thunder", "final_beam", "helix_wave", "chaos_meteor", "thrown_crate"], ctx, kind in ["final_beam", "helix_wave"])
 					if kind == "arc_fire":
 						p["kind"] = "flame_pillar"
 						p["vel"] = Vector2.ZERO
@@ -1802,10 +2282,10 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 						p["rad"] = 24.0
 						p["tick_cd"] = 0.14
 						break
-					if kind != "final_beam":
+					if kind != "final_beam" and kind != "helix_wave" and kind != "boomerang":
 						hit_any = true
 						break
-		if not hit_any or kind == "thunder" or kind == "final_beam":
+		if not hit_any or kind in ["thunder", "final_beam", "helix_wave", "boomerang"]:
 			keep.append(p)
 	projs = keep
 
@@ -1850,6 +2330,13 @@ func _update_camera(dt: float) -> void:
 		var zx := vp.x / span_x
 		var zy := (vp.y * 0.82) / span_y
 		target_z = clampf(minf(zx, zy), 0.58, 1.24)
+	if ko_zoom_t > 0.0:
+		# Dramatic Last-Stock Nintendo KO Zoom-In!!
+		target_c = ko_zoom_pos
+		target_z = 1.48
+		cam_pos = cam_pos.lerp(target_c, clampf(dt * 14.0, 0.0, 1.0))
+		cam_zoom = lerpf(cam_zoom, target_z, clampf(dt * 12.0, 0.0, 1.0))
+		return
 	cam_pos = cam_pos.lerp(target_c, clampf(dt * 6.5, 0.0, 1.0))
 	cam_zoom = lerpf(cam_zoom, target_z, clampf(dt * 5.0, 0.0, 1.0))
 
@@ -1996,6 +2483,41 @@ func _jumbo_feed() -> String:
 
 # ========================== WORLD RENDERING ==========================
 
+func _push_text_vfx(p: Vector2, dur: float, col: Color, txt: String) -> void:
+	# Smart vertical stagger so rapid item & arena callouts never overlap!
+	var pos := p
+	for _step in 6:
+		var clash := false
+		for ex in vfx:
+			if str(ex.get("kind", "")) == "text":
+				var ep: Vector2 = ex["pos"]
+				if absf(ep.x - pos.x) < 125.0 and absf(ep.y - pos.y) < 30.0:
+					pos.y -= 30.0
+					clash = true
+					break
+		if not clash:
+			break
+	vfx.append({"kind": "text", "pos": pos, "t": 0.0, "dur": dur, "col": col, "rad": 20.0, "txt": txt})
+
+
+func _shadow_y_for(f: RefCounted, stage: Dictionary) -> float:
+	if float(f.warp_star_t) > 0.0 and str(f.warp_star_phase) == "aim":
+		return (stage["solids"][0] as Rect2).position.y
+	var fx: float = (f.pos as Vector2).x
+	var fy: float = (f.pos as Vector2).y + 18.0 * f.eff_scale()
+	var best_y := INF
+	for sr_v in STAGES.all_solids(stage, battle_t, hazards_on):
+		var sr: Rect2 = sr_v
+		if fx >= sr.position.x and fx <= sr.end.x and sr.position.y >= fy - 12.0:
+			best_y = minf(best_y, sr.position.y)
+	for pd_v in STAGES.all_platforms(stage, battle_t, hazards_on):
+		var pd: Dictionary = pd_v
+		var pr: Rect2 = pd["rect"]
+		if fx >= pr.position.x and fx <= pr.end.x and pr.position.y >= fy - 12.0:
+			best_y = minf(best_y, pr.position.y)
+	return best_y
+
+
 func _draw() -> void:
 	var vp := get_viewport_rect().size
 	if screen_state == "battle":
@@ -2012,7 +2534,7 @@ func _draw() -> void:
 		if bool(boss.get("alive", false)):
 			ART.draw_master_hand(self, boss, battle_t)
 		for f in fighters:
-			ART.draw_fighter(self, f, team_mode, training_mode and show_hitboxes)
+			ART.draw_fighter(self, f, team_mode, training_mode and show_hitboxes, _shadow_y_for(f, stage))
 		for p in projs:
 			ART.draw_projectile(self, p)
 		# Training Lab Knockback Trajectory & DI Cone Visualizer!
@@ -2153,8 +2675,10 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 	rx -= 50.0
 	_btn(c, Rect2(rx - 44.0, 11.0, 44.0, 36.0), "4P", Color("264c82"), Color("78b8ff"), "preset_4p", 0, 12, Color.WHITE, true, 5.0)
 	rx -= 50.0
-	_btn(c, Rect2(rx - 84.0, 11.0, 84.0, 36.0), "ITEMS: ON" if items_enabled else "ITEMS: OFF", Color("c97218") if items_enabled else Color("1f2842"), Color("ffe866") if items_enabled else Color("586c9a"), "items_toggle", 0, 11, Color.WHITE, true, 5.0)
-	rx -= 90.0
+	var it_lbl := "ITEMS: HIGH" if item_freq >= 2 else ("ITEMS: MED" if items_enabled else "ITEMS: OFF")
+	var it_bg := Color("d44028") if item_freq >= 2 else (Color("c97218") if items_enabled else Color("1f2842"))
+	_btn(c, Rect2(rx - 90.0, 11.0, 90.0, 36.0), it_lbl, it_bg, Color("ffe866") if items_enabled else Color("586c9a"), "items_toggle", 0, 11, Color.WHITE, true, 5.0)
+	rx -= 96.0
 	_btn(c, Rect2(rx - 26.0, 12.0, 26.0, 34.0), "+", Color("263458"), Color("82a0d8"), "stock_inc", 0, 16, Color.WHITE, true, 4.0)
 	var val_lbl := "%d:00" % time_mins if rule_mode == "time" else ("%d HP" % stamina_hp if rule_mode == "stamina" else "%d STK" % stock_count)
 	_draw_skew_box(c, Rect2(rx - 88.0, 12.0, 60.0, 34.0), Color("151d36"), Color("4a5d8a"), 4.0, 1.8, false)
@@ -2479,6 +3003,45 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 		c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.95, 0.08, 0.14, ka * 0.28), true)
 		c.draw_rect(Rect2(6.0, 6.0, vp.x - 12.0, vp.y - 12.0), Color(1.0, 0.25, 0.25, ka * 0.85), false, 12.0)
 
+	# DRAMATIC NINTENDO FINAL SMASH CUT-IN SPLASH BANNER!!
+	if not final_cutin.is_empty():
+		var ft: float = float(final_cutin["t"])
+		var fdur: float = maxf(0.01, float(final_cutin["dur"]))
+		var fprog := 1.0 - clampf(ft / fdur, 0.0, 1.0)
+		var fcol: Color = final_cutin["col"]
+		var fdata: Dictionary = final_cutin["fighter"]
+		var falt: int = int(final_cutin["alt"])
+		var ftitle: String = str(final_cutin["title"])
+		c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.02, 0.03, 0.09, 0.72), true)
+		# Diagonal dramatic Smash Ultimate energy ribbon!
+		var cy_c := vp.y * 0.45
+		var bh_c := 156.0
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(0.0, cy_c - bh_c * 0.5 - 26.0), Vector2(vp.x, cy_c - bh_c * 0.5 + 26.0),
+			Vector2(vp.x, cy_c + bh_c * 0.5 + 26.0), Vector2(0.0, cy_c + bh_c * 0.5 - 26.0),
+		]), Color(fcol.r * 0.35, fcol.g * 0.35, fcol.b * 0.35, 0.94))
+		c.draw_line(Vector2(0.0, cy_c - bh_c * 0.5 - 26.0), Vector2(vp.x, cy_c - bh_c * 0.5 + 26.0), Color("ffe855"), 6.0)
+		c.draw_line(Vector2(0.0, cy_c + bh_c * 0.5 - 26.0), Vector2(vp.x, cy_c + bh_c * 0.5 + 26.0), Color("ffe855"), 6.0)
+		for sli in 10:
+			var sy_l := cy_c - 64.0 + float(sli) * 14.0
+			c.draw_line(Vector2(0.0, sy_l - 22.0), Vector2(vp.x, sy_l + 22.0), Color(1.0, 1.0, 1.0, 0.14), 2.4)
+		# Large Hero Fighter Cut-In Art + Radial Smash Starburst + Emblem Watermark!
+		var slide_x := lerpf(vp.x * 0.16, vp.x * 0.26, clampf(fprog * 2.5, 0.0, 1.0))
+		var burst_c := Vector2(slide_x, cy_c)
+		c.draw_circle(burst_c, 128.0, Color(1.0, 0.92, 0.45, 0.24))
+		for ri_c in 12:
+			var ra_c := float(ri_c) * TAU / 12.0 + fprog * 1.6
+			c.draw_line(burst_c + Vector2(cos(ra_c), sin(ra_c)) * 32.0, burst_c + Vector2(cos(ra_c), sin(ra_c)) * 165.0, Color(1.0, 0.95, 0.65, 0.34), 4.0)
+		# Watermark Smash Cross Emblem on right side of banner!
+		var em_c := Vector2(vp.x * 0.84, cy_c + 12.0)
+		c.draw_circle(em_c, 84.0, Color(1.0, 0.90, 0.45, 0.14))
+		c.draw_arc(em_c, 84.0, 0.0, TAU, 28, Color(1.0, 0.90, 0.45, 0.32), 5.0)
+		c.draw_rect(Rect2(em_c.x - 32.0, em_c.y - 84.0, 20.0, 168.0), Color(0.06, 0.04, 0.09, 0.55), true)
+		c.draw_rect(Rect2(em_c.x - 84.0, em_c.y + 14.0, 168.0, 16.0), Color(0.06, 0.04, 0.09, 0.55), true)
+		ART.draw_showcase_fighter(c, fdata, Vector2(slide_x, cy_c + 72.0), 3.35, battle_t + fprog * 2.0, falt, "cheer")
+		UI.draw_text(c, f_title, Vector2(vp.x * 0.36, cy_c - 12.0), str(fdata["name"]).to_upper(), 28, Color.WHITE, 8, HORIZONTAL_ALIGNMENT_LEFT, vp.x * 0.60)
+		UI.draw_text(c, f_title, Vector2(vp.x * 0.36, cy_c + 44.0), ftitle, 48, Color("ffe855"), 12, HORIZONTAL_ALIGNMENT_LEFT, vp.x * 0.60)
+
 	# Blast-Zone Danger Edge Pulse!
 	var br_hud: Rect2 = STAGES.get_stage(selected_stage)["blast"]
 	for f_bz in fighters:
@@ -2600,12 +3163,36 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 		c.draw_circle(p_ctr, pr + 3.0, Color(f_c1.r, f_c1.g, f_c1.b, 0.24))
 		ART.draw_portrait(c, f.data, p_ctr, pr, int(f.alt_idx))
 
-		# Skewed Glowing Live Combo Badge above attacker's card!
+		# Skewed Glowing Live Combo OR Held Item / Powerup Badge above player's card!
+		var badge_txt := ""
+		var badge_col := Color("ffe855")
 		if int(f.active_combo_n) >= 2 and float(f.active_combo_t) > 0.0:
-			var ca := clampf(float(f.active_combo_t) * 2.5, 0.0, 1.0)
-			var cbr := Rect2(dr.position.x + 12.0, dr.position.y - 28.0, dr.size.x - 16.0, 24.0)
-			_draw_skew_box(c, cbr, Color(0.09, 0.11, 0.22, 0.92 * ca), Color(1.0, 0.85, 0.24, ca), 5.0, 2.2, true)
-			UI.draw_text(c, f_title, Vector2(cbr.position.x, cbr.position.y + 17.0), "%d HIT COMBO!  •  %d%%" % [int(f.active_combo_n), int(round(float(f.active_combo_dmg)))], 12, Color(1.0, 0.90, 0.35, ca), 4, HORIZONTAL_ALIGNMENT_CENTER, cbr.size.x)
+			badge_txt = "%d HIT COMBO!  •  %d%%" % [int(f.active_combo_n), int(round(float(f.active_combo_dmg)))]
+			badge_col = Color("ffe855")
+		elif bool(f.final_ready):
+			badge_txt = "★ FINAL SMASH READY! [B]"
+			badge_col = Color.from_hsv(fmod(battle_t * 1.4, 1.0), 0.8, 1.0)
+		elif float(f.giga_t) > 0.0:
+			badge_txt = "GIGA-SLOP! %.1fs" % float(f.giga_t)
+			badge_col = Color("ff8a28")
+		elif float(f.size_t) > 0.0:
+			badge_txt = ("GIANT! %.1fs" if float(f.size_mul) > 1.1 else "MINI! %.1fs") % float(f.size_t)
+			badge_col = Color("ff6254") if float(f.size_mul) > 1.1 else Color("c87aff")
+		elif str(f.held_item) != "":
+			var hi_s: String = str(f.held_item)
+			match hi_s:
+				"ray_gun": badge_txt = "RAY GUN (%d SHOTS)" % int(f.ray_ammo); badge_col = Color("64ff88")
+				"fire_flower": badge_txt = "FIRE FLOWER"; badge_col = Color("ff7a28")
+				"bat": badge_txt = "HOME-RUN BAT"; badge_col = Color("ffe066")
+				"beam_sword": badge_txt = "BEAM SWORD"; badge_col = Color("7ceeff")
+				"bumper": badge_txt = "BUMPER [ATK]"; badge_col = Color("ff58a8")
+				"crate": badge_txt = "CRATE [THROW]"; badge_col = Color("d8a45c")
+				"bomb": badge_txt = "BOB-SLOP [THROW]"; badge_col = Color("ff5838")
+				"mushroom_mini": badge_txt = "POISON SHROOM"; badge_col = Color("c87aff")
+		if badge_txt != "":
+			var cbr := Rect2(dr.position.x + 10.0, dr.position.y - 29.0, dr.size.x - 12.0, 25.0)
+			_draw_skew_box(c, cbr, Color(0.08, 0.11, 0.22, 0.94), badge_col, 5.0, 2.4, true)
+			UI.draw_text(c, f_title, Vector2(cbr.position.x, cbr.position.y + 17.5), badge_txt, 12, badge_col, 5, HORIZONTAL_ALIGNMENT_CENTER, cbr.size.x)
 
 		# Fighter Name Ribbon along bottom
 		var tag := ("P%d" % (f.slot + 1)) if not f.is_cpu else ("C%d" % (f.slot + 1))

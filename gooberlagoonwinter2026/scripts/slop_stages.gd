@@ -13,7 +13,7 @@ const STAGES := [
 	{
 		"id": "battlefield",
 		"name": "Aurelia Sky-Citadel",
-		"subtitle": "Golden-Hour Floating Temple  •  Classic Tri-Platform",
+		"subtitle": "Golden-Hour Floating Temple  •  Sky-Gondola & Wind-Chime Ring",
 		"tag": "TOURNAMENT",
 		"music": "battle",
 		"sky_top": Color("152654"),
@@ -37,7 +37,7 @@ const STAGES := [
 	{
 		"id": "fd",
 		"name": "Astral Horizon",
-		"subtitle": "Eclipsed Nebula Bridge  •  Pure Zero-Platform Neutral",
+		"subtitle": "Eclipsed Nebula Bridge  •  Starlight Bifrost & Comet Strikes",
 		"tag": "TOURNAMENT",
 		"music": "space",
 		"sky_top": Color("050614"),
@@ -57,7 +57,7 @@ const STAGES := [
 	{
 		"id": "fountain",
 		"name": "Moonlit Fountain",
-		"subtitle": "Sakura Mirror-Lake  •  Rising & Sinking Water Plats",
+		"subtitle": "Sakura Mirror-Lake  •  Rising Water Plats & Crystal Geyser",
 		"tag": "COMPETITIVE",
 		"music": "fountain",
 		"sky_top": Color("0b1030"),
@@ -81,7 +81,7 @@ const STAGES := [
 	{
 		"id": "goober",
 		"name": "Gullhaven Sunlit Cove",
-		"subtitle": "Azure Goober Archipelago  •  Coastal Sea Breeze",
+		"subtitle": "Azure Archipelago  •  Sailboat Ferry, Biplane & Sea Breeze",
 		"tag": "GOOBER-VERSE",
 		"music": "tropical",
 		"sky_top": Color("1a68c4"),
@@ -105,7 +105,7 @@ const STAGES := [
 	{
 		"id": "stadium",
 		"name": "Grand Prix Colosseum",
-		"subtitle": "Twilight Championship Bowl  •  Live Jumbotron & Modes",
+		"subtitle": "4-Arena Transforming Bowl  •  Ice, Volcano Pillars & Sky Boosts",
 		"tag": "COUNTERPICK",
 		"music": "battle",
 		"sky_top": Color("0b152a"),
@@ -128,7 +128,7 @@ const STAGES := [
 	{
 		"id": "shard_spire",
 		"name": "Shattered Mask Citadel",
-		"subtitle": "Gothic Rose-Window Spires  •  Twin Roaring Fire Beacons",
+		"subtitle": "Gothic Rose-Window Spires  •  Beacon Flares & Lightning Spire",
 		"tag": "GRIMDARK",
 		"music": "epic",
 		"sky_top": Color("0a0716"),
@@ -152,7 +152,7 @@ const STAGES := [
 	{
 		"id": "cantina",
 		"name": "Twin-Suns Canyon",
-		"subtitle": "Desert Spaceport Mesas  •  Dual Sandstone Balconies",
+		"subtitle": "Desert Spaceport Mesas  •  Hover-Skiffs & Starfighter Strafe",
 		"tag": "GALAXY",
 		"music": "space",
 		"sky_top": Color("1c1638"),
@@ -175,7 +175,7 @@ const STAGES := [
 	{
 		"id": "temple",
 		"name": "Sunken Sanctuary",
-		"subtitle": "Alpine Acropolis & Vault  •  8-Player Multi-Level Epic",
+		"subtitle": "Alpine Acropolis & Vault  •  Ancient Warp Pads & Elevators",
 		"tag": "8-PLAYER",
 		"music": "fountain",
 		"sky_top": Color("19427c"),
@@ -245,6 +245,102 @@ static func platform_rect(pl: Dictionary, t: float, hazards_on: bool = true) -> 
 	return Rect2(px - w * 0.5, py, w, 15.0)
 
 
+static func all_solids(stage: Dictionary, t: float, hazards_on: bool = true) -> Array:
+	var out: Array = []
+	var base: Array = stage["solids"]
+	for s in base:
+		out.append(s)
+	if not hazards_on:
+		return out
+	var sid: String = str(stage.get("id", ""))
+	if sid == "stadium":
+		var sm := stadium_mode(stage, t, true)
+		if sm == "volcano":
+			var cyc := fmod(t, 16.0)
+			var rise := clampf(cyc / 1.4, 0.0, 1.0) * clampf((16.0 - cyc) / 1.1, 0.0, 1.0)
+			var ph := 118.0 * rise
+			if ph > 14.0:
+				var main_r: Rect2 = base[0]
+				out.append(Rect2(-182.0, main_r.position.y - ph, 52.0, ph + 6.0))
+				out.append(Rect2(130.0, main_r.position.y - ph, 52.0, ph + 6.0))
+	return out
+
+
+static func all_platforms(stage: Dictionary, t: float, hazards_on: bool = true) -> Array:
+	var out: Array = []
+	var plats: Array = stage["plats"]
+	var tt := t if hazards_on else 0.0
+	for pl in plats:
+		var spd: float = float(pl["spd"])
+		var ph: float = float(pl["ph"])
+		var ax: float = float(pl["ax"])
+		var ay: float = float(pl["ay"])
+		var vx: float = (cos(tt * spd + ph) * ax * spd) if hazards_on else 0.0
+		var vy: float = (-sin(tt * spd + ph) * ay * spd) if hazards_on else 0.0
+		out.append({"rect": platform_rect(pl, t, hazards_on), "vel": Vector2(vx, vy), "kind": "std"})
+	if not hazards_on:
+		return out
+	var sid: String = str(stage.get("id", ""))
+	match sid:
+		"battlefield":
+			# Golden Sky-Gondola Ferry cruising under/beside the main ledges!
+			var gx := sin(t * 0.52) * 355.0
+			var gvx := cos(t * 0.52) * 355.0 * 0.52
+			var gy := 214.0 + sin(t * 1.6) * 7.0
+			var gvy := cos(t * 1.6) * 7.0 * 1.6
+			out.append({"rect": Rect2(gx - 64.0, gy, 128.0, 16.0), "vel": Vector2(gvx, gvy), "kind": "gondola"})
+		"fd":
+			# Periodic Starlight Bifrost Astral Wing Platforms outside the ledges!
+			var fcyc := fmod(t, 18.0)
+			if fcyc >= 10.0 and fcyc <= 17.2:
+				var fade := clampf((fcyc - 10.0) / 0.6, 0.0, 1.0) * clampf((17.2 - fcyc) / 0.6, 0.0, 1.0)
+				if fade > 0.25:
+					var by := 84.0 + sin(t * 1.9) * 14.0
+					var bvy := cos(t * 1.9) * 14.0 * 1.9
+					out.append({"rect": Rect2(-498.0, by, 118.0, 15.0), "vel": Vector2(0.0, bvy), "kind": "bifrost"})
+					out.append({"rect": Rect2(380.0, by, 118.0, 15.0), "vel": Vector2(0.0, bvy), "kind": "bifrost"})
+		"goober":
+			# Captain Barnaby's Bobbing Sailboat Ferry cruising the azure waves!
+			var bx := sin(t * 0.42 + 0.7) * 430.0
+			var bvx := cos(t * 0.42 + 0.7) * 430.0 * 0.42
+			var by := 214.0 + sin(t * 2.4) * 6.0
+			var bvy := cos(t * 2.4) * 6.0 * 2.4
+			out.append({"rect": Rect2(bx - 70.0, by, 140.0, 16.0), "vel": Vector2(bvx, bvy), "kind": "boat"})
+		"stadium":
+			var sm := stadium_mode(stage, t, true)
+			if sm == "ice":
+				# Elevated Frost Glacier Center Bridge + Drifting Ice Floe!
+				out.append({"rect": Rect2(-95.0, -72.0, 190.0, 15.0), "vel": Vector2.ZERO, "kind": "ice_plat"})
+				var ix := sin(t * 0.85) * 140.0
+				var ivx := cos(t * 0.85) * 140.0 * 0.85
+				out.append({"rect": Rect2(ix - 56.0, -142.0, 112.0, 14.0), "vel": Vector2(ivx, 0.0), "kind": "ice_plat"})
+			elif sm == "sky":
+				# Twin Rising Cloud-Booster Platforms!
+				var cy1 := -52.0 + sin(t * 1.25) * 52.0
+				var cvy1 := cos(t * 1.25) * 52.0 * 1.25
+				var cy2 := -52.0 + sin(t * 1.25 + PI) * 52.0
+				var cvy2 := cos(t * 1.25 + PI) * 52.0 * 1.25
+				out.append({"rect": Rect2(-188.0, cy1, 134.0, 15.0), "vel": Vector2(0.0, cvy1), "kind": "cloud"})
+				out.append({"rect": Rect2(54.0, cy2, 134.0, 15.0), "vel": Vector2(0.0, cvy2), "kind": "cloud"})
+		"cantina":
+			# Twin Gliding Cantina Hover-Skiffs cruising above the sandstone mesas!
+			var sx1 := -175.0 + sin(t * 0.72) * 95.0
+			var svx1 := cos(t * 0.72) * 95.0 * 0.72
+			var sx2 := 175.0 + sin(t * 0.72 + PI) * 95.0
+			var svx2 := cos(t * 0.72 + PI) * 95.0 * 0.72
+			out.append({"rect": Rect2(sx1 - 62.0, -96.0, 124.0, 16.0), "vel": Vector2(svx1, 0.0), "kind": "skiff"})
+			out.append({"rect": Rect2(sx2 - 62.0, -96.0, 124.0, 16.0), "vel": Vector2(svx2, 0.0), "kind": "skiff"})
+		"temple":
+			# Twin Ancient Temple Elevators connecting Fight Club Undercroft <-> Sky Acropolis!
+			var ey1 := 102.0 + cos(t * 0.65) * 102.0
+			var evy1 := -sin(t * 0.65) * 102.0 * 0.65
+			var ey2 := 102.0 + cos(t * 0.65 + PI) * 102.0
+			var evy2 := -sin(t * 0.65 + PI) * 102.0 * 0.65
+			out.append({"rect": Rect2(-438.0, ey1, 102.0, 16.0), "vel": Vector2(0.0, evy1), "kind": "elevator"})
+			out.append({"rect": Rect2(336.0, ey2, 102.0, 16.0), "vel": Vector2(0.0, evy2), "kind": "elevator"})
+	return out
+
+
 static func ledges_for(stage: Dictionary) -> Array:
 	var out: Array = []
 	var solids: Array = stage["solids"]
@@ -255,13 +351,96 @@ static func ledges_for(stage: Dictionary) -> Array:
 	return out
 
 
+static func gravity_scale(stage: Dictionary, t: float, hazards_on: bool = true) -> float:
+	if not hazards_on:
+		return 1.0
+	var sid: String = str(stage.get("id", ""))
+	if sid == "stadium" and stadium_mode(stage, t, true) == "sky":
+		return 0.72
+	if sid == "fd":
+		var fcyc := fmod(t, 18.0)
+		if fcyc >= 10.0 and fcyc <= 17.2:
+			return 0.80
+	return 1.0
+
+
+static func friction_scale(stage: Dictionary, t: float, hazards_on: bool = true) -> float:
+	if not hazards_on:
+		return 1.0
+	if stadium_mode(stage, t, true) == "ice":
+		return 0.26
+	return 1.0
+
+
 static func wind_force(stage: Dictionary, t: float, hazards_on: bool = true) -> float:
-	if not hazards_on or not bool(stage.get("wind", false)):
+	if not hazards_on:
 		return 0.0
-	var cyc := sin(t * 0.42)
-	if absf(cyc) < 0.62:
+	var sid: String = str(stage.get("id", ""))
+	if sid == "goober":
+		var cyc := sin(t * 0.42)
+		if absf(cyc) < 0.60:
+			return 0.0
+		return signf(cyc) * 155.0 * ((absf(cyc) - 0.60) / 0.40)
+	elif sid == "cantina":
+		var cyc2 := sin(t * 0.36 + 1.8)
+		if absf(cyc2) < 0.72:
+			return 0.0
+		return signf(cyc2) * 135.0 * ((absf(cyc2) - 0.72) / 0.28)
+	elif sid == "stadium" and stadium_mode(stage, t, true) == "ice":
+		var cyc3 := sin(t * 0.55)
+		if absf(cyc3) < 0.55:
+			return 0.0
+		return signf(cyc3) * 85.0 * ((absf(cyc3) - 0.55) / 0.45)
+	return 0.0
+
+
+static func updraft_force(stage: Dictionary, pos: Vector2, t: float, hazards_on: bool = true) -> float:
+	if not hazards_on:
 		return 0.0
-	return signf(cyc) * 145.0 * ((absf(cyc) - 0.62) / 0.38)
+	var sid: String = str(stage.get("id", ""))
+	if sid == "stadium" and stadium_mode(stage, t, true) == "volcano":
+		if absf(pos.x) < 118.0 and pos.y > -55.0 and pos.y < 165.0:
+			return -960.0
+	elif sid == "fountain":
+		var fcyc := fmod(t, 12.0)
+		if fcyc >= 7.8 and fcyc <= 10.4 and absf(pos.x) < 52.0 and pos.y > -170.0 and pos.y < 155.0:
+			return -1320.0
+	elif sid == "goober":
+		# Passing Capt. Barnaby biplane leaves a buoyant sky slipstream overhead!
+		var bpx := -740.0 + fmod(t * 210.0, 1520.0)
+		if absf(pos.x - bpx) < 88.0 and pos.y > -245.0 and pos.y < -65.0:
+			return -720.0
+	return 0.0
+
+
+static func boost_pads(stage: Dictionary, t: float, hazards_on: bool = true) -> Array:
+	if not hazards_on:
+		return []
+	if str(stage.get("id", "")) == "stadium" and stadium_mode(stage, t, true) == "sky":
+		var main_r: Rect2 = stage["solids"][0]
+		return [
+			{"rect": Rect2(-295.0, main_r.position.y - 10.0, 108.0, 14.0), "dir": 1.0},
+			{"rect": Rect2(187.0, main_r.position.y - 10.0, 108.0, 14.0), "dir": -1.0},
+		]
+	return []
+
+
+static func warp_pads(stage: Dictionary, hazards_on: bool = true) -> Array:
+	if not hazards_on or str(stage.get("id", "")) != "temple":
+		return []
+	return [
+		{"pos": Vector2(0.0, 245.0), "dest": Vector2(0.0, 32.0), "label": "UP"},
+		{"pos": Vector2(0.0, 65.0), "dest": Vector2(0.0, 212.0), "label": "VAULT"},
+	]
+
+
+static func sky_ring(stage: Dictionary, t: float, hazards_on: bool = true) -> Dictionary:
+	if not hazards_on or str(stage.get("id", "")) != "battlefield":
+		return {}
+	return {
+		"pos": Vector2(sin(t * 0.46) * 245.0, -162.0 + sin(t * 1.45) * 24.0),
+		"rad": 28.0,
+	}
 
 
 static func stadium_mode(stage: Dictionary, t: float, hazards_on: bool = true) -> String:
@@ -269,6 +448,77 @@ static func stadium_mode(stage: Dictionary, t: float, hazards_on: bool = true) -
 		return "neutral"
 	var modes := ["neutral", "ice", "volcano", "sky"]
 	return str(modes[int(floorf(t / 16.0)) % modes.size()])
+
+
+static func stadium_transition_info(stage: Dictionary, t: float, hazards_on: bool = true) -> Dictionary:
+	if not hazards_on or str(stage.get("id", "")) != "stadium":
+		return {"mode": "neutral", "next": "neutral", "rem": 99.0}
+	var modes := ["neutral", "ice", "volcano", "sky"]
+	var idx := int(floorf(t / 16.0)) % modes.size()
+	var nxt := (idx + 1) % modes.size()
+	var rem := 16.0 - fmod(t, 16.0)
+	return {"mode": str(modes[idx]), "next": str(modes[nxt]), "rem": rem}
+
+
+static func stage_hazards(stage: Dictionary, t: float, hazards_on: bool = true) -> Array:
+	if not hazards_on:
+		return []
+	var out: Array = []
+	var sid: String = str(stage.get("id", ""))
+	var main_r: Rect2 = stage["solids"][0]
+	var floor_y := main_r.position.y
+	match sid:
+		"fd":
+			# Telegraphed Astral Comet Strike near the far deck flanks!
+			var cyc := fmod(t, 16.0)
+			var side := -1.0 if int(floorf(t / 16.0)) % 2 == 0 else 1.0
+			var tx := side * 245.0
+			if cyc >= 11.4 and cyc < 13.2:
+				out.append({"kind": "comet", "phase": "warn", "pos": Vector2(tx, floor_y), "rad": 58.0, "prog": (cyc - 11.4) / 1.8, "dir": -side})
+			elif cyc >= 13.2 and cyc < 14.0:
+				out.append({"kind": "comet", "phase": "active", "pos": Vector2(tx, floor_y - 16.0), "rad": 72.0, "prog": (cyc - 13.2) / 0.8, "dir": -side, "dmg": 15.0, "bkb": 245.0, "kbg": 1.18, "ang": 62.0})
+		"fountain":
+			# Surging Crystal Center Geyser (non-damaging launch jet that refreshes double-jump!)
+			var fcyc := fmod(t, 12.0)
+			if fcyc >= 5.8 and fcyc < 7.8:
+				out.append({"kind": "geyser", "phase": "warn", "pos": Vector2(0.0, floor_y), "rad": 48.0, "prog": (fcyc - 5.8) / 2.0, "dir": 0.0})
+			elif fcyc >= 7.8 and fcyc <= 10.4:
+				out.append({"kind": "geyser", "phase": "active", "pos": Vector2(0.0, floor_y), "rad": 52.0, "prog": (fcyc - 7.8) / 2.6, "dir": 0.0})
+		"stadium":
+			if stadium_mode(stage, t, true) == "volcano":
+				var lcyc := fmod(t, 6.0)
+				for side_v in [-1.0, 1.0]:
+					var lx := float(side_v) * 310.0
+					if lcyc >= 2.2 and lcyc < 3.6:
+						out.append({"kind": "lava_vent", "phase": "warn", "pos": Vector2(lx, floor_y), "rad": 42.0, "prog": (lcyc - 2.2) / 1.4, "dir": -float(side_v)})
+					elif lcyc >= 3.6 and lcyc < 4.8:
+						out.append({"kind": "lava_vent", "phase": "active", "pos": Vector2(lx, floor_y - 46.0), "rad": 44.0, "prog": (lcyc - 3.6) / 1.2, "dir": -float(side_v), "dmg": 13.0, "bkb": 235.0, "kbg": 1.12, "ang": 82.0})
+		"shard_spire":
+			# Central Gothic Lightning Spire Strike + Twin Fire Beacon Flares!
+			var scyc := fmod(t, 13.0)
+			var bolt_xs := [-115.0, 0.0, 115.0]
+			var bx: float = float(bolt_xs[int(floorf(t / 13.0)) % bolt_xs.size()])
+			if scyc >= 8.2 and scyc < 10.0:
+				out.append({"kind": "spire_bolt", "phase": "warn", "pos": Vector2(bx, floor_y), "rad": 44.0, "prog": (scyc - 8.2) / 1.8, "dir": 0.0})
+			elif scyc >= 10.0 and scyc < 10.75:
+				out.append({"kind": "spire_bolt", "phase": "active", "pos": Vector2(bx, floor_y - 120.0), "rad": 46.0, "prog": (scyc - 10.0) / 0.75, "dir": 0.0, "dmg": 16.0, "bkb": 255.0, "kbg": 1.22, "ang": 84.0})
+			var fbc := fmod(t + 4.0, 10.0)
+			if fbc >= 6.8 and fbc < 8.2:
+				for bfx in [-278.0, 278.0]:
+					out.append({"kind": "beacon_flare", "phase": "warn", "pos": Vector2(float(bfx), floor_y - 74.0), "rad": 58.0, "prog": (fbc - 6.8) / 1.4, "dir": -signf(float(bfx))})
+			elif fbc >= 8.2 and fbc < 9.0:
+				for bfx in [-278.0, 278.0]:
+					out.append({"kind": "beacon_flare", "phase": "active", "pos": Vector2(float(bfx), floor_y - 74.0), "rad": 64.0, "prog": (fbc - 8.2) / 0.8, "dir": -signf(float(bfx)), "dmg": 12.0, "bkb": 225.0, "kbg": 1.08, "ang": 58.0})
+		"cantina":
+			# Twin-Suns Starfighter Sweeping Strafing Run (telegraphed red laser -> reflectable blaster shots!)
+			var ccyc := fmod(t, 14.0)
+			var cdir := 1.0 if int(floorf(t / 14.0)) % 2 == 0 else -1.0
+			var sy := floor_y - 34.0
+			if ccyc >= 9.2 and ccyc < 11.0:
+				out.append({"kind": "strafe", "phase": "warn", "pos": Vector2(0.0, sy), "rad": 26.0, "prog": (ccyc - 9.2) / 1.8, "dir": cdir})
+			elif ccyc >= 11.0 and ccyc < 11.35:
+				out.append({"kind": "strafe", "phase": "active", "pos": Vector2(-cdir * 540.0, sy), "rad": 24.0, "prog": (ccyc - 11.0) / 0.35, "dir": cdir})
+	return out
 
 
 static func great_slop_cannon_phase(_stage: Dictionary, _t: float, _hazards_on: bool = true) -> Dictionary:
@@ -394,8 +644,14 @@ static func draw_backdrop_live(c: CanvasItem, stage: Dictionary, vp: Vector2, t:
 			c.draw_rect(Rect2(jr.position.x + 4.0, jr.position.y + 4.0, jr.size.x - 8.0, 24.0), Color(j_acc.r, j_acc.g, j_acc.b, 0.16), true)
 			var font := ThemeDB.fallback_font
 			if font != null:
-				var mode_s := ("  •  " + smode.to_upper() + " MODE") if smode != "neutral" else "  •  LIVE BROADCAST"
-				c.draw_string(font, Vector2(jr.position.x, jr.position.y + 21.0), "GRAND PRIX COLOSSEUM" + mode_s, HORIZONTAL_ALIGNMENT_CENTER, jw, 13, j_acc)
+				var tr_info := stadium_transition_info(stage, t, hazards_on)
+				var rem_s: float = float(tr_info["rem"])
+				var mode_s := ("  •  " + smode.to_upper() + " ARENA") if smode != "neutral" else "  •  LIVE BROADCAST"
+				if hazards_on and rem_s <= 3.2:
+					var blink_w := Color("ffe866") if int(t * 10.0) % 2 == 0 else Color("ff5858")
+					c.draw_string(font, Vector2(jr.position.x, jr.position.y + 21.0), "⚠ TRANSFORMING → %s IN %d..." % [str(tr_info["next"]).to_upper(), maxi(1, int(ceil(rem_s)))], HORIZONTAL_ALIGNMENT_CENTER, jw, 13, blink_w)
+				else:
+					c.draw_string(font, Vector2(jr.position.x, jr.position.y + 21.0), "GRAND PRIX COLOSSEUM" + mode_s, HORIZONTAL_ALIGNMENT_CENTER, jw, 13, j_acc)
 				var jt := jumbo_text if jumbo_text != "" else "SUPER SLOP BROS CHAMPIONSHIP"
 				c.draw_string(font, Vector2(jr.position.x + 12.0, jr.position.y + 66.0), jt, HORIZONTAL_ALIGNMENT_CENTER, jw - 24.0, 20, Color.WHITE)
 			for fi in 8:
@@ -551,6 +807,36 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 				var tc := cp + (tri_off as Vector2)
 				c.draw_colored_polygon(PackedVector2Array([tc + Vector2(0.0, -11.0), tc + Vector2(-11.0, 9.0), tc + Vector2(11.0, 9.0)]), Color(1.0, 0.90, 0.42, gp_a))
 
+	# ---- Under-Deck Ferry Boats (drawn BEFORE solid pier so the sail tucks naturally behind the pier!) ----
+	var all_p := all_platforms(stage, t, hazards_on)
+	for pd_b in all_p:
+		var pdb: Dictionary = pd_b
+		if str(pdb["kind"]) == "boat":
+			var pr: Rect2 = pdb["rect"]
+			var mast_x := pr.get_center().x
+			c.draw_line(Vector2(mast_x, pr.position.y), Vector2(mast_x, pr.position.y - 64.0), Color("6e4422"), 4.2)
+			c.draw_colored_polygon(PackedVector2Array([
+				Vector2(mast_x + 2.0, pr.position.y - 60.0),
+				Vector2(mast_x + 42.0, pr.position.y - 10.0),
+				Vector2(mast_x + 2.0, pr.position.y - 10.0),
+			]), Color(1.0, 0.98, 0.92, 0.92))
+			c.draw_colored_polygon(PackedVector2Array([
+				Vector2(mast_x - 2.0, pr.position.y - 52.0),
+				Vector2(mast_x - 28.0, pr.position.y - 12.0),
+				Vector2(mast_x - 2.0, pr.position.y - 12.0),
+			]), Color(1.0, 0.56, 0.26, 0.92))
+			var bhull := PackedVector2Array([
+				Vector2(pr.position.x - 10.0, pr.position.y), Vector2(pr.end.x + 12.0, pr.position.y),
+				Vector2(pr.end.x - 8.0, pr.end.y + 18.0), Vector2(pr.position.x + 12.0, pr.end.y + 18.0),
+			])
+			c.draw_colored_polygon(bhull, Color("9a5628"))
+			c.draw_polyline(PackedVector2Array([bhull[0], bhull[1], bhull[2], bhull[3], bhull[0]]), ink, 2.4)
+			c.draw_rect(Rect2(pr.position.x - 6.0, pr.position.y, pr.size.x + 12.0, 7.0), Color("f6d88a"), true)
+			c.draw_rect(Rect2(pr.position.x - 4.0, pr.position.y + 1.0, pr.size.x + 8.0, 2.5), Color.WHITE, true)
+			for wi_b in 4:
+				var wx_b := pr.position.x + 12.0 + float(wi_b) * 34.0 + sin(t * 6.0 + float(wi_b)) * 5.0
+				c.draw_line(Vector2(wx_b, pr.end.y + 19.0), Vector2(wx_b + 20.0, pr.end.y + 19.0), Color(0.85, 0.98, 1.0, 0.72), 3.0)
+
 	# ---- Sculpted Architectural Solid Stage Decks ----
 	for s in solids:
 		var r: Rect2 = s
@@ -668,38 +954,280 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 			]), trim_col)
 			c.draw_circle(Vector2(lx + l_in * 5.0, r.position.y + 8.0), 4.0, Color.WHITE)
 
-	# ---- Sculpted Floating Soft Platforms ----
-	for pl in plats:
-		var pr := platform_rect(pl, t, hazards_on)
-		c.draw_rect(Rect2(pr.position.x + 8.0, pr.end.y + 1.0, pr.size.x - 16.0, 6.0), Color(0, 0, 0, 0.28), true)
-		c.draw_rect(pr.grow(2.2), ink, true)
-		var p_body := Color("343e5a")
-		if theme == "battlefield" or theme == "temple":
-			p_body = Color("d2c8b6")
-		elif theme == "fountain":
-			p_body = Color("5e5298")
-		elif theme == "goober" or theme == "cantina":
-			p_body = Color("96623e")
-		elif theme == "shard":
-			p_body = Color("3a324c")
-		c.draw_rect(pr, p_body, true)
-		c.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 6.5), acc, true)
-		c.draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 1.0, pr.size.x - 4.0, 2.5), Color(1.0, 1.0, 1.0, 0.80), true)
-		c.draw_circle(Vector2(pr.position.x + 5.0, pr.position.y + 8.0), 3.2, acc.lightened(0.25))
-		c.draw_circle(Vector2(pr.end.x - 5.0, pr.position.y + 8.0), 3.2, acc.lightened(0.25))
-		for k in 3:
-			var cx := pr.position.x + pr.size.x * (0.25 + float(k) * 0.25)
-			c.draw_line(Vector2(cx - 5.0, pr.position.y + 8.5), Vector2(cx, pr.position.y + 12.0), Color(1, 1, 1, 0.70), 1.8)
-			c.draw_line(Vector2(cx, pr.position.y + 12.0), Vector2(cx + 5.0, pr.position.y + 8.5), Color(1, 1, 1, 0.70), 1.8)
+	# ---- Sculpted Floating Soft Platforms + AAA Dynamic Stage Platforms ----
+	for pd_v in all_p:
+		var pd: Dictionary = pd_v
+		var pr: Rect2 = pd["rect"]
+		var pkind: String = str(pd["kind"])
+		if pkind == "boat":
+			continue
+		match pkind:
+			"gondola":
+				# Golden Sky-Citadel Floating Gondola Ferry with side wings & rope lanterns!
+				var gc := pr.get_center()
+				var hull := PackedVector2Array([
+					Vector2(pr.position.x - 10.0, pr.position.y), Vector2(pr.end.x + 10.0, pr.position.y),
+					Vector2(pr.end.x - 10.0, pr.end.y + 12.0), Vector2(pr.position.x + 10.0, pr.end.y + 12.0),
+				])
+				c.draw_colored_polygon(hull, Color("7d4c24"))
+				c.draw_polyline(PackedVector2Array([hull[0], hull[1], hull[2], hull[3], hull[0]]), ink, 2.2)
+				c.draw_rect(Rect2(pr.position.x - 6.0, pr.position.y, pr.size.x + 12.0, 7.0), Color("ffd966"), true)
+				c.draw_rect(Rect2(pr.position.x - 4.0, pr.position.y + 1.0, pr.size.x + 8.0, 2.5), Color.WHITE, true)
+				for lx_g in [pr.position.x + 14.0, pr.end.x - 14.0]:
+					c.draw_circle(Vector2(float(lx_g), pr.end.y + 14.0), 7.0, Color(1.0, 0.86, 0.36, 0.45))
+					c.draw_circle(Vector2(float(lx_g), pr.end.y + 14.0), 3.4, Color("fff2a6"))
+				c.draw_circle(Vector2(gc.x, pr.end.y + 5.0), 4.5, Color("7ceeff"))
+			"bifrost":
+				# Shimmering Rainbow-Cyan Astral Bifrost Wing!
+				var rc_b := Color.from_hsv(fmod(t * 0.45, 1.0), 0.72, 1.0)
+				c.draw_rect(pr.grow(5.0), Color(0.38, 0.94, 1.0, 0.24), true)
+				c.draw_rect(pr.grow(2.0), ink, true)
+				c.draw_rect(pr, Color("1a2858"), true)
+				c.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 7.0), rc_b, true)
+				c.draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 1.0, pr.size.x - 4.0, 2.6), Color.WHITE, true)
+			"boat":
+				# Captain Barnaby's Wooden Sailboat Ferry on Gullhaven Waves!
+				var bc := pr.get_center()
+				var mast_x := bc.x
+				# Crisp triangular white sail behind deck (pure visual depth, non-blocking!)
+				c.draw_line(Vector2(mast_x, pr.position.y), Vector2(mast_x, pr.position.y - 68.0), Color("6e4422"), 4.2)
+				c.draw_colored_polygon(PackedVector2Array([
+					Vector2(mast_x + 2.0, pr.position.y - 64.0),
+					Vector2(mast_x + 42.0, pr.position.y - 12.0),
+					Vector2(mast_x + 2.0, pr.position.y - 12.0),
+				]), Color(1.0, 0.98, 0.92, 0.86))
+				c.draw_colored_polygon(PackedVector2Array([
+					Vector2(mast_x - 2.0, pr.position.y - 54.0),
+					Vector2(mast_x - 28.0, pr.position.y - 14.0),
+					Vector2(mast_x - 2.0, pr.position.y - 14.0),
+				]), Color(1.0, 0.56, 0.26, 0.86))
+				var bhull := PackedVector2Array([
+					Vector2(pr.position.x - 10.0, pr.position.y), Vector2(pr.end.x + 12.0, pr.position.y),
+					Vector2(pr.end.x - 8.0, pr.end.y + 18.0), Vector2(pr.position.x + 12.0, pr.end.y + 18.0),
+				])
+				c.draw_colored_polygon(bhull, Color("9a5628"))
+				c.draw_polyline(PackedVector2Array([bhull[0], bhull[1], bhull[2], bhull[3], bhull[0]]), ink, 2.4)
+				c.draw_rect(Rect2(pr.position.x - 6.0, pr.position.y, pr.size.x + 12.0, 7.0), Color("f6d88a"), true)
+				c.draw_rect(Rect2(pr.position.x - 4.0, pr.position.y + 1.0, pr.size.x + 8.0, 2.5), Color.WHITE, true)
+				# Sparkling azure wake ripples below the boat!
+				for wi_b in 4:
+					var wx_b := pr.position.x + 12.0 + float(wi_b) * 34.0 + sin(t * 6.0 + float(wi_b)) * 5.0
+					c.draw_line(Vector2(wx_b, pr.end.y + 19.0), Vector2(wx_b + 20.0, pr.end.y + 19.0), Color(0.85, 0.98, 1.0, 0.72), 3.0)
+			"ice_plat":
+				c.draw_rect(pr.grow(3.0), Color(0.45, 0.92, 1.0, 0.25), true)
+				c.draw_rect(pr.grow(2.0), ink, true)
+				c.draw_rect(pr, Color("68c6ec"), true)
+				c.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 7.0), Color("dffaff"), true)
+				for ic in 5:
+					var ix := pr.position.x + 14.0 + float(ic) * ((pr.size.x - 28.0) / 4.0)
+					c.draw_colored_polygon(PackedVector2Array([Vector2(ix - 5.0, pr.end.y), Vector2(ix + 5.0, pr.end.y), Vector2(ix, pr.end.y + 12.0)]), Color("a8f2ff"))
+			"cloud":
+				var cc := pr.get_center()
+				for ci_c in [-36.0, -14.0, 14.0, 36.0]:
+					c.draw_circle(Vector2(cc.x + float(ci_c), cc.y + 3.0), 15.0, Color("d4f6ff"))
+				c.draw_rect(pr.grow(2.0), ink, true)
+				c.draw_rect(pr, Color("f0fcff"), true)
+				c.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 6.0), Color("86ffe0"), true)
+			"skiff":
+				# Star-Wars Cantina Hover-Skiff with twin cyan repulsor jets!
+				c.draw_rect(pr.grow(2.2), ink, true)
+				c.draw_rect(pr, Color("5a4438"), true)
+				c.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 6.5), Color("ffb44c"), true)
+				c.draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 1.0, pr.size.x - 4.0, 2.5), Color.WHITE, true)
+				for rx_s in [pr.position.x + 20.0, pr.end.x - 20.0]:
+					var rpulse := 10.0 + sin(t * 22.0 + float(rx_s)) * 3.5
+					c.draw_circle(Vector2(float(rx_s), pr.end.y + 6.0), rpulse, Color(0.32, 0.88, 1.0, 0.34))
+					c.draw_circle(Vector2(float(rx_s), pr.end.y + 4.0), 5.0, Color("84f4ff"))
+			"elevator":
+				# Ancient Sunken Sanctuary Golden Stone Elevator on glowing guide rail!
+				var ex := pr.get_center().x
+				c.draw_line(Vector2(ex, -12.0), Vector2(ex, 224.0), Color(1.0, 0.88, 0.42, 0.28), 4.0)
+				c.draw_rect(pr.grow(2.2), ink, true)
+				c.draw_rect(pr, Color("8e889e"), true)
+				c.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 7.0), Color("ffe472"), true)
+				c.draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 1.0, pr.size.x - 4.0, 2.5), Color.WHITE, true)
+				c.draw_circle(Vector2(ex, pr.end.y + 4.0), 5.0, Color("ffe472"))
+			_:
+				c.draw_rect(Rect2(pr.position.x + 8.0, pr.end.y + 1.0, pr.size.x - 16.0, 6.0), Color(0, 0, 0, 0.28), true)
+				c.draw_rect(pr.grow(2.2), ink, true)
+				var p_body := Color("343e5a")
+				if theme == "battlefield" or theme == "temple":
+					p_body = Color("d2c8b6")
+				elif theme == "fountain":
+					p_body = Color("5e5298")
+				elif theme == "goober" or theme == "cantina":
+					p_body = Color("96623e")
+				elif theme == "shard":
+					p_body = Color("3a324c")
+				c.draw_rect(pr, p_body, true)
+				c.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 6.5), acc, true)
+				c.draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 1.0, pr.size.x - 4.0, 2.5), Color(1.0, 1.0, 1.0, 0.80), true)
+				c.draw_circle(Vector2(pr.position.x + 5.0, pr.position.y + 8.0), 3.2, acc.lightened(0.25))
+				c.draw_circle(Vector2(pr.end.x - 5.0, pr.position.y + 8.0), 3.2, acc.lightened(0.25))
+				for k in 3:
+					var cx := pr.position.x + pr.size.x * (0.25 + float(k) * 0.25)
+					c.draw_line(Vector2(cx - 5.0, pr.position.y + 8.5), Vector2(cx, pr.position.y + 12.0), Color(1, 1, 1, 0.70), 1.8)
+					c.draw_line(Vector2(cx, pr.position.y + 12.0), Vector2(cx + 5.0, pr.position.y + 8.5), Color(1, 1, 1, 0.70), 1.8)
 
-	# Coastal wind breeze ribbons on Gullhaven Sunlit Cove!
+	# ---- Dynamic Solid Obsidian Pillars (Grand Prix Colosseum Volcano Mode!) ----
+	var dyn_solids := all_solids(stage, t, hazards_on)
+	if dyn_solids.size() > solids.size():
+		for si_d in range(solids.size(), dyn_solids.size()):
+			var dr: Rect2 = dyn_solids[si_d]
+			c.draw_rect(dr.grow(2.4), ink, true)
+			c.draw_rect(dr, Color("3c2020"), true)
+			c.draw_rect(Rect2(dr.position.x + dr.size.x * 0.5, dr.position.y, dr.size.x * 0.5, dr.size.y), Color("281414"), true)
+			# Glowing molten magma fracture vein running down pillar face!
+			var vx0 := dr.get_center().x
+			c.draw_polyline(PackedVector2Array([
+				Vector2(vx0 - 4.0, dr.position.y + 12.0),
+				Vector2(vx0 + 7.0, dr.position.y + dr.size.y * 0.36),
+				Vector2(vx0 - 6.0, dr.position.y + dr.size.y * 0.68),
+				Vector2(vx0 + 3.0, dr.end.y - 6.0),
+			]), Color("ff6c24", 0.92), 4.2, true)
+			c.draw_polyline(PackedVector2Array([
+				Vector2(vx0 - 4.0, dr.position.y + 12.0),
+				Vector2(vx0 + 7.0, dr.position.y + dr.size.y * 0.36),
+				Vector2(vx0 - 6.0, dr.position.y + dr.size.y * 0.68),
+				Vector2(vx0 + 3.0, dr.end.y - 6.0),
+			]), Color("ffe878", 0.85), 1.8, true)
+			c.draw_rect(Rect2(dr.position.x, dr.position.y, dr.size.x, 10.0), Color("ff8c38"), true)
+			c.draw_rect(Rect2(dr.position.x + 2.0, dr.position.y + 1.0, dr.size.x - 4.0, 3.0), Color("ffe498"), true)
+
+	# ---- Interactive Stage Toy Overlays: Sky-Ring, Boost Pads, Warp Pads, Gullhaven Biplane ----
+	var sring := sky_ring(stage, t, hazards_on)
+	if not sring.is_empty():
+		var srp: Vector2 = sring["pos"]
+		var srr: float = float(sring["rad"])
+		c.draw_circle(srp, srr + 12.0 + sin(t * 6.0) * 3.0, Color(1.0, 0.88, 0.34, 0.20))
+		c.draw_arc(srp, srr, 0.0, TAU, 24, Color("ffd966"), 5.5)
+		c.draw_arc(srp, srr - 4.0, 0.0, TAU, 20, Color.WHITE, 2.0)
+		for wi_r in 4:
+			var ang_r := t * 2.6 + float(wi_r) * PI * 0.5
+			c.draw_circle(srp + Vector2(cos(ang_r), sin(ang_r)) * srr, 4.2, Color("fff8c4"))
+
+	for bp_v in boost_pads(stage, t, hazards_on):
+		var bp: Dictionary = bp_v
+		var bpr: Rect2 = bp["rect"]
+		var bdir: float = float(bp["dir"])
+		c.draw_rect(bpr.grow(1.5), ink, true)
+		c.draw_rect(bpr, Color("14243e"), true)
+		for ci_b in 4:
+			var ph_b := fmod(t * 4.5 + float(ci_b) * 0.25, 1.0)
+			var cx_b := lerpf(bpr.position.x + 12.0, bpr.end.x - 12.0, ph_b if bdir > 0.0 else (1.0 - ph_b))
+			var col_b := Color("58ffea") if ci_b % 2 == 0 else Color("ffe866")
+			c.draw_line(Vector2(cx_b - bdir * 8.0, bpr.position.y + 2.0), Vector2(cx_b + bdir * 4.0, bpr.get_center().y), col_b, 3.0)
+			c.draw_line(Vector2(cx_b + bdir * 4.0, bpr.get_center().y), Vector2(cx_b - bdir * 8.0, bpr.end.y - 2.0), col_b, 3.0)
+
+	for wp_v in warp_pads(stage, hazards_on):
+		var wp: Dictionary = wp_v
+		var wpp: Vector2 = wp["pos"]
+		var wp_pulse := 0.55 + 0.35 * sin(t * 5.2)
+		c.draw_colored_polygon(_ell(wpp + Vector2(0.0, 2.0), 34.0, 9.0, 16), Color(1.0, 0.88, 0.32, 0.35 * wp_pulse))
+		c.draw_rect(Rect2(wpp.x - 28.0, wpp.y - 5.0, 56.0, 8.0), Color("ffe472"), true)
+		c.draw_rect(Rect2(wpp.x - 24.0, wpp.y - 3.0, 48.0, 3.0), Color.WHITE, true)
+		c.draw_line(Vector2(wpp.x - 16.0, wpp.y - 6.0), Vector2(wpp.x - 16.0, wpp.y - 42.0), Color(1.0, 0.94, 0.55, 0.32 * wp_pulse), 3.0)
+		c.draw_line(Vector2(wpp.x + 16.0, wpp.y - 6.0), Vector2(wpp.x + 16.0, wpp.y - 42.0), Color(1.0, 0.94, 0.55, 0.32 * wp_pulse), 3.0)
+		var fnt_w := ThemeDB.fallback_font
+		if fnt_w != null:
+			c.draw_string(fnt_w, Vector2(wpp.x - 32.0, wpp.y - 14.0), "WARP " + str(wp["label"]), HORIZONTAL_ALIGNMENT_CENTER, 64.0, 11, Color("fff4a6"))
+
+	# Passing Captain Barnaby WW1 Red Biplane on Gullhaven Sunlit Cove!
+	if hazards_on and theme == "goober":
+		var bpx := -740.0 + fmod(t * 210.0, 1520.0)
+		var bpy := -172.0 + sin(t * 3.4) * 14.0
+		# Slipstream air ribbons below the biplane
+		for si_p in 3:
+			c.draw_line(Vector2(bpx - 50.0 - float(si_p) * 32.0, bpy + 24.0 + float(si_p) * 14.0), Vector2(bpx - 10.0 - float(si_p) * 32.0, bpy + 24.0 + float(si_p) * 14.0), Color(1, 1, 1, 0.42), 2.4)
+		# Red biplane fuselage + cream wings + cute beagle head in cockpit!
+		c.draw_rect(Rect2(bpx - 32.0, bpy - 8.0, 64.0, 16.0), ink, true)
+		c.draw_rect(Rect2(bpx - 29.0, bpy - 6.0, 58.0, 12.0), Color("e2342e"), true)
+		c.draw_rect(Rect2(bpx - 6.0, bpy - 21.0, 20.0, 42.0), Color("f8e8c8"), true)
+		c.draw_circle(Vector2(bpx + 4.0, bpy - 9.0), 7.0, Color("b8783a"))
+		c.draw_line(Vector2(bpx + 33.0, bpy - 15.0), Vector2(bpx + 33.0, bpy + 15.0), Color("ffe466"), 3.6)
+
+	# ---- Telegraphed AAA Stage Hazards (crystal-clear Warn -> Active!) ----
+	for hz_v in stage_hazards(stage, t, hazards_on):
+		var hz: Dictionary = hz_v
+		var hkind: String = str(hz["kind"])
+		var hph: String = str(hz["phase"])
+		var hp: Vector2 = hz["pos"]
+		var hrad: float = float(hz["rad"])
+		var prog: float = float(hz["prog"])
+		match hkind:
+			"geyser":
+				if hph == "warn":
+					var pulse_g := 0.45 + 0.45 * sin(t * 24.0)
+					c.draw_rect(Rect2(hp.x - hrad * 0.7, hp.y - 38.0 * prog, hrad * 1.4, 38.0 * prog), Color(0.45, 0.94, 1.0, 0.35 * pulse_g), true)
+					c.draw_arc(hp + Vector2(0.0, -6.0), hrad * (0.7 + 0.3 * prog), 0.0, TAU, 18, Color("84f4ff"), 3.0)
+				else:
+					var jet_h := 295.0 * sin(clampf(prog, 0.0, 1.0) * PI)
+					c.draw_rect(Rect2(hp.x - hrad * 0.72, hp.y - jet_h, hrad * 1.44, jet_h), Color(0.36, 0.90, 1.0, 0.42), true)
+					c.draw_rect(Rect2(hp.x - hrad * 0.35, hp.y - jet_h, hrad * 0.70, jet_h), Color(0.92, 0.99, 1.0, 0.58), true)
+					for gi_w in 5:
+						var wy_g := hp.y - fmod(t * 420.0 + float(gi_w) * 62.0, maxf(24.0, jet_h))
+						c.draw_circle(Vector2(hp.x + sin(t * 14.0 + float(gi_w)) * 18.0, wy_g), 7.0, Color(1, 1, 1, 0.75))
+			"comet":
+				if hph == "warn":
+					var blink_c := 0.5 + 0.5 * sin(t * 22.0)
+					var src_c := hp + Vector2(-float(hz["dir"]) * 380.0, -460.0)
+					var cur_c := src_c.lerp(hp, prog * prog)
+					c.draw_line(src_c, hp, Color(0.48, 0.94, 1.0, 0.22 * blink_c), 3.0)
+					c.draw_arc(hp, hrad * (1.2 - prog * 0.35), 0.0, TAU, 22, Color(1.0, 0.48, 0.42, 0.85 * blink_c), 3.2)
+					c.draw_circle(cur_c, 18.0, Color("7ceeff"))
+					c.draw_circle(cur_c, 9.0, Color.WHITE)
+				else:
+					var inv_c := 1.0 - prog
+					c.draw_circle(hp, hrad * (0.65 + prog * 0.75), Color(0.42, 0.94, 1.0, inv_c * 0.55))
+					c.draw_arc(hp, hrad * (0.75 + prog * 0.95), 0.0, TAU, 22, Color(1.0, 0.94, 0.65, inv_c), 5.0)
+			"lava_vent":
+				if hph == "warn":
+					var blink_l := 0.5 + 0.5 * sin(t * 24.0)
+					c.draw_rect(Rect2(hp.x - 28.0, hp.y - 12.0, 56.0, 14.0), Color(1.0, 0.34, 0.08, 0.82 * blink_l), true)
+					c.draw_arc(hp, 34.0, 0.0, TAU, 16, Color("ff8c28"), 3.0)
+				else:
+					var lh := 145.0 * sin(clampf(prog, 0.0, 1.0) * PI)
+					c.draw_rect(Rect2(hp.x - 26.0, hp.y + 46.0 - lh, 52.0, lh), Color(1.0, 0.34, 0.08, 0.78), true)
+					c.draw_rect(Rect2(hp.x - 13.0, hp.y + 46.0 - lh * 0.85, 26.0, lh * 0.85), Color("ffe466"), true)
+			"spire_bolt":
+				if hph == "warn":
+					var blink_s := 0.5 + 0.5 * sin(t * 26.0)
+					c.draw_rect(Rect2(hp.x - 22.0, hp.y - 440.0, 44.0, 440.0), Color(0.76, 0.42, 1.0, 0.16 * blink_s), true)
+					c.draw_arc(hp, hrad * (1.25 - prog * 0.4), 0.0, TAU, 20, Color("e6a4ff"), 3.4)
+				else:
+					var inv_s := 1.0 - prog
+					c.draw_line(Vector2(hp.x, hp.y - 340.0), Vector2(hp.x, hp.y + 120.0), Color(0.78, 0.48, 1.0, inv_s * 0.85), 42.0 * inv_s + 8.0)
+					c.draw_line(Vector2(hp.x, hp.y - 340.0), Vector2(hp.x, hp.y + 120.0), Color(1.0, 0.98, 0.85, inv_s), 14.0 * inv_s + 3.0)
+					c.draw_circle(Vector2(hp.x, hp.y + 115.0), 58.0 * (0.5 + prog * 0.6), Color(0.86, 0.64, 1.0, inv_s * 0.65))
+			"beacon_flare":
+				if hph == "warn":
+					c.draw_arc(hp, hrad * (0.6 + prog * 0.5), 0.0, TAU, 18, Color(1.0, 0.76, 0.24, 0.78), 3.2)
+				else:
+					var inv_b := 1.0 - prog
+					c.draw_circle(hp, hrad * (0.7 + prog * 0.5), Color(1.0, 0.48, 0.14, inv_b * 0.55))
+					c.draw_arc(hp, hrad * (0.85 + prog * 0.6), 0.0, TAU, 20, Color(1.0, 0.92, 0.46, inv_b), 4.5)
+			"strafe":
+				if hph == "warn":
+					var blink_r := 0.58 + 0.42 * absf(sin(t * 14.0))
+					var sdir := float(hz["dir"])
+					c.draw_rect(Rect2(-560.0, hp.y - 16.0, 1120.0, 32.0), Color(1.0, 0.22, 0.18, 0.14 * blink_r), true)
+					c.draw_line(Vector2(-560.0, hp.y), Vector2(560.0, hp.y), Color(1.0, 0.24, 0.24, 0.90 * blink_r), 4.2)
+					c.draw_line(Vector2(-560.0, hp.y - 16.0), Vector2(560.0, hp.y - 16.0), Color(1.0, 0.56, 0.24, 0.48 * blink_r), 1.8)
+					c.draw_line(Vector2(-560.0, hp.y + 16.0), Vector2(560.0, hp.y + 16.0), Color(1.0, 0.56, 0.24, 0.48 * blink_r), 1.8)
+					var wx_arr := -sdir * 310.0
+					c.draw_colored_polygon(PackedVector2Array([
+						Vector2(wx_arr + sdir * 26.0, hp.y), Vector2(wx_arr - sdir * 12.0, hp.y - 14.0), Vector2(wx_arr - sdir * 12.0, hp.y + 14.0),
+					]), Color(1.0, 0.34, 0.24, blink_r))
+
+	# Coastal / Desert / Arctic wind ribbons!
 	var wf2 := wind_force(stage, t, hazards_on)
 	if absf(wf2) > 5.0:
 		var dir := signf(wf2)
+		var wcol := Color(1.0, 0.86, 0.56, 0.46) if theme == "cantina" else (Color(0.84, 0.96, 1.0, 0.44) if theme == "stadium" else Color(1.0, 1.0, 1.0, 0.44))
 		for i in 8:
 			var sx := fmod(float(i * 190) + t * dir * 320.0 + 1600.0, 1100.0) - 550.0
 			var sy := -180.0 + float(i) * 52.0
-			c.draw_line(Vector2(sx, sy), Vector2(sx + dir * 84.0, sy), Color(1, 1, 1, 0.42), 2.6, true)
+			c.draw_line(Vector2(sx, sy), Vector2(sx + dir * 84.0, sy), wcol, 2.6, true)
 
 
 ## Gallery Stage Card Preview (draws the real AAA painting + crisp architectural layout silhouette!)

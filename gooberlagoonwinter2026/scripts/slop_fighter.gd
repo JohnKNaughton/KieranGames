@@ -48,6 +48,15 @@ var jumps_left: int = 2
 var max_jumps: int = 2
 var fast_falling: bool = false
 var scale_vis: float = 1.0
+var size_mul: float = 1.0        # Dynamic Giant/Mini Mushroom & Giga-Slop scale!
+var size_t: float = 0.0
+var giga_t: float = 0.0
+var sky_blessing_t: float = 0.0  # Aurelia Sky-Citadel Wind-Chime Ring speed/jump buff
+var warp_cd: float = 0.0         # Sunken Sanctuary Ancient Warp Pad cooldown
+var land_squash_t: float = 0.0   # Expressive Nintendo landing squash timer
+var skid_t: float = 0.0          # Turnaround skid-brake animation timer
+var jump_spin_t: float = 0.0     # Double-jump somersault spin timer
+var carry_vel: Vector2 = Vector2.ZERO
 var dash_t: float = 0.0        # Initial dash-dance burst window
 var wavedash_t: float = 0.0    # Low-friction Melee wavedash/waveland slide window
 var wall_side: float = 0.0     # Stage wall-jump normal (+1 kicks right, -1 kicks left)
@@ -107,6 +116,17 @@ var dance_step: int = 0        # Swordie 3-hit Dancing Blade chain
 var judge_num: int = 0         # Wildcard Judge (1..9) floating number!
 var judge_t: float = 0.0
 var held_item: String = ""
+var ray_ammo: int = 0
+var fire_fuel: float = 0.0
+var fire_tick_cd: float = 0.0
+var warp_star_t: float = 0.0
+var warp_star_phase: String = "" # "rise" | "aim" | "dive"
+var warp_star_x: float = 0.0
+var firefox_t: float = 0.0
+var firefox_dir: Vector2 = Vector2.UP
+var omni_t: float = 0.0
+var omni_hits: int = 0
+var omni_victim: RefCounted = null
 var star_t: float = 0.0
 var star_hit_cds: Dictionary = {}
 var hammer_t: float = 0.0
@@ -140,6 +160,10 @@ var hitbox_shield_mul: float = 1.0
 var hitbox_cape: bool = false
 var hitbox_pull: bool = false
 var hitbox_suplex: bool = false
+var hitbox_coin: bool = false
+var hitbox_skygrab: bool = false
+var hitbox_multihit: bool = false
+var multi_tick_cd: float = 0.0
 var charge_t: float = 0.0
 var charge_kind: String = ""
 var charge_dir: Vector2 = Vector2.RIGHT
@@ -215,6 +239,24 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 	kb_mul = float(data.get("kb", 1.0))
 	var sh := str(data.get("shape", "std"))
 	scale_vis = 1.16 if sh == "wide" else (0.94 if sh == "round" else 1.0)
+	size_mul = 1.0
+	size_t = 0.0
+	giga_t = 0.0
+	sky_blessing_t = 0.0
+	warp_cd = 0.0
+	land_squash_t = 0.0
+	skid_t = 0.0
+	jump_spin_t = 0.0
+	carry_vel = Vector2.ZERO
+	ray_ammo = 0
+	fire_fuel = 0.0
+	fire_tick_cd = 0.0
+	warp_star_t = 0.0
+	warp_star_phase = ""
+	firefox_t = 0.0
+	omni_t = 0.0
+	omni_hits = 0
+	omni_victim = null
 
 	pos = spawn_pos
 	vel = Vector2.ZERO
@@ -227,6 +269,24 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 	shield_hp = 100.0
 	shield_age = 99.0
 	held_item = ""
+	size_mul = 1.0
+	size_t = 0.0
+	giga_t = 0.0
+	sky_blessing_t = 0.0
+	warp_cd = 0.0
+	land_squash_t = 0.0
+	skid_t = 0.0
+	jump_spin_t = 0.0
+	carry_vel = Vector2.ZERO
+	ray_ammo = 0
+	fire_fuel = 0.0
+	fire_tick_cd = 0.0
+	warp_star_t = 0.0
+	warp_star_phase = ""
+	firefox_t = 0.0
+	omni_t = 0.0
+	omni_hits = 0
+	omni_victim = null
 	star_t = 0.0
 	star_hit_cds.clear()
 	hammer_t = 0.0
@@ -261,6 +321,24 @@ func respawn(spawn_pos: Vector2) -> void:
 	hitbox_active = false
 	charge_t = 0.0
 	held_item = ""
+	size_mul = 1.0
+	size_t = 0.0
+	giga_t = 0.0
+	sky_blessing_t = 0.0
+	warp_cd = 0.0
+	land_squash_t = 0.0
+	skid_t = 0.0
+	jump_spin_t = 0.0
+	carry_vel = Vector2.ZERO
+	ray_ammo = 0
+	fire_fuel = 0.0
+	fire_tick_cd = 0.0
+	warp_star_t = 0.0
+	warp_star_phase = ""
+	firefox_t = 0.0
+	omni_t = 0.0
+	omni_hits = 0
+	omni_victim = null
 	star_t = 0.0
 	star_hit_cds.clear()
 	hammer_t = 0.0
@@ -290,6 +368,10 @@ func respawn(spawn_pos: Vector2) -> void:
 	judge_t = 0.0
 
 
+func eff_scale() -> float:
+	return scale_vis * size_mul
+
+
 func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 	anim_t += dt
 	if hit_flash > 0.0:
@@ -300,6 +382,31 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 		ledge_cd = maxf(0.0, ledge_cd - dt)
 	if boost_cd > 0.0:
 		boost_cd = maxf(0.0, boost_cd - dt)
+	if warp_cd > 0.0:
+		warp_cd = maxf(0.0, warp_cd - dt)
+	if sky_blessing_t > 0.0:
+		sky_blessing_t = maxf(0.0, sky_blessing_t - dt)
+	if land_squash_t > 0.0:
+		land_squash_t = maxf(0.0, land_squash_t - dt)
+	if skid_t > 0.0:
+		skid_t = maxf(0.0, skid_t - dt)
+	if jump_spin_t > 0.0:
+		jump_spin_t = maxf(0.0, jump_spin_t - dt)
+	if fire_tick_cd > 0.0:
+		fire_tick_cd = maxf(0.0, fire_tick_cd - dt)
+	# Dynamic Mushroom / Giga-Slop size timers!
+	if giga_t > 0.0:
+		giga_t = maxf(0.0, giga_t - dt)
+		invuln = maxf(invuln, 0.12)
+		size_mul = lerpf(size_mul, 2.05, clampf(dt * 8.0, 0.0, 1.0))
+		if giga_t <= 0.0 and size_t <= 0.0:
+			_vfx(ctx, "ring", pos, 0.35, Color("ffe866"), 64.0)
+	elif size_t > 0.0:
+		size_t = maxf(0.0, size_t - dt)
+		if size_t <= 0.0:
+			_vfx(ctx, "ring", pos, 0.28, Color.WHITE, 36.0)
+	else:
+		size_mul = lerpf(size_mul, 1.0, clampf(dt * 7.5, 0.0, 1.0))
 	if drop_thru_t > 0.0:
 		drop_thru_t = maxf(0.0, drop_thru_t - dt)
 	if special_cd > 0.0:
@@ -399,6 +506,38 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 		else:
 			vel = Vector2.ZERO
 			return
+
+	# Warp Star Sky-Ride & Steerable Cataclysmic Meteor Drop!
+	if warp_star_t > 0.0:
+		_step_warp_star(dt, inp, ctx)
+		return
+
+	# Swordie / Brawler Critical Omnislash 5-Hit Anime Flurry!
+	if omni_t > 0.0:
+		_step_omnislash(dt, ctx)
+		return
+
+	# Spacie Fire-Fox Ignition directional aim charge!
+	if firefox_t > 0.0:
+		firefox_t -= dt
+		vel *= 0.78
+		var fmx: float = float(inp.get("mx", 0.0))
+		var fmy: float = float(inp.get("my", 0.0))
+		if Vector2(fmx, fmy).length() > 0.22:
+			firefox_dir = Vector2(fmx, fmy).normalized()
+			if absf(fmx) > 0.2:
+				facing = 1.0 if fmx > 0.0 else -1.0
+		if int(anim_t * 30.0) % 2 == 0:
+			_vfx(ctx, "smoke", pos + Vector2(randf_range(-16.0, 16.0), randf_range(-16.0, 16.0)), 0.22, Color("ff7a24"), 16.0)
+		if firefox_t <= 0.0:
+			vel = firefox_dir * 740.0
+			on_ground = false
+			on_soft_plat = false
+			_begin_move("up_b", "up", 0.36, 0.01, 0.30, 14.0, 235.0, 1.15, 76.0, firefox_dir * 18.0, 42.0, false, true, false)
+			hitbox_multihit = true
+			_sfx(ctx, "fire_stream", -1.5, 0.92)
+			_vfx(ctx, "hit", pos, 0.32, Color("ff8a24"), 46.0)
+		return
 
 	# Held by another fighter's grab (mash buttons to escape sooner!)
 	if state == "held":
@@ -708,35 +847,64 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 					state = "crouch"
 					vel.x = move_toward(vel.x, 0.0, (680.0 if wavedash_t > 0.0 else 1800.0) * dt)
 				else:
-					var st_m := STAGES.stadium_mode(ctx["stage"], float(ctx["time"]), bool(ctx.get("hazards", true)))
-					var ice_k := 0.26 if st_m == "ice" else (0.34 if wavedash_t > 0.0 else 1.0)
+					var haz_g: bool = bool(ctx.get("hazards", true))
+					var st_m := STAGES.stadium_mode(ctx["stage"], float(ctx["time"]), haz_g)
+					var fric_k := STAGES.friction_scale(ctx["stage"], float(ctx["time"]), haz_g)
+					var ice_k := fric_k if fric_k < 0.95 else (0.34 if wavedash_t > 0.0 else 1.0)
+					var spd_buff := 1.24 if sky_blessing_t > 0.0 else (1.14 if giga_t > 0.0 else 1.0)
 					if absf(mx) > 0.16:
 						var new_f := 1.0 if mx > 0.0 else -1.0
+						if state == "run" and new_f != facing and absf(vel.x) > run_spd * 0.52 and dash_t <= 0.0:
+							# Expressive Nintendo Turnaround Skid Brake!
+							skid_t = 0.16
+							_vfx(ctx, "smoke", pos + Vector2(facing * 12.0, 20.0 * eff_scale()), 0.20, Color("e6f2ff"), 11.0)
 						if state == "idle" or (dash_t > 0.0 and new_f != facing):
 							# Crisp Melee Dash-Dance snap!
 							dash_t = 0.16
-							vel.x = new_f * run_spd * 0.92
-							_vfx(ctx, "smoke", pos + Vector2(-new_f * 10.0, 20.0), 0.16, Color("8cecff") if st_m == "ice" else Color.WHITE, 9.0)
+							vel.x = new_f * run_spd * spd_buff * 0.92
+							_vfx(ctx, "smoke", pos + Vector2(-new_f * 10.0, 20.0 * eff_scale()), 0.16, Color("8cecff") if st_m == "ice" else Color.WHITE, 9.0)
 						facing = new_f
-						var target_vx := mx * run_spd * (1.14 if dash_t > 0.0 else 1.0)
+						var target_vx := mx * run_spd * spd_buff * (1.14 if dash_t > 0.0 else 1.0)
 						var accel := (3100.0 if (vel.x * mx >= 0.0) else 4200.0) * ice_k
 						vel.x = move_toward(vel.x, target_vx, accel * dt)
 						state = "run"
 					else:
 						vel.x = move_toward(vel.x, 0.0, 2100.0 * ice_k * dt)
 						state = "idle"
-					# Rainbow Road-Slop Turbo Boost Pads!
-					if bool(ctx.get("hazards", true)) and str((ctx["stage"] as Dictionary).get("id", "")) == "rainbow_road" and boost_cd <= 0.0 and absf(pos.x) >= 165.0 and absf(pos.x) <= 270.0:
-						var bdir := 1.0 if pos.x < 0.0 else -1.0
-						if absf(vel.x) > 80.0:
-							bdir = signf(vel.x)
-						boost_cd = 0.65
-						dash_t = 0.36
-						facing = bdir
-						vel.x = bdir * run_spd * 1.48
-						_sfx(ctx, "dodge", -5.0, 1.38)
-						_vfx(ctx, "ring", pos, 0.26, Color("ff66e8"), 30.0)
-						_vfx(ctx, "text", pos + Vector2(-38.0, -34.0), 0.5, Color("64e8ff"), 14.0, Vector2.UP, "BOOST!")
+					# Stadium Sky Mode Turbo Boost Pads!
+					if haz_g and boost_cd <= 0.0:
+						for bp_v in STAGES.boost_pads(ctx["stage"], float(ctx["time"]), haz_g):
+							var bp: Dictionary = bp_v
+							var bpr: Rect2 = bp["rect"]
+							if pos.x >= bpr.position.x and pos.x <= bpr.end.x and absf((pos.y + 22.0 * eff_scale()) - bpr.end.y) < 28.0:
+								var bdir: float = float(bp["dir"])
+								if absf(vel.x) > 90.0:
+									bdir = signf(vel.x)
+								boost_cd = 0.65
+								dash_t = 0.36
+								facing = bdir
+								vel.x = bdir * run_spd * 1.54
+								_sfx(ctx, "dodge", -4.5, 1.42)
+								_vfx(ctx, "ring", pos, 0.26, Color("58ffea"), 32.0)
+								_vfx(ctx, "text", pos + Vector2(-38.0, -34.0), 0.5, Color("58ffea"), 14.0, Vector2.UP, "BOOST!")
+								break
+					# Sunken Sanctuary Ancient Warp Pedestals (press Down on pad to warp!)
+					if haz_g and warp_cd <= 0.0 and my > 0.45:
+						for wp_v in STAGES.warp_pads(ctx["stage"], haz_g):
+							var wp: Dictionary = wp_v
+							var wpp: Vector2 = wp["pos"]
+							if pos.distance_to(wpp + Vector2(0.0, -20.0)) < 46.0:
+								warp_cd = 2.0
+								_vfx(ctx, "ring", pos, 0.32, Color("ffe472"), 42.0)
+								pos = (wp["dest"] as Vector2)
+								vel = Vector2(vel.x * 0.4, -140.0)
+								on_ground = false
+								state = "air"
+								invuln = maxf(invuln, 0.28)
+								_sfx(ctx, "warp_pad", -3.0, 1.0)
+								_vfx(ctx, "ring", pos, 0.34, Color("ffe472"), 46.0)
+								_vfx(ctx, "text", pos + Vector2(-38.0, -36.0), 0.55, Color("ffe472"), 15.0, Vector2.UP, "WARP!")
+								break
 			else:
 				if wall_coyote > 0.0 and not wall_jumped and (jump_p or (mx * wall_side > 0.58)):
 					# Clutch Stage Wall-Jump!
@@ -774,12 +942,14 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 				elif jump_p and jumps_left > 0:
 					jumps_left -= 1
 					fast_falling = false
-					vel.y = -jump_v * (0.92 if arch != "puff" else 0.84)
+					jump_spin_t = 0.34
+					var j_buff := 1.16 if sky_blessing_t > 0.0 else 1.0
+					vel.y = -jump_v * j_buff * (0.92 if arch != "puff" else 0.84)
 					if absf(mx) > 0.2:
-						vel.x = mx * air_spd
+						vel.x = mx * air_spd * (1.18 if sky_blessing_t > 0.0 else 1.0)
 						facing = 1.0 if mx > 0.0 else -1.0
 					_sfx(ctx, "djump", -7.0, 1.0 + float(max_jumps - jumps_left) * 0.06)
-					_vfx(ctx, "ring", pos + Vector2(0.0, 20.0), 0.22, Color.WHITE, 18.0)
+					_vfx(ctx, "ring", pos + Vector2(0.0, 20.0 * eff_scale()), 0.22, Color("ffe866") if sky_blessing_t > 0.0 else Color.WHITE, 18.0)
 				else:
 					var target_ax := mx * air_spd
 					vel.x = move_toward(vel.x, target_ax, 1550.0 * dt)
@@ -793,8 +963,7 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 	var stage: Dictionary = ctx["stage"]
 	var stage_t: float = float(ctx["time"])
 	var haz_on: bool = bool(ctx.get("hazards", true))
-	var st_mode := STAGES.stadium_mode(stage, stage_t, haz_on)
-	var g_scale := 0.82 if str(stage.get("id", "")) == "asteroid" else (0.72 if st_mode == "sky" else 1.0)
+	var g_scale := STAGES.gravity_scale(stage, stage_t, haz_on)
 	if state != "dodge":
 		var f_max := fall_max * (1.45 if fast_falling else 1.0)
 		var g_eff := grav * g_scale * (1.35 if fast_falling else 1.0)
@@ -802,25 +971,172 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 			g_eff *= 0.72
 			f_max = maxf(f_max, 900.0)
 		vel.y = minf(vel.y + g_eff * dt, f_max)
-	if st_mode == "volcano" and absf(pos.x) < 115.0 and pos.y > -20.0 and state != "ledge":
-		vel.y -= 920.0 * dt # Rising thermal magma vent updraft!
+	# Updrafts (Grand Prix Volcano Thermal Vent, Moonlit Fountain Crystal Geyser, Gullhaven Biplane Slipstream!)
+	var upd := STAGES.updraft_force(stage, pos, stage_t, haz_on)
+	if upd < -1.0 and state != "ledge":
+		vel.y = maxf(vel.y + upd * dt, -640.0)
+		if str(stage.get("id", "")) == "fountain" and upd < -1100.0:
+			jumps_left = maxi(jumps_left, max_jumps - 1)
+	# Aurelia Sky-Citadel Golden Wind-Chime Sky-Ring Blessing!
+	var sring := STAGES.sky_ring(stage, stage_t, haz_on)
+	if not sring.is_empty() and sky_blessing_t <= 0.6:
+		var srp: Vector2 = sring["pos"]
+		if pos.distance_to(srp) <= float(sring["rad"]) + 24.0 * eff_scale():
+			sky_blessing_t = 4.5
+			jumps_left = max_jumps
+			_sfx(ctx, "coin", -3.0, 1.12)
+			_vfx(ctx, "ring", srp, 0.34, Color("ffd966"), 46.0)
+			_vfx(ctx, "text", pos + Vector2(-54.0, -38.0), 0.75, Color("ffd966"), 15.0, Vector2.UP, "SKY BLESSING!")
 	var wf := STAGES.wind_force(stage, stage_t, haz_on)
 	if absf(wf) > 1.0 and state != "ledge":
 		vel.x += wf * dt
 
 	var prev_pos := pos
-	pos += vel * dt
+	pos += (vel + carry_vel) * dt
+	carry_vel = Vector2.ZERO
 	if star_t > 0.0:
 		_check_starman_ram(ctx)
 	if hammer_t > 0.0:
 		_check_hammer_swing(ctx)
+	if giga_t > 0.0:
+		_check_giga_stomp(ctx)
 	_resolve_stage_collisions(prev_pos, stage, stage_t, mx, my, jump_h, ctx)
 	_check_blast_zones(stage, ctx)
 
 
+func _step_warp_star(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
+	warp_star_t -= dt
+	invuln = maxf(invuln, 0.25)
+	var stage: Dictionary = ctx["stage"]
+	var main_r: Rect2 = stage["solids"][0]
+	var floor_y := main_r.position.y
+	if warp_star_phase == "rise":
+		vel = Vector2(0.0, -1180.0)
+		pos += vel * dt
+		if int(anim_t * 30.0) % 2 == 0:
+			_vfx(ctx, "ring", pos, 0.24, Color("ffe855"), 26.0)
+		if pos.y < -480.0 or warp_star_t <= 1.55:
+			warp_star_phase = "aim"
+			warp_star_x = clampf(pos.x, main_r.position.x + 25.0, main_r.end.x - 25.0)
+			vel = Vector2.ZERO
+	elif warp_star_phase == "aim":
+		var mx_w: float = float(inp.get("mx", 0.0))
+		if is_cpu:
+			# CPU steers Warp Star toward nearest rival!
+			for cand in ctx["fighters"]:
+				if cand != self and cand.state != "ko":
+					mx_w = clampf((cand.pos.x - warp_star_x) / 90.0, -1.0, 1.0)
+					break
+		warp_star_x = clampf(warp_star_x + mx_w * 520.0 * dt, main_r.position.x - 40.0, main_r.end.x + 40.0)
+		pos = Vector2(warp_star_x, -460.0)
+		if warp_star_t <= 0.42:
+			warp_star_phase = "dive"
+			_sfx(ctx, "hit_spike", -2.0, 1.1)
+	else:
+		vel = Vector2(0.0, 1650.0)
+		pos += vel * dt
+		if int(anim_t * 40.0) % 2 == 0:
+			_vfx(ctx, "smoke", pos, 0.24, Color("ffe855"), 22.0)
+		if pos.y >= floor_y - 24.0 * eff_scale() or warp_star_t <= 0.0:
+			pos.y = minf(pos.y, floor_y - 22.0 * eff_scale())
+			vel = Vector2(0.0, -260.0)
+			warp_star_t = 0.0
+			warp_star_phase = ""
+			state = "air"
+			on_ground = false
+			_sfx(ctx, "warp_boom", -0.5, 0.92)
+			_crowd(ctx, "cheer")
+			ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 24.0)
+			ctx["kill_flash"] = 0.20
+			_vfx(ctx, "killspark", pos, 0.48, Color("ffe855"), 115.0)
+			_vfx(ctx, "ring", pos, 0.42, Color("ff9238"), 135.0)
+			_vfx(ctx, "text", pos + Vector2(-72.0, -52.0), 0.95, Color("ffe855"), 20.0, Vector2.UP, "WARP STAR CRASH!!")
+			var team_mode: bool = bool(ctx.get("team_mode", false))
+			for other in ctx["fighters"]:
+				if other == self or other.state in ["ko", "dodge", "held"] or other.invuln > 0.0:
+					continue
+				if team_mode and other.team == team:
+					continue
+				if other.pos.distance_to(pos) <= 165.0:
+					var dx := signf(other.pos.x - pos.x) if absf(other.pos.x - pos.x) > 4.0 else facing
+					other.apply_hit(self, 29.0, 340.0, 1.65, 58.0, dx, false, true, ctx, true)
+
+
+func _step_omnislash(dt: float, ctx: Dictionary) -> void:
+	omni_t -= dt
+	invuln = maxf(invuln, 0.25)
+	if omni_victim == null or omni_victim.state == "ko":
+		# Dash forward searching for target if we haven't caught one yet!
+		pos.x += facing * 1050.0 * dt
+		if int(anim_t * 36.0) % 2 == 0:
+			_vfx(ctx, "ring", pos, 0.18, Color("ffe855"), 32.0)
+		var team_mode: bool = bool(ctx.get("team_mode", false))
+		for other in ctx["fighters"]:
+			if other == self or other.state in ["ko", "held"] or other.invuln > 0.5:
+				continue
+			if team_mode and other.team == team:
+				continue
+			if other.pos.distance_to(pos) <= 95.0:
+				omni_victim = other
+				omni_hits = 0
+				omni_t = 0.88
+				other.vel = Vector2.ZERO
+				other.hitstun_t = 0.95
+				other.state = "hitstun"
+				_sfx(ctx, "tipper", -1.5, 1.18)
+				_vfx(ctx, "killspark", other.pos, 0.35, Color("ffe855"), 78.0)
+				break
+		if omni_t <= 0.0:
+			vel = Vector2(facing * 180.0, -180.0)
+			state = "air"
+		return
+	# Rapid 5-hit anime cross-slash barrage around trapped victim!
+	var vp: Vector2 = omni_victim.pos
+	omni_victim.vel = Vector2.ZERO
+	omni_victim.hitstun_t = maxf(omni_victim.hitstun_t, 0.30)
+	var expected_hits := int(floorf((0.88 - omni_t) / 0.14)) + 1
+	if expected_hits > omni_hits and omni_hits < 5:
+		omni_hits += 1
+		var ang_s := float(omni_hits) * 1.28
+		pos = vp + Vector2(cos(ang_s) * 44.0, sin(ang_s) * 28.0)
+		facing = signf(vp.x - pos.x) if absf(vp.x - pos.x) > 2.0 else 1.0
+		var sdmg := 6.5 * dmg_mul
+		omni_victim.percent = minf(999.0, omni_victim.percent + sdmg)
+		if str(ctx.get("rule_mode", "stock")) == "stamina":
+			omni_victim.hp = maxf(1.0, omni_victim.hp - sdmg)
+		dmg_dealt += sdmg
+		omni_victim.hit_flash = 0.12
+		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 11.0)
+		_sfx(ctx, "tipper", -2.0, 0.95 + float(omni_hits) * 0.09)
+		_vfx(ctx, "hit", vp + Vector2(randf_range(-18.0, 18.0), randf_range(-18.0, 18.0)), 0.24, Color("7ceeff") if omni_hits % 2 == 0 else Color("ffe855"), 54.0)
+	if omni_t <= 0.0:
+		var fin_v: RefCounted = omni_victim
+		omni_victim = null
+		state = "air"
+		vel = Vector2(-facing * 140.0, -240.0)
+		if fin_v != null and fin_v.state != "ko":
+			fin_v.apply_hit(self, 22.0 * dmg_mul, 380.0, 1.95, 36.0, facing, false, true, ctx, true)
+
+
+func _check_giga_stomp(ctx: Dictionary) -> void:
+	var team_mode: bool = bool(ctx.get("team_mode", false))
+	var r_hit := 58.0 * eff_scale()
+	for other in ctx["fighters"]:
+		if other == self or other.state in ["ko", "dodge", "held"] or other.invuln > 0.0:
+			continue
+		if team_mode and other.team == team:
+			continue
+		if star_hit_cds.has(other.slot):
+			continue
+		if pos.distance_to(other.pos) < r_hit:
+			star_hit_cds[other.slot] = 0.52
+			var dx := signf(other.pos.x - pos.x) if absf(other.pos.x - pos.x) > 4.0 else facing
+			other.apply_hit(self, 22.0, 300.0, 1.48, 48.0, dx, false, true, ctx)
+
+
 func _check_hammer_swing(ctx: Dictionary) -> void:
 	var team_mode: bool = bool(ctx.get("team_mode", false))
-	var hpos := pos + Vector2(facing * 32.0, -4.0)
+	var hpos := pos + Vector2(facing * 32.0 * eff_scale(), -4.0)
 	for other in ctx["fighters"]:
 		if other == self or other.state in ["ko", "dodge", "held"] or other.invuln > 0.0:
 			continue
@@ -828,7 +1144,7 @@ func _check_hammer_swing(ctx: Dictionary) -> void:
 			continue
 		if hammer_hit_cds.has(other.slot):
 			continue
-		if hpos.distance_to(other.pos) < 52.0:
+		if hpos.distance_to(other.pos) < 52.0 * eff_scale():
 			hammer_hit_cds[other.slot] = 0.42
 			var dx := signf(other.pos.x - pos.x) if absf(other.pos.x - pos.x) > 4.0 else facing
 			_sfx(ctx, "hammer", -1.5, randf_range(0.92, 1.08))
@@ -845,36 +1161,38 @@ func _check_starman_ram(ctx: Dictionary) -> void:
 			continue
 		if star_hit_cds.has(other.slot):
 			continue
-		if pos.distance_to(other.pos) < 42.0:
+		if pos.distance_to(other.pos) < 42.0 * eff_scale():
 			star_hit_cds[other.slot] = 0.45
 			var dx := signf(other.pos.x - pos.x) if absf(other.pos.x - pos.x) > 4.0 else facing
 			other.apply_hit(self, 15.0, 260.0, 1.35, 52.0, dx, false, true, ctx)
 
 
 func _resolve_stage_collisions(prev_pos: Vector2, stage: Dictionary, stage_t: float, mx: float, my: float, jump_h: bool, ctx: Dictionary) -> void:
-	var half_w := 16.0 * scale_vis
-	var foot_h := 22.0 * scale_vis
+	var sc := eff_scale()
+	var half_w := 16.0 * sc
+	var foot_h := 22.0 * sc
 	var was_ground := on_ground
+	var haz_p: bool = bool(ctx.get("hazards", true))
 	on_ground = false
 	on_soft_plat = false
 
-	for s in stage["solids"]:
+	for s in STAGES.all_solids(stage, stage_t, haz_p):
 		var r: Rect2 = s
 		if pos.x + half_w > r.position.x and pos.x - half_w < r.end.x:
-			if vel.y >= 0.0 and prev_pos.y + foot_h <= r.position.y + 16.0 and pos.y + foot_h >= r.position.y:
+			if vel.y >= 0.0 and prev_pos.y + foot_h <= r.position.y + 18.0 and pos.y + foot_h >= r.position.y:
 				pos.y = r.position.y - foot_h
 				_on_land(false, mx, ctx)
 				continue
-			if vel.y < 0.0 and prev_pos.y - 20.0 >= r.end.y - 12.0 and pos.y - 20.0 <= r.end.y:
-				pos.y = r.end.y + 20.0
+			if vel.y < 0.0 and prev_pos.y - 20.0 * sc >= r.end.y - 12.0 and pos.y - 20.0 * sc <= r.end.y:
+				pos.y = r.end.y + 20.0 * sc
 				vel.y = absf(vel.y) * 0.35
 				continue
-		if pos.y + foot_h > r.position.y + 8.0 and pos.y - 18.0 < r.end.y:
+		if pos.y + foot_h > r.position.y + 8.0 and pos.y - 18.0 * sc < r.end.y:
 			var hit_w_norm := 0.0
-			if prev_pos.x + half_w <= r.position.x + 12.0 and pos.x + half_w > r.position.x:
+			if prev_pos.x + half_w <= r.position.x + 14.0 and pos.x + half_w > r.position.x:
 				pos.x = r.position.x - half_w
 				hit_w_norm = -1.0
-			elif prev_pos.x - half_w >= r.end.x - 12.0 and pos.x - half_w < r.end.x:
+			elif prev_pos.x - half_w >= r.end.x - 14.0 and pos.x - half_w < r.end.x:
 				pos.x = r.end.x + half_w
 				hit_w_norm = 1.0
 			if hit_w_norm != 0.0:
@@ -910,12 +1228,13 @@ func _resolve_stage_collisions(prev_pos: Vector2, stage: Dictionary, stage_t: fl
 						wall_coyote = 0.14
 
 	if not on_ground and drop_thru_t <= 0.0 and vel.y >= 0.0 and state != "hitstun":
-		var haz_p: bool = bool(ctx.get("hazards", true))
-		for pl in stage["plats"]:
-			var pr := STAGES.platform_rect(pl, stage_t, haz_p)
+		for pd_v in STAGES.all_platforms(stage, stage_t, haz_p):
+			var pd: Dictionary = pd_v
+			var pr: Rect2 = pd["rect"]
 			if pos.x + half_w * 0.75 > pr.position.x and pos.x - half_w * 0.75 < pr.end.x:
-				if prev_pos.y + foot_h <= pr.position.y + 14.0 and pos.y + foot_h >= pr.position.y:
+				if prev_pos.y + foot_h <= pr.position.y + 18.0 and pos.y + foot_h >= pr.position.y - 2.0:
 					pos.y = pr.position.y - foot_h
+					carry_vel = pd["vel"] as Vector2
 					_on_land(true, mx, ctx)
 					break
 
@@ -964,7 +1283,6 @@ func _resolve_stage_collisions(prev_pos: Vector2, stage: Dictionary, stage_t: fl
 func _on_land(soft: bool, mx: float, ctx: Dictionary) -> void:
 	var was_air := not on_ground
 	var land_vy := vel.y
-	var was_ff := fast_falling
 	on_ground = true
 	on_soft_plat = soft
 	fast_falling = false
@@ -972,16 +1290,12 @@ func _on_land(soft: bool, mx: float, ctx: Dictionary) -> void:
 	wall_jumped = false
 	wall_coyote = 0.0
 	ledge_grabs = 0
-	# Poke-Slop Floats Bouncy Balloon Platforms!
-	if soft and was_ff and land_vy > 320.0 and bool(ctx.get("hazards", true)) and str((ctx["stage"] as Dictionary).get("id", "")) == "poke_floats" and state != "hitstun":
-		on_ground = false
-		on_soft_plat = false
-		vel.y = -jump_v * 0.80
-		state = "air"
-		_sfx(ctx, "jump", -5.0, 1.28)
-		_vfx(ctx, "ring", pos + Vector2(0.0, 20.0), 0.24, Color("ff80c4"), 26.0)
-		_vfx(ctx, "text", pos + Vector2(-36.0, -32.0), 0.48, Color("ff80c4"), 14.0, Vector2.UP, "BOING!")
-		return
+	jump_spin_t = 0.0
+	if was_air and land_vy > 120.0:
+		land_squash_t = 0.14
+		if size_mul >= 1.45:
+			ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 6.5)
+			_sfx(ctx, "hit_light", -5.5, 0.65)
 	if state == "hitstun" and vel.y > 220.0:
 		# MELEE GROUND TECH / TECH-ROLL!!
 		if tech_buf_t > 0.0:
@@ -1094,10 +1408,45 @@ func _check_blast_zones(stage: Dictionary, ctx: Dictionary) -> void:
 
 # ========================== ATTACKS & SPECIALS ==========================
 
+func _try_use_held_weapon(mx: float, my: float, ctx: Dictionary) -> bool:
+	if held_item == "ray_gun":
+		if ray_ammo > 0:
+			ray_ammo -= 1
+			_spawn_proj(ctx, "ray_bolt", pos + Vector2(facing * 28.0 * eff_scale(), -4.0), Vector2(facing * 980.0, 0.0), 8.5, 130.0, 0.65, 34.0, 12.0, 0.95, Color("64ff88"))
+			_sfx(ctx, "laser", -3.5, 1.38)
+			_vfx(ctx, "ring", pos + Vector2(facing * 26.0 * eff_scale(), -4.0), 0.16, Color("64ff88"), 18.0)
+			_begin_move("ray_shot", "fwd", 0.17, 0.99, 0.99, 0.0, 0.0, 0.0, 34.0, Vector2.ZERO, 0.0, false, false, false)
+			if ray_ammo <= 0:
+				_vfx(ctx, "text", pos + Vector2(-42.0, -36.0), 0.55, Color("ff9258"), 13.0, Vector2.UP, "EMPTY! [GRAB] THROW")
+		else:
+			_throw_held_item(mx, my, ctx)
+		return true
+	elif held_item == "fire_flower":
+		if fire_fuel > 0.0:
+			fire_fuel = maxf(0.0, fire_fuel - 0.34)
+			for fi in 3:
+				var fvx := facing * (340.0 + float(fi) * 95.0)
+				var fvy := randf_range(-55.0, 55.0)
+				_spawn_proj(ctx, "fire_puff", pos + Vector2(facing * (24.0 + float(fi) * 14.0), -2.0), Vector2(fvx, fvy), 4.2, 65.0, 0.28, 52.0, 16.0, 0.34, Color("ff6c24"))
+			_sfx(ctx, "fire_stream", -4.0, randf_range(0.95, 1.15))
+			_begin_move("fire_spray", "fwd", 0.20, 0.99, 0.99, 0.0, 0.0, 0.0, 48.0, Vector2.ZERO, 0.0, false, false, false)
+			if fire_fuel <= 0.0:
+				held_item = ""
+		else:
+			held_item = ""
+		return true
+	elif held_item in ["bumper", "crate", "bomb", "mushroom_mini"]:
+		_throw_held_item(mx, my, ctx)
+		return true
+	return false
+
+
 func _start_normal_attack(mx: float, my: float, ctx: Dictionary) -> void:
 	var is_pivot := dash_t > 0.0 and absf(mx) > 0.25 and signf(mx) != facing
 	if absf(mx) > 0.25:
 		facing = 1.0 if mx > 0.0 else -1.0
+	if _try_use_held_weapon(mx, my, ctx):
+		return
 	# Sliding Dash Attack when sprinting fast forward (pivoting cancels into crisp F-Tilt/F-Smash!)
 	if not is_pivot and state == "run" and absf(vel.x) > run_spd * 0.72 and absf(my) < 0.45 and held_item != "bat":
 		vel.x = facing * (run_spd * 1.15)
@@ -1174,6 +1523,8 @@ func _release_smash(ctx: Dictionary) -> void:
 
 
 func _start_aerial(mx: float, my: float, ctx: Dictionary) -> void:
+	if _try_use_held_weapon(mx, my, ctx):
+		return
 	var reach := 43.0 if arch == "swordie" else 34.0
 	if my > 0.52:
 		_begin_move("air_dair", "down", 0.36, 0.07, 0.20, 13.0, 195.0, 1.14, -82.0, Vector2(4.0 * facing, 32.0), reach, true, true, false)
@@ -1196,21 +1547,48 @@ func _start_aerial(mx: float, my: float, ctx: Dictionary) -> void:
 
 
 func _try_catch_item(ctx: Dictionary) -> bool:
-	if held_item != "" or not ctx.has("projs"):
+	if held_item != "":
 		return false
-	for p in ctx["projs"]:
-		var pk: String = str(p.get("kind", ""))
-		if pk != "thrown_bat" and pk != "thrown_sword":
-			continue
-		if float(p.get("life", 0.0)) <= 0.0:
-			continue
-		if (p["pos"] as Vector2).distance_to(pos) <= 64.0:
-			p["life"] = 0.0
-			held_item = "bat" if pk == "thrown_bat" else "beam_sword"
-			_sfx(ctx, "item_get", -2.5, 1.25)
-			_vfx(ctx, "ring", pos, 0.28, Color("ffe855"), 36.0)
-			_vfx(ctx, "text", pos + Vector2(-42.0, -38.0), 0.65, Color("ffe855"), 17.0, Vector2.UP, "CATCH!")
-			return true
+	# First check flying thrown item projectiles to catch mid-air!
+	if ctx.has("projs"):
+		for p in ctx["projs"]:
+			var pk: String = str(p.get("kind", ""))
+			if pk not in ["thrown_bat", "thrown_sword", "thrown_ray", "thrown_flower", "thrown_bomb", "thrown_crate", "thrown_mini"]:
+				continue
+			if float(p.get("life", 0.0)) <= 0.0:
+				continue
+			if (p["pos"] as Vector2).distance_to(pos) <= 66.0:
+				p["life"] = 0.0
+				match pk:
+					"thrown_bat": held_item = "bat"
+					"thrown_sword": held_item = "beam_sword"
+					"thrown_ray": held_item = "ray_gun"; ray_ammo = maxi(2, int(p.get("ammo", 4)))
+					"thrown_flower": held_item = "fire_flower"; fire_fuel = 1.6
+					"thrown_bomb": held_item = "bomb"
+					"thrown_crate": held_item = "crate"
+					"thrown_mini": held_item = "mushroom_mini"
+				_sfx(ctx, "item_get", -2.5, 1.25)
+				_vfx(ctx, "ring", pos, 0.28, Color("ffe855"), 36.0)
+				_vfx(ctx, "text", pos + Vector2(-42.0, -38.0), 0.65, Color("ffe855"), 17.0, Vector2.UP, "CATCH!")
+				return true
+	# Also allow Grab to pick up nearby Crates, Bumpers, Bob-Slops, or Poison Mushrooms on the ground!
+	if ctx.has("items"):
+		for it in ctx["items"]:
+			var ik: String = str(it.get("kind", ""))
+			if ik not in ["crate", "bumper", "bomb", "mushroom_mini", "ray_gun", "fire_flower", "bat", "beam_sword"]:
+				continue
+			if float(it.get("life", 0.0)) <= 0.0 or bool(it.get("deployed", false)):
+				continue
+			if (it["pos"] as Vector2).distance_to(pos) <= 58.0:
+				it["life"] = 0.0
+				held_item = ik
+				if ik == "ray_gun":
+					ray_ammo = 8
+				elif ik == "fire_flower":
+					fire_fuel = 2.8
+				_sfx(ctx, "item_get", -3.5, 1.1)
+				_vfx(ctx, "ring", pos, 0.22, Color("ffe866"), 28.0)
+				return true
 	return false
 
 
@@ -1221,10 +1599,36 @@ func _throw_held_item(mx: float, my: float, ctx: Dictionary) -> void:
 	if tdir.length() < 0.25:
 		tdir = Vector2(facing, -0.15)
 	tdir = tdir.normalized()
-	var pk := "thrown_bat" if item_k == "bat" else "thrown_sword"
-	var dmg_t := 22.0 if item_k == "bat" else 15.0
-	var kb_t := 1.45 if item_k == "bat" else 1.15
-	_spawn_proj(ctx, pk, pos + tdir * 28.0, tdir * 760.0, dmg_t, 260.0, kb_t, 42.0, 20.0, 1.25, Color("ffe066") if item_k == "bat" else Color("7ceeff"))
+	if item_k == "bumper" and ctx.has("items"):
+		# Deploy a floating spinning Smash Bumper right in front of you!
+		(ctx["items"] as Array).append({
+			"kind": "bumper", "pos": pos + tdir * 52.0, "vel": tdir * 380.0,
+			"life": 9.5, "seed": randf() * TAU, "deployed": true, "deploy_t": 0.22, "owner": slot,
+		})
+		_sfx(ctx, "bumper", -3.0, 1.15)
+		_vfx(ctx, "ring", pos + tdir * 40.0, 0.25, Color("ff58a8"), 30.0)
+		return
+	var pk := "thrown_bat"
+	var dmg_t := 16.0
+	var kb_t := 1.25
+	var spd_t := 760.0
+	var col_t := Color("ffe066")
+	match item_k:
+		"bat":
+			pk = "thrown_bat"; dmg_t = 22.0; kb_t = 1.48; col_t = Color("ffe066")
+		"beam_sword":
+			pk = "thrown_sword"; dmg_t = 16.0; kb_t = 1.18; col_t = Color("7ceeff")
+		"ray_gun":
+			pk = "thrown_ray"; dmg_t = 13.0; kb_t = 1.04; col_t = Color("64ff88")
+		"fire_flower":
+			pk = "thrown_flower"; dmg_t = 14.0; kb_t = 1.08; col_t = Color("ff7a28")
+		"bomb":
+			pk = "thrown_bomb"; dmg_t = 24.0; kb_t = 1.48; spd_t = 580.0; col_t = Color("ff5824")
+		"crate":
+			pk = "thrown_crate"; dmg_t = 20.0; kb_t = 1.38; spd_t = 540.0; col_t = Color("c8843e")
+		"mushroom_mini":
+			pk = "thrown_mini"; dmg_t = 6.0; kb_t = 0.65; spd_t = 640.0; col_t = Color("b24aff")
+	_spawn_proj(ctx, pk, pos + tdir * 28.0, tdir * spd_t, dmg_t, 240.0, kb_t, 42.0, 22.0, 1.35, col_t)
 	_sfx(ctx, "dodge", -4.0, 0.88)
 	_vfx(ctx, "smoke", pos + tdir * 18.0, 0.18, Color.WHITE, 12.0)
 
@@ -1296,37 +1700,168 @@ func _start_special(mx: float, my: float, ctx: Dictionary) -> void:
 	if absf(mx) > 0.25:
 		facing = 1.0 if mx > 0.0 else -1.0
 
-	# SUPER SLOP FINAL SMASH (when holding a smashed Slop Ball!!)!
+	# ARCHETYPE-UNIQUE FINAL SMASHES + DRAMATIC NINTENDO CUT-IN SPLASH!!
 	if final_ready:
 		final_ready = false
-		invuln = maxf(invuln, 1.0)
+		invuln = maxf(invuln, 1.15)
 		vel = Vector2.ZERO
 		var pcol := ART.slot_color(slot, bool(ctx.get("team_mode", false)), team)
-		_spawn_proj(ctx, "final_beam", pos + Vector2(facing * 26.0, -4.0), Vector2(facing * 12.0, 0.0), 38.0, 380.0, 1.95, 32.0, 46.0, 0.65, pcol)
-		_begin_move("final_smash", "fwd", 0.68, 0.99, 0.99, 0.0, 0.0, 0.0, 32.0, Vector2.ZERO, 0.0, false, true, false)
-		_sfx(ctx, "final_smash", -1.0, 1.0)
-		_vfx(ctx, "killspark", pos, 0.55, Color("ffe855"), 95.0)
-		_vfx(ctx, "text", pos + Vector2(-75.0, -48.0), 1.1, Color("ffe855"), 20.0, Vector2.UP, "SUPER SLOP SMASH!!")
-		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 20.0)
+		var fname: String = str(data.get("final_name", "SUPER SLOP SMASH!"))
+		ctx["final_cutin"] = {
+			"fighter": data, "alt": alt_idx, "slot": slot, "col": pcol,
+			"title": fname, "t": 0.46, "dur": 0.46,
+		}
+		_sfx(ctx, "final_cutin", -0.5, 1.0)
+		_sfx(ctx, "final_smash", -1.5, 1.0)
+		_crowd(ctx, "cheer")
+		_vfx(ctx, "killspark", pos, 0.55, Color("ffe855"), 100.0)
+		_vfx(ctx, "text", pos + Vector2(-84.0, -56.0), 1.25, Color("ffe855"), 21.0, Vector2.UP, fname)
+		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 22.0)
 		ctx["kill_flash"] = 0.24
+		match arch:
+			"swordie", "brawler":
+				# CRITICAL OMNISLASH DASH!!
+				omni_t = 0.48
+				omni_hits = 0
+				omni_victim = null
+				state = "attack"
+				move_name = "final_smash"
+			"heavy", "creature":
+				# GIGA-SLOP METEOR RAMPAGE!! (2.05x Giant + Invincible for 5.2s!)
+				giga_t = 5.2
+				size_mul = 2.05
+				_sfx(ctx, "grow", -1.0, 0.72)
+				_vfx(ctx, "ring", pos, 0.55, Color("ff7a28"), 120.0)
+				_begin_move("final_smash", "fwd", 0.34, 0.02, 0.26, 22.0, 310.0, 1.55, 58.0, Vector2.ZERO, 92.0, false, true, false)
+			"mage", "trickster":
+				# ASTRAL SINGULARITY VORTEX!! Pulls all rivals inward then detonates!
+				var vpos := Vector2(clampf(pos.x + facing * 130.0, -240.0, 240.0), -25.0)
+				_spawn_proj(ctx, "black_hole", vpos, Vector2.ZERO, 34.0, 360.0, 1.85, 68.0, 68.0, 1.75, Color("a852ff"))
+				_begin_move("final_smash", "fwd", 0.55, 0.99, 0.99, 0.0, 0.0, 0.0, 68.0, Vector2.ZERO, 0.0, false, true, false)
+			"plumber", "speedster":
+				# TWIN-HELIX INFERNO WAVE!! Twin spiraling massive fireballs sweep both lanes!
+				for s_dir in [-1.0, 1.0]:
+					_spawn_proj(ctx, "helix_wave", pos + Vector2(facing * 24.0, float(s_dir) * 28.0), Vector2(facing * 480.0, float(s_dir) * 260.0), 34.0, 355.0, 1.82, 42.0, 36.0, 1.45, Color("ff5824") if s_dir > 0.0 else Color("ffe855"))
+				_begin_move("final_smash", "fwd", 0.58, 0.99, 0.99, 0.0, 0.0, 0.0, 42.0, Vector2.ZERO, 0.0, false, true, false)
+			"puff", "wildcard":
+				# CHAOS ANVIL & METEOR STORM!! Rains 8 giant golden meteors across the stage!
+				var st_f: Dictionary = ctx["stage"]
+				var mr_f: Rect2 = st_f["solids"][0]
+				for mi in 8:
+					var mx_m := lerpf(mr_f.position.x + 20.0, mr_f.end.x - 20.0, float(mi) / 7.0) + randf_range(-32.0, 32.0)
+					_spawn_proj(ctx, "chaos_meteor", Vector2(mx_m, -420.0 - float(mi) * 95.0), Vector2(randf_range(-65.0, 65.0), 690.0), 26.0, 320.0, 1.65, 64.0, 30.0, 2.2, Color("ffe855"))
+				_begin_move("final_smash", "up", 0.55, 0.99, 0.99, 0.0, 0.0, 0.0, 64.0, Vector2.ZERO, 0.0, false, true, false)
+			_:
+				# HYPER PLASMA GRAND-BEAM!! (Spacie / Zoner!)
+				_spawn_proj(ctx, "final_beam", pos + Vector2(facing * 26.0, -4.0), Vector2(facing * 12.0, 0.0), 38.0, 380.0, 1.95, 32.0, 48.0, 0.72, pcol)
+				_begin_move("final_smash", "fwd", 0.68, 0.99, 0.99, 0.0, 0.0, 0.0, 32.0, Vector2.ZERO, 0.0, false, true, false)
 		return
 
+	# ALL 12 ARCHETYPE-UNIQUE UP-B RECOVERIES!!
 	if my < -0.52:
-		var up_v := -jump_v * 1.32
 		var side_v := clampf(mx, -1.0, 1.0) * 340.0
-		if arch == "mage" or arch == "trickster":
-			var dir := Vector2(mx, my).normalized() if Vector2(mx, my).length() > 0.2 else Vector2.UP
-			_vfx(ctx, "ring", pos, 0.28, Color("84f0ff"), 28.0)
-			pos += dir * 145.0
-			vel = dir * 240.0
-			_begin_move("up_b", "up", 0.30, 0.02, 0.16, 11.0, 210.0, 1.02, 76.0, Vector2.ZERO, 44.0, false, false, false)
-		else:
-			vel = Vector2(side_v, up_v)
-			on_ground = false
-			on_soft_plat = false
-			_begin_move("up_b", "up", 0.36, 0.04, 0.28, 12.0, 215.0, 1.06, 78.0, Vector2(6.0 * facing, -16.0), 38.0, false, true, false)
-		_sfx(ctx, "djump", -4.0, 1.18)
-		_vfx(ctx, "hit", pos, 0.28, Color("ffbe42"), 30.0)
+		on_ground = false
+		on_soft_plat = false
+		match arch:
+			"spacie":
+				# Fire-Fox Ignition: brief aimable flame-orb charge -> supersonic 8-way rocket!
+				firefox_t = 0.18
+				firefox_dir = Vector2(clampf(mx, -0.85, 0.85), -1.0).normalized()
+				vel *= 0.15
+				_sfx(ctx, "charge", -3.0, 1.15)
+				_vfx(ctx, "ring", pos, 0.24, Color("ff7a24"), 38.0)
+				return
+			"plumber":
+				# Super Coin-Punch Uppercut: frame-3 rising punch spraying gold coins!
+				vel = Vector2(side_v * 0.78 + facing * 95.0, -jump_v * 1.32)
+				_begin_move("up_b", "up", 0.36, 0.03, 0.26, 13.0, 220.0, 1.08, 80.0, Vector2(10.0 * facing, -22.0), 38.0, false, true, false)
+				hitbox_coin = true
+				_sfx(ctx, "coin", -3.0, 1.0)
+				_vfx(ctx, "ring", pos, 0.26, Color("ffe448"), 34.0)
+			"swordie":
+				# Dolphin Slash: blazing frame-4 crescent uppercut w/ tipper sweetspot!
+				vel = Vector2(side_v * 0.65 + facing * 120.0, -jump_v * 1.36)
+				_begin_move("up_b", "up", 0.35, 0.03, 0.22, 14.0, 235.0, 1.14, 82.0, Vector2(14.0 * facing, -24.0), 46.0, false, true, false)
+				_sfx(ctx, "tipper", -3.5, 1.18)
+				_vfx(ctx, "hit", pos, 0.26, Color("7ceeff"), 34.0)
+			"heavy":
+				# Whirling Fortress: armored steerable multi-hit cyclone!
+				vel = Vector2(side_v * 1.05, -jump_v * 1.18)
+				armored = true
+				_begin_move("up_b", "up", 0.44, 0.04, 0.36, 4.8, 165.0, 0.72, 74.0, Vector2.ZERO, 46.0, false, true, false)
+				hitbox_multihit = true
+				_sfx(ctx, "dodge", -3.0, 0.72)
+				_vfx(ctx, "ring", pos, 0.32, Color("ff8a28"), 46.0)
+			"puff":
+				# Rising Star-Cutter: graceful arc up + downward meteor chop!
+				vel = Vector2(side_v * 0.85, -jump_v * 1.34)
+				_begin_move("up_b", "up", 0.42, 0.04, 0.34, 12.5, 225.0, 1.10, -78.0, Vector2(12.0 * facing, -16.0), 40.0, true, true, false)
+				_sfx(ctx, "djump", -3.5, 1.32)
+				_vfx(ctx, "ring", pos, 0.28, Color("ff9ae8"), 38.0)
+			"speedster":
+				# Sky-Dive Command Grab: leaps diagonally up; hitting a foe blasts off them & refreshes jump!
+				vel = Vector2(facing * 260.0 + side_v * 0.5, -jump_v * 1.32)
+				_begin_move("up_b", "up", 0.38, 0.04, 0.28, 15.0, 250.0, 1.18, 66.0, Vector2(14.0 * facing, -18.0), 42.0, false, true, false)
+				hitbox_skygrab = true
+				_sfx(ctx, "djump", -3.5, 1.12)
+				_vfx(ctx, "smoke", pos, 0.25, Color("ff7a28"), 20.0)
+			"zoner":
+				# Screw-Attack Electric Corkscrew: crackling multi-hit shock spiral!
+				vel = Vector2(side_v * 0.80, -jump_v * 1.32)
+				_begin_move("up_b", "up", 0.40, 0.03, 0.32, 4.5, 165.0, 0.74, 80.0, Vector2(0.0, -8.0), 44.0, false, true, false)
+				hitbox_elec = true
+				hitbox_multihit = true
+				_sfx(ctx, "shine", -3.0, 1.32)
+				_vfx(ctx, "ring", pos, 0.30, Color("64e8ff"), 44.0)
+			"brawler":
+				# Blazing Dragon Shoryuken: invulnerable startup + fiery KO uppercut!
+				invuln = maxf(invuln, 0.14)
+				vel = Vector2(facing * 155.0 + side_v * 0.45, -jump_v * 1.34)
+				_begin_move("up_b", "up", 0.38, 0.03, 0.24, 16.0, 260.0, 1.28, 82.0, Vector2(12.0 * facing, -22.0), 40.0, false, true, false)
+				_sfx(ctx, "fire_stream", -2.0, 1.12)
+				_vfx(ctx, "hit", pos, 0.30, Color("ff6c24"), 42.0)
+			"trickster":
+				# Quick-Zip Volt Teleport: lightning-fast angled electric warp!
+				var dir_t := Vector2(mx, my).normalized() if Vector2(mx, my).length() > 0.2 else Vector2.UP
+				_vfx(ctx, "ring", pos, 0.26, Color("ffe855"), 32.0)
+				pos += dir_t * 155.0
+				vel = dir_t * 280.0
+				_begin_move("up_b", "up", 0.30, 0.01, 0.16, 11.5, 215.0, 1.05, 72.0, Vector2.ZERO, 44.0, false, true, false)
+				hitbox_elec = true
+				_sfx(ctx, "shine", -3.0, 1.48)
+				_vfx(ctx, "hit", pos, 0.28, Color("ffe855"), 42.0)
+			"mage":
+				# Farore's Arcane Blink: vanishes in violet rune vortex -> explosive reappearance!
+				var dir_m := Vector2(mx, my).normalized() if Vector2(mx, my).length() > 0.2 else Vector2.UP
+				_vfx(ctx, "ring", pos, 0.30, Color("b26eff"), 38.0)
+				pos += dir_m * 165.0
+				vel = dir_m * 220.0
+				_begin_move("up_b", "up", 0.32, 0.01, 0.18, 13.5, 240.0, 1.15, 78.0, Vector2.ZERO, 52.0, false, true, false)
+				_sfx(ctx, "warp_pad", -3.0, 1.15)
+				_vfx(ctx, "hit", pos, 0.32, Color("c482ff"), 50.0)
+			"creature":
+				# Flutter Egg-Boost: buoyant high flutter while dropping an explosive arc-egg below!
+				vel = Vector2(side_v * 0.92, -jump_v * 1.30)
+				_spawn_proj(ctx, "arc", pos + Vector2(0.0, 16.0), Vector2(-facing * 95.0, 120.0), 11.0, 210.0, 1.04, 58.0, 16.0, 1.25, Color("7eff68"))
+				_begin_move("up_b", "up", 0.34, 0.04, 0.24, 10.0, 200.0, 0.96, 78.0, Vector2(0.0, -14.0), 36.0, false, false, false)
+				_sfx(ctx, "djump", -4.0, 1.28)
+				_vfx(ctx, "ring", pos, 0.24, Color("7eff68"), 30.0)
+			"wildcard":
+				# Spring Trampoline Launch: spawns a real bouncy stage spring that stays for 3.5s!
+				if ctx.has("items"):
+					(ctx["items"] as Array).append({
+						"kind": "spring_pad", "pos": pos + Vector2(0.0, 18.0), "vel": Vector2.ZERO,
+						"life": 3.5, "seed": randf() * TAU, "deployed": true, "owner": slot,
+					})
+				vel = Vector2(side_v * 0.95, -jump_v * 1.44)
+				_begin_move("up_b", "up", 0.32, 0.04, 0.20, 10.5, 205.0, 1.0, 82.0, Vector2(0.0, -18.0), 36.0, false, true, false)
+				_sfx(ctx, "spring", -2.5, 1.0)
+				_vfx(ctx, "ring", pos + Vector2(0.0, 18.0), 0.30, Color("ff4858"), 42.0)
+			_:
+				vel = Vector2(side_v, -jump_v * 1.32)
+				_begin_move("up_b", "up", 0.36, 0.04, 0.28, 12.0, 215.0, 1.06, 78.0, Vector2(6.0 * facing, -16.0), 38.0, false, true, false)
+				_sfx(ctx, "djump", -4.0, 1.18)
+				_vfx(ctx, "hit", pos, 0.28, Color("ffbe42"), 30.0)
 		return
 
 	if my > 0.52:
@@ -1512,6 +2047,40 @@ func _start_special(mx: float, my: float, ctx: Dictionary) -> void:
 			_spawn_proj(ctx, "arc", pos + Vector2(facing * 22.0, -10.0), Vector2(facing * 420.0, -340.0), 10.5, 190.0, 0.95, 50.0, 15.0, 1.35, col)
 			_sfx(ctx, "jump", -6.0, 1.35)
 			_begin_move("neu_b", "fwd", 0.28, 0.99, 0.99, 0.0, 0.0, 0.0, 45.0, Vector2.ZERO, 0.0, false, false, false)
+		"plumber":
+			# Bouncy Gravity Fireball!
+			_spawn_proj(ctx, "fireball", pos + Vector2(facing * 24.0, -4.0), Vector2(facing * 420.0, 140.0), 7.5, 145.0, 0.72, 48.0, 13.0, 1.55, Color("ff6c24"))
+			_sfx(ctx, "fire_stream", -4.5, 1.25)
+			_begin_move("neu_b", "fwd", 0.26, 0.99, 0.99, 0.0, 0.0, 0.0, 48.0, Vector2.ZERO, 0.0, false, false, false)
+		"puff":
+			# Star Vacuum Spit: close pull burst + twinkling star shot!
+			_spawn_proj(ctx, "star_shot", pos + Vector2(facing * 26.0, -2.0), Vector2(facing * 640.0, 0.0), 11.0, 200.0, 1.02, 44.0, 17.0, 0.95, Color("ffe855"))
+			_begin_move("neu_b", "fwd", 0.28, 0.04, 0.16, 6.0, 130.0, 0.45, 70.0, Vector2(36.0 * facing, 0.0), 38.0, false, false, false)
+			hitbox_pull = true
+			_sfx(ctx, "item_get", -4.0, 1.28)
+		"speedster":
+			# FALCON-SLOP PUNCH!! Slow armored flame wind-up -> earth-shattering 28% KO blast!
+			armored = true
+			vel.x *= 0.25
+			_begin_move("falcon_punch", "fwd", 0.64, 0.30, 0.42, 27.5, 360.0, 1.88, 36.0, Vector2(40.0 * facing, -2.0), 48.0, false, true, true)
+			_sfx(ctx, "charge", -2.0, 0.78)
+			_vfx(ctx, "ring", pos, 0.32, Color("ff6c24"), 46.0)
+			_vfx(ctx, "text", pos + Vector2(-58.0, -42.0), 0.72, Color("ff8a28"), 17.0, Vector2.UP, "SLOP PUNCH!!")
+		"brawler":
+			# Energy Hadouken Wave!
+			_spawn_proj(ctx, "hadou", pos + Vector2(facing * 28.0, -2.0), Vector2(facing * 590.0, 0.0), 10.5, 180.0, 0.90, 42.0, 18.0, 1.05, Color("4cf2ff"))
+			_sfx(ctx, "laser", -4.0, 0.92)
+			_begin_move("neu_b", "fwd", 0.26, 0.99, 0.99, 0.0, 0.0, 0.0, 42.0, Vector2.ZERO, 0.0, false, false, false)
+		"trickster":
+			# Ground-Crawling Thunder Jolt!
+			_spawn_proj(ctx, "tjolt", pos + Vector2(facing * 22.0, 2.0), Vector2(facing * 360.0, 180.0), 8.0, 150.0, 0.76, 54.0, 14.0, 1.65, Color("ffe855"))
+			_sfx(ctx, "shine", -4.5, 1.38)
+			_begin_move("neu_b", "fwd", 0.26, 0.99, 0.99, 0.0, 0.0, 0.0, 54.0, Vector2.ZERO, 0.0, false, false, false)
+		"mage":
+			# Homing Arcane Nova!
+			_spawn_proj(ctx, "missile", pos + Vector2(facing * 26.0, -4.0), Vector2(facing * 390.0, -40.0), 12.5, 205.0, 1.06, 52.0, 17.0, 1.65, Color("c47aff"))
+			_sfx(ctx, "warp_pad", -4.5, 1.18)
+			_begin_move("neu_b", "fwd", 0.30, 0.99, 0.99, 0.0, 0.0, 0.0, 52.0, Vector2.ZERO, 0.0, false, false, false)
 		_:
 			_spawn_proj(ctx, "orb", pos + Vector2(facing * 26.0, -2.0), Vector2(facing * 560.0, 0.0), 8.5, 165.0, 0.82, 46.0, 14.0, 1.05, col.lightened(0.15))
 			_sfx(ctx, "laser", -6.0, 1.02)
@@ -1527,12 +2096,12 @@ func _begin_move(mname: String, mdir: String, dur: float, st: float, en: float, 
 	move_dur = dur
 	move_start = st
 	move_end = en
-	move_dmg = dmg * dmg_mul
+	move_dmg = dmg * dmg_mul * (1.34 if size_mul >= 1.35 else (0.76 if size_mul <= 0.78 else 1.0))
 	move_bkb = bkb
-	move_kbg = kbg * kb_mul
+	move_kbg = kbg * kb_mul * (1.18 if size_mul >= 1.35 else 1.0)
 	move_angle = ang
-	hitbox_off = off
-	hitbox_rad = rad * scale_vis
+	hitbox_off = off * eff_scale()
+	hitbox_rad = rad * eff_scale()
 	hitbox_meteor = meteor
 	hitbox_sweet = sweet
 	hitbox_homerun = homerun
@@ -1541,6 +2110,10 @@ func _begin_move(mname: String, mdir: String, dur: float, st: float, en: float, 
 	hitbox_cape = false
 	hitbox_pull = false
 	hitbox_suplex = false
+	hitbox_coin = false
+	hitbox_skygrab = false
+	hitbox_multihit = false
+	multi_tick_cd = 0.0
 	hitbox_active = false
 	move_hit_ids.clear()
 	var st_f := maxi(1, int(round(st * 60.0)))
@@ -1618,8 +2191,18 @@ func _step_attack(dt: float, mx: float, my: float, jump_p: bool, spc_p: bool, ct
 
 	if not on_ground and move_name.begins_with("air_"):
 		vel.x = move_toward(vel.x, mx * air_spd, 1200.0 * dt)
+	elif move_name == "up_b" and arch in ["heavy", "zoner", "creature"]:
+		vel.x = move_toward(vel.x, mx * air_spd * 1.05, 1100.0 * dt)
 	elif on_ground and move_name != "side_b" and move_name != "dash_atk":
 		vel.x = move_toward(vel.x, 0.0, 1500.0 * dt)
+
+	if move_name == "falcon_punch" and move_t < move_start and int(anim_t * 36.0) % 2 == 0:
+		_vfx(ctx, "smoke", pos + Vector2(-facing * 18.0, 0.0), 0.18, Color("ff6c24"), 15.0)
+	if hitbox_multihit:
+		multi_tick_cd -= dt
+		if multi_tick_cd <= 0.0:
+			multi_tick_cd = 0.085
+			move_hit_ids.clear()
 
 	hitbox_active = (move_t >= move_start and move_t <= move_end and hitbox_rad > 1.0)
 	if hitbox_active:
@@ -1638,6 +2221,38 @@ func _check_melee_hits(ctx: Dictionary) -> void:
 	var hb_pos := pos + hitbox_off
 	var rule_mode: String = str(ctx.get("rule_mode", "stock"))
 	var team_mode: bool = bool(ctx.get("team_mode", false))
+	# Strike Wooden Crates, Crack the Smash Ball, or Bat Bob-Slops with melee attacks!
+	if ctx.has("items"):
+		var items_arr: Array = ctx["items"]
+		for ii in items_arr.size():
+			var it: Dictionary = items_arr[ii]
+			if float(it.get("life", 0.0)) <= 0.0:
+				continue
+			var ik: String = str(it.get("kind", ""))
+			if ik not in ["crate", "slopball", "bomb"]:
+				continue
+			var hit_key := -1000 - ii
+			if move_hit_ids.has(hit_key):
+				continue
+			var ipos: Vector2 = it["pos"]
+			if hb_pos.distance_to(ipos) <= hitbox_rad + (28.0 if ik == "crate" else 24.0):
+				move_hit_ids.append(hit_key)
+				if ik == "bomb":
+					# Bat a live Bob-Slop flying across the stage!
+					it["life"] = 0.0
+					_spawn_proj(ctx, "thrown_bomb", ipos, Vector2(facing * 640.0, -180.0), 24.0, 290.0, 1.48, 48.0, 22.0, 1.35, Color("ff5824"))
+					_sfx(ctx, "hit_med", -3.0, 1.15)
+					_vfx(ctx, "hit", ipos, 0.22, Color("ff922e"), 30.0)
+				else:
+					var ihp: float = float(it.get("hp", 12.0)) - maxf(4.0, move_dmg)
+					it["hp"] = ihp
+					it["hit_flash"] = 0.14
+					it["last_attacker"] = slot
+					var push_d := signf(ipos.x - pos.x) if absf(ipos.x - pos.x) > 4.0 else facing
+					it["vel"] = Vector2(push_d * 240.0, -180.0)
+					hitstop_t = maxf(hitstop_t, 0.045)
+					_sfx(ctx, "crate_break" if ik == "crate" else "parry", -3.0, 0.95 if ik == "crate" else 1.2)
+					_vfx(ctx, "hit", ipos, 0.24, Color("ffe866") if ik == "slopball" else Color("d8a45c"), 32.0)
 	# Hit Master Slop Hand in Boss Raid mode!
 	if ctx.has("boss"):
 		var boss_d: Dictionary = ctx["boss"]
@@ -1686,7 +2301,7 @@ func _check_melee_hits(ctx: Dictionary) -> void:
 				_vfx(ctx, "text", mid + Vector2(-42.0, -34.0), 0.55, Color.WHITE, 16.0, Vector2.UP, "CLANK!")
 				continue
 		var dist := hb_pos.distance_to(other.pos)
-		if dist <= hitbox_rad + 20.0 * other.scale_vis:
+		if dist <= hitbox_rad + 20.0 * other.eff_scale():
 			move_hit_ids.append(other.slot)
 			var dir_x := -facing if move_dir == "back" else facing
 			if absf(other.pos.x - pos.x) > 6.0 and move_dir in ["up", "down"] and not hitbox_meteor:
@@ -1714,6 +2329,18 @@ func _check_melee_hits(ctx: Dictionary) -> void:
 				sw = true
 				_sfx(ctx, "tipper", -4.0, 1.05)
 				_vfx(ctx, "text", other.pos + Vector2(-42.0, -38.0), 0.55, Color("ffe866"), 16.0, Vector2.UP, "TIPPER!")
+			# Plumber Coin-Punch golden coin burst!
+			if hitbox_coin:
+				_sfx(ctx, "coin", -2.5, randf_range(1.02, 1.22))
+				for ci_c in 3:
+					_vfx(ctx, "ring", other.pos + Vector2(randf_range(-16.0, 16.0), -12.0 - float(ci_c) * 14.0), 0.34, Color("ffe838"), 14.0)
+			# Speedster Sky-Dive Command Grab rebound + double-jump refresh!
+			if hitbox_skygrab:
+				vel = Vector2(-facing * 180.0, -jump_v * 0.92)
+				jumps_left = maxi(1, jumps_left)
+				_sfx(ctx, "fire_stream", -2.0, 0.95)
+				_vfx(ctx, "hit", other.pos, 0.36, Color("ff7a28"), 52.0)
+				_vfx(ctx, "text", other.pos + Vector2(-48.0, -44.0), 0.65, Color("ff9238"), 16.0, Vector2.UP, "SKY BLAST!")
 			# Heavy Flying Slop Suplex bypasses shields completely!
 			if hitbox_suplex and other.state == "shield":
 				other.state = "idle"
@@ -1828,7 +2455,8 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 	var crouch_canceled := (on_ground and state == "crouch" and percent < 75.0 and not meteor and not homerun)
 	var rage_k := 1.0 + clampf((attacker.percent - 100.0) / 50.0, 0.0, 1.0) * 0.12 if (attacker != null and attacker.percent >= 100.0) else 1.0
 	var kb_pct := 28.0 if rule_mode == "stamina" else percent
-	var kb_raw := (((kb_pct + dmg) * (dmg + 4.0) / 14.5) + 1.4) * (200.0 / (weight + 100.0)) * kbg * rage_k + bkb
+	var eff_w := weight * (1.45 if size_mul >= 1.35 else (0.62 if size_mul <= 0.78 else 1.0))
+	var kb_raw := (((kb_pct + dmg) * (dmg + 4.0) / 14.5) + 1.4) * (200.0 / (eff_w + 100.0)) * kbg * rage_k + bkb
 	var kb_speed := clampf(kb_raw * 1.38, 120.0, 1520.0)
 	if shield_poked:
 		kb_speed *= 0.85
@@ -1869,10 +2497,13 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 	var is_kill_spark := homerun or (kb_speed >= 760.0 and percent >= 88.0) or (meteor and not on_ground and percent >= 65.0)
 	var freeze := clampf(0.035 + dmg * 0.0045 + (0.045 if sweet or meteor else 0.0), 0.04, 0.16)
 	if is_kill_spark:
-		freeze = 0.20
-		ctx["kill_flash"] = 0.24
-		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 22.0)
-		_vfx(ctx, "killspark", pos, 0.42, Color("64e8ff") if elec else Color("ff2430"), 85.0)
+		freeze = 0.24 if stocks <= 1 else 0.20
+		ctx["kill_flash"] = 0.28 if stocks <= 1 else 0.24
+		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 24.0)
+		if stocks <= 1:
+			ctx["ko_zoom_t"] = 0.34
+			ctx["ko_zoom_pos"] = pos
+		_vfx(ctx, "killspark", pos, 0.46, Color("64e8ff") if elec else Color("ff2430"), 96.0)
 		_sfx(ctx, "homerun" if homerun else "killspark", -1.0, 1.0)
 		_crowd(ctx, "cheer")
 		if homerun:

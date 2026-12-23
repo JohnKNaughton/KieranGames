@@ -109,6 +109,20 @@ func _build_sfx_bank() -> void:
 	_sfx_bank["count"] = _synth_chord([440.0, 659.25], 0.14, 0.45)
 	_sfx_bank["go"] = _synth_chord([523.25, 659.25, 783.99, 1046.5], 0.34, 0.58)
 	_sfx_bank["game"] = _synth_chord([293.66, 440.0, 587.33, 880.0], 0.55, 0.65)
+	# AAA Deluxe Nintendo Item, Stage & Move SFX!
+	_sfx_bank["crate_break"] = _synth_crate_break()
+	_sfx_bank["bumper"] = _synth_boing(0.24, 210.0, 690.0)
+	_sfx_bank["spring"] = _synth_boing(0.28, 280.0, 920.0)
+	_sfx_bank["grow"] = _synth_arpeggio([330.0, 392.0, 523.25, 659.25, 783.99, 1046.5], 0.44, 0.55)
+	_sfx_bank["shrink"] = _synth_arpeggio([1046.5, 880.0, 698.46, 587.33, 440.0, 330.0], 0.40, 0.52)
+	_sfx_bank["coin"] = _synth_arpeggio([987.77, 1318.51], 0.19, 0.50)
+	_sfx_bank["warp_up"] = _synth_tone(0.46, 360.0, 1860.0, 0.56, "tri")
+	_sfx_bank["warp_boom"] = _synth_killspark()
+	_sfx_bank["fire_stream"] = _synth_fire_burst()
+	_sfx_bank["stage_shift"] = _synth_chord([220.0, 329.63, 440.0, 659.25], 0.48, 0.60)
+	_sfx_bank["final_cutin"] = _synth_final_cutin()
+	_sfx_bank["warp_pad"] = _synth_arpeggio([587.33, 880.0, 1174.66, 1760.0], 0.28, 0.52)
+	_sfx_bank["lightning"] = _synth_spike()
 
 
 static func _pack_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -354,6 +368,87 @@ static func _synth_chord(freqs: Array, dur: float, amp: float) -> AudioStreamWAV
 		for f in freqs:
 			acc += sin(t * TAU * float(f)) * 0.65 + sin(t * TAU * float(f) * 2.0) * 0.22
 		buf[i] = (acc / float(maxi(1, freqs.size()))) * env * amp
+	return _pack_wav(buf)
+
+
+static func _synth_arpeggio(freqs: Array, dur: float, amp: float) -> AudioStreamWAV:
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var cnt := maxi(1, freqs.size())
+	var seg := maxi(1, n / cnt)
+	for i in n:
+		var si := mini(cnt - 1, i / seg)
+		var loc := float(i - si * seg) / float(seg)
+		var f: float = float(freqs[si])
+		var t := float(i) / float(RATE)
+		var env := minf(1.0, loc * 18.0) * pow(1.0 - loc * 0.65, 1.2) * (1.0 - float(i) / float(n) * 0.25)
+		var sq := 1.0 if fmod(t * f, 1.0) < 0.35 else -1.0
+		buf[i] = (sin(t * TAU * f) * 0.65 + sq * 0.35) * env * amp
+	return _pack_wav(buf)
+
+
+static func _synth_boing(dur: float, f0: float, f1: float) -> AudioStreamWAV:
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		var env := minf(1.0, k * 22.0) * pow(1.0 - k, 1.35)
+		var wob := sin(k * TAU * 4.5) * (1.0 - k) * 95.0
+		var freq := lerpf(f0, f1, pow(k, 0.55)) + wob
+		ph += TAU * maxf(60.0, freq) / float(RATE)
+		buf[i] = (sin(ph) * 0.72 + sin(ph * 2.0) * 0.28) * env * 0.65
+	return _pack_wav(buf)
+
+
+static func _synth_crate_break() -> AudioStreamWAV:
+	var n := int(0.28 * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		var t := float(i) / float(RATE)
+		var env := pow(1.0 - k, 1.75)
+		var raw := rng.randf_range(-1.0, 1.0)
+		lp = lerpf(lp, raw, 0.32)
+		var crack := sin(t * TAU * lerpf(420.0, 110.0, k)) * 0.45 + sin(t * TAU * 780.0) * (1.0 - minf(1.0, k * 6.0)) * 0.35
+		buf[i] = clampf((raw * 0.55 + lp * 0.35 + crack) * env * 0.85, -1.0, 1.0)
+	return _pack_wav(buf)
+
+
+static func _synth_fire_burst() -> AudioStreamWAV:
+	var n := int(0.18 * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9191
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		var env := sin(k * PI) * 0.55
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.18)
+		buf[i] = clampf((lp * 1.4 + rng.randf_range(-0.35, 0.35)) * env, -1.0, 1.0)
+	return _pack_wav(buf)
+
+
+static func _synth_final_cutin() -> AudioStreamWAV:
+	var n := int(0.55 * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		var t := float(i) / float(RATE)
+		var env := minf(1.0, k * 32.0) * pow(1.0 - k, 1.15)
+		var sub_f := lerpf(150.0, 46.0, pow(k, 0.4))
+		ph += TAU * sub_f / float(RATE)
+		var shimmer := (sin(t * TAU * 880.0) + sin(t * TAU * 1318.5) + sin(t * TAU * 1760.0)) * 0.22
+		buf[i] = clampf((sin(ph) * 0.72 + shimmer) * env * 0.88, -1.0, 1.0)
 	return _pack_wav(buf)
 
 

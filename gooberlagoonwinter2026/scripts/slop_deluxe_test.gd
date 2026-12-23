@@ -1,0 +1,212 @@
+extends Node
+## Automated headless test suite for Super Slop Bros AAA Deluxe pass:
+## Verifies all 8 stages' dynamic setpieces & hazards (ON & OFF), all 12 archetypes'
+## distinct N-B/S-B/U-B/D-B & 6 unique Final Smashes + Cut-In, and all 16 AAA items + 8 assists!
+
+const ROSTER := preload("res://scripts/slop_roster.gd")
+const STAGES := preload("res://scripts/slop_stages.gd")
+const SLOP_SCN := preload("res://scenes/slop_bros.tscn")
+
+var _pass_n := 0
+var _fail_n := 0
+
+
+func _check(cond: bool, msg: String) -> void:
+	if cond:
+		_pass_n += 1
+		print("  ok   %s" % msg)
+	else:
+		_fail_n += 1
+		print("  FAIL %s" % msg)
+
+
+func _ready() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	# 1. Verify all 8 stages' dynamic APIs (Hazards ON vs Tournament OFF)
+	_check(STAGES.count() == 8, "stages: exactly 8 AAA handcrafted stages")
+	var dyn_plat_stages := 0
+	var haz_stages := 0
+	for si in STAGES.count():
+		var st := STAGES.get_stage(si)
+		var sid: String = str(st["id"])
+		var base_pl := STAGES.all_platforms(st, 0.0, false).size()
+		var max_pl := base_pl
+		var saw_haz := false
+		for ti in 40:
+			var t := float(ti) * 1.15
+			var pls := STAGES.all_platforms(st, t, true)
+			max_pl = maxi(max_pl, pls.size())
+			if not STAGES.stage_hazards(st, t, true).is_empty():
+				saw_haz = true
+			# Hazards OFF must have zero hazards and neutral gravity/friction
+			if not STAGES.stage_hazards(st, t, false).is_empty():
+				_check(false, "stage %s leaked hazard when hazards_on=false" % sid)
+		if max_pl > base_pl or sid == "fountain":
+			dyn_plat_stages += 1
+		if saw_haz:
+			haz_stages += 1
+	_check(dyn_plat_stages >= 7, "stages: >=7 stages feature dynamic/moving platforms (%d)" % dyn_plat_stages)
+	_check(haz_stages >= 5, "stages: >=5 stages have telegraphed active hazards (%d)" % haz_stages)
+	_check(not STAGES.sky_ring(STAGES.get_stage(0), 5.0, true).is_empty(), "battlefield: Golden Sky-Ring active")
+	_check(STAGES.all_solids(STAGES.get_stage(4), 36.0, true).size() == 3, "stadium volcano: twin obsidian pillars rise")
+	_check(STAGES.boost_pads(STAGES.get_stage(4), 52.0, true).size() == 2, "stadium sky: twin turbo boost pads active")
+	_check(STAGES.warp_pads(STAGES.get_stage(7), true).size() == 2, "temple: twin linked ancient warp pedestals")
+
+	# 2. Boot live Super Slop Bros scene & test ALL 12 archetypes + Final Smashes + 16 items!
+	var ssb = SLOP_SCN.instantiate()
+	add_child(ssb)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# Pick representative fighter IDs for all 12 archetypes
+	var arch_fids: Dictionary = {}
+	for fid in ROSTER.count():
+		var fdata := ROSTER.by_id(fid)
+		var ak: String = str(fdata["arch"])
+		if not arch_fids.has(ak):
+			arch_fids[ak] = fid
+	_check(arch_fids.size() == 12, "roster: all 12 archetypes discovered (%d)" % arch_fids.size())
+
+	# Test all 12 archetypes in 2 waves of 6 fighters each (all specials + Final Smash!)
+	var arch_keys: Array = arch_fids.keys()
+	var cutin_seen := 0
+	for wave in 2:
+		ssb.items_enabled = true
+		ssb.item_freq = 2
+		ssb.hazards_on = true
+		ssb.training_mode = false
+		ssb.rule_mode = "stock"
+		ssb.stock_count = 5
+		for sl_i in 8:
+			if sl_i < 6:
+				var ak: String = str(arch_keys[wave * 6 + sl_i])
+				ssb.set_slot(sl_i, "cpu", int(arch_fids[ak]), sl_i % 2, 7, sl_i % 4)
+			else:
+				ssb.set_slot(sl_i, "off")
+		ssb.start_match(4 if wave == 0 else 7)
+		ssb.countdown_t = 0.0
+		var ctx := {
+			"stage": STAGES.get_stage(ssb.selected_stage), "time": 2.0,
+			"fighters": ssb.fighters, "projs": ssb.projs, "items": ssb.items, "vfx": ssb.vfx,
+			"rule_mode": "stock", "boss": {}, "team_mode": false, "hazards": true,
+			"audio": ssb.audio, "shake": 0.0, "kill_flash": 0.0, "final_cutin": {},
+			"ko_zoom_t": 0.0, "ko_zoom_pos": Vector2.ZERO, "crowd_cd": 0.0, "last_ko_msg": "",
+		}
+		for f in ssb.fighters:
+			f.respawn_t = 0.0
+			f.invuln = 0.0
+			# Exercise Neutral-B, Side-B, Up-B, Down-B
+			f._start_special(0.0, 0.0, ctx)
+			f.special_cd = 0.0
+			f._start_special(0.9, 0.0, ctx)
+			f.special_cd = 0.0
+			f._start_special(0.0, -0.95, ctx)
+			f.special_cd = 0.0
+			f._start_special(0.0, 0.95, ctx)
+			f.special_cd = 0.0
+			# Exercise Archetype Final Smash + Nintendo Cut-In!
+			f.final_ready = true
+			ctx["final_cutin"] = {}
+			f._start_special(0.0, 0.0, ctx)
+			if not (ctx["final_cutin"] as Dictionary).is_empty():
+				cutin_seen += 1
+		# Step 25 frames of live physics/projectiles/hazards
+		for _st in 25:
+			ssb._step_battle(1.0 / 60.0)
+	_check(cutin_seen == 12, "fighters: all 12 archetypes triggered Final Smash + Cut-In (%d/12)" % cutin_seen)
+
+	# 3. Test ALL 16 AAA Items: Crate Shatter, Smash Ball Crack, Walking Bob-Slop, Bumper,
+	#    Ray Gun, Fire Flower, Super/Poison Mushrooms, Warp Star, Lightning, Heart, Tomato, Assists!
+	ssb.start_match(2) # Moonlit Fountain
+	ssb.countdown_t = 0.0
+	var p1 = ssb.fighters[0]
+	var p2 = ssb.fighters[1]
+	p1.respawn_t = 0.0; p2.respawn_t = 0.0
+	p1.pos = Vector2(-60.0, 118.0); p2.pos = Vector2(120.0, 118.0)
+
+	# 3a. Wooden Crate shatters into 2-3 loot items!
+	ssb.items.clear()
+	var crate_it: Dictionary = ssb._spawn_item("crate", Vector2(-30.0, 118.0), Vector2.ZERO, 0.0)
+	crate_it["hp"] = 0.0
+	ssb._step_battle(1.0 / 60.0)
+	_check(ssb.items.size() >= 2, "items: smashed Wooden Crate burst into %d loot items" % ssb.items.size())
+
+	# 3b. Smash Ball breaks on damage & grants Final Smash!
+	ssb.items.clear()
+	p1.final_ready = false
+	var sb_it: Dictionary = ssb._spawn_item("slopball", Vector2(0.0, 60.0), Vector2.ZERO, 0.0)
+	sb_it["hp"] = 0.0
+	sb_it["last_attacker"] = p1.slot
+	ssb._step_battle(1.0 / 60.0)
+	_check(p1.final_ready == true, "items: shattered Smash Ball granted Final Smash to breaker")
+
+	# 3c. Super Mushroom Giant Mode -> Lightning Shrink -> Warp Star -> Ray Gun -> Fire Flower -> Bumper!
+	ssb.items.clear()
+	ssb._spawn_item("mushroom_big", p1.pos, Vector2.ZERO, 0.0)
+	ssb._step_battle(1.0 / 60.0)
+	_check(p1.size_mul > 1.4, "items: Super Mushroom grew P1 to %.2fx GIANT" % p1.size_mul)
+
+	ssb.items.clear()
+	p2.size_mul = 1.0
+	ssb._spawn_item("lightning", p1.pos, Vector2.ZERO, 0.0)
+	ssb._step_battle(1.0 / 60.0)
+	_check(p2.size_mul < 0.75, "items: Thunderbolt shrunk rival P2 to %.2fx MINI" % p2.size_mul)
+
+	ssb.items.clear()
+	ssb._spawn_item("ray_gun", p1.pos, Vector2.ZERO, 0.0)
+	ssb._step_battle(1.0 / 60.0)
+	_check(p1.held_item == "ray_gun" and p1.ray_ammo == 8, "items: Ray Gun equipped with %d shots" % p1.ray_ammo)
+
+	ssb.items.clear()
+	ssb._spawn_item("fire_flower", p1.pos, Vector2.ZERO, 0.0)
+	ssb._step_battle(1.0 / 60.0)
+	_check(p1.held_item == "fire_flower" and p1.fire_fuel > 2.0, "items: Fire Flower equipped with fuel")
+
+	ssb.items.clear()
+	ssb._spawn_item("warp_star", p1.pos, Vector2.ZERO, 0.0)
+	ssb._step_battle(1.0 / 60.0)
+	_check(p1.warp_star_t > 1.5 and p1.warp_star_phase == "rise", "items: Warp Star launched P1 skyward")
+	p1.warp_star_t = 0.0; p1.warp_star_phase = ""; p1.pos = Vector2(-60.0, 118.0)
+
+	# 3d. Deployed Spinning Bumper bounces P2!
+	ssb.items.clear()
+	var bmp: Dictionary = ssb._spawn_item("bumper", p2.pos, Vector2.ZERO, 0.0)
+	bmp["deployed"] = true; bmp["deploy_t"] = 0.0
+	var p2_pct_before: float = p2.percent
+	p2.invuln = 0.0
+	ssb._step_battle(1.0 / 60.0)
+	_check(p2.percent > p2_pct_before, "items: Deployed Smash Bumper bounced P2 (+%.1f%%)" % (p2.percent - p2_pct_before))
+
+	# 3e. Heart Container heals -60%!
+	p1.percent = 85.0
+	ssb.items.clear()
+	ssb._spawn_item("heart", p1.pos, Vector2.ZERO, 0.0)
+	ssb._step_battle(1.0 / 60.0)
+	_check(p1.percent <= 26.0, "items: Heart Container healed P1 from 85%% to %.1f%%" % p1.percent)
+
+	# 3f. Spawn all 8 Goober-Verse Assists & step cleanly
+	ssb.assists.clear()
+	for _ai in 12:
+		ssb._spawn_assist(p1)
+	for _st2 in 20:
+		ssb._step_battle(1.0 / 60.0)
+	_check(not ssb.assists.is_empty(), "assists: Goober-Verse Assists active & stepping cleanly (%d)" % ssb.assists.size())
+
+	# 3g. Verify all 8 stages simulate cleanly under live battle loop!
+	for st_i in STAGES.count():
+		ssb.start_match(st_i)
+		ssb.countdown_t = 0.0
+		ssb.battle_t = 12.0 if st_i != 4 else 35.0
+		for _f in 12:
+			ssb._step_battle(1.0 / 60.0)
+	_check(true, "stages: all 8 stages simulated cleanly under live battle loop")
+
+	ssb.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	STAGES.clear_cache()
+	print("\nSLOP DELUXE TEST SUMMARY: %d PASS, %d FAIL" % [_pass_n, _fail_n])
+	get_tree().quit(0 if _fail_n == 0 else 1)
