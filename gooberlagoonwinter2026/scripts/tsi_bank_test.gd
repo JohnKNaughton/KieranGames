@@ -196,6 +196,20 @@ func _run() -> void:
 	if FileAccess.file_exists(snap_tmp):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(snap_tmp))
 
+	# Test Global Pre-Computed 3,010-Question 2D Unsupervised NLP Atlas!
+	var atlas: Dictionary = BANK.ul_atlas()
+	var atlas_nodes: Array = atlas.get("nodes", [])
+	var atlas_clusters: Array = atlas.get("clusters", [])
+	_check(atlas_nodes.size() == tot, "global UL atlas maps 100%% of loaded questions (%d / %d)" % [atlas_nodes.size(), tot])
+	_check(atlas_clusters.size() >= 12, "global UL atlas has >= 12 emergent NLP topic continents (%d)" % atlas_clusters.size())
+	var atlas_attached := 0
+	for q in all_q:
+		if str((q as Dictionary).get("cluster_id", "")) != "" and str((q as Dictionary).get("cluster_label", "")) != "":
+			atlas_attached += 1
+	_check(atlas_attached == tot, "every question carries its pre-computed emergent cluster_id & cluster_label (%d / %d)" % [atlas_attached, tot])
+	var one_cluster: Array = hbank2.draw(10, {"cluster_id": "ul_00", "mark_as_seen": false})
+	_check(one_cluster.size() == 10, "TsiQuestionBank.draw supports filtering by emergent UL cluster_id (%d)" % one_cluster.size())
+
 	# Test Deluxe 16-Character Cast (including Tusk-Tusk & Buddy!) + 11 Animation States
 	_check(CAST.count() == 16, "deluxe cast has exactly 16 characters (got %d)" % CAST.count())
 	_check(CAST.cast_name(8) == "Tusk-Tusk" and CAST.cast_name(9) == "Buddy", "winter cast includes Tusk-Tusk (#8) and Buddy (#9)")

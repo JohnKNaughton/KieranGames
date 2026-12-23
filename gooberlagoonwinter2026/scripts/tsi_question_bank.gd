@@ -7,11 +7,13 @@ extends RefCounted
 ## (day seen, times seen, recorded answer, correctness, answered date) in user://.
 
 const MANIFEST_PATH := "res://assets/trivia/manifest.json"
+const UL_ATLAS_PATH := "res://assets/trivia/ul_atlas.json"
 const TRIVIA_DIR := "res://assets/trivia/"
 const DEFAULT_HISTORY_PATH := "user://tsi_question_history.json"
 const LEGACY_SEEN_PATH := "user://tsi_seen_questions.json"
 
 static var _cached_manifest: Dictionary = {}
+static var _cached_atlas: Dictionary = {}
 static var _cached_questions: Array = []
 static var _loaded: bool = false
 
@@ -32,7 +34,21 @@ static func ensure_loaded(force_reload: bool = false) -> void:
 	if _loaded and not force_reload:
 		return
 	_cached_manifest = {}
+	_cached_atlas = {}
 	_cached_questions = []
+	# Load pre-computed global 2D unsupervised NLP atlas (3,010 questions -> emergent topic continents!)
+	var atlas_nodes_by_id: Dictionary = {}
+	var atlas_cluster_labels: Dictionary = {}
+	if FileAccess.file_exists(UL_ATLAS_PATH):
+		var parsed_a = JSON.parse_string(FileAccess.get_file_as_string(UL_ATLAS_PATH))
+		if parsed_a is Dictionary:
+			_cached_atlas = parsed_a as Dictionary
+			for cl_v in (_cached_atlas.get("clusters", []) as Array):
+				var cl: Dictionary = cl_v
+				atlas_cluster_labels[int(cl.get("id", 0))] = str(cl.get("label", ""))
+			for nd_v in (_cached_atlas.get("nodes", []) as Array):
+				var nd: Dictionary = nd_v
+				atlas_nodes_by_id[str(nd.get("id", ""))] = nd
 	if not FileAccess.file_exists(MANIFEST_PATH):
 		push_warning("TsiQuestionBank: missing manifest at " + MANIFEST_PATH)
 		_loaded = true
@@ -62,6 +78,14 @@ static func ensure_loaded(force_reload: bool = false) -> void:
 			if q is Dictionary:
 				var qd: Dictionary = (q as Dictionary).duplicate(true)
 				qd["pack_id"] = pack_id
+				var qid: String = str(qd.get("id", ""))
+				if atlas_nodes_by_id.has(qid):
+					var nd: Dictionary = atlas_nodes_by_id[qid]
+					var cid: int = int(nd.get("c", 0))
+					qd["cluster_id"] = "ul_%02d" % cid
+					qd["cluster_label"] = str(atlas_cluster_labels.get(cid, ""))
+					qd["atlas_x"] = float(nd.get("x", 0.5))
+					qd["atlas_y"] = float(nd.get("y", 0.5))
 				_cached_questions.append(qd)
 	_loaded = true
 
@@ -78,6 +102,11 @@ static func total_count() -> int:
 static func manifest() -> Dictionary:
 	ensure_loaded()
 	return _cached_manifest
+
+
+static func ul_atlas() -> Dictionary:
+	ensure_loaded()
+	return _cached_atlas
 
 
 static func all_questions() -> Array:
