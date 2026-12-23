@@ -2306,18 +2306,68 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 		var vel: Vector2 = p["vel"]
 		var owner_slot: int = int(p["owner"])
 		var p_team: int = int(p["team"])
-		if kind == "arc" or kind == "bomb" or kind == "fireball" or kind == "tjolt" or kind == "thrown_bomb" or kind == "thrown_crate" or kind in ["boulder", "snowball", "trebuchet", "beachball", "daruma", "cannonball", "detonator", "koi"]:
-			var g_proj := 980.0
-			if kind == "fireball":
-				g_proj = 860.0
-			elif kind == "beachball":
-				g_proj = 540.0
-			elif kind == "detonator":
-				g_proj = 520.0
-			elif kind == "koi":
-				g_proj = 920.0
-			vel.y += g_proj * dt
+		if kind == "arc" or kind == "bomb" or kind == "fireball" or kind == "tjolt" or kind == "thrown_bomb" or kind == "thrown_crate" or kind == "banana_trap" or kind in ["boulder", "snowball", "trebuchet", "beachball", "daruma", "cannonball", "detonator", "koi"]:
+			if kind == "banana_trap" and bool(p.get("armed", false)):
+				vel = Vector2.ZERO
+				p["vel"] = vel
+			else:
+				var g_proj := 980.0
+				if kind == "fireball":
+					g_proj = 860.0
+				elif kind == "beachball":
+					g_proj = 540.0
+				elif kind == "detonator":
+					g_proj = 520.0
+				elif kind == "koi":
+					g_proj = 920.0
+				vel.y += g_proj * dt
+				p["vel"] = vel
+		elif kind == "moon_drop":
+			# Colossal falling Moon/Piano/Anvil accelerates steadily straight down!
+			vel.y = minf(vel.y + 420.0 * dt, 780.0)
 			p["vel"] = vel
+		elif kind == "sonic_wave":
+			# Expanding 360° Sonic Honk ring reflects enemy projectiles inside its wave!
+			p["rad"] = float(p["rad"]) + 280.0 * dt
+			var sw_p: Vector2 = p["pos"]
+			var sw_r: float = float(p["rad"])
+			for other_p in projs:
+				if other_p == p or int(other_p.get("owner", -1)) == owner_slot:
+					continue
+				if str(other_p.get("kind", "")) in ["final_beam", "thunder", "black_hole", "mini_hole", "moon_drop", "sonic_wave", "tornado"]:
+					continue
+				if (other_p["pos"] as Vector2).distance_to(sw_p) <= sw_r + float(other_p.get("rad", 12.0)):
+					other_p["owner"] = owner_slot
+					other_p["team"] = p_team
+					other_p["vel"] = -(other_p["vel"] as Vector2) * 1.4
+		elif kind == "turret_drone":
+			# Orbiting/hovering autonomous Pulse Drone fires lasers at nearest rival!
+			vel.x *= pow(0.35, dt)
+			vel.y = sin(battle_t * 5.2 + float(owner_slot) * 1.7) * 48.0
+			p["vel"] = vel
+			var pcd: float = float(p.get("pulse_cd", 0.5)) - dt
+			if pcd <= 0.0:
+				pcd = 0.95
+				var dp_pos: Vector2 = p["pos"]
+				var aim_v := Vector2.ZERO
+				var best_td := 430.0
+				for cf_t in fighters:
+					if cf_t.slot == owner_slot or cf_t.state == "ko":
+						continue
+					if (rule_mode == "boss" and not training_mode and owner_slot >= 0) or (team_mode and cf_t.team == p_team and owner_slot >= 0):
+						continue
+					var td := dp_pos.distance_to(cf_t.pos)
+					if td < best_td:
+						best_td = td
+						aim_v = (cf_t.pos - dp_pos).normalized()
+				if aim_v != Vector2.ZERO:
+					keep.append({
+						"owner": owner_slot, "team": p_team, "kind": "laser",
+						"pos": dp_pos + aim_v * 18.0, "vel": aim_v * 680.0,
+						"dmg": 5.5, "bkb": 110.0, "kbg": 0.55, "ang": 46.0, "rad": 9.0, "life": 0.72, "col": p["col"],
+					})
+					audio.play_sfx("laser", -7.0, 1.48)
+			p["pulse_cd"] = pcd
 		elif kind == "wisp":
 			vel.y = sin(battle_t * 5.2 + float(p.get("rad", 20.0))) * 145.0
 			p["vel"] = vel
@@ -2336,14 +2386,17 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 		elif kind == "helix_wave":
 			vel.y = sin(float(p["life"]) * 12.0) * 320.0
 			p["vel"] = vel
-		elif kind == "black_hole":
-			# Astral Singularity pulls ALL rival fighters strongly inward, then detonates at end of life!
+		elif kind == "black_hole" or kind == "mini_hole":
+			# Astral Singularity / Mini Gravity Well pulls rival fighters inward, then pops!
+			var is_mini := (kind == "mini_hole")
 			var bh_p: Vector2 = p["pos"]
 			var owner_bh: RefCounted = null
 			for cand in fighters:
 				if cand.slot == owner_slot:
 					owner_bh = cand
 					break
+			var pull_r := 240.0 if is_mini else 440.0
+			var pull_f := 880.0 if is_mini else 1350.0
 			for f_bh in fighters:
 				if f_bh.slot == owner_slot or f_bh.state in ["ko", "dodge"] or f_bh.invuln > 0.0:
 					continue
@@ -2351,22 +2404,23 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 					continue
 				var pull_v: Vector2 = bh_p - f_bh.pos
 				var pd_bh := pull_v.length()
-				if pd_bh < 440.0 and pd_bh > 12.0:
-					f_bh.vel += pull_v.normalized() * (1350.0 * dt)
+				if pd_bh < pull_r and pd_bh > 12.0:
+					f_bh.vel += pull_v.normalized() * (pull_f * dt)
 			if float(p["life"]) <= 0.14 and not bool(p.get("detonated", false)):
 				p["detonated"] = true
-				audio.play_sfx("warp_boom", -1.0, 0.95)
-				shake_mag = maxf(shake_mag, 22.0)
-				vfx.append({"kind": "killspark", "pos": bh_p, "t": 0.0, "dur": 0.50, "col": Color("d482ff"), "rad": 135.0, "seed": randf() * TAU})
-				vfx.append({"kind": "ring", "pos": bh_p, "t": 0.0, "dur": 0.45, "col": Color("7ceeff"), "rad": 150.0})
+				audio.play_sfx("warp_boom", -3.0 if is_mini else -1.0, 1.25 if is_mini else 0.95)
+				shake_mag = maxf(shake_mag, 10.0 if is_mini else 22.0)
+				vfx.append({"kind": "killspark", "pos": bh_p, "t": 0.0, "dur": 0.36 if is_mini else 0.50, "col": Color("d482ff"), "rad": 78.0 if is_mini else 135.0, "seed": randf() * TAU})
+				vfx.append({"kind": "ring", "pos": bh_p, "t": 0.0, "dur": 0.34 if is_mini else 0.45, "col": Color("7ceeff"), "rad": 90.0 if is_mini else 150.0})
+				var pop_r := 130.0 if is_mini else 215.0
 				for f_bh2 in fighters:
 					if f_bh2.slot == owner_slot or f_bh2.state in ["ko", "dodge"] or f_bh2.invuln > 0.0:
 						continue
 					if (rule_mode == "boss" and not training_mode and owner_slot >= 0) or (team_mode and f_bh2.team == p_team and owner_slot >= 0):
 						continue
-					if f_bh2.pos.distance_to(bh_p) <= 215.0:
+					if f_bh2.pos.distance_to(bh_p) <= pop_r:
 						var dx_b := signf(f_bh2.pos.x - bh_p.x) if absf(f_bh2.pos.x - bh_p.x) > 4.0 else 1.0
-						f_bh2.apply_hit(owner_bh, float(p["dmg"]), float(p["bkb"]), float(p["kbg"]), 62.0, dx_b, false, true, ctx, true)
+						f_bh2.apply_hit(owner_bh, float(p["dmg"]), float(p["bkb"]), float(p["kbg"]), 76.0 if is_mini else 62.0, dx_b, false, true, ctx, not is_mini)
 			keep.append(p)
 			continue
 		elif kind == "missile":
@@ -2445,6 +2499,41 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 				hcds[hk] = float(hcds[hk]) - dt
 				if float(hcds[hk]) <= 0.0:
 					hcds.erase(hk)
+		# Banana Trap lands & arms on solid decks or soft platforms!
+		if kind == "banana_trap" and not bool(p.get("armed", false)) and vel.y > 0.0:
+			for sr_bt in STAGES.all_solids(stage, battle_t, hazards_on):
+				var srbt: Rect2 = sr_bt
+				if pos.x >= srbt.position.x and pos.x <= srbt.end.x and pos.y >= srbt.position.y - 12.0 and pos.y <= srbt.position.y + 24.0:
+					pos.y = srbt.position.y - 10.0
+					vel = Vector2.ZERO
+					p["pos"] = pos
+					p["vel"] = vel
+					p["armed"] = true
+					break
+		# Colossal Sky-Drop (Moon / Piano / Anvil Final Smash) detonates on impact with stage deck!
+		if kind == "moon_drop":
+			var main_r_md: Rect2 = stage["solids"][0]
+			if pos.y >= main_r_md.position.y - float(p["rad"]) * 0.65:
+				audio.play_sfx("warp_boom", 0.0, 0.72)
+				shake_mag = maxf(shake_mag, 28.0)
+				kill_flash = 0.25
+				vfx.append({"kind": "killspark", "pos": pos, "t": 0.0, "dur": 0.56, "col": Color("ffe855"), "rad": 175.0, "seed": randf() * TAU})
+				vfx.append({"kind": "ring", "pos": pos, "t": 0.0, "dur": 0.52, "col": Color("ff7a28"), "rad": 210.0})
+				vfx.append({"kind": "text", "pos": pos + Vector2(-95.0, -70.0), "t": 0.0, "dur": 1.1, "col": Color("ffe855"), "rad": 22.0, "txt": "COLOSSAL IMPACT!!"})
+				var owner_md: RefCounted = null
+				for cand in fighters:
+					if cand.slot == owner_slot:
+						owner_md = cand
+						break
+				for f_md in fighters:
+					if f_md.slot == owner_slot or f_md.state in ["ko", "dodge", "held"] or f_md.invuln > 0.0:
+						continue
+					if (rule_mode == "boss" and not training_mode and owner_slot >= 0) or (team_mode and f_md.team == p_team and owner_slot >= 0):
+						continue
+					if f_md.pos.distance_to(pos) <= 245.0:
+						var dx_md := signf(f_md.pos.x - pos.x) if absf(f_md.pos.x - pos.x) > 4.0 else 1.0
+						f_md.apply_hit(owner_md, float(p["dmg"]), float(p["bkb"]), float(p["kbg"]), 62.0, dx_md, false, true, ctx, true)
+				continue
 		# Bouncy Plumber Fireball & Ground-Crawling Thunder Jolt bounce/hug stage solids!
 		if kind == "fireball" or kind == "tjolt" or kind == "chaos_meteor":
 			var main_r_b: Rect2 = stage["solids"][0]
@@ -2630,7 +2719,14 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 					elif kind == "thrown_crate":
 						audio.play_sfx("crate_break", -1.5, 0.92)
 						vfx.append({"kind": "hit", "pos": pos, "t": 0.0, "dur": 0.34, "col": Color("d89a48"), "rad": 50.0, "seed": randf() * TAU})
-					f.apply_hit(owner_f, float(p["dmg"]), float(p["bkb"]), float(p["kbg"]), float(p["ang"]), dx, false, kind in ["thunder", "final_beam", "helix_wave", "chaos_meteor", "thrown_crate", "boulder", "racer", "trebuchet", "cannonball", "detonator"], ctx, kind in ["final_beam", "helix_wave"])
+					elif kind == "frost_beam":
+						f.freeze_t = maxf(f.freeze_t, 0.58)
+						vfx.append({"kind": "ring", "pos": f.pos, "t": 0.0, "dur": 0.30, "col": Color("7ceeff"), "rad": 38.0})
+						vfx.append({"kind": "text", "pos": f.pos + Vector2(-42.0, -34.0), "t": 0.0, "dur": 0.60, "col": Color("7ceeff"), "rad": 16.0, "txt": "CHILLED!"})
+					elif kind == "banana_trap":
+						audio.play_sfx("bumper", -3.0, 1.38)
+						vfx.append({"kind": "text", "pos": f.pos + Vector2(-46.0, -34.0), "t": 0.0, "dur": 0.65, "col": Color("ffe126"), "rad": 16.0, "txt": "SLIPPED!!"})
+					f.apply_hit(owner_f, float(p["dmg"]), float(p["bkb"]), float(p["kbg"]), float(p["ang"]), dx, false, kind in ["thunder", "final_beam", "helix_wave", "chaos_meteor", "thrown_crate", "boulder", "racer", "trebuchet", "cannonball", "detonator", "moon_drop"], ctx, kind in ["final_beam", "helix_wave", "moon_drop"])
 					if p.has("hit_cds"):
 						(p["hit_cds"] as Dictionary)[f.slot] = 0.55
 					if kind == "arc_fire":
@@ -2640,10 +2736,10 @@ func _step_projectiles(dt: float, ctx: Dictionary) -> void:
 						p["rad"] = 24.0
 						p["tick_cd"] = 0.14
 						break
-					if not (kind in ["final_beam", "helix_wave", "boomerang", "tornado", "racer", "boulder", "snowball", "beachball", "daruma", "koi"]):
+					if not (kind in ["final_beam", "helix_wave", "boomerang", "tornado", "racer", "boulder", "snowball", "beachball", "daruma", "koi", "sonic_wave", "turret_drone", "moon_drop"]):
 						hit_any = true
 						break
-		if not hit_any or kind in ["thunder", "final_beam", "helix_wave", "boomerang", "tornado", "racer", "boulder", "snowball", "beachball", "daruma", "koi"]:
+		if not hit_any or kind in ["thunder", "final_beam", "helix_wave", "boomerang", "tornado", "racer", "boulder", "snowball", "beachball", "daruma", "koi", "sonic_wave", "turret_drone", "moon_drop"]:
 			keep.append(p)
 	projs = keep
 
@@ -3225,91 +3321,97 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 	UI.draw_text(c, f_title, Vector2(sp_r.position.x + 10.0, sp_r.position.y + 21.0), "P%d SHOWCASE  •  #%03d  •  ALT %d" % [active_edit_slot + 1, preview_fid + 1, preview_alt + 1], 13, Color("101320"), 0, HORIZONTAL_ALIGNMENT_LEFT, sp_r.size.x - 20.0)
 
 	# Animated Large Fighter Studio Stage (scales gracefully from 900p to 1200p!)
-	var studio_h := clampf(sp_r.size.y * 0.34, 142.0, 255.0)
-	var studio_r := Rect2(sp_r.position.x + 10.0, sp_r.position.y + 38.0, sp_r.size.x - 20.0, studio_h)
+	var studio_h := clampf(sp_r.size.y * 0.285, 134.0, 238.0)
+	var studio_r := Rect2(sp_r.position.x + 10.0, sp_r.position.y + 36.0, sp_r.size.x - 20.0, studio_h)
 	UI.draw_rr(c, studio_r, Color("080c1a"), 10.0)
-	var ped_c := Vector2(studio_r.get_center().x, studio_r.end.y - 26.0)
+	var ped_c := Vector2(studio_r.get_center().x, studio_r.end.y - 24.0)
 	c.draw_circle(ped_c + Vector2(0.0, -studio_h * 0.32), studio_h * 0.42, Color(fc1.r, fc1.g, fc1.b, 0.16))
 	c.draw_circle(ped_c + Vector2(0.0, -studio_h * 0.32), studio_h * 0.26, Color(fc1.r, fc1.g, fc1.b, 0.24))
 	# Glowing spinning pedestal ring under fighter's feet!
-	c.draw_colored_polygon(ART._ellipse_pts(ped_c, 74.0, 17.0, 20), Color("1a2444"))
-	c.draw_polyline(ART._ellipse_pts(ped_c, 74.0, 17.0, 20, true), pcol, 2.8)
-	c.draw_polyline(ART._ellipse_pts(ped_c, 52.0, 11.5, 18, true), Color("ffd43b", 0.72), 1.8)
+	c.draw_colored_polygon(ART._ellipse_pts(ped_c, 70.0, 15.0, 20), Color("1a2444"))
+	c.draw_polyline(ART._ellipse_pts(ped_c, 70.0, 15.0, 20, true), pcol, 2.8)
+	c.draw_polyline(ART._ellipse_pts(ped_c, 50.0, 10.5, 18, true), Color("ffd43b", 0.72), 1.8)
 	# LARGE LIVE ANIMATED FIGHTER!!
-	var show_s: float = clampf(studio_h / 76.0, 1.80, 2.75)
+	var show_s: float = clampf(studio_h / 76.0, 1.72, 2.65)
 	ART.draw_showcase_fighter(c, pf, ped_c, show_s, css_t, preview_alt, "cheer" if css_hover_fid >= 0 else "idle")
 
-	# Fighter Name, Archetype Pill & Tagline
-	var info_y := studio_r.end.y + 26.0
-	UI.draw_text(c, f_title, Vector2(sp_r.position.x + 10.0, info_y), str(pf["name"]).to_upper(), 22, Color("ffe24a"), 6, HORIZONTAL_ALIGNMENT_CENTER, sp_r.size.x - 20.0)
-	var arch_r := Rect2(sp_r.position.x + 36.0, info_y + 9.0, sp_r.size.x - 72.0, 22.0)
-	UI.draw_rr(c, arch_r, Color("1d2b52"), 11.0)
-	UI.draw_text(c, f_title, Vector2(arch_r.position.x, arch_r.position.y + 15.0), str(pf["arch_label"]).to_upper(), 11, Color("7ceeff"), 3, HORIZONTAL_ALIGNMENT_CENTER, arch_r.size.x)
-	UI.draw_text(c, f_ui, Vector2(sp_r.position.x + 12.0, arch_r.end.y + 20.0), "\"%s\"" % str(pf["tagline"]), 12, Color("dce6ff"), 3, HORIZONTAL_ALIGNMENT_CENTER, sp_r.size.x - 24.0)
+	# Fighter Name, Archetype Pill, Unique Passive Quirk Badge & Tagline!
+	var info_y := studio_r.end.y + 23.0
+	UI.draw_text(c, f_title, Vector2(sp_r.position.x + 10.0, info_y), str(pf["name"]).to_upper(), 21, Color("ffe24a"), 6, HORIZONTAL_ALIGNMENT_CENTER, sp_r.size.x - 20.0)
+	var arch_r := Rect2(sp_r.position.x + 36.0, info_y + 7.0, sp_r.size.x - 72.0, 20.0)
+	UI.draw_rr(c, arch_r, Color("1d2b52"), 10.0)
+	UI.draw_text(c, f_title, Vector2(arch_r.position.x, arch_r.position.y + 14.0), str(pf["arch_label"]).to_upper(), 10, Color("7ceeff"), 3, HORIZONTAL_ALIGNMENT_CENTER, arch_r.size.x)
+	var qk_r := Rect2(sp_r.position.x + 12.0, arch_r.end.y + 5.0, sp_r.size.x - 24.0, 24.0)
+	_draw_card_box(c, qk_r, Color("26183c"), Color("d482ff"), 7.0, 1.5)
+	var qk_txt := "⚡ %s — %s" % [str(pf.get("quirk_label", "PASSIVE")), str(pf.get("quirk_desc", ""))]
+	UI.draw_text(c, f_ui, Vector2(qk_r.position.x + 6.0, qk_r.position.y + 16.0), qk_txt, 10, Color("ffe87a"), 2, HORIZONTAL_ALIGNMENT_CENTER, qk_r.size.x - 12.0)
+	UI.draw_text(c, f_ui, Vector2(sp_r.position.x + 12.0, qk_r.end.y + 16.0), "\"%s\"" % str(pf["tagline"]), 11, Color("dce6ff"), 3, HORIZONTAL_ALIGNMENT_CENTER, sp_r.size.x - 24.0)
 
 	# Slanted Glossy Stat Bars
-	var stat_y := arch_r.end.y + 34.0
+	var stat_y := qk_r.end.y + 25.0
 	var stats := [
-		["WEIGHT", clampf((float(pf["weight"]) - 60.0) / 85.0, 0.12, 1.0), Color("ff923c")],
-		["SPEED", clampf((float(pf["run"]) - 280.0) / 290.0, 0.12, 1.0), Color("4ce8ff")],
-		["AIR", clampf((float(pf["air"]) - 210.0) / 195.0 + float(int(pf["jumps"]) - 2) * 0.15, 0.12, 1.0), Color("6eff72")],
-		["POWER", clampf((float(pf["dmg"]) * float(pf["kb"]) - 0.82) / 0.65, 0.12, 1.0), Color("ff4c6a")],
+		["WEIGHT", clampf((float(pf["weight"]) - 58.0) / 100.0, 0.12, 1.0), Color("ff923c")],
+		["SPEED", clampf((float(pf["run"]) - 270.0) / 335.0, 0.12, 1.0), Color("4ce8ff")],
+		["AIR", clampf((float(pf["air"]) - 200.0) / 225.0 + float(int(pf["jumps"]) - 2) * 0.12, 0.12, 1.0), Color("6eff72")],
+		["POWER", clampf((float(pf["dmg"]) * float(pf["kb"]) - 0.78) / 1.15, 0.12, 1.0), Color("ff4c6a")],
 	]
 	for st in stats:
-		UI.draw_text(c, f_title, Vector2(sp_r.position.x + 14.0, stat_y + 12.0), str(st[0]), 11, Color("b4c6e8"), 3, HORIZONTAL_ALIGNMENT_LEFT, 66.0)
-		var bar_r := Rect2(sp_r.position.x + 82.0, stat_y + 1.0, sp_r.size.x - 98.0, 14.0)
+		UI.draw_text(c, f_title, Vector2(sp_r.position.x + 14.0, stat_y + 11.0), str(st[0]), 10, Color("b4c6e8"), 3, HORIZONTAL_ALIGNMENT_LEFT, 64.0)
+		var bar_r := Rect2(sp_r.position.x + 80.0, stat_y + 1.0, sp_r.size.x - 96.0, 12.5)
 		_draw_skew_box(c, bar_r, Color("090d1c"), Color("2c3c64"), 4.0, 1.4, false)
 		var fill_w := maxf(8.0, bar_r.size.x * float(st[1]))
 		c.draw_colored_polygon(_skew_poly(Rect2(bar_r.position, Vector2(fill_w, bar_r.size.y)), 4.0), st[2])
-		stat_y += 22.0
+		stat_y += 18.5
 
 	# 2x2 Special Moveset Badges
-	var mv_y := stat_y + 14.0
-	UI.draw_text(c, f_title, Vector2(sp_r.position.x + 14.0, mv_y), "SPECIAL MOVES", 12, Color("ffd43b"), 4, HORIZONTAL_ALIGNMENT_LEFT, 200.0)
-	mv_y += 9.0
+	var mv_y := stat_y + 11.0
+	UI.draw_text(c, f_title, Vector2(sp_r.position.x + 14.0, mv_y), "UNIQUE SPECIAL MOVESET", 11, Color("ffd43b"), 4, HORIZONTAL_ALIGNMENT_LEFT, 240.0)
+	mv_y += 7.0
 	var mvs: Array = pf["moves"]
 	var m_tags := [["N-B", Color("5098ff")], ["S-B", Color("ff6b4a")], ["U-B", Color("48d878")], ["D-B", Color("c868ff")]]
 	var mw := (sp_r.size.x - 30.0) * 0.5
 	for mi in mini(4, mvs.size()):
 		var mc := mi % 2
 		var mr := mi / 2
-		var box := Rect2(sp_r.position.x + 12.0 + float(mc) * (mw + 6.0), mv_y + float(mr) * 38.0, mw, 32.0)
+		var box := Rect2(sp_r.position.x + 12.0 + float(mc) * (mw + 6.0), mv_y + float(mr) * 34.0, mw, 29.0)
 		UI.draw_rr(c, box, Color("172240"), 7.0)
-		var tag_w := 32.0
-		UI.draw_rr(c, Rect2(box.position.x + 3.0, box.position.y + 5.0, tag_w, 22.0), m_tags[mi][1], 5.0)
-		UI.draw_text(c, f_title, Vector2(box.position.x + 3.0, box.position.y + 20.0), str(m_tags[mi][0]), 10, Color("101320"), 0, HORIZONTAL_ALIGNMENT_CENTER, tag_w)
-		UI.draw_text(c, f_ui, Vector2(box.position.x + tag_w + 7.0, box.position.y + 20.0), str(mvs[mi]), 10, Color.WHITE, 2, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - tag_w - 10.0)
+		var tag_w := 27.0
+		UI.draw_rr(c, Rect2(box.position.x + 3.0, box.position.y + 4.0, tag_w, 21.0), m_tags[mi][1], 5.0)
+		UI.draw_text(c, f_title, Vector2(box.position.x + 3.0, box.position.y + 18.5), str(m_tags[mi][0]), 9, Color("101320"), 0, HORIZONTAL_ALIGNMENT_CENTER, tag_w)
+		var mv_str: String = str(mvs[mi])
+		var mv_fs: int = 9 if mv_str.length() > 13 else 10
+		UI.draw_text(c, f_ui, Vector2(box.position.x + tag_w + 5.0, box.position.y + 18.5), mv_str, mv_fs, Color.WHITE, 2, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - tag_w - 7.0)
 
 	# Gleaming ★ FINAL SMASH Banner right below the 2x2 Special Moves!
-	var fs_y := mv_y + 78.0
-	var ctl_h := 72.0
-	var ctl_r := Rect2(sp_r.position.x + 10.0, sp_r.end.y - ctl_h - 10.0, sp_r.size.x - 20.0, ctl_h)
-	if fs_y + 28.0 < ctl_r.position.y:
-		var fs_r := Rect2(sp_r.position.x + 12.0, fs_y, sp_r.size.x - 24.0, 26.0)
+	var fs_y := mv_y + 70.0
+	var ctl_h := 66.0
+	var ctl_r := Rect2(sp_r.position.x + 10.0, sp_r.end.y - ctl_h - 8.0, sp_r.size.x - 20.0, ctl_h)
+	if fs_y + 26.0 < ctl_r.position.y:
+		var fs_r := Rect2(sp_r.position.x + 12.0, fs_y, sp_r.size.x - 24.0, 24.0)
 		_draw_skew_box(c, fs_r, Color("2e1d08"), Color("ffd43b"), 5.0, 1.8, false)
 		var fn_str: String = str(pf.get("final_name", "SUPER SLOP SMASH!"))
-		UI.draw_text(c, f_title, Vector2(fs_r.position.x + 6.0, fs_r.position.y + 17.5), "★ FINAL: " + fn_str, 11, Color("ffe866"), 4, HORIZONTAL_ALIGNMENT_CENTER, fs_r.size.x - 12.0)
+		UI.draw_text(c, f_title, Vector2(fs_r.position.x + 6.0, fs_r.position.y + 16.5), "★ FINAL: " + fn_str, 11, Color("ffe866"), 4, HORIZONTAL_ALIGNMENT_CENTER, fs_r.size.x - 12.0)
 
 	# Costume Palette Swatch Strip (if extra vertical room!)
-	var sw_y := fs_y + 34.0
-	if sw_y + 42.0 < ctl_r.position.y:
-		UI.draw_text(c, f_title, Vector2(sp_r.position.x + 14.0, sw_y + 4.0), "COSTUME PALETTES (CLICK TO CYCLE)", 11, Color("b4c6e8"), 3, HORIZONTAL_ALIGNMENT_LEFT, sp_r.size.x - 28.0)
+	var sw_y := fs_y + 30.0
+	if sw_y + 38.0 < ctl_r.position.y:
+		UI.draw_text(c, f_title, Vector2(sp_r.position.x + 14.0, sw_y + 5.0), "COSTUME PALETTES (CLICK TO CYCLE)", 10, Color("b4c6e8"), 3, HORIZONTAL_ALIGNMENT_LEFT, sp_r.size.x - 28.0)
 		var sw_w := (sp_r.size.x - 42.0) * 0.25
 		for ai_p in 4:
 			var ap := ART.alt_palette(pf["col1"], pf["col2"], ai_p)
-			var sr_p := Rect2(sp_r.position.x + 12.0 + float(ai_p) * (sw_w + 6.0), sw_y + 12.0, sw_w, 24.0)
+			var sr_p := Rect2(sp_r.position.x + 12.0 + float(ai_p) * (sw_w + 6.0), sw_y + 11.0, sw_w, 23.0)
 			var is_cur_alt := (ai_p == preview_alt)
 			_draw_card_box(c, sr_p, ap[0], Color("ffe45c") if is_cur_alt else Color("3a4d7c"), 6.0, 2.4 if is_cur_alt else 1.4)
 			UI.draw_rr(c, Rect2(sr_p.end.x - 16.0, sr_p.position.y + 3.0, 13.0, sr_p.size.y - 6.0), ap[1], 4.0)
-			UI.draw_text(c, f_title, Vector2(sr_p.position.x + 6.0, sr_p.position.y + 16.5), "C%d" % (ai_p + 1), 11, Color.WHITE, 4, HORIZONTAL_ALIGNMENT_LEFT, 28.0)
+			UI.draw_text(c, f_title, Vector2(sr_p.position.x + 6.0, sr_p.position.y + 16.0), "C%d" % (ai_p + 1), 11, Color.WHITE, 4, HORIZONTAL_ALIGNMENT_LEFT, 28.0)
 			_hit_rects.append({"rect": sr_p, "act": "slot_alt_set", "val": ai_p})
 
 	# Styled Controls Box pinned neatly to the bottom of the right card!
-	if ctl_r.position.y > mv_y + 76.0:
+	if ctl_r.position.y > mv_y + 68.0:
 		UI.draw_rr(c, ctl_r, Color("0b1022"), 9.0)
-		UI.draw_text(c, f_title, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 18.0), "PAD (8P): X Jump • □ Atk • ○ Spc • △ Grab", 10, Color("7ceeff"), 3, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
-		UI.draw_text(c, f_ui, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 37.0), "L/R: Shield/Parry/Wavedash • Shift+?RND: All", 10, Color("c8d8f8"), 2, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
-		UI.draw_text(c, f_ui, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 56.0), "KB: WASD • Space • F Atk • G Spc • H Grab • Shift", 10, Color("ffe28a"), 2, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
+		UI.draw_text(c, f_title, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 17.0), "PAD (8P): X Jump • □ Atk • ○ Spc • △ Grab", 10, Color("7ceeff"), 3, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
+		UI.draw_text(c, f_ui, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 35.0), "L/R: Shield/Parry/Wavedash • Shift+?RND: All", 10, Color("c8d8f8"), 2, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
+		UI.draw_text(c, f_ui, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 53.0), "KB: WASD • Space • F Atk • G Spc • H Grab • Shift", 10, Color("ffe28a"), 2, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
 
 	# ---- 5. BOTTOM 8-PLAYER SMASH ROSTER STRIP ----
 	_ensure_portraits_baked(false)

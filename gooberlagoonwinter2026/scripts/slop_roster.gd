@@ -1,7 +1,10 @@
 extends RefCounted
-## SUPER SLOP BROS — Complete 216-Fighter Crossover Knockoff Roster & 12 Competitive Archetypes!
+## SUPER SLOP BROS — Complete 240-Fighter Crossover Knockoff Roster, 12 Competitive Archetypes,
+## & 240 100%-Unique Signature Moveset Kits + Passive Quirks!
 ## Every fighter is a distinct, charming parody spanning classic & modern gaming, cartoons,
 ## anime, sci-fi, Goober Lagoon / Bioslop / Shard of Eternity, history, food, and pure absurdity.
+
+const KITS := preload("res://scripts/slop_kits.gd")
 
 const CATEGORIES := [
 	"ALL",
@@ -376,14 +379,26 @@ static var _built: Array = []
 static func all() -> Array:
 	if not _built.is_empty():
 		return _built
+	KITS.reset_unique_tracker()
 	for i in RAW_FIGHTERS.size():
 		var r: Array = RAW_FIGHTERS[i]
 		var arch_key: String = str(r[2])
 		var arch: Dictionary = ARCHETYPES[arch_key]
-		# Deterministic subtle per-fighter micro-tuning so even same-archetype fighters feel subtly unique!
+		var kit: Dictionary = KITS.build_kit(r, arch)
+		var ov: Dictionary = kit["stats"]
+		# Deterministic subtle per-fighter micro-tuning + quirk physics + signature overrides!
 		var h: int = hash(str(r[0]))
 		var w_var: float = float((h & 15) - 7) * 0.9
 		var s_var: float = float(((h >> 4) & 15) - 7) * 2.2
+		var f_weight: float = float(ov.get("weight", (float(arch["weight"]) + w_var) * float(kit["w_mul"])))
+		var f_run: float = float(ov.get("run", (float(arch["run"]) + s_var) * float(kit["r_mul"])))
+		var f_air: float = float(ov.get("air", (float(arch["air"]) + s_var * 0.6) * float(kit["a_mul"])))
+		var f_jump: float = float(ov.get("jump", float(arch["jump"]) * float(kit["j_mul"])))
+		var f_jumps: int = int(ov.get("jumps", int(arch["jumps"]) + int(kit["extra_j"])))
+		var f_grav: float = float(ov.get("grav", float(arch["grav"]) * float(kit["g_mul"])))
+		var f_fall: float = float(ov.get("fall", float(arch["fall"]) * lerpf(1.0, float(kit["g_mul"]), 0.6)))
+		var f_dmg: float = float(ov.get("dmg", float(arch["dmg"]) * float(kit["d_mul"])))
+		var f_kb: float = float(ov.get("kb", float(arch["kb"]) * float(kit["k_mul"])))
 		_built.append({
 			"id": i,
 			"name": str(r[0]),
@@ -396,17 +411,26 @@ static func all() -> Array:
 			"hat": str(r[6]),
 			"weapon": str(r[7]),
 			"tagline": str(r[8]),
-			"weight": clampf(float(arch["weight"]) + w_var, 65.0, 145.0),
-			"run": clampf(float(arch["run"]) + s_var, 290.0, 565.0),
-			"air": clampf(float(arch["air"]) + s_var * 0.6, 225.0, 395.0),
-			"jump": float(arch["jump"]),
-			"jumps": int(arch["jumps"]),
-			"grav": float(arch["grav"]),
-			"fall": float(arch["fall"]),
-			"dmg": float(arch["dmg"]),
-			"kb": float(arch["kb"]),
-			"moves": arch["moves"],
-			"final_name": str(arch.get("final_name", "SUPER SLOP SMASH!")),
+			"weight": clampf(f_weight, 58.0, 160.0),
+			"run": clampf(f_run, 275.0, 610.0),
+			"air": clampf(f_air, 205.0, 430.0),
+			"jump": clampf(f_jump, 470.0, 690.0),
+			"jumps": clampi(f_jumps, 2, 6),
+			"grav": clampf(f_grav, 920.0, 1950.0),
+			"fall": clampf(f_fall, 390.0, 740.0),
+			"dmg": clampf(f_dmg, 0.80, 1.55),
+			"kb": clampf(f_kb, 0.85, 1.50),
+			"moves": kit["labels"],
+			"final_name": str(kit["fname"]),
+			"kit_n": str(kit["n"]),
+			"kit_s": str(kit["s"]),
+			"kit_u": str(kit["u"]),
+			"kit_d": str(kit["d"]),
+			"kit_f": str(kit["f"]),
+			"quirk": str(kit["q"]),
+			"quirk_label": str(kit["q_label"]),
+			"quirk_desc": str(kit["q_desc"]),
+			"kit_sig": str(kit["sig"]),
 		})
 	return _built
 

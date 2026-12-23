@@ -509,6 +509,20 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 	if float(f.sky_blessing_t) > 0.0:
 		c.draw_arc(pos, 32.0 * s + sin(anim_t * 10.0) * 2.5, 0.0, TAU, 18, Color(1.0, 0.88, 0.36, 0.65), 2.8)
 
+	# Overdrive / Super-Slop Turbo Aura!
+	if float(f.turbo_aura_t) > 0.0:
+		var ta_p := 34.0 * s + sin(anim_t * 22.0) * 3.5
+		c.draw_circle(pos, ta_p, Color(1.0, 0.86, 0.22, 0.22))
+		c.draw_arc(pos, ta_p, 0.0, TAU, 20, Color("ffe855"), 3.6)
+		c.draw_arc(pos, ta_p * 0.78, anim_t * 8.0, anim_t * 8.0 + PI * 1.3, 14, Color("7ceeff"), 2.4)
+
+	# Chrono Time-Freeze / Cryo Chill Frost Aura!
+	if float(f.freeze_t) > 0.0:
+		c.draw_circle(pos, 32.0 * s, Color(0.45, 0.92, 1.0, 0.32))
+		c.draw_arc(pos, 31.0 * s, 0.0, TAU, 18, Color("98f6ff"), 3.2)
+		c1 = c1.lerp(Color("7ceeff"), 0.55)
+		c2 = c2.lerp(Color("d8fbff"), 0.55)
+
 	# Giga-Slop Final Smash Colossal Blazing Aura!
 	if float(f.giga_t) > 0.0:
 		c.draw_circle(pos, 42.0 * s, Color(1.0, 0.42, 0.12, 0.24))
@@ -3012,13 +3026,61 @@ static func draw_projectile(c: CanvasItem, p: Dictionary) -> void:
 			c.draw_line(pos - rdir * 28.0, pos + rdir * 12.0, Color(0.32, 1.0, 0.48, 0.48), 10.0)
 			c.draw_line(pos - rdir * 24.0, pos + rdir * 10.0, Color("64ff88"), 4.8)
 			c.draw_line(pos - rdir * 16.0, pos + rdir * 8.0, Color.WHITE, 2.2)
-		"black_hole":
+		"black_hole", "mini_hole":
 			var t_bh := float(p.get("life", 1.0))
 			c.draw_circle(pos, r * 1.45, Color(0.52, 0.16, 0.95, 0.22))
 			c.draw_arc(pos, r * 1.2, t_bh * 8.0, t_bh * 8.0 + PI * 1.4, 22, Color("d482ff"), 5.0)
 			c.draw_arc(pos, r * 0.85, -t_bh * 11.0, -t_bh * 11.0 + PI * 1.3, 18, Color("7ceeff"), 4.0)
 			c.draw_circle(pos, r * 0.55, Color("090612"))
 			c.draw_arc(pos, r * 0.55, 0.0, TAU, 18, Color.WHITE, 2.6)
+		"frost_beam":
+			var fv: Vector2 = p["vel"]
+			var fdir := fv.normalized() if fv.length() > 1.0 else Vector2.RIGHT
+			c.draw_line(pos - fdir * 32.0, pos + fdir * 14.0, Color(0.45, 0.94, 1.0, 0.52), 14.0)
+			c.draw_line(pos - fdir * 26.0, pos + fdir * 12.0, Color("7ceeff"), 6.5)
+			c.draw_line(pos - fdir * 18.0, pos + fdir * 10.0, Color.WHITE, 2.8)
+		"sonic_wave":
+			c.draw_circle(pos, r, Color(0.45, 0.95, 1.0, 0.16))
+			c.draw_arc(pos, r, 0.0, TAU, 24, Color("ffe866"), 5.2)
+			c.draw_arc(pos, r * 0.72, 0.0, TAU, 20, Color("72f2ff"), 3.0)
+		"turret_drone":
+			var td_a := float(p.get("life", 0.0)) * 9.0
+			c.draw_circle(pos, r + 4.0, Color(col.r, col.g, col.b, 0.30))
+			c.draw_circle(pos, r + 2.0, Color("121520"))
+			c.draw_circle(pos, r, col)
+			c.draw_circle(pos, r * 0.45, Color.WHITE)
+			for di_t in 3:
+				var da_t := td_a + float(di_t) * TAU / 3.0
+				c.draw_circle(pos + Vector2(cos(da_t), sin(da_t)) * (r + 7.0), 4.0, Color("ffe866"))
+		"banana_trap":
+			var arm: bool = bool(p.get("armed", false))
+			c.draw_arc(pos + Vector2(0.0, 2.0), r * 0.82, 0.15, PI - 0.15, 12, Color("121520"), 8.5)
+			c.draw_arc(pos + Vector2(0.0, 2.0), r * 0.82, 0.15, PI - 0.15, 12, Color("ffe126"), 5.2)
+			if arm:
+				c.draw_arc(pos, r * 1.15, 0.0, TAU, 14, Color(1.0, 0.92, 0.28, 0.42), 2.0)
+		"knife_fan":
+			var kv_f: Vector2 = p["vel"]
+			var kd_f := kv_f.normalized() if kv_f.length() > 1.0 else Vector2.RIGHT
+			var kp_f := Vector2(-kd_f.y, kd_f.x)
+			c.draw_colored_polygon(PackedVector2Array([
+				pos + kd_f * 16.0, pos - kd_f * 12.0 + kp_f * 6.0, pos - kd_f * 8.0, pos - kd_f * 12.0 - kp_f * 6.0,
+			]), Color("121520"))
+			c.draw_colored_polygon(PackedVector2Array([
+				pos + kd_f * 14.0, pos - kd_f * 10.0 + kp_f * 4.2, pos - kd_f * 6.0, pos - kd_f * 10.0 - kp_f * 4.2,
+			]), col)
+			c.draw_line(pos - kd_f * 6.0, pos + kd_f * 11.0, Color.WHITE, 2.0)
+		"moon_drop":
+			# Menacing Colossal Descending Moon / Sky-Drop!
+			c.draw_circle(pos, r * 1.28, Color(1.0, 0.42, 0.18, 0.28))
+			c.draw_circle(pos, r + 4.5, Color("121520"))
+			c.draw_circle(pos, r, col)
+			c.draw_circle(pos + Vector2(-r * 0.25, -r * 0.25), r * 0.45, col.lightened(0.24))
+			# Iconic grumpy Moon face craters & glowing eyes!
+			c.draw_circle(pos + Vector2(-r * 0.26, -r * 0.06), r * 0.14, Color("141828"))
+			c.draw_circle(pos + Vector2(r * 0.26, -r * 0.06), r * 0.14, Color("141828"))
+			c.draw_circle(pos + Vector2(-r * 0.26, -r * 0.06), r * 0.07, Color("ff4428"))
+			c.draw_circle(pos + Vector2(r * 0.26, -r * 0.06), r * 0.07, Color("ff4428"))
+			c.draw_line(pos + Vector2(-r * 0.34, r * 0.28), pos + Vector2(r * 0.34, r * 0.28), Color("141828"), 5.5)
 		"helix_wave":
 			c.draw_circle(pos, r * 1.38, Color(col.r, col.g, col.b, 0.36))
 			c.draw_circle(pos, r, col)
