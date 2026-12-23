@@ -105,7 +105,7 @@ const STAGES := [
 	{
 		"id": "stadium",
 		"name": "Grand Prix Colosseum",
-		"subtitle": "4-Arena Transforming Bowl  •  Ice, Volcano Pillars & Sky Boosts",
+		"subtitle": "4-Biome Arena  •  Ice, Volcano & Sky Boosts",
 		"tag": "COUNTERPICK",
 		"music": "battle",
 		"sky_top": Color("0b152a"),
@@ -128,7 +128,7 @@ const STAGES := [
 	{
 		"id": "shard_spire",
 		"name": "Shattered Mask Citadel",
-		"subtitle": "Gothic Rose-Window Spires  •  Beacon Flares & Lightning Spire",
+		"subtitle": "Gothic Spires  •  Beacon Flares & Lightning",
 		"tag": "GRIMDARK",
 		"music": "epic",
 		"sky_top": Color("0a0716"),

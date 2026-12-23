@@ -97,6 +97,8 @@ var _cached_cut_k: int = -1
 var _ul_hover_id: String = ""         # hovered qid on Global Atlas
 var _ul_pinned_id: String = ""        # pinned qid on Global Atlas
 var _ul_hover_cluster: int = -1       # hovered continent label pill
+var _ul_focus_cluster: int = -1       # spotlighted/focused cluster ID (-1 = all clusters full brightness)
+var _ul_focus_badge_rect: Rect2 = Rect2()
 var _ul_hover_node: int = -1          # hovered index in session-only mode
 var _ul_pinned_node: int = -1
 var _ul_run_count: int = 1
@@ -106,6 +108,11 @@ var _ul_pan: Vector2 = Vector2.ZERO   # pan offset in design-space pixels around
 # 3D turntable camera state
 var _ul_yaw: float = 0.62
 var _ul_pitch: float = 0.28
+var _ul_yaw_vel: float = 0.0
+var _ul_pitch_vel: float = 0.0
+var _ul_yaw_target: float = -999.0
+var _ul_pitch_target: float = -999.0
+var _ul_3d_preset: int = 0
 var _ul_3d_zoom: float = 1.0
 var _ul_3d_zoom_target: float = 1.0
 var _ul_3d_pan: Vector2 = Vector2.ZERO
@@ -275,6 +282,7 @@ func set_cluster_k(new_k: int) -> void:
 	ul_cluster_k = ck
 	_refresh_atlas_cut_cache()
 	_ul_hover_cluster = -1
+	_ul_focus_cluster = -1
 	UI.play_ui("move")
 	queue_redraw()
 	_ul_clip.queue_redraw()
@@ -415,11 +423,17 @@ func reset_ul_view() -> void:
 	_ul_pan = Vector2.ZERO
 	_ul_yaw = 0.62
 	_ul_pitch = 0.28
+	_ul_yaw_vel = 0.0
+	_ul_pitch_vel = 0.0
+	_ul_yaw_target = -999.0
+	_ul_pitch_target = -999.0
+	_ul_3d_preset = 0
 	_ul_3d_zoom = 1.0
 	_ul_3d_zoom_target = 1.0
 	_ul_3d_pan = Vector2.ZERO
 	_ul_3d_focus = Vector3(0.5, 0.5, 0.5)
 	_ul_3d_focus_target = Vector3(0.5, 0.5, 0.5)
+	_ul_focus_cluster = -1
 	_ul_hover_id = ""
 	_ul_pinned_id = ""
 	_ul_hover_node = -1
@@ -429,14 +443,56 @@ func reset_ul_view() -> void:
 	_ul_clip.queue_redraw()
 
 
+func cycle_3d_view_preset() -> void:
+	# Cycle crisp camera presets when clicking the 3D XYZ compass: Iso -> Top -> Front -> Side!
+	_ul_3d_preset = (_ul_3d_preset + 1) % 4
+	_ul_3d_autospin = false
+	_ul_yaw_vel = 0.0
+	_ul_pitch_vel = 0.0
+	match _ul_3d_preset:
+		0: # Classic Isometric
+			_ul_yaw_target = 0.62
+			_ul_pitch_target = 0.28
+		1: # High Top-Down (XZ plane)
+			_ul_yaw_target = 0.0
+			_ul_pitch_target = 1.18
+		2: # Front Elevation (XY plane)
+			_ul_yaw_target = 0.0
+			_ul_pitch_target = 0.06
+		3: # Side Elevation (YZ plane)
+			_ul_yaw_target = PI * 0.5
+			_ul_pitch_target = 0.10
+	UI.play_ui("move")
+	queue_redraw()
+	_ul_clip.queue_redraw()
+
+
+func clear_cluster_focus() -> void:
+	_ul_focus_cluster = -1
+	if ul_3d_mode:
+		_ul_3d_focus_target = Vector3(0.5, 0.5, 0.5)
+		_ul_3d_zoom_target = 1.0
+		_ul_3d_pan = Vector2.ZERO
+	else:
+		_ul_zoom = 1.0
+		_ul_pan = Vector2.ZERO
+	UI.play_ui("back")
+	queue_redraw()
+	_ul_clip.queue_redraw()
+
+
 func zoom_to_cluster(cid: int) -> void:
 	_ensure_atlas_cache()
 	if cid < 0 or cid >= _active_clusters.size():
 		return
+	if cid == _ul_focus_cluster:
+		clear_cluster_focus()
+		return
+	_ul_focus_cluster = cid
 	var cl: Dictionary = _active_clusters[cid]
 	if ul_3d_mode:
 		_ul_3d_focus_target = Vector3(float(cl.get("cx3", 0.5)), float(cl.get("cy3", 0.5)), float(cl.get("cz3", 0.5)))
-		_ul_3d_zoom_target = maxf(_ul_3d_zoom_target, 1.85)
+		_ul_3d_zoom_target = maxf(_ul_3d_zoom_target, 1.75)
 		_ul_3d_pan = Vector2.ZERO
 		UI.play_ui("open")
 		queue_redraw()
@@ -444,7 +500,7 @@ func zoom_to_cluster(cid: int) -> void:
 		return
 	var nx: float = float(cl.get("cx", 0.5))
 	var ny: float = float(cl.get("cy", 0.5))
-	_ul_zoom = 2.6
+	_ul_zoom = 2.45
 	var center := UL_PLOT_RECT.get_center()
 	var base_pt := Vector2(UL_PLOT_RECT.position.x + nx * UL_PLOT_RECT.size.x, UL_PLOT_RECT.position.y + ny * UL_PLOT_RECT.size.y)
 	_ul_pan = (center - base_pt) * _ul_zoom
@@ -893,8 +949,14 @@ func _gui_input(e: InputEvent) -> void:
 				_ul_drag_moved = true
 			if _ul_drag_mode == "orbit3d":
 				_ul_3d_autospin = false
+				_ul_yaw_target = -999.0
+				_ul_pitch_target = -999.0
+				var prev_yaw: float = _ul_yaw
+				var prev_pitch: float = _ul_pitch
 				_ul_yaw = _ul_yaw_start + delta_p.x * 0.0068
 				_ul_pitch = clampf(_ul_pitch_start + delta_p.y * 0.0068, -1.28, 1.28)
+				_ul_yaw_vel = clampf((_ul_yaw - prev_yaw) * 42.0, -3.5, 3.5)
+				_ul_pitch_vel = clampf((_ul_pitch - prev_pitch) * 42.0, -2.5, 2.5)
 			elif _ul_drag_mode == "pan3d":
 				_ul_3d_pan = _ul_pan_start + delta_p
 				_ul_3d_pan.x = clampf(_ul_3d_pan.x, -UL_PLOT_RECT.size.x * 0.65, UL_PLOT_RECT.size.x * 0.65)
@@ -946,6 +1008,10 @@ func _gui_input(e: InputEvent) -> void:
 				_hover_ctrl = "ul_k_inc"
 			elif ul_3d_mode and UL_SPIN_RECT.has_point(q):
 				_hover_ctrl = "ul_spin"
+			elif _ul_focus_cluster >= 0 and _ul_focus_badge_rect.has_point(q):
+				_hover_ctrl = "ul_focus_clear"
+			elif ul_3d_mode and q.distance_to(Vector2(UL_PLOT_RECT.position.x + 48.0, UL_PLOT_RECT.end.y - 44.0)) <= 34.0:
+				_hover_ctrl = "ul_compass"
 			if ul_session_only:
 				_ul_hover_node = _hit_ul_node(q)
 				_ul_hover_id = ""
@@ -991,6 +1057,12 @@ func _gui_input(e: InputEvent) -> void:
 				_ul_drag_mode = ""
 				_ul_drag_moved = false
 				if active_tab == "ul" and not was_drag and UL_PLOT_RECT.has_point(q):
+					if _ul_focus_cluster >= 0 and _ul_focus_badge_rect.has_point(q):
+						clear_cluster_focus()
+						return
+					if ul_3d_mode and q.distance_to(Vector2(UL_PLOT_RECT.position.x + 48.0, UL_PLOT_RECT.end.y - 44.0)) <= 34.0:
+						cycle_3d_view_preset()
+						return
 					if ul_session_only:
 						var hn := _hit_ul_node(q)
 						_ul_pinned_node = hn if hn != _ul_pinned_node else -1
@@ -1199,8 +1271,22 @@ func _process(delta: float) -> void:
 	else:
 		scroll_y = _scroll_target
 	if active_tab == "ul" and ul_3d_mode:
-		if _ul_3d_autospin and not _ul_dragging:
+		if _ul_yaw_target > -500.0 and not _ul_dragging:
+			_ul_yaw = lerpf(_ul_yaw, _ul_yaw_target, minf(1.0, delta * 9.0))
+			_ul_pitch = lerpf(_ul_pitch, _ul_pitch_target, minf(1.0, delta * 9.0))
+			if absf(_ul_yaw - _ul_yaw_target) < 0.004 and absf(_ul_pitch - _ul_pitch_target) < 0.004:
+				_ul_yaw = _ul_yaw_target
+				_ul_pitch = _ul_pitch_target
+				_ul_yaw_target = -999.0
+				_ul_pitch_target = -999.0
+		elif _ul_3d_autospin and not _ul_dragging:
 			_ul_yaw = fposmod(_ul_yaw + delta * 0.32, TAU)
+		elif not _ul_dragging and (absf(_ul_yaw_vel) > 0.01 or absf(_ul_pitch_vel) > 0.01):
+			_ul_yaw += _ul_yaw_vel * delta
+			_ul_pitch = clampf(_ul_pitch + _ul_pitch_vel * delta, -1.28, 1.28)
+			var damp: float = exp(-delta * 6.5)
+			_ul_yaw_vel *= damp
+			_ul_pitch_vel *= damp
 		if _ul_3d_focus.distance_squared_to(_ul_3d_focus_target) > 0.00001:
 			_ul_3d_focus = _ul_3d_focus.lerp(_ul_3d_focus_target, minf(1.0, delta * 8.0))
 		else:
@@ -1698,10 +1784,12 @@ func _draw_ul_atlas_2d(ci: CanvasItem) -> void:
 	if ul_show_boundaries:
 		for i in clusters.size():
 			var cl: Dictionary = clusters[i]
+			var cid_h: int = int(cl.get("id", i))
 			var cidx: int = int(cl.get("color_idx", i)) % ATLAS_FILLS.size()
 			var fcol: Color = ATLAS_FILLS[cidx]
 			var dcol: Color = ATLAS_DEEPS[cidx]
-			var hov_c: bool = (i == _ul_hover_cluster)
+			var hov_c: bool = (cid_h == _ul_hover_cluster or cid_h == _ul_focus_cluster)
+			var dim_m: float = 0.22 if (_ul_focus_cluster >= 0 and cid_h != _ul_focus_cluster) else 1.0
 			if i < _atlas_hulls.size():
 				var raw_poly: PackedVector2Array = _atlas_hulls[i]
 				if raw_poly.size() >= 3:
@@ -1710,10 +1798,10 @@ func _draw_ul_atlas_2d(ci: CanvasItem) -> void:
 					for pi in raw_poly.size():
 						var rp: Vector2 = raw_poly[pi]
 						screen_poly[pi] = _atlas_pt_design(rp.x, rp.y)
-					ci.draw_colored_polygon(screen_poly, Color(fcol.r, fcol.g, fcol.b, 0.42 if hov_c else (0.30 if ul_show_all else 0.22)))
+					ci.draw_colored_polygon(screen_poly, Color(fcol.r, fcol.g, fcol.b, (0.42 if hov_c else (0.30 if ul_show_all else 0.22)) * dim_m))
 					var ring := screen_poly.duplicate()
 					ring.append(screen_poly[0])
-					ci.draw_polyline(ring, Color(dcol.r, dcol.g, dcol.b, 0.56 if hov_c else 0.30), 2.2 if hov_c else 1.4, true)
+					ci.draw_polyline(ring, Color(dcol.r, dcol.g, dcol.b, (0.66 if hov_c else 0.30) * dim_m), 2.4 if hov_c else 1.4, true)
 
 	# 2. Draw all 3,010 Unencountered Dots colored by active Ward K cut!
 	var inspect_id: String = _ul_hover_id if _ul_hover_id != "" else _ul_pinned_id
@@ -1735,7 +1823,8 @@ func _draw_ul_atlas_2d(ci: CanvasItem) -> void:
 			continue
 		var cid: int = _node_cluster_id(nd)
 		var dcol: Color = ATLAS_DEEPS[cid % ATLAS_DEEPS.size()]
-		ci.draw_circle(pt, dot_r, Color(dcol.r, dcol.g, dcol.b, dot_alpha))
+		var dim_d: float = 0.20 if (_ul_focus_cluster >= 0 and cid != _ul_focus_cluster) else 1.0
+		ci.draw_circle(pt, dot_r * (1.15 if cid == _ul_focus_cluster else 1.0), Color(dcol.r, dcol.g, dcol.b, dot_alpha * dim_d))
 
 	# 3. Emergent c-TF-IDF Topic Labels for active K (clickable to zoom cleanly!)
 	_ul_label_rects.clear()
@@ -1785,10 +1874,26 @@ func _draw_ul_atlas_2d(ci: CanvasItem) -> void:
 		ci.draw_arc(pt, r, 0.0, TAU, 18, P.INK if act else (P.MINT_DEEP if ok else P.ROSE_DEEP), 2.0 if act else 1.6, true)
 		P.draw_text_centered(ci, f_ui, pt, "✓" if ok else "×", 11 if not act else 14, P.INK)
 
-	# 5. Active Hovered / Pinned Dot & Floating Inspection Tooltip!
+	# 5. Active Hovered / Pinned Dot & Floating Inspection Tooltip + Focus Spotlight Banner!
+	_draw_focus_cluster_badge(ci)
 	if not inspect_nd.is_empty() and _atlas_q_by_id.has(inspect_id):
 		var pt := _atlas_pt_design(float(inspect_nd.get("x", 0.5)), float(inspect_nd.get("y", 0.5)))
 		_draw_atlas_tooltip(ci, inspect_nd, pt, dot_r, ans_map)
+
+
+func _draw_focus_cluster_badge(ci: CanvasItem) -> void:
+	_ul_focus_badge_rect = Rect2()
+	if _ul_focus_cluster < 0 or _ul_focus_cluster >= _active_clusters.size():
+		return
+	var cl: Dictionary = _active_clusters[_ul_focus_cluster]
+	var f_ui: Font = P.font_ui()
+	var lbl: String = "✦ Focus: %s  (%d Qs)   × Clear" % [str(cl.get("label", "Topic")), int(cl.get("count", 0))]
+	var bw: float = f_ui.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28.0
+	var br := Rect2(UL_PLOT_RECT.position.x + 14.0, UL_PLOT_RECT.position.y + 12.0, bw, 30.0)
+	_ul_focus_badge_rect = br
+	var hov := _hover_ctrl == "ul_focus_clear"
+	P.draw_pill(ci, br, P.BUTTER if hov else P.BUTTER_SOFT, P.INK if hov else P.BUTTER_DEEP, 2)
+	P.draw_text_centered(ci, f_ui, br.get_center(), lbl, 13, P.INK)
 
 
 # ------------------------------------------------------------------ 3D Interactive Pastel Galaxy Renderer!
@@ -1845,10 +1950,11 @@ func _draw_3d_backdrop_and_cube(ci: CanvasItem) -> void:
 		var col := Color(P.INK_FAINT.r, P.INK_FAINT.g, P.INK_FAINT.b, lerpf(0.24, 0.56, df))
 		ci.draw_line(Vector2(pa.x, pa.y), Vector2(pb.x, pb.y), col, lerpf(1.0, 1.5, df), true)
 
-	# Rotating Mini 3D Axis Orientation Compass (bottom-left corner of plot)
+	# Rotating Mini 3D Axis Orientation Compass (bottom-left corner — click to cycle Iso/Top/Front/Side!)
 	var g_ori := Vector2(UL_PLOT_RECT.position.x + 48.0, UL_PLOT_RECT.end.y - 44.0)
-	ci.draw_circle(g_ori, 30.0, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.88))
-	ci.draw_arc(g_ori, 30.0, 0.0, TAU, 24, P.BORDER_SOFT, 1.2, true)
+	var c_hov := _hover_ctrl == "ul_compass"
+	ci.draw_circle(g_ori, 30.0, P.BUTTER_SOFT if c_hov else Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.90))
+	ci.draw_arc(g_ori, 30.0, 0.0, TAU, 24, P.INK if c_hov else P.BORDER_SOFT, 1.8 if c_hov else 1.2, true)
 	var axes: Array = [
 		[Vector3(1.0, 0.0, 0.0), P.PEACH_DEEP, "X"],
 		[Vector3(0.0, 1.0, 0.0), P.MINT_DEEP, "Y"],
@@ -1861,11 +1967,13 @@ func _draw_3d_backdrop_and_cube(ci: CanvasItem) -> void:
 		var rx: float = d.x * _cam_cy + d.z * _cam_sy
 		var rz1: float = -d.x * _cam_sy + d.z * _cam_cy
 		var ry: float = d.y * _cam_cp - rz1 * _cam_sp
-		var tip := g_ori + Vector2(rx * 20.0, -ry * 20.0)
+		var tip := g_ori + Vector2(rx * 19.0, -ry * 19.0)
 		var acol: Color = ax[1]
 		ci.draw_line(g_ori, tip, acol, 2.0, true)
 		ci.draw_circle(tip, 2.5, acol)
-		P.draw_text_centered(ci, f_ui, g_ori + Vector2(rx * 25.5, -ry * 25.5), str(ax[2]), 10, acol)
+		P.draw_text_centered(ci, f_ui, g_ori + Vector2(rx * 24.5, -ry * 24.5), str(ax[2]), 10, acol)
+	var p_names := ["ISO ↻", "TOP ↻", "FRONT ↻", "SIDE ↻"]
+	P.draw_text_centered(ci, f_ui, g_ori + Vector2(0.0, 38.0), p_names[_ul_3d_preset % 4], 10, P.INK if c_hov else P.INK_FAINT)
 
 
 func _place_deoverlapped_pill(cx: float, cy: float, kw: float, kh: float, placed: Array) -> Rect2:
@@ -1920,7 +2028,7 @@ func _draw_3d_ring(ci: CanvasItem, cx: float, cy: float, cz: float, rx: float, r
 		ci.draw_polyline(pts, col, width, true)
 
 
-func _draw_3d_cluster_boundary(ci: CanvasItem, cx: float, cy: float, cz: float, rx: float, ry: float, rz: float, fcol: Color, dcol: Color, hov_c: bool, df: float) -> void:
+func _draw_3d_cluster_boundary(ci: CanvasItem, cx: float, cy: float, cz: float, rx: float, ry: float, rz: float, fcol: Color, dcol: Color, hov_c: bool, df: float, dim_m: float = 1.0) -> void:
 	var c4: Vector4 = _proj_3d_xyz(cx, cy, cz)
 	if c4.w < 0.0:
 		return
@@ -1934,13 +2042,13 @@ func _draw_3d_cluster_boundary(ci: CanvasItem, cx: float, cy: float, cz: float, 
 	var pz4: Vector4 = _proj_3d_xyz(cx, cy, cz + srz)
 	var ext_x: float = maxf(14.0, maxf(absf(px4.x - center.x), maxf(absf(py4.x - center.x), absf(pz4.x - center.x))))
 	var ext_y: float = maxf(14.0, maxf(absf(px4.y - center.y), maxf(absf(py4.y - center.y), absf(pz4.y - center.y))))
-	var fill_a: float = 0.25 if hov_c else lerpf(0.07, 0.15, df)
+	var fill_a: float = (0.25 if hov_c else lerpf(0.07, 0.15, df)) * dim_m
 	ci.draw_colored_polygon(P._ell(center, ext_x, ext_y, 24), Color(fcol.r, fcol.g, fcol.b, fill_a))
 
 	# Armillary-style 3D Wireframe Rings: crisp XZ equator + delicate XY & YZ meridians!
-	var eq_a: float = 0.72 if hov_c else lerpf(0.22, 0.48, df)
-	var mer_a: float = 0.52 if hov_c else lerpf(0.11, 0.26, df)
-	var ring_w: float = 2.0 if hov_c else lerpf(1.0, 1.4, df)
+	var eq_a: float = (0.74 if hov_c else lerpf(0.22, 0.48, df)) * dim_m
+	var mer_a: float = (0.54 if hov_c else lerpf(0.11, 0.26, df)) * dim_m
+	var ring_w: float = 2.1 if hov_c else lerpf(1.0, 1.4, df)
 	_draw_3d_ring(ci, cx, cy, cz, srx, sry, srz, 0, Color(dcol.r, dcol.g, dcol.b, eq_a), ring_w)
 	_draw_3d_ring(ci, cx, cy, cz, srx, sry, srz, 1, Color(dcol.r, dcol.g, dcol.b, mer_a), ring_w * 0.82)
 	_draw_3d_ring(ci, cx, cy, cz, srx, sry, srz, 2, Color(dcol.r, dcol.g, dcol.b, mer_a), ring_w * 0.82)
@@ -1978,11 +2086,12 @@ func _draw_ul_atlas_3d(ci: CanvasItem) -> void:
 			var cid: int = int(cl.get("id", i))
 			var cidx: int = int(cl.get("color_idx", i)) % ATLAS_FILLS.size()
 			var df: float = clampf((c4.z + 1.5) / 3.0, 0.0, 1.0)
+			var dim_b: float = 0.22 if (_ul_focus_cluster >= 0 and cid != _ul_focus_cluster) else 1.0
 			_draw_3d_cluster_boundary(
 				ci,
 				float(item["cx"]), float(item["cy"]), float(item["cz"]),
 				float(cl.get("rx3", 0.11)), float(cl.get("ry3", 0.11)), float(cl.get("rz3", 0.11)),
-				ATLAS_FILLS[cidx], ATLAS_DEEPS[cidx], cid == _ul_hover_cluster, df
+				ATLAS_FILLS[cidx], ATLAS_DEEPS[cidx], cid == _ul_hover_cluster or cid == _ul_focus_cluster, df, dim_b
 			)
 
 	# 3. Project all 3,010 points into 8 zero-allocation PackedVector4Array depth buckets!
@@ -2014,10 +2123,11 @@ func _draw_ul_atlas_3d(ci: CanvasItem) -> void:
 		var df: float = clampf((p4.z + 1.5) / 3.0, 0.0, 0.98)
 		var bi: int = clampi(int(df * 8.0), 0, 7)
 		var cid: int = _node_cluster_id(nd)
-		var cidx: int = cid % ATLAS_DEEPS.size()
-		var rad: float = clampf(base_r * p4.w, 1.25, 6.2)
+		var is_dim: bool = _ul_focus_cluster >= 0 and cid != _ul_focus_cluster
+		var cidx_pack: int = (cid % ATLAS_DEEPS.size()) + (8 if is_dim else 0)
+		var rad: float = clampf(base_r * p4.w * (1.16 if cid == _ul_focus_cluster else 1.0), 1.25, 6.6)
 		var b_arr: PackedVector4Array = buckets[bi]
-		b_arr.append(Vector4(p4.x, p4.y, rad, float(cidx) + df))
+		b_arr.append(Vector4(p4.x, p4.y, rad, float(cidx_pack) + df))
 		buckets[bi] = b_arr
 
 	# Render depth buckets back-to-front with smooth pastel atmospheric depth fade!
@@ -2027,10 +2137,13 @@ func _draw_ul_atlas_3d(ci: CanvasItem) -> void:
 		var b_arr: PackedVector4Array = buckets[bi]
 		for pi in b_arr.size():
 			var v: Vector4 = b_arr[pi]
-			var cidx: int = clampi(int(floorf(v.w)), 0, ATLAS_DEEPS.size() - 1)
-			var df: float = v.w - float(cidx)
+			var raw_c: int = int(floorf(v.w))
+			var is_dim: bool = raw_c >= 8
+			var cidx: int = clampi(raw_c % 8, 0, ATLAS_DEEPS.size() - 1)
+			var df: float = v.w - float(raw_c)
 			var dcol: Color = ATLAS_DEEPS[cidx]
-			ci.draw_circle(Vector2(v.x, v.y), v.z, Color(dcol.r, dcol.g, dcol.b, lerpf(a_lo, a_hi, df)))
+			var a_v: float = lerpf(a_lo, a_hi, df) * (0.20 if is_dim else 1.0)
+			ci.draw_circle(Vector2(v.x, v.y), v.z, Color(dcol.r, dcol.g, dcol.b, a_v))
 
 	# 4. Draw depth-sorted & de-overlapped 3D Cluster Topic Pills (front-most claims priority!)
 	_ul_label_rects.clear()
@@ -2106,7 +2219,8 @@ func _draw_ul_atlas_3d(ci: CanvasItem) -> void:
 		ci.draw_arc(pt, r, 0.0, TAU, 18, P.INK if act else (P.MINT_DEEP if ok else P.ROSE_DEEP), 2.0 if act else 1.5, true)
 		P.draw_text_centered(ci, f_ui, pt, "✓" if ok else "×", 11 if not act else 14, P.INK)
 
-	# 6. Highlight Active Hovered / Pinned Dot & Draw Floating Inspection Tooltip!
+	# 6. Highlight Active Hovered / Pinned Dot & Draw Floating Inspection Tooltip + Focus Banner!
+	_draw_focus_cluster_badge(ci)
 	if not inspect_nd.is_empty() and inspect_p4.w > 0.0 and _atlas_q_by_id.has(inspect_id):
 		var pt := Vector2(inspect_p4.x, inspect_p4.y)
 		var ir: float = clampf(base_r * inspect_p4.w, 2.2, 6.2)

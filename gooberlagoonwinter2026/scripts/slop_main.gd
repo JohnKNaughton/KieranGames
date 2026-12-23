@@ -582,7 +582,12 @@ func _handle_click(mp: Vector2) -> void:
 				css_cat = val
 				audio.play_sfx("ui_move", -5.0)
 			"pick_random":
-				_assign_random_to_slot(active_edit_slot)
+				if Input.is_key_pressed(KEY_SHIFT):
+					for si_r in MAX_PLAYERS:
+						if str(slots[si_r]["kind"]) != "off":
+							_assign_random_to_slot(si_r)
+				else:
+					_assign_random_to_slot(active_edit_slot)
 			"slot_select":
 				active_edit_slot = val
 				audio.play_sfx("ui_move", -6.0)
@@ -2870,9 +2875,19 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 		UI.draw_text(c, f_title, Vector2(box.position.x + 3.0, box.position.y + 20.0), str(m_tags[mi][0]), 10, Color("101320"), 0, HORIZONTAL_ALIGNMENT_CENTER, tag_w)
 		UI.draw_text(c, f_ui, Vector2(box.position.x + tag_w + 7.0, box.position.y + 20.0), str(mvs[mi]), 10, Color.WHITE, 2, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - tag_w - 10.0)
 
+	# Gleaming ★ FINAL SMASH Banner right below the 2x2 Special Moves!
+	var fs_y := mv_y + 78.0
+	var ctl_h := 72.0
+	var ctl_r := Rect2(sp_r.position.x + 10.0, sp_r.end.y - ctl_h - 10.0, sp_r.size.x - 20.0, ctl_h)
+	if fs_y + 28.0 < ctl_r.position.y:
+		var fs_r := Rect2(sp_r.position.x + 12.0, fs_y, sp_r.size.x - 24.0, 26.0)
+		_draw_skew_box(c, fs_r, Color("2e1d08"), Color("ffd43b"), 5.0, 1.8, false)
+		var fn_str: String = str(pf.get("final_name", "SUPER SLOP SMASH!"))
+		UI.draw_text(c, f_title, Vector2(fs_r.position.x + 6.0, fs_r.position.y + 17.5), "★ FINAL: " + fn_str, 11, Color("ffe866"), 4, HORIZONTAL_ALIGNMENT_CENTER, fs_r.size.x - 12.0)
+
 	# Costume Palette Swatch Strip (if extra vertical room!)
-	var sw_y := mv_y + 84.0
-	if sw_y + 92.0 < sp_r.end.y:
+	var sw_y := fs_y + 34.0
+	if sw_y + 42.0 < ctl_r.position.y:
 		UI.draw_text(c, f_title, Vector2(sp_r.position.x + 14.0, sw_y + 4.0), "COSTUME PALETTES (CLICK TO CYCLE)", 11, Color("b4c6e8"), 3, HORIZONTAL_ALIGNMENT_LEFT, sp_r.size.x - 28.0)
 		var sw_w := (sp_r.size.x - 42.0) * 0.25
 		for ai_p in 4:
@@ -2885,12 +2900,10 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 			_hit_rects.append({"rect": sr_p, "act": "slot_alt_set", "val": ai_p})
 
 	# Styled Controls Box pinned neatly to the bottom of the right card!
-	var ctl_h := 72.0
-	var ctl_r := Rect2(sp_r.position.x + 10.0, sp_r.end.y - ctl_h - 10.0, sp_r.size.x - 20.0, ctl_h)
 	if ctl_r.position.y > mv_y + 76.0:
 		UI.draw_rr(c, ctl_r, Color("0b1022"), 9.0)
 		UI.draw_text(c, f_title, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 18.0), "PAD (8P): X Jump • □ Atk • ○ Spc • △ Grab", 10, Color("7ceeff"), 3, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
-		UI.draw_text(c, f_ui, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 37.0), "L/R: Shield/Parry/Wavedash • R-Stick: Smash", 10, Color("c8d8f8"), 2, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
+		UI.draw_text(c, f_ui, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 37.0), "L/R: Shield/Parry/Wavedash • Shift+?RND: All", 10, Color("c8d8f8"), 2, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
 		UI.draw_text(c, f_ui, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 56.0), "KB: WASD • Space • F Atk • G Spc • H Grab • Shift", 10, Color("ffe28a"), 2, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
 
 	# ---- 5. BOTTOM 8-PLAYER SMASH ROSTER STRIP ----
@@ -2987,6 +3000,13 @@ func _draw_stage_ui(c: CanvasItem, vp: Vector2) -> void:
 			var leg_r := Rect2(thumb.end.x - 70.0, thumb.position.y + 8.0, 62.0, 22.0)
 			UI.draw_rr(c, leg_r, Color("ffd43b") if is_tourney else Color(0.16, 0.13, 0.04, 0.92), 6.0)
 			UI.draw_text(c, f_title, Vector2(leg_r.position.x, leg_r.position.y + 15.5), "LEGAL", 11, Color("101320") if is_tourney else Color("ffd43b"), 0 if is_tourney else 3, HORIZONTAL_ALIGNMENT_CENTER, leg_r.size.x)
+
+		# Dynamic Event / Hazard status ribbon along bottom-right of thumbnail!
+		var ev_lbl := "⚡ EVENTS ON" if hazards_on else "✦ PURE STAGE"
+		var ev_w := 98.0
+		var ev_r := Rect2(thumb.end.x - ev_w - 8.0, thumb.end.y - 26.0, ev_w, 20.0)
+		UI.draw_rr(c, ev_r, Color(0.12, 0.08, 0.03, 0.88) if hazards_on else Color(0.05, 0.14, 0.11, 0.88), 5.0)
+		UI.draw_text(c, f_title, Vector2(ev_r.position.x, ev_r.position.y + 14.0), ev_lbl, 10, Color("ffe066") if hazards_on else Color("7effb2"), 3, HORIZONTAL_ALIGNMENT_CENTER, ev_w)
 
 		UI.draw_text(c, f_title, Vector2(dr.position.x + 12.0, dr.end.y - 31.0), str(st["name"]).to_upper(), 18, Color("ffe24a") if sel else Color.WHITE, 6, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 24.0)
 		UI.draw_text(c, f_ui, Vector2(dr.position.x + 12.0, dr.end.y - 11.0), str(st["subtitle"]), 12, Color("c4d6f4"), 3, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 24.0)

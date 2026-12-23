@@ -260,9 +260,13 @@ func _run() -> void:
 	var ui_ok_a: bool = ui.ul_3d_mode and (not ui.ul_show_boundaries) and ui.ul_cluster_k == 8 and ui._active_clusters.size() == 8
 	ui.toggle_boundaries()
 	ui.set_cluster_k(28)
-	var ui_ok_b: bool = ui.ul_show_boundaries and ui.ul_cluster_k == 28 and ui._active_clusters.size() == 28
+	ui.zoom_to_cluster(3)
+	var ui_focus_ok: bool = ui._ul_focus_cluster == 3
+	ui.clear_cluster_focus()
+	ui.cycle_3d_view_preset()
+	var ui_ok_b: bool = ui.ul_show_boundaries and ui.ul_cluster_k == 28 and ui._active_clusters.size() == 28 and ui_focus_ok and ui._ul_focus_cluster == -1 and ui._ul_3d_preset == 1
 	ui.queue_free()
-	_check(ui_ok_a and ui_ok_b, "TsiBankUi toggles 2D/3D, cluster boundaries ON/OFF, and switches K (8 -> 28) cleanly")
+	_check(ui_ok_a and ui_ok_b, "TsiBankUi toggles 2D/3D, boundaries, K (8->28), cluster focus spotlight & 3D compass presets cleanly")
 
 	var atlas_attached := 0
 	for q in all_q:

@@ -810,6 +810,17 @@ func _draw() -> void:
 
 ## Pastel Island-Hopper Commercial Airplane Cutaway cruising gently through sunlit clouds!
 func _draw_airplane_cabin(t: float) -> void:
+	# Distant sunlit miniature pastel island drifting gracefully far below the cruising plane!
+	var isl_x := fposmod(1180.0 - t * 9.0, 2100.0) - 260.0
+	var isl_y := 708.0 + sin(t * 0.6) * 2.5
+	draw_colored_polygon(CAST._ell(Vector2(isl_x, isl_y + 6.0), 116.0, 14.0, 24), Color(P.PERIWINKLE.r, P.PERIWINKLE.g, P.PERIWINKLE.b, 0.24))
+	draw_colored_polygon(CAST._ell(Vector2(isl_x, isl_y), 86.0, 18.0, 24), Color(P.BUTTER.r, P.BUTTER.g, P.BUTTER.b, 0.55))
+	draw_colored_polygon(CAST._ell(Vector2(isl_x - 8.0, isl_y - 10.0), 48.0, 22.0, 20), Color(P.MINT.r, P.MINT.g, P.MINT.b, 0.58))
+	# Tiny pastel lighthouse peeking from the island crest!
+	draw_rect(Rect2(isl_x + 22.0, isl_y - 30.0, 7.0, 20.0), Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.85))
+	draw_rect(Rect2(isl_x + 22.0, isl_y - 24.0, 7.0, 5.0), Color(P.ROSE.r, P.ROSE.g, P.ROSE.b, 0.85))
+	draw_circle(Vector2(isl_x + 25.5, isl_y - 33.0), 4.2, Color(P.BUTTER.r, P.BUTTER.g, P.BUTTER.b, 0.65 + 0.35 * sin(t * 4.0)))
+
 	# Drifting watercolor clouds scrolling past outside the cruising plane
 	for k in 7:
 		var speed := 28.0 + float(k % 3) * 14.0
@@ -824,6 +835,20 @@ func _draw_airplane_cabin(t: float) -> void:
 	var bob := sin(t * 1.3) * 2.2
 	# Soft cloud shadow underneath the fuselage
 	draw_colored_polygon(CAST._ell(Vector2(980, 696.0 + bob * 0.5), 560.0, 18.0, 32), Color(0.24, 0.19, 0.32, 0.08))
+
+	# Port & Starboard Wing Engines with animated spinning pastel propellers!
+	var wing_top := PackedVector2Array([
+		Vector2(760, 108 + bob), Vector2(822, 76 + bob),
+		Vector2(1078, 76 + bob), Vector2(1134, 108 + bob),
+	])
+	draw_colored_polygon(wing_top, P.PERIWINKLE_SOFT)
+	draw_polyline(wing_top, P.BORDER_SOFT, 2.2, true)
+	var prop_h := 14.0 + 18.0 * absf(sin(t * 26.0))
+	for py_eng in [88.0 + bob, 690.0 + bob]:
+		P.draw_pill(self, Rect2(812.0, py_eng - 9.0, 48.0, 18.0), P.PEACH_SOFT, P.INK_SOFT, 2)
+		draw_circle(Vector2(812.0, py_eng), 5.5, P.BUTTER)
+		draw_line(Vector2(805.0, py_eng - prop_h), Vector2(805.0, py_eng + prop_h), Color(P.INK_SOFT.r, P.INK_SOFT.g, P.INK_SOFT.b, 0.45), 3.4, true)
+		draw_line(Vector2(805.0, py_eng - prop_h * 0.65), Vector2(805.0, py_eng + prop_h * 0.65), Color(1.0, 1.0, 1.0, 0.65), 2.0, true)
 
 	# Swept pastel tail fin peeking behind the starboard-aft fuselage (right side)
 	var fin := PackedVector2Array([
@@ -1115,7 +1140,7 @@ func _draw_buttons() -> void:
 		elif i == BANK_BTN:
 			var tot: int = int(_bank_stats.get("total", BANK_CLS.total_count()))
 			var ans_n: int = int(_bank_stats.get("answered", 0))
-			P.draw_text_centered(self, P.font_ui(), Vector2(0, 0), "Question Bank  •  %s / %s answered →" % [P.fmt_int(ans_n), P.fmt_int(tot)], 18, P.INK)
+			P.draw_text_centered(self, P.font_ui(), Vector2(0, 0), "Question Bank & 2D/3D Atlas • %s/%s →" % [P.fmt_int(ans_n), P.fmt_int(tot)], 17, P.INK)
 		else:
 			P.draw_text_centered(self, P.font_ui(), Vector2(0, 0), "← Back", 28, tc)
 	draw_set_transform_matrix(_fit())
