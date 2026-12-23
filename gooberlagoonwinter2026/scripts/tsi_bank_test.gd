@@ -5,6 +5,7 @@ extends Node
 const BANK := preload("res://scripts/tsi_question_bank.gd")
 const UL := preload("res://scripts/tsi_ul_engine.gd")
 const CAST := preload("res://scripts/tmp0_cast.gd")
+const BANK_UI := preload("res://scripts/tsi_bank_ui.gd")
 
 var _pass: int = 0
 var _fail: int = 0
@@ -196,12 +197,73 @@ func _run() -> void:
 	if FileAccess.file_exists(snap_tmp):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(snap_tmp))
 
-	# Test Global Pre-Computed 3,010-Question 2D Unsupervised NLP Atlas!
+	# Test Global Pre-Computed 3,010-Question 2D+3D Multi-K Unsupervised NLP Atlas!
 	var atlas: Dictionary = BANK.ul_atlas()
 	var atlas_nodes: Array = atlas.get("nodes", [])
 	var atlas_clusters: Array = atlas.get("clusters", [])
+	_check(int(atlas.get("schema_version", 1)) == 2, "global UL atlas is v2 with 2D+3D & multi-K cuts (v%d)" % int(atlas.get("schema_version", 1)))
 	_check(atlas_nodes.size() == tot, "global UL atlas maps 100%% of loaded questions (%d / %d)" % [atlas_nodes.size(), tot])
 	_check(atlas_clusters.size() >= 12, "global UL atlas has >= 12 emergent NLP topic continents (%d)" % atlas_clusters.size())
+	var bad_3d_nodes := 0
+	for nd_v in atlas_nodes:
+		var nd: Dictionary = nd_v
+		var x3: float = float(nd.get("x3", -1.0))
+		var y3: float = float(nd.get("y3", -1.0))
+		var z3: float = float(nd.get("z3", -1.0))
+		var c32: int = int(nd.get("c32", -1))
+		if x3 < 0.0 or x3 > 1.0 or y3 < 0.0 or y3 > 1.0 or z3 < 0.0 or z3 > 1.0 or c32 < 0 or c32 >= 32:
+			bad_3d_nodes += 1
+	_check(bad_3d_nodes == 0, "all 3,010 atlas nodes carry valid 3D (x3,y3,z3) coords & c32 micro-cluster IDs (bad=%d)" % bad_3d_nodes)
+
+	var cuts_ok := true
+	for test_k in [3, 6, 12, 20, 32]:
+		var cut: Dictionary = BANK.ul_atlas_cut(test_k)
+		var cmap: Array = cut.get("map", [])
+		var ccls: Array = cut.get("clusters", [])
+		if cmap.size() != 32 or ccls.size() != test_k:
+			cuts_ok = false
+			break
+		for cl_v in ccls:
+			var cl: Dictionary = cl_v
+			if str(cl.get("label", "")).strip_edges() == "" or float(cl.get("rx3", 0.0)) <= 0.0 or (cl.get("hull", []) as Array).size() < 3:
+				cuts_ok = false
+				break
+	_check(cuts_ok, "BANK.ul_atlas_cut(K) returns exact 2D hulls, 3D ellipsoids & labels across K=3,6,12,20,32")
+
+	# Test Live 3D MDS + Explicit target_k in Session-Only UL Engine!
+	var ul_k5: Dictionary = UL.analyze(sample_recs, 2026, 5)
+	var k5_nodes: Array = ul_k5.get("nodes", [])
+	var k5_clusters: Array = ul_k5.get("clusters", [])
+	var k5_3d_ok := k5_clusters.size() == 5 and k5_nodes.size() == 30
+	for n_v in k5_nodes:
+		var nd: Dictionary = n_v
+		var x3: float = float(nd.get("x3", -1.0))
+		var y3: float = float(nd.get("y3", -1.0))
+		var z3: float = float(nd.get("z3", -1.0))
+		if x3 < -0.001 or x3 > 1.001 or y3 < -0.001 or y3 > 1.001 or z3 < -0.001 or z3 > 1.001:
+			k5_3d_ok = false
+	for cl_v in k5_clusters:
+		var cl: Dictionary = cl_v
+		if float(cl.get("rx3", 0.0)) <= 0.0 or float(cl.get("rz3", 0.0)) <= 0.0:
+			k5_3d_ok = false
+	_check(k5_3d_ok, "UL.analyze(recs, seed, target_k=5) honors target_k=5 and computes normalized 3D MDS + 3D shells")
+
+	# Test live TsiBankUi 2D/3D + Boundaries + Cluster Count K switching!
+	var ui := BANK_UI.new()
+	add_child(ui)
+	ui.bind_bank(hbank2)
+	ui.open()
+	ui.set_tab("ul")
+	ui.set_3d_mode(true)
+	ui.toggle_boundaries()
+	ui.set_cluster_k(8)
+	var ui_ok_a: bool = ui.ul_3d_mode and (not ui.ul_show_boundaries) and ui.ul_cluster_k == 8 and ui._active_clusters.size() == 8
+	ui.toggle_boundaries()
+	ui.set_cluster_k(28)
+	var ui_ok_b: bool = ui.ul_show_boundaries and ui.ul_cluster_k == 28 and ui._active_clusters.size() == 28
+	ui.queue_free()
+	_check(ui_ok_a and ui_ok_b, "TsiBankUi toggles 2D/3D, cluster boundaries ON/OFF, and switches K (8 -> 28) cleanly")
+
 	var atlas_attached := 0
 	for q in all_q:
 		if str((q as Dictionary).get("cluster_id", "")) != "" and str((q as Dictionary).get("cluster_label", "")) != "":

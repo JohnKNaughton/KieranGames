@@ -86,6 +86,10 @@ static func ensure_loaded(force_reload: bool = false) -> void:
 					qd["cluster_label"] = str(atlas_cluster_labels.get(cid, ""))
 					qd["atlas_x"] = float(nd.get("x", 0.5))
 					qd["atlas_y"] = float(nd.get("y", 0.5))
+					qd["atlas_x3"] = float(nd.get("x3", float(nd.get("x", 0.5))))
+					qd["atlas_y3"] = float(nd.get("y3", float(nd.get("y", 0.5))))
+					qd["atlas_z3"] = float(nd.get("z3", 0.5))
+					qd["atlas_c32"] = int(nd.get("c32", cid))
 				_cached_questions.append(qd)
 	_loaded = true
 
@@ -107,6 +111,23 @@ static func manifest() -> Dictionary:
 static func ul_atlas() -> Dictionary:
 	ensure_loaded()
 	return _cached_atlas
+
+
+static func ul_atlas_cut(k: int) -> Dictionary:
+	ensure_loaded()
+	var cuts: Dictionary = _cached_atlas.get("cuts", {})
+	var min_k: int = int(_cached_atlas.get("min_k", 3))
+	var max_k: int = int(_cached_atlas.get("max_k", 32))
+	var ck: int = clampi(k, min_k, max_k)
+	var key := str(ck)
+	if cuts.has(key):
+		return cuts[key] as Dictionary
+	# Graceful fallback for v1 atlas
+	var cls: Array = _cached_atlas.get("clusters", [])
+	var fmap: Array = []
+	for i in maxi(32, cls.size()):
+		fmap.append(i % maxi(1, cls.size()))
+	return {"map": fmap, "clusters": cls}
 
 
 static func all_questions() -> Array:

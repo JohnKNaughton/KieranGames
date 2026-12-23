@@ -116,8 +116,8 @@ static func load_snapshot(path: String = SNAPSHOT_PATH) -> Dictionary:
 	return {}
 
 
-## Run full Unsupervised NLP analysis (TF-IDF -> Cosine Matrix -> 2D MDS -> K-Means++ -> Topic Labels)!
-static func analyze(records: Array, run_seed: int = 0) -> Dictionary:
+## Run full Unsupervised NLP analysis (TF-IDF -> Cosine Matrix -> 2D & 3D MDS -> K-Means++ -> Topic Labels)!
+static func analyze(records: Array, run_seed: int = 0, target_k: int = 0) -> Dictionary:
 	var n: int = records.size()
 	var now_str: String = Time.get_datetime_string_from_system().replace("T", " ")
 	if n == 0:
@@ -199,18 +199,25 @@ static func analyze(records: Array, run_seed: int = 0) -> Dictionary:
 	# 4. Unsupervised Spectral Clustering: Classical MDS 2D Embedding FIRST, then K-Means++ in 2D Semantic Space!
 	# Projecting into the top-2 double-centered Gram eigenvectors first eliminates high-dimensional sparse-text
 	# hubness and produces genuinely balanced, spatially coherent unsupervised topic neighborhoods!
-	var k_clusters: int = clampi(int(round(sqrt(float(n) / 2.2))), 1, mini(6, n))
-	if n >= 6 and k_clusters < 3:
-		k_clusters = 3
+	var k_clusters: int
+	if target_k > 0:
+		k_clusters = clampi(target_k, 1, mini(12, n))
+	else:
+		k_clusters = clampi(int(round(sqrt(float(n) / 2.2))), 1, mini(6, n))
+		if n >= 6 and k_clusters < 3:
+			k_clusters = 3
 	var rng := RandomNumberGenerator.new()
 	if run_seed != 0:
 		rng.seed = run_seed
 	else:
 		rng.randomize()
 
-	var raw_pts: Array = _classical_mds_raw(d2_mat, rng)
+	var mds_pack: Dictionary = _classical_mds_2d_3d(d2_mat, rng)
+	var raw_pts: Array = mds_pack["pts2"]
+	var raw_pts3: Array = mds_pack["pts3"]
 	var assign: PackedInt32Array = _kmeans_2d(raw_pts, k_clusters, rng)
 	var coords: Array = _polish_mds_layout(raw_pts, assign, k_clusters)
+	var coords3: Array = _polish_mds_layout_3d(raw_pts3, assign, k_clusters)
 
 	# 6. Auto-discover emergent topic keyword labels for each cluster from TF-IDF weights!
 	var clusters: Array = []
@@ -231,12 +238,19 @@ static func analyze(records: Array, run_seed: int = 0) -> Dictionary:
 		var term_scores: Dictionary = {}
 		var cx: float = 0.0
 		var cy: float = 0.0
+		var cx3: float = 0.0
+		var cy3: float = 0.0
+		var cz3: float = 0.0
 		var corr_n: int = 0
 		for mi_v in idxs:
 			var mi: int = int(mi_v)
 			var pt: Vector2 = coords[mi]
+			var pt3: Vector3 = coords3[mi]
 			cx += pt.x
 			cy += pt.y
+			cx3 += pt3.x
+			cy3 += pt3.y
+			cz3 += pt3.z
 			if bool((records[mi] as Dictionary).get("was_correct", false)):
 				corr_n += 1
 			var v: Dictionary = vecs[mi]
@@ -245,22 +259,39 @@ static func analyze(records: Array, run_seed: int = 0) -> Dictionary:
 				if tstr.contains(" ") or not _is_alpha_word(tstr):
 					continue # prefer crisp alphabetic topic keywords for cluster pills
 				term_scores[tstr] = float(term_scores.get(tstr, 0.0)) + float(v[tk])
-		cx /= maxf(1.0, float(idxs.size()))
-		cy /= maxf(1.0, float(idxs.size()))
+		var inv_sz: float = 1.0 / maxf(1.0, float(idxs.size()))
+		cx *= inv_sz
+		cy *= inv_sz
+		cx3 *= inv_sz
+		cy3 *= inv_sz
+		cz3 *= inv_sz
 		var top_words: Array = _top_terms(term_scores, 3)
 		var label_s: String = " · ".join(PackedStringArray(top_words)) if not top_words.is_empty() else ("Topic %d" % (new_idx + 1))
-		# Compute cluster visual radius around centroid
+		# Compute 2D & 3D cluster visual radii around centroid
 		var rad: float = 0.08
+		var rx3: float = 0.08
+		var ry3: float = 0.08
+		var rz3: float = 0.08
 		for mi_v in idxs:
 			var mi: int = int(mi_v)
 			var pt: Vector2 = coords[mi]
+			var pt3: Vector3 = coords3[mi]
 			rad = maxf(rad, pt.distance_to(Vector2(cx, cy)) + 0.045)
+			rx3 = maxf(rx3, absf(pt3.x - cx3) + 0.04)
+			ry3 = maxf(ry3, absf(pt3.y - cy3) + 0.04)
+			rz3 = maxf(rz3, absf(pt3.z - cz3) + 0.04)
 		clusters.append({
 			"id": new_idx,
 			"label": label_s,
 			"keywords": top_words,
 			"cx": cx,
 			"cy": cy,
+			"cx3": cx3,
+			"cy3": cy3,
+			"cz3": cz3,
+			"rx3": minf(rx3, 0.42),
+			"ry3": minf(ry3, 0.42),
+			"rz3": minf(rz3, 0.42),
 			"radius": minf(rad, 0.42),
 			"count": idxs.size(),
 			"correct": corr_n,
@@ -272,6 +303,7 @@ static func analyze(records: Array, run_seed: int = 0) -> Dictionary:
 	for i in n:
 		var rec: Dictionary = records[i]
 		var pt: Vector2 = coords[i]
+		var pt3: Vector3 = coords3[i]
 		var cid: int = int(remap.get(assign[i], 0))
 		var qid: String = str(rec.get("id", ""))
 		trained_ids.append(qid)
@@ -279,6 +311,9 @@ static func analyze(records: Array, run_seed: int = 0) -> Dictionary:
 			"id": qid,
 			"x": pt.x,
 			"y": pt.y,
+			"x3": pt3.x,
+			"y3": pt3.y,
+			"z3": pt3.z,
 			"cluster": cid,
 			"question": str(rec.get("question", "")),
 			"answer": str(rec.get("answer", "")),
@@ -445,13 +480,12 @@ static func _kmeans_2d(pts: Array, k: int, rng: RandomNumberGenerator) -> Packed
 	return assign
 
 
-static func _classical_mds_raw(d2_mat: Array, rng: RandomNumberGenerator) -> Array:
+static func _classical_mds_2d_3d(d2_mat: Array, rng: RandomNumberGenerator) -> Dictionary:
 	var n: int = d2_mat.size()
-	var pts: Array = []
 	if n == 1:
-		return [Vector2(0.5, 0.5)]
+		return {"pts2": [Vector2(0.5, 0.5)], "pts3": [Vector3(0.5, 0.5, 0.5)]}
 	if n == 2:
-		return [Vector2(0.32, 0.5), Vector2(0.68, 0.5)]
+		return {"pts2": [Vector2(0.32, 0.5), Vector2(0.68, 0.5)], "pts3": [Vector3(0.32, 0.5, 0.42), Vector3(0.68, 0.5, 0.58)]}
 
 	# Double-centered Gram matrix B = -0.5 * J * D^2 * J
 	var row_means := PackedFloat32Array()
@@ -475,17 +509,47 @@ static func _classical_mds_raw(d2_mat: Array, rng: RandomNumberGenerator) -> Arr
 			brow[j] = -0.5 * (float(dr[j]) - row_means[i] - row_means[j] + grand_mean)
 		b_mat.append(brow)
 
-	# Power iteration for top 2 orthogonal eigenvectors (fast, deterministic, pure GDScript!)
-	var v1 := _power_eigvec(b_mat, PackedFloat32Array(), rng)
-	var v2 := _power_eigvec(b_mat, v1, rng)
-	var l1 := maxf(0.001, _rayleigh(b_mat, v1))
-	var l2 := maxf(0.001, _rayleigh(b_mat, v2))
-	var s1 := sqrt(l1)
-	var s2 := sqrt(l2)
+	# Power iteration for top 3 orthogonal eigenvectors (genuine 2D + 3D Classical MDS!)
+	var v1 := _power_eigvec(b_mat, [], rng)
+	var v2 := _power_eigvec(b_mat, [v1], rng)
+	var v3 := _power_eigvec(b_mat, [v1, v2], rng)
+	var s1 := sqrt(maxf(0.001, _rayleigh(b_mat, v1)))
+	var s2 := sqrt(maxf(0.001, _rayleigh(b_mat, v2)))
+	var s3 := sqrt(maxf(0.001, _rayleigh(b_mat, v3)))
 
+	var pts2: Array = []
+	var pts3: Array = []
 	for i in n:
-		pts.append(Vector2(v1[i] * s1, v2[i] * s2))
-	_normalize_pts(pts)
+		pts2.append(Vector2(v1[i] * s1, v2[i] * s2))
+		pts3.append(Vector3(v1[i] * s1, v2[i] * s2, v3[i] * s3))
+	_normalize_pts(pts2)
+	_normalize_pts3(pts3)
+	return {"pts2": pts2, "pts3": pts3}
+
+
+static func _polish_mds_layout_3d(raw_pts3: Array, assign: PackedInt32Array, k_clusters: int) -> Array:
+	var n: int = raw_pts3.size()
+	var pts: Array = []
+	for p_v in raw_pts3:
+		pts.append(p_v as Vector3)
+	if n <= 2:
+		return pts
+	var counts := PackedInt32Array()
+	counts.resize(k_clusters)
+	var cents: Array = []
+	for _c in k_clusters:
+		cents.append(Vector3.ZERO)
+	for i in n:
+		var cid: int = assign[i]
+		counts[cid] += 1
+		cents[cid] = (cents[cid] as Vector3) + (pts[i] as Vector3)
+	for ci in k_clusters:
+		if counts[ci] > 0:
+			cents[ci] = (cents[ci] as Vector3) / float(counts[ci])
+	for i in n:
+		var cid: int = assign[i]
+		pts[i] = (pts[i] as Vector3).lerp(cents[cid] as Vector3, 0.16)
+	_normalize_pts3(pts)
 	return pts
 
 
@@ -532,7 +596,7 @@ static func _polish_mds_layout(raw_pts: Array, assign: PackedInt32Array, k_clust
 	return pts
 
 
-static func _power_eigvec(mat: Array, ortho_to: PackedFloat32Array, rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _power_eigvec(mat: Array, ortho_list: Array, rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var n: int = mat.size()
 	var v := PackedFloat32Array()
 	v.resize(n)
@@ -548,12 +612,14 @@ static func _power_eigvec(mat: Array, ortho_to: PackedFloat32Array, rng: RandomN
 			for j in n:
 				s += row[j] * v[j]
 			nxt[i] = s
-		if ortho_to.size() == n:
-			var dot: float = 0.0
-			for i in n:
-				dot += nxt[i] * ortho_to[i]
-			for i in n:
-				nxt[i] -= dot * ortho_to[i]
+		for ov_v in ortho_list:
+			var ov: PackedFloat32Array = ov_v
+			if ov.size() == n:
+				var dot: float = 0.0
+				for i in n:
+					dot += nxt[i] * ov[i]
+				for i in n:
+					nxt[i] -= dot * ov[i]
 		# Keep zero-mean
 		var mean: float = 0.0
 		for i in n:
@@ -609,6 +675,27 @@ static func _normalize_pts(pts: Array) -> void:
 		pts[i] = Vector2(
 			0.10 + ((p.x - min_x) / rx) * 0.80,
 			0.14 + ((p.y - min_y) / ry) * 0.72
+		)
+
+
+static func _normalize_pts3(pts: Array) -> void:
+	var min_x := INF; var max_x := -INF
+	var min_y := INF; var max_y := -INF
+	var min_z := INF; var max_z := -INF
+	for p_v in pts:
+		var p: Vector3 = p_v
+		min_x = minf(min_x, p.x); max_x = maxf(max_x, p.x)
+		min_y = minf(min_y, p.y); max_y = maxf(max_y, p.y)
+		min_z = minf(min_z, p.z); max_z = maxf(max_z, p.z)
+	var rx := maxf(0.001, max_x - min_x)
+	var ry := maxf(0.001, max_y - min_y)
+	var rz := maxf(0.001, max_z - min_z)
+	for i in pts.size():
+		var p: Vector3 = pts[i]
+		pts[i] = Vector3(
+			0.10 + ((p.x - min_x) / rx) * 0.80,
+			0.10 + ((p.y - min_y) / ry) * 0.80,
+			0.10 + ((p.z - min_z) / rz) * 0.80
 		)
 
 
