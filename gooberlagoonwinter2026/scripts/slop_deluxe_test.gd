@@ -233,6 +233,40 @@ func _run() -> void:
 			ssb._step_battle(1.0 / 60.0)
 	_check(true, "stages: all 8 stages simulated cleanly under live battle loop")
 
+	# 4. Zero-Latency Input Pipeline, Short-Hop Aerial Macro, Hitstop Buffer & GPU Caches!
+	ssb._latch_btn(-1, "jump")
+	var inp_l: Dictionary = ssb._read_device(-1)
+	var inp_l2: Dictionary = ssb._read_device(-1)
+	_check(bool(inp_l["jump_p"]) and not bool(inp_l2["jump_p"]), "controls: sub-frame button tap latch captures & consumes cleanly")
+	var rv_dead: Vector2 = ssb._radial_stick(0.10, 0.08, 0.15, 0.90)
+	var rv_full: Vector2 = ssb._radial_stick(0.95, 0.0, 0.15, 0.90)
+	_check(rv_dead == Vector2.ZERO and rv_full.x > 0.99, "controls: true radial analog deadzone scales 0.15..0.90 -> 0..1")
+
+	ssb.start_match(0)
+	ssb.countdown_t = 0.0
+	var fp1 = ssb.fighters[0]
+	var st0 := STAGES.get_stage(0)
+	var c_in := {"stage": st0, "time": 2.0, "fighters": ssb.fighters, "projs": ssb.projs, "items": ssb.items, "vfx": ssb.vfx, "audio": ssb.audio, "hazards": true, "shake": 0.0, "kill_flash": 0.0, "final_cutin": {}, "ko_zoom_t": 0.0, "ko_zoom_pos": Vector2.ZERO, "crowd_cd": 0.0, "last_ko_msg": "", "last_launch": 0.0, "last_launch_v": Vector2.ZERO, "last_launch_p": Vector2.ZERO, "last_combo": 0, "last_combo_dmg": 0.0}
+	fp1.on_ground = true
+	fp1.state = "idle"
+	fp1.squat_t = 0.0
+	fp1.hitstop_t = 0.0
+	fp1.step(1.0 / 60.0, {"mx": 0.85, "my": 0.0, "jump_p": true, "jump_h": true, "atk_p": true, "atk_h": true}, c_in)
+	for _sf in 4:
+		fp1.step(1.0 / 60.0, {"mx": 0.85, "my": 0.0, "jump_p": false, "jump_h": false, "atk_p": false, "atk_h": false}, c_in)
+	_check(fp1.state == "attack" and str(fp1.move_name).begins_with("air_"), "controls: Short-Hop Aerial macro fires air frame-1 (%s)" % str(fp1.move_name))
+
+	# Hitstop-safe action buffer!
+	fp1.on_ground = true
+	fp1.state = "idle"
+	fp1.squat_t = 0.0
+	fp1.buf_act = ""
+	fp1.buf_t = 0.0
+	fp1.hitstop_t = 0.02
+	fp1.step(1.0 / 60.0, {"mx": 0.0, "my": 0.0, "jump_p": true, "jump_h": true}, c_in)
+	_check(fp1.buf_act == "jump" and fp1.buf_t > 0.10, "controls: 8-frame action buffer captures inputs during hitstop")
+	_check(ssb._css_crowd_vp != null and ssb._stage_static_vp != null and ssb._portrait_vp != null, "perf: 4x MSAA GPU caches (CSS crowd, static stage, portrait atlas) active")
+
 	ssb.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame

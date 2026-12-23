@@ -8,6 +8,21 @@ extends RefCounted
 const STAGE_ART_DIR := "res://assets/slop/stages/"
 
 static var _bg_tex_cache: Dictionary = {}
+static var _ell_unit_cache: Dictionary = {}
+static var _ledges_cache: Dictionary = {}
+static var _frame_cache_key: String = ""
+static var _frame_phase: Dictionary = {}
+static var _frame_solids: Array = []
+static var _frame_plats: Array = []
+static var _frame_hazards: Array = []
+static var _frame_bounce: Array = []
+static var _frame_boost: Array = []
+static var _frame_has_solids: bool = false
+static var _frame_has_plats: bool = false
+static var _frame_has_hazards: bool = false
+static var _frame_has_bounce: bool = false
+static var _frame_has_boost: bool = false
+static var _frame_has_phase: bool = false
 
 const STAGES := [
 	{
@@ -258,6 +273,26 @@ static func get_stage(idx: int) -> Dictionary:
 
 static func clear_cache() -> void:
 	_bg_tex_cache.clear()
+	_ledges_cache.clear()
+	_frame_cache_key = ""
+	_frame_has_phase = false
+	_frame_has_solids = false
+	_frame_has_plats = false
+	_frame_has_hazards = false
+	_frame_has_bounce = false
+	_frame_has_boost = false
+
+
+static func _sync_frame_cache(sid: String, t: float, hazards_on: bool) -> void:
+	var k := "%s|%.5f|%d" % [sid, t, 1 if hazards_on else 0]
+	if k != _frame_cache_key:
+		_frame_cache_key = k
+		_frame_has_phase = false
+		_frame_has_solids = false
+		_frame_has_plats = false
+		_frame_has_hazards = false
+		_frame_has_bounce = false
+		_frame_has_boost = false
 
 
 static func load_bg_texture(stage: Dictionary) -> Texture2D:
@@ -276,6 +311,7 @@ static func load_bg_texture(stage: Dictionary) -> Texture2D:
 			if err != OK:
 				err = img.load_png_from_buffer(bytes)
 			if err == OK:
+				img.generate_mipmaps()
 				tex = ImageTexture.create_from_image(img)
 	_bg_tex_cache[fname] = tex
 	return tex
@@ -292,8 +328,13 @@ static func platform_rect(pl: Dictionary, t: float, hazards_on: bool = true) -> 
 ## Every one of the 8 stages constantly transforms through 3-4 distinct thematic phases!
 static func stage_phase(stage: Dictionary, t: float, hazards_on: bool = true) -> Dictionary:
 	var sid: String = str(stage.get("id", ""))
+	_sync_frame_cache(sid, t, hazards_on)
+	if _frame_has_phase:
+		return _frame_phase
 	if not hazards_on:
-		return {"id": "tourney", "name": "TOURNEY PURE", "next": "TOURNEY PURE", "rem": 99.0, "col": Color("7effb2"), "index": 0}
+		_frame_phase = {"id": "tourney", "name": "TOURNEY PURE", "next": "TOURNEY PURE", "rem": 99.0, "col": Color("7effb2"), "index": 0}
+		_frame_has_phase = true
+		return _frame_phase
 	var dur := 16.0 if sid == "stadium" else 13.5
 	var defs: Array = []
 	match sid:
@@ -354,7 +395,7 @@ static func stage_phase(stage: Dictionary, t: float, hazards_on: bool = true) ->
 	var rem: float = dur - fmod(t, dur)
 	var cur: Dictionary = defs[idx]
 	var nx: Dictionary = defs[nxt]
-	return {
+	_frame_phase = {
 		"id": str(cur["id"]),
 		"name": str(cur["name"]),
 		"next": str(nx["name"]),
@@ -364,16 +405,23 @@ static func stage_phase(stage: Dictionary, t: float, hazards_on: bool = true) ->
 		"dur": dur,
 		"elapsed": fmod(t, dur),
 	}
+	_frame_has_phase = true
+	return _frame_phase
 
 
 static func all_solids(stage: Dictionary, t: float, hazards_on: bool = true) -> Array:
+	var sid: String = str(stage.get("id", ""))
+	_sync_frame_cache(sid, t, hazards_on)
+	if _frame_has_solids:
+		return _frame_solids
 	var out: Array = []
 	var base: Array = stage["solids"]
 	for s in base:
 		out.append(s)
 	if not hazards_on:
+		_frame_solids = out
+		_frame_has_solids = true
 		return out
-	var sid: String = str(stage.get("id", ""))
 	if sid == "stadium":
 		var sm := stadium_mode(stage, t, true)
 		if sm == "volcano":
@@ -394,10 +442,16 @@ static func all_solids(stage: Dictionary, t: float, hazards_on: bool = true) -> 
 			if wh > 14.0:
 				var mr: Rect2 = base[0]
 				out.append(Rect2(-34.0, mr.position.y - wh, 68.0, wh + 6.0))
+	_frame_solids = out
+	_frame_has_solids = true
 	return out
 
 
 static func all_platforms(stage: Dictionary, t: float, hazards_on: bool = true) -> Array:
+	var sid: String = str(stage.get("id", ""))
+	_sync_frame_cache(sid, t, hazards_on)
+	if _frame_has_plats:
+		return _frame_plats
 	var out: Array = []
 	var plats: Array = stage["plats"]
 	var tt := t if hazards_on else 0.0
@@ -406,12 +460,14 @@ static func all_platforms(stage: Dictionary, t: float, hazards_on: bool = true) 
 		var ph: float = float(pl["ph"])
 		var ax: float = float(pl["ax"])
 		var ay: float = float(pl["ay"])
-		var vx: float = (cos(tt * spd + ph) * ax * spd) if hazards_on else 0.0
-		var vy: float = (-sin(tt * spd + ph) * ay * spd) if hazards_on else 0.0
-		out.append({"rect": platform_rect(pl, t, hazards_on), "vel": Vector2(vx, vy), "kind": "std"})
+		var is_dyn: bool = (absf(ax) > 0.01 or absf(ay) > 0.01)
+		var vx: float = (cos(tt * spd + ph) * ax * spd) if (hazards_on and is_dyn) else 0.0
+		var vy: float = (-sin(tt * spd + ph) * ay * spd) if (hazards_on and is_dyn) else 0.0
+		out.append({"rect": platform_rect(pl, t, hazards_on), "vel": Vector2(vx, vy), "kind": "std", "moving": is_dyn})
 	if not hazards_on:
+		_frame_plats = out
+		_frame_has_plats = true
 		return out
-	var sid: String = str(stage.get("id", ""))
 	var ph_d := stage_phase(stage, t, true)
 	var ph_id: String = str(ph_d["id"])
 	match sid:
@@ -518,16 +574,22 @@ static func all_platforms(stage: Dictionary, t: float, hazards_on: bool = true) 
 			var rx_t := sin(t * 0.52) * 460.0
 			var rvx_t := cos(t * 0.52) * 460.0 * 0.52
 			out.append({"rect": Rect2(rx_t - 76.0, -242.0, 152.0, 16.0), "vel": Vector2(rvx_t, 0.0), "kind": "rune_plat"})
+	_frame_plats = out
+	_frame_has_plats = true
 	return out
 
 
 static func ledges_for(stage: Dictionary) -> Array:
+	var sid: String = str(stage.get("id", ""))
+	if _ledges_cache.has(sid):
+		return _ledges_cache[sid] as Array
 	var out: Array = []
 	var solids: Array = stage["solids"]
 	for s in solids:
 		var r: Rect2 = s
 		out.append({"pos": Vector2(r.position.x, r.position.y), "side": -1.0})
 		out.append({"pos": Vector2(r.end.x, r.position.y), "side": 1.0})
+	_ledges_cache[sid] = out
 	return out
 
 
@@ -535,34 +597,40 @@ static func bounce_pads(stage: Dictionary, t: float, hazards_on: bool = true) ->
 	if not hazards_on:
 		return []
 	var sid: String = str(stage.get("id", ""))
+	_sync_frame_cache(sid, t, hazards_on)
+	if _frame_has_bounce:
+		return _frame_bounce
 	var ph_id: String = str(stage_phase(stage, t, true)["id"])
+	var res: Array = []
 	match sid:
 		"battlefield":
-			return [
+			res = [
 				{"rect": Rect2(-582.0, 82.0, 88.0, 14.0), "vy": -760.0, "col": Color("ffd966"), "label": "SPRING"},
 				{"rect": Rect2(494.0, 82.0, 88.0, 14.0), "vy": -760.0, "col": Color("ffd966"), "label": "SPRING"},
 			]
 		"goober":
-			return [
+			res = [
 				{"rect": Rect2(-650.0, 54.0, 92.0, 14.0), "vy": -780.0, "col": Color("ff6e54"), "label": "UMBRELLA"},
 				{"rect": Rect2(560.0, 104.0, 92.0, 14.0), "vy": -780.0, "col": Color("4ce8ff"), "label": "UMBRELLA"},
 			]
 		"cantina":
-			return [
+			res = [
 				{"rect": Rect2(-652.0, 56.0, 88.0, 14.0), "vy": -760.0, "col": Color("ffb24c"), "label": "AWNING"},
 			]
 		"stadium":
 			if ph_id == "sky":
-				return [
+				res = [
 					{"rect": Rect2(-44.0, 164.0, 88.0, 14.0), "vy": -820.0, "col": Color("86ffe0"), "label": "HYPER"},
 				]
 		"temple":
 			if ph_id == "aether":
-				return [
+				res = [
 					{"rect": Rect2(-220.0, 268.0, 84.0, 14.0), "vy": -820.0, "col": Color("72f2ff"), "label": "AETHER"},
 					{"rect": Rect2(136.0, 268.0, 84.0, 14.0), "vy": -820.0, "col": Color("72f2ff"), "label": "AETHER"},
 				]
-	return []
+	_frame_bounce = res
+	_frame_has_bounce = true
+	return res
 
 
 static func gravity_scale(stage: Dictionary, t: float, hazards_on: bool = true) -> float:
@@ -684,8 +752,11 @@ static func stadium_transition_info(stage: Dictionary, t: float, hazards_on: boo
 static func stage_hazards(stage: Dictionary, t: float, hazards_on: bool = true) -> Array:
 	if not hazards_on:
 		return []
-	var out: Array = []
 	var sid: String = str(stage.get("id", ""))
+	_sync_frame_cache(sid, t, hazards_on)
+	if _frame_has_hazards:
+		return _frame_hazards
+	var out: Array = []
 	var main_r: Rect2 = stage["solids"][0]
 	var floor_y := main_r.position.y
 	var ph_d := stage_phase(stage, t, true)
@@ -786,6 +857,8 @@ static func stage_hazards(stage: Dictionary, t: float, hazards_on: bool = true) 
 				var gside := -1.0 if int(floorf(t / 7.5)) % 2 == 0 else 1.0
 				if gcyc >= 1.8 and gcyc < 3.2:
 					out.append({"kind": "boulder_warn", "phase": "warn", "pos": Vector2(gside * 540.0, floor_y - 36.0), "rad": 42.0, "prog": (gcyc - 1.8) / 1.4, "dir": -gside})
+	_frame_hazards = out
+	_frame_has_hazards = true
 	return out
 
 
@@ -890,10 +963,21 @@ static func great_slop_cannon_phase(_stage: Dictionary, _t: float, _hazards_on: 
 
 
 static func _ell(center: Vector2, rx: float, ry: float, segs: int = 20) -> PackedVector2Array:
+	var unit: PackedVector2Array
+	if _ell_unit_cache.has(segs):
+		unit = _ell_unit_cache[segs]
+	else:
+		unit = PackedVector2Array()
+		unit.resize(segs)
+		for i in segs:
+			var a := TAU * float(i) / float(segs)
+			unit[i] = Vector2(cos(a), sin(a))
+		_ell_unit_cache[segs] = unit
 	var pts := PackedVector2Array()
+	pts.resize(segs)
 	for i in segs:
-		var a := TAU * float(i) / float(segs)
-		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+		var u := unit[i]
+		pts[i] = Vector2(center.x + u.x * rx, center.y + u.y * ry)
 	return pts
 
 
@@ -1071,149 +1155,35 @@ static func draw_backdrop(c: CanvasItem, stage: Dictionary, vp_size: Vector2, t:
 # ULTRA-CRISP, EASY-TO-READ SCULPTURAL STAGE DECKS & FLOATING PLATFORMS
 # ==============================================================================
 
-static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards_on: bool = true) -> void:
-	var acc: Color = stage["accent"]
-	var theme: String = str(stage["theme"])
-	var solids: Array = stage["solids"]
-	var plats: Array = stage["plats"]
+## Bounding rect in world space covering ALL static solids, platforms & architectural decor for GPU baking!
+static func static_world_bounds(stage: Dictionary) -> Rect2:
+	var min_x := -760.0
+	var max_x := 760.0
+	var min_y := -240.0
+	var max_y := 420.0
+	for s in stage["solids"]:
+		var r: Rect2 = s
+		min_x = minf(min_x, r.position.x - 44.0)
+		max_x = maxf(max_x, r.end.x + 44.0)
+		min_y = minf(min_y, r.position.y - 120.0)
+		max_y = maxf(max_y, r.end.y + 128.0)
+	for pl in stage["plats"]:
+		var px: float = float(pl["x"])
+		var py: float = float(pl["y"])
+		var pw: float = float(pl["w"])
+		min_x = minf(min_x, px - pw * 0.5 - 24.0)
+		max_x = maxf(max_x, px + pw * 0.5 + 24.0)
+		min_y = minf(min_y, py - 24.0)
+		max_y = maxf(max_y, py + 40.0)
+	return Rect2(min_x, min_y, max_x - min_x, max_y - min_y)
+
+
+## Draws ONLY under-deck sailboat ferry (must render behind the baked pier deck on Goober Armada Bay!)
+static func draw_stage_under_boats(c: CanvasItem, stage: Dictionary, t: float, hazards_on: bool = true) -> void:
+	if str(stage.get("theme", "")) != "goober":
+		return
 	var ink := Color("121520")
-
-	# Subtle blast-zone frame
-	var br: Rect2 = stage["blast"]
-	c.draw_rect(br, Color(1.0, 0.36, 0.36, 0.14), false, 2.5)
-
-	var main_r: Rect2 = solids[0]
-
-	# ---- Minimal, Tasteful Foreground Stage Setpieces (never blocking the AAA art!) ----
-	match theme:
-		"fountain":
-			# Luminous crystal fountain centerpiece & cascading waterfall curtains beneath rising/sinking plats!
-			var ty := main_r.position.y
-			c.draw_rect(Rect2(-20.0, ty - 74.0, 40.0, 74.0), Color(0.62, 0.94, 1.0, 0.32), true)
-			c.draw_rect(Rect2(-9.0, ty - 74.0, 18.0, 74.0), Color(0.94, 0.99, 1.0, 0.36), true)
-			c.draw_colored_polygon(PackedVector2Array([
-				Vector2(-42.0, ty), Vector2(-30.0, ty - 16.0), Vector2(30.0, ty - 16.0), Vector2(42.0, ty),
-			]), Color("dfd8f2"))
-			c.draw_rect(Rect2(-34.0, ty - 16.0, 68.0, 4.5), Color("fff6d2"), true)
-			for si in 8:
-				var sph := fmod(t * 1.15 + float(si) * 0.125, 1.0)
-				var sdir := -1.0 if si % 2 == 0 else 1.0
-				var spx := sdir * (12.0 + sph * 52.0)
-				var spy := ty - 72.0 + sph * sph * 72.0 - sph * 16.0
-				c.draw_circle(Vector2(spx, spy), 3.4 * (1.0 - sph * 0.4), Color(0.88, 0.99, 1.0, (1.0 - sph) * 0.80))
-			for pi_f in mini(2, plats.size()):
-				var pfr := platform_rect(plats[pi_f], t, hazards_on)
-				var wh := maxf(0.0, ty - pfr.end.y)
-				if wh > 4.0:
-					c.draw_rect(Rect2(pfr.position.x + 28.0, pfr.end.y, pfr.size.x - 56.0, wh), Color(0.52, 0.90, 1.0, 0.24), true)
-					c.draw_rect(Rect2(pfr.position.x + 44.0, pfr.end.y, pfr.size.x - 88.0, wh), Color(0.92, 0.99, 1.0, 0.20), true)
-					for wi in 3:
-						var wy := pfr.end.y + fmod(t * 125.0 + float(wi) * 34.0, wh)
-						c.draw_line(Vector2(pfr.position.x + 36.0, wy), Vector2(pfr.end.x - 36.0, wy), Color(1.0, 1.0, 1.0, 0.50), 2.2)
-					c.draw_colored_polygon(_ell(Vector2(pfr.get_center().x, ty - 2.0), 32.0 + sin(t * 8.0 + float(pi_f)) * 4.0, 8.0, 14), Color(0.86, 0.98, 1.0, 0.46))
-			# Ornate Curved Crimson & Gold Pagoda Eaves + Hanging Lanterns on outer castle towers!
-			for ti_p in range(1, solids.size()):
-				var tr_p: Rect2 = solids[ti_p]
-				var eave := PackedVector2Array([
-					Vector2(tr_p.position.x - 24.0, tr_p.position.y + 8.0),
-					Vector2(tr_p.position.x + 8.0, tr_p.position.y - 6.0),
-					Vector2(tr_p.end.x - 8.0, tr_p.position.y - 6.0),
-					Vector2(tr_p.end.x + 24.0, tr_p.position.y + 8.0),
-					Vector2(tr_p.end.x + 10.0, tr_p.position.y + 22.0),
-					Vector2(tr_p.position.x - 10.0, tr_p.position.y + 22.0),
-				])
-				c.draw_colored_polygon(eave, Color("9e243c"))
-				c.draw_polyline(PackedVector2Array([eave[0], eave[1], eave[2], eave[3]]), Color("ffe082"), 2.6, true)
-				for lside in [-1.0, 1.0]:
-					var lx_p := tr_p.position.x - 14.0 if lside < 0.0 else tr_p.end.x + 14.0
-					var ly_p := tr_p.position.y + 28.0 + sin(t * 3.0 + lside) * 2.0
-					c.draw_line(Vector2(lx_p, tr_p.position.y + 12.0), Vector2(lx_p, ly_p - 6.0), Color("ffe082"), 1.8)
-					c.draw_circle(Vector2(lx_p, ly_p), 16.0, Color(1.0, 0.62, 0.28, 0.24))
-					c.draw_colored_polygon(_ell(Vector2(lx_p, ly_p), 7.5, 10.0, 10), Color("ff5844"))
-					c.draw_circle(Vector2(lx_p, ly_p), 4.0, Color("ffe88a"))
-
-		"shard":
-			# Twin Wrought-Iron Fire Beacons flanking the wider gothic courtyard rampart!
-			var ty := main_r.position.y
-			for bx in [-330.0, 330.0]:
-				var px := float(bx)
-				c.draw_rect(Rect2(px - 13.0, ty - 64.0, 26.0, 64.0), Color("322a40"), true)
-				c.draw_rect(Rect2(px - 13.0, ty - 64.0, 6.0, 64.0), Color("584e6e"), true)
-				c.draw_colored_polygon(PackedVector2Array([
-					Vector2(px - 22.0, ty - 74.0), Vector2(px + 22.0, ty - 74.0),
-					Vector2(px + 14.0, ty - 62.0), Vector2(px - 14.0, ty - 62.0),
-				]), Color("221c2e"))
-				var fl := sin(t * 13.0 + px) * 4.5
-				c.draw_circle(Vector2(px, ty - 86.0), 42.0 + fl * 0.8, Color(1.0, 0.46, 0.14, 0.20))
-				c.draw_colored_polygon(PackedVector2Array([
-					Vector2(px - 16.0, ty - 74.0), Vector2(px + fl * 0.7, ty - 114.0), Vector2(px + 16.0, ty - 74.0),
-				]), Color("f8521c"))
-				c.draw_colored_polygon(PackedVector2Array([
-					Vector2(px - 10.0, ty - 74.0), Vector2(px + fl * 0.4, ty - 98.0), Vector2(px + 10.0, ty - 74.0),
-				]), Color("ffbc38"))
-				c.draw_colored_polygon(PackedVector2Array([
-					Vector2(px - 4.5, ty - 74.0), Vector2(px + fl * 0.2, ty - 86.0), Vector2(px + 4.5, ty - 74.0),
-				]), Color("fff6c4"))
-			# Decorative gothic stone parapet banners below outer fortress towers!
-			for ti_s in range(1, solids.size()):
-				var tr_s: Rect2 = solids[ti_s]
-				var bc_s := tr_s.get_center().x
-				var b_sway := sin(t * 2.8 + bc_s) * 4.0
-				var banner := PackedVector2Array([
-					Vector2(bc_s - 22.0, tr_s.end.y - 2.0), Vector2(bc_s + 22.0, tr_s.end.y - 2.0),
-					Vector2(bc_s + 20.0 + b_sway, tr_s.end.y + 62.0), Vector2(bc_s + b_sway, tr_s.end.y + 44.0),
-					Vector2(bc_s - 20.0 + b_sway, tr_s.end.y + 62.0),
-				])
-				c.draw_colored_polygon(banner, Color("721c38"))
-				c.draw_polyline(PackedVector2Array([banner[0], banner[4], banner[3], banner[2], banner[1]]), Color("ff923c"), 2.0)
-
-		"stadium":
-			var smode := stadium_mode(stage, t, hazards_on)
-			if smode == "volcano":
-				c.draw_rect(Rect2(-120.0, main_r.position.y - 160.0, 240.0, 160.0), Color(1.0, 0.34, 0.10, 0.15), true)
-				for vi in 8:
-					var vp_p := fmod(t * 1.4 + float(vi) * 0.13, 1.0)
-					var vx := -95.0 + float(vi) * 27.0 + sin(t * 6.0 + float(vi)) * 8.0
-					c.draw_circle(Vector2(vx, main_r.position.y - vp_p * 175.0), 4.8 * (1.0 - vp_p * 0.5), Color(1.0, 0.68, 0.24, 1.0 - vp_p))
-			elif smode == "ice":
-				for si in 14:
-					var sx := -360.0 + float(si) * 55.0 + sin(t * 2.2 + float(si)) * 18.0
-					var sy := -220.0 + fmod(t * 95.0 + float(si * 43), 370.0)
-					c.draw_circle(Vector2(sx, sy), 3.4, Color(0.84, 0.96, 1.0, 0.72))
-			elif smode == "sky":
-				for wi in 10:
-					var wx := -320.0 + float(wi) * 72.0
-					var wy := main_r.position.y - fmod(t * 175.0 + float(wi * 51), 320.0)
-					c.draw_line(Vector2(wx, wy), Vector2(wx, wy - 38.0), Color(0.65, 0.94, 1.0, 0.36), 3.0)
-
-		"temple":
-			# Vaulted Fight Club Undercroft: full-height fluted Doric columns spanning bridge (128) -> floor (278)!
-			c.draw_rect(Rect2(-296.0, 126.0, 592.0, 154.0), Color(0.08, 0.10, 0.17, 0.74), true)
-			for px in [-278.0, -135.0, 135.0, 278.0]:
-				var pxf := float(px)
-				var is_outer := absf(pxf) > 200.0
-				var col_w := 36.0 if is_outer else 24.0
-				var col_c := Color("767084") if is_outer else Color("545066", 0.86)
-				c.draw_rect(Rect2(pxf - col_w * 0.5, 126.0, col_w, 154.0), col_c, true)
-				c.draw_rect(Rect2(pxf - col_w * 0.68, 126.0, col_w * 1.36, 12.0), col_c.lightened(0.24), true)
-				c.draw_rect(Rect2(pxf - col_w * 0.68, 266.0, col_w * 1.36, 12.0), col_c.lightened(0.18), true)
-				c.draw_line(Vector2(pxf - col_w * 0.2, 139.0), Vector2(pxf - col_w * 0.2, 265.0), Color(0, 0, 0, 0.25), 2.2)
-				c.draw_line(Vector2(pxf + col_w * 0.2, 139.0), Vector2(pxf + col_w * 0.2, 265.0), Color(1, 1, 1, 0.18), 1.6)
-			for lx in [-206.0, 206.0]:
-				var lxf := float(lx)
-				c.draw_line(Vector2(lxf, 128.0), Vector2(lxf, 160.0), Color("363044"), 2.6)
-				c.draw_circle(Vector2(lxf, 166.0), 26.0 + sin(t * 7.0 + lxf) * 2.5, Color(1.0, 0.80, 0.36, 0.26))
-				c.draw_circle(Vector2(lxf, 166.0), 7.0, Color("ffe88a"))
-			var cp := Vector2(0.0, 202.0)
-			var gp_a := 0.44 + 0.16 * sin(t * 2.6)
-			c.draw_circle(cp, 40.0, Color(1.0, 0.88, 0.38, gp_a * 0.44))
-			for tri_off in [Vector2(0.0, -15.0), Vector2(-14.0, 9.0), Vector2(14.0, 9.0)]:
-				var tc := cp + (tri_off as Vector2)
-				c.draw_colored_polygon(PackedVector2Array([tc + Vector2(0.0, -12.0), tc + Vector2(-12.0, 10.0), tc + Vector2(12.0, 10.0)]), Color(1.0, 0.90, 0.42, gp_a))
-
-	# ---- Under-Deck Ferry Boats (drawn BEFORE solid pier so the sail tucks naturally behind the pier!) ----
-	var all_p := all_platforms(stage, t, hazards_on)
-	for pd_b in all_p:
+	for pd_b in all_platforms(stage, t, hazards_on):
 		var pdb: Dictionary = pd_b
 		if str(pdb["kind"]) == "boat":
 			var pr: Rect2 = pdb["rect"]
@@ -1241,7 +1211,60 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 				var wx_b := pr.position.x + 12.0 + float(wi_b) * 34.0 + sin(t * 6.0 + float(wi_b)) * 5.0
 				c.draw_line(Vector2(wx_b, pr.end.y + 19.0), Vector2(wx_b + 20.0, pr.end.y + 19.0), Color(0.85, 0.98, 1.0, 0.72), 3.0)
 
-	# ---- Sculpted Architectural Solid Stage Decks ----
+
+## Baked ONCE per match/biome into a 4x MSAA SubViewport: ALL static solid decks, arches, columns & stationary platforms!
+static func draw_stage_static(c: CanvasItem, stage: Dictionary, sm_t: String = "neutral") -> void:
+	var acc: Color = stage["accent"]
+	var theme: String = str(stage["theme"])
+	var solids: Array = stage["solids"]
+	var plats: Array = stage["plats"]
+	var ink := Color("121520")
+	var main_r: Rect2 = solids[0]
+
+	# Static architectural background setpieces (columns, pagoda eaves, beacon pedestals, fountain base)
+	match theme:
+		"fountain":
+			var ty := main_r.position.y
+			c.draw_colored_polygon(PackedVector2Array([
+				Vector2(-42.0, ty), Vector2(-30.0, ty - 16.0), Vector2(30.0, ty - 16.0), Vector2(42.0, ty),
+			]), Color("dfd8f2"))
+			c.draw_rect(Rect2(-34.0, ty - 16.0, 68.0, 4.5), Color("fff6d2"), true)
+			for ti_p in range(1, solids.size()):
+				var tr_p: Rect2 = solids[ti_p]
+				var eave := PackedVector2Array([
+					Vector2(tr_p.position.x - 24.0, tr_p.position.y + 8.0),
+					Vector2(tr_p.position.x + 8.0, tr_p.position.y - 6.0),
+					Vector2(tr_p.end.x - 8.0, tr_p.position.y - 6.0),
+					Vector2(tr_p.end.x + 24.0, tr_p.position.y + 8.0),
+					Vector2(tr_p.end.x + 10.0, tr_p.position.y + 22.0),
+					Vector2(tr_p.position.x - 10.0, tr_p.position.y + 22.0),
+				])
+				c.draw_colored_polygon(eave, Color("9e243c"))
+				c.draw_polyline(PackedVector2Array([eave[0], eave[1], eave[2], eave[3]]), Color("ffe082"), 2.6)
+		"shard":
+			var ty := main_r.position.y
+			for bx in [-330.0, 330.0]:
+				var px := float(bx)
+				c.draw_rect(Rect2(px - 13.0, ty - 64.0, 26.0, 64.0), Color("322a40"), true)
+				c.draw_rect(Rect2(px - 13.0, ty - 64.0, 6.0, 64.0), Color("584e6e"), true)
+				c.draw_colored_polygon(PackedVector2Array([
+					Vector2(px - 22.0, ty - 74.0), Vector2(px + 22.0, ty - 74.0),
+					Vector2(px + 14.0, ty - 62.0), Vector2(px - 14.0, ty - 62.0),
+				]), Color("221c2e"))
+		"temple":
+			c.draw_rect(Rect2(-296.0, 126.0, 592.0, 154.0), Color(0.08, 0.10, 0.17, 0.74), true)
+			for px in [-278.0, -135.0, 135.0, 278.0]:
+				var pxf := float(px)
+				var is_outer := absf(pxf) > 200.0
+				var col_w := 36.0 if is_outer else 24.0
+				var col_c := Color("767084") if is_outer else Color("545066", 0.86)
+				c.draw_rect(Rect2(pxf - col_w * 0.5, 126.0, col_w, 154.0), col_c, true)
+				c.draw_rect(Rect2(pxf - col_w * 0.68, 126.0, col_w * 1.36, 12.0), col_c.lightened(0.24), true)
+				c.draw_rect(Rect2(pxf - col_w * 0.68, 266.0, col_w * 1.36, 12.0), col_c.lightened(0.18), true)
+				c.draw_line(Vector2(pxf - col_w * 0.2, 139.0), Vector2(pxf - col_w * 0.2, 265.0), Color(0, 0, 0, 0.25), 2.2)
+				c.draw_line(Vector2(pxf + col_w * 0.2, 139.0), Vector2(pxf + col_w * 0.2, 265.0), Color(1, 1, 1, 0.18), 1.6)
+
+	# Sculpted Architectural Solid Stage Decks
 	for s in solids:
 		var r: Rect2 = s
 		var under_col := Color("3b3c58")
@@ -1260,7 +1283,6 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 			"goober":
 				top_col = Color("f6d88a"); rim_hi = Color("fff9d6"); body_col = Color("c29260"); under_col = Color("644226"); trim_col = Color("f2b046")
 			"stadium":
-				var sm_t := stadium_mode(stage, t, hazards_on)
 				if sm_t == "ice":
 					top_col = Color("86e8ff"); rim_hi = Color("eafcff"); body_col = Color("344c6e"); under_col = Color("1c2e48"); trim_col = Color("7ef0ff")
 				elif sm_t == "volcano":
@@ -1276,7 +1298,6 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 			"temple":
 				top_col = Color("eee6cc"); rim_hi = Color("fffef4"); body_col = Color("8a8496"); under_col = Color("423e54"); trim_col = Color("f6d464")
 
-		# 3D-faceted underside rock monolith / architectural keel with soft cast shadow
 		if theme != "temple" or r != solids[0]:
 			var under := PackedVector2Array([
 				Vector2(r.position.x + 14.0, r.end.y - 4.0),
@@ -1289,14 +1310,13 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 			c.draw_colored_polygon(PackedVector2Array([under[0], Vector2(r.get_center().x, r.end.y - 4.0), under[3], under[4]]), under_col.lightened(0.18))
 			c.draw_colored_polygon(PackedVector2Array([Vector2(r.get_center().x, r.end.y - 4.0), under[1], under[2], under[3]]), under_col.darkened(0.24))
 			c.draw_line(Vector2(r.get_center().x, r.end.y), under[3], Color(1.0, 1.0, 1.0, 0.14), 2.0)
-			c.draw_polyline(PackedVector2Array([under[0], under[4], under[3], under[2], under[1]]), ink, 2.8, true)
+			c.draw_polyline(PackedVector2Array([under[0], under[4], under[3], under[2], under[1]]), ink, 2.8)
 			if theme == "battlefield" or theme == "temple":
 				for vi in 5:
 					var vx := lerpf(r.position.x + 48.0, r.end.x - 48.0, float(vi) / 4.0)
 					var vh := 28.0 + float((vi * 23) % 32)
-					c.draw_line(Vector2(vx, r.end.y - 2.0), Vector2(vx + sin(t * 1.4 + float(vi)) * 3.5, r.end.y + vh), Color("44a056", 0.82), 3.8, true)
+					c.draw_line(Vector2(vx, r.end.y - 2.0), Vector2(vx + (2.5 if vi % 2 == 0 else -2.5), r.end.y + vh), Color("44a056", 0.85), 3.8)
 
-		# Sculpted deck facade with multi-band architectural lighting gradient!
 		c.draw_rect(r.grow(2.8), ink, true)
 		var d_bands := 6
 		var dbh := r.size.y / float(d_bands)
@@ -1306,7 +1326,6 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 			c.draw_rect(Rect2(r.position.x, r.position.y + float(dbi) * dbh, r.size.x, dbh + 1.0), dcol, true)
 		c.draw_rect(Rect2(r.position.x, r.position.y + 19.0, r.size.x, 7.0), Color(0.0, 0.0, 0.0, 0.22), true)
 
-		# Carved architectural masonry bays / stadium girders / astral filigree
 		var bay_n := maxi(4, int(r.size.x / 92.0))
 		var bay_w := r.size.x / float(bay_n)
 		for bi in bay_n:
@@ -1319,35 +1338,27 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 				c.draw_line(Vector2(bx + 6.0, r.position.y + 22.0), Vector2(bx + bay_w - 6.0, r.end.y - 8.0), body_col.darkened(0.36), 3.0)
 				c.draw_line(Vector2(bx + bay_w - 6.0, r.position.y + 22.0), Vector2(bx + 6.0, r.end.y - 8.0), body_col.darkened(0.36), 3.0)
 			elif theme == "space":
-				c.draw_arc(arch_c, minf(22.0, bay_w * 0.28), 0.0, TAU, 16, Color(trim_col.r, trim_col.g, trim_col.b, 0.28), 1.6, true)
+				c.draw_arc(arch_c, minf(22.0, bay_w * 0.28), 0.0, TAU, 16, Color(trim_col.r, trim_col.g, trim_col.b, 0.28), 1.6)
 			elif theme == "battlefield" or theme == "fountain" or theme == "cantina" or theme == "shard" or theme == "temple":
 				var ar := minf(24.0, bay_w * 0.30)
-				c.draw_arc(arch_c, ar, PI, TAU, 14, body_col.darkened(0.32), 2.8, true)
+				c.draw_arc(arch_c, ar, PI, TAU, 14, body_col.darkened(0.32), 2.8)
 				c.draw_rect(Rect2(arch_c.x - ar, arch_c.y, ar * 2.0, r.end.y - arch_c.y - 10.0), Color(0.0, 0.0, 0.0, 0.14), true)
 
-		# Razor-crisp top walkable floor surface with high-contrast sunlit rim!
 		c.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 19.0), top_col, true)
 		c.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 5.5), rim_hi, true)
 		c.draw_line(Vector2(r.position.x, r.position.y + 19.0), Vector2(r.end.x, r.position.y + 19.0), ink, 2.4)
 
-		if theme == "fountain":
-			for gl in 7:
-				var gx := r.position.x + 36.0 + fmod(float(gl) * 86.0 + t * 24.0, maxf(40.0, r.size.x - 72.0))
-				c.draw_line(Vector2(gx, r.position.y + 9.0), Vector2(gx + 28.0, r.position.y + 9.0), Color(1.0, 1.0, 1.0, 0.65), 2.4)
-		elif theme == "stadium":
+		if theme == "stadium":
 			c.draw_rect(Rect2(r.get_center().x - 3.0, r.position.y, 6.0, 18.0), Color(1, 1, 1, 0.74), true)
 			for si_s in 6:
 				var sx := r.position.x + 56.0 + float(si_s) * ((r.size.x - 112.0) / 5.0)
 				c.draw_line(Vector2(sx, r.position.y + 3.0), Vector2(sx, r.position.y + 17.0), Color(1, 1, 1, 0.36), 2.0)
 
-		# Center ornate crest plaque inlaid cleanly into the deck facade
-		var pulse := 0.74 + 0.26 * sin(t * 3.0)
 		var crest_r := Rect2(r.get_center().x - 52.0, r.position.y + 32.0, 104.0, 16.0)
 		c.draw_rect(crest_r.grow(2.0), ink, true)
-		c.draw_rect(crest_r, Color(trim_col.r, trim_col.g, trim_col.b, pulse), true)
+		c.draw_rect(crest_r, trim_col, true)
 		c.draw_rect(Rect2(crest_r.position.x + 6.0, crest_r.position.y + 3.0, crest_r.size.x - 12.0, 4.0), Color(1, 1, 1, 0.65), true)
 
-		# Unmistakable Melee Ledge-Grab Sweetspot Brackets!
 		for side_l in [-1.0, 1.0]:
 			var sl_f: float = float(side_l)
 			var lx: float = r.position.x if sl_f < 0.0 else r.end.x
@@ -1358,12 +1369,145 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 			]), trim_col)
 			c.draw_circle(Vector2(lx + l_in * 5.0, r.position.y + 8.0), 4.0, Color.WHITE)
 
-	# ---- Sculpted Floating Soft Platforms + AAA Dynamic Stage Platforms ----
+	# Stationary Soft Platforms (ax == 0 and ay == 0) baked directly into the static stage texture!
+	var p_body := Color("343e5a")
+	if theme == "battlefield" or theme == "temple":
+		p_body = Color("d2c8b6")
+	elif theme == "fountain":
+		p_body = Color("5e5298")
+	elif theme == "goober" or theme == "cantina":
+		p_body = Color("96623e")
+	elif theme == "shard":
+		p_body = Color("3a324c")
+	for pl in plats:
+		if absf(float(pl["ax"])) > 0.01 or absf(float(pl["ay"])) > 0.01:
+			continue
+		var pr := platform_rect(pl, 0.0, false)
+		c.draw_rect(Rect2(pr.position.x + 8.0, pr.end.y + 1.0, pr.size.x - 16.0, 6.0), Color(0, 0, 0, 0.28), true)
+		c.draw_rect(pr.grow(2.2), ink, true)
+		c.draw_rect(pr, p_body, true)
+		c.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 6.5), acc, true)
+		c.draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 1.0, pr.size.x - 4.0, 2.5), Color(1.0, 1.0, 1.0, 0.80), true)
+		c.draw_circle(Vector2(pr.position.x + 5.0, pr.position.y + 8.0), 3.2, acc.lightened(0.25))
+		c.draw_circle(Vector2(pr.end.x - 5.0, pr.position.y + 8.0), 3.2, acc.lightened(0.25))
+		for k in 3:
+			var cx := pr.position.x + pr.size.x * (0.25 + float(k) * 0.25)
+			c.draw_line(Vector2(cx - 5.0, pr.position.y + 8.5), Vector2(cx, pr.position.y + 12.0), Color(1, 1, 1, 0.70), 1.8)
+			c.draw_line(Vector2(cx, pr.position.y + 12.0), Vector2(cx + 5.0, pr.position.y + 8.5), Color(1, 1, 1, 0.70), 1.8)
+
+
+## Draws ONLY the dynamic/animated stage elements (moving platforms, Poke-Floats, hazards, flames, bounce pads)!
+static func draw_stage_dynamic(c: CanvasItem, stage: Dictionary, t: float, hazards_on: bool = true) -> void:
+	var acc: Color = stage["accent"]
+	var theme: String = str(stage["theme"])
+	var solids: Array = stage["solids"]
+	var plats: Array = stage["plats"]
+	var ink := Color("121520")
+
+	var br: Rect2 = stage["blast"]
+	c.draw_rect(br, Color(1.0, 0.36, 0.36, 0.14), false, 2.5)
+	var main_r: Rect2 = solids[0]
+
+	# Animated stage-specific foreground elements (fountain spray, beacon flames, hanging lanterns, Triforce pulse)
+	match theme:
+		"fountain":
+			var ty := main_r.position.y
+			c.draw_rect(Rect2(-20.0, ty - 74.0, 40.0, 74.0), Color(0.62, 0.94, 1.0, 0.32), true)
+			c.draw_rect(Rect2(-9.0, ty - 74.0, 18.0, 74.0), Color(0.94, 0.99, 1.0, 0.36), true)
+			for si in 8:
+				var sph := fmod(t * 1.15 + float(si) * 0.125, 1.0)
+				var sdir := -1.0 if si % 2 == 0 else 1.0
+				var spx := sdir * (12.0 + sph * 52.0)
+				var spy := ty - 72.0 + sph * sph * 72.0 - sph * 16.0
+				c.draw_circle(Vector2(spx, spy), 3.4 * (1.0 - sph * 0.4), Color(0.88, 0.99, 1.0, (1.0 - sph) * 0.80))
+			for pi_f in mini(2, plats.size()):
+				var pfr := platform_rect(plats[pi_f], t, hazards_on)
+				var wh := maxf(0.0, ty - pfr.end.y)
+				if wh > 4.0:
+					c.draw_rect(Rect2(pfr.position.x + 28.0, pfr.end.y, pfr.size.x - 56.0, wh), Color(0.52, 0.90, 1.0, 0.24), true)
+					c.draw_rect(Rect2(pfr.position.x + 44.0, pfr.end.y, pfr.size.x - 88.0, wh), Color(0.92, 0.99, 1.0, 0.20), true)
+					for wi in 3:
+						var wy := pfr.end.y + fmod(t * 125.0 + float(wi) * 34.0, wh)
+						c.draw_line(Vector2(pfr.position.x + 36.0, wy), Vector2(pfr.end.x - 36.0, wy), Color(1.0, 1.0, 1.0, 0.50), 2.2)
+					c.draw_colored_polygon(_ell(Vector2(pfr.get_center().x, ty - 2.0), 32.0 + sin(t * 8.0 + float(pi_f)) * 4.0, 8.0, 14), Color(0.86, 0.98, 1.0, 0.46))
+			for ti_p in range(1, solids.size()):
+				var tr_p: Rect2 = solids[ti_p]
+				for lside in [-1.0, 1.0]:
+					var lx_p := tr_p.position.x - 14.0 if lside < 0.0 else tr_p.end.x + 14.0
+					var ly_p := tr_p.position.y + 28.0 + sin(t * 3.0 + lside) * 2.0
+					c.draw_line(Vector2(lx_p, tr_p.position.y + 12.0), Vector2(lx_p, ly_p - 6.0), Color("ffe082"), 1.8)
+					c.draw_circle(Vector2(lx_p, ly_p), 16.0, Color(1.0, 0.62, 0.28, 0.24))
+					c.draw_colored_polygon(_ell(Vector2(lx_p, ly_p), 7.5, 10.0, 10), Color("ff5844"))
+					c.draw_circle(Vector2(lx_p, ly_p), 4.0, Color("ffe88a"))
+			for gl in 6:
+				var gx := main_r.position.x + 36.0 + fmod(float(gl) * 116.0 + t * 24.0, maxf(40.0, main_r.size.x - 72.0))
+				c.draw_line(Vector2(gx, main_r.position.y + 9.0), Vector2(gx + 28.0, main_r.position.y + 9.0), Color(1.0, 1.0, 1.0, 0.65), 2.4)
+		"shard":
+			var ty := main_r.position.y
+			for bx in [-330.0, 330.0]:
+				var px := float(bx)
+				var fl := sin(t * 13.0 + px) * 4.5
+				c.draw_circle(Vector2(px, ty - 86.0), 42.0 + fl * 0.8, Color(1.0, 0.46, 0.14, 0.20))
+				c.draw_colored_polygon(PackedVector2Array([
+					Vector2(px - 16.0, ty - 74.0), Vector2(px + fl * 0.7, ty - 114.0), Vector2(px + 16.0, ty - 74.0),
+				]), Color("f8521c"))
+				c.draw_colored_polygon(PackedVector2Array([
+					Vector2(px - 10.0, ty - 74.0), Vector2(px + fl * 0.4, ty - 98.0), Vector2(px + 10.0, ty - 74.0),
+				]), Color("ffbc38"))
+				c.draw_colored_polygon(PackedVector2Array([
+					Vector2(px - 4.5, ty - 74.0), Vector2(px + fl * 0.2, ty - 86.0), Vector2(px + 4.5, ty - 74.0),
+				]), Color("fff6c4"))
+			for ti_s in range(1, solids.size()):
+				var tr_s: Rect2 = solids[ti_s]
+				var bc_s := tr_s.get_center().x
+				var b_sway := sin(t * 2.8 + bc_s) * 4.0
+				var banner := PackedVector2Array([
+					Vector2(bc_s - 22.0, tr_s.end.y - 2.0), Vector2(bc_s + 22.0, tr_s.end.y - 2.0),
+					Vector2(bc_s + 20.0 + b_sway, tr_s.end.y + 62.0), Vector2(bc_s + b_sway, tr_s.end.y + 44.0),
+					Vector2(bc_s - 20.0 + b_sway, tr_s.end.y + 62.0),
+				])
+				c.draw_colored_polygon(banner, Color("721c38"))
+				c.draw_polyline(PackedVector2Array([banner[0], banner[4], banner[3], banner[2], banner[1]]), Color("ff923c"), 2.0)
+		"stadium":
+			var smode := stadium_mode(stage, t, hazards_on)
+			if smode == "volcano":
+				c.draw_rect(Rect2(-120.0, main_r.position.y - 160.0, 240.0, 160.0), Color(1.0, 0.34, 0.10, 0.15), true)
+				for vi in 8:
+					var vp_p := fmod(t * 1.4 + float(vi) * 0.13, 1.0)
+					var vx := -95.0 + float(vi) * 27.0 + sin(t * 6.0 + float(vi)) * 8.0
+					c.draw_circle(Vector2(vx, main_r.position.y - vp_p * 175.0), 4.8 * (1.0 - vp_p * 0.5), Color(1.0, 0.68, 0.24, 1.0 - vp_p))
+			elif smode == "ice":
+				for si in 14:
+					var sx := -360.0 + float(si) * 55.0 + sin(t * 2.2 + float(si)) * 18.0
+					var sy := -220.0 + fmod(t * 95.0 + float(si * 43), 370.0)
+					c.draw_circle(Vector2(sx, sy), 3.4, Color(0.84, 0.96, 1.0, 0.72))
+			elif smode == "sky":
+				for wi in 10:
+					var wx := -320.0 + float(wi) * 72.0
+					var wy := main_r.position.y - fmod(t * 175.0 + float(wi * 51), 320.0)
+					c.draw_line(Vector2(wx, wy), Vector2(wx, wy - 38.0), Color(0.65, 0.94, 1.0, 0.36), 3.0)
+		"temple":
+			for lx in [-206.0, 206.0]:
+				var lxf := float(lx)
+				c.draw_line(Vector2(lxf, 128.0), Vector2(lxf, 160.0), Color("363044"), 2.6)
+				c.draw_circle(Vector2(lxf, 166.0), 26.0 + sin(t * 7.0 + lxf) * 2.5, Color(1.0, 0.80, 0.36, 0.26))
+				c.draw_circle(Vector2(lxf, 166.0), 7.0, Color("ffe88a"))
+			var cp := Vector2(0.0, 202.0)
+			var gp_a := 0.44 + 0.16 * sin(t * 2.6)
+			c.draw_circle(cp, 40.0, Color(1.0, 0.88, 0.38, gp_a * 0.44))
+			for tri_off in [Vector2(0.0, -15.0), Vector2(-14.0, 9.0), Vector2(14.0, 9.0)]:
+				var tc := cp + (tri_off as Vector2)
+				c.draw_colored_polygon(PackedVector2Array([tc + Vector2(0.0, -12.0), tc + Vector2(-12.0, 10.0), tc + Vector2(12.0, 10.0)]), Color(1.0, 0.90, 0.42, gp_a))
+
+	# ---- Dynamic / Moving Platforms + Poké-Floats Balloons (skip already-baked static std plats!) ----
+	var all_p := all_platforms(stage, t, hazards_on)
 	for pd_v in all_p:
 		var pd: Dictionary = pd_v
 		var pr: Rect2 = pd["rect"]
 		var pkind: String = str(pd["kind"])
 		if pkind == "boat":
+			continue
+		if pkind == "std" and not bool(pd.get("moving", false)):
 			continue
 		match pkind:
 			"gondola":
@@ -1928,7 +2072,13 @@ static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards
 		for i in 8:
 			var sx := fmod(float(i * 190) + t * dir * 320.0 + 1600.0, 1100.0) - 550.0
 			var sy := -180.0 + float(i) * 52.0
-			c.draw_line(Vector2(sx, sy), Vector2(sx + dir * 84.0, sy), wcol, 2.6, true)
+			c.draw_line(Vector2(sx, sy), Vector2(sx + dir * 84.0, sy), wcol, 2.6)
+
+
+static func draw_stage_world(c: CanvasItem, stage: Dictionary, t: float, hazards_on: bool = true) -> void:
+	draw_stage_under_boats(c, stage, t, hazards_on)
+	draw_stage_static(c, stage, stadium_mode(stage, t, hazards_on))
+	draw_stage_dynamic(c, stage, t, hazards_on)
 
 
 ## Gallery Stage Card Preview (draws the real AAA painting + crisp architectural layout silhouette!)

@@ -39,10 +39,12 @@ var last_move_info: Dictionary = {} # Live frame data for Training Lab!
 
 # Physics & kinematics
 var pos: Vector2 = Vector2.ZERO
+var prev_pos: Vector2 = Vector2.ZERO
 var vel: Vector2 = Vector2.ZERO
 var facing: float = 1.0
 var on_ground: bool = false
 var on_soft_plat: bool = false
+var coyote_t: float = 0.0
 var drop_thru_t: float = 0.0
 var jumps_left: int = 2
 var max_jumps: int = 2
@@ -66,11 +68,16 @@ var in_meteor_hitstun: bool = false
 var meteor_cancel_t: float = 0.0
 var squat_wavedash: bool = false
 var squat_wd_dir: Vector2 = Vector2.ZERO
-# 6-frame (0.10s) Action Input Buffer!
+var squat_air_act: String = ""
+var squat_air_x: float = 0.0
+var squat_air_y: float = 0.0
+# 8-frame (0.135s) Hitstop-Safe Action Input Buffer (incl. C-Stick & Shield!)
 var buf_act: String = ""
 var buf_t: float = 0.0
 var buf_mx: float = 0.0
 var buf_my: float = 0.0
+var buf_cx: float = 0.0
+var buf_cy: float = 0.0
 
 # Archetype tuning
 var weight: float = 98.0
@@ -216,12 +223,16 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 	meteor_cancel_t = 0.0
 	squat_wavedash = false
 	squat_wd_dir = Vector2.ZERO
+	squat_air_act = ""
+	coyote_t = 0.0
 	wall_coyote = 0.0
 	wall_jumped = false
 	ledge_grabs = 0
 	boost_cd = 0.0
 	buf_act = ""
 	buf_t = 0.0
+	buf_cx = 0.0
+	buf_cy = 0.0
 	pummel_cd = 0.0
 	dance_step = 0
 	judge_num = 0
@@ -259,6 +270,7 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 	omni_victim = null
 
 	pos = spawn_pos
+	prev_pos = spawn_pos
 	vel = Vector2.ZERO
 	facing = 1.0 if spawn_pos.x <= 0.0 else -1.0
 	jumps_left = max_jumps
@@ -299,6 +311,7 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 
 func respawn(spawn_pos: Vector2) -> void:
 	pos = spawn_pos + Vector2(0.0, -90.0)
+	prev_pos = pos
 	vel = Vector2.ZERO
 	facing = 1.0 if spawn_pos.x <= 0.0 else -1.0
 	percent = 0.0
@@ -357,12 +370,16 @@ func respawn(spawn_pos: Vector2) -> void:
 	meteor_cancel_t = 0.0
 	squat_wavedash = false
 	squat_wd_dir = Vector2.ZERO
+	squat_air_act = ""
+	coyote_t = 0.0
 	wall_coyote = 0.0
 	wall_jumped = false
 	ledge_grabs = 0
 	boost_cd = 0.0
 	buf_act = ""
 	buf_t = 0.0
+	buf_cx = 0.0
+	buf_cy = 0.0
 	pummel_cd = 0.0
 	dance_step = 0
 	judge_t = 0.0
@@ -373,7 +390,12 @@ func eff_scale() -> float:
 
 
 func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
+	prev_pos = pos
 	anim_t += dt
+	if on_ground:
+		coyote_t = 0.068
+	elif coyote_t > 0.0:
+		coyote_t = maxf(0.0, coyote_t - dt)
 	if hit_flash > 0.0:
 		hit_flash = maxf(0.0, hit_flash - dt)
 	if invuln > 0.0:
@@ -477,22 +499,39 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 				respawn(spawns[slot % spawns.size()])
 		return
 
-	# Record Tech / L-Cancel input buffers even during hitstun or aerials!
+	# Record Tech / L-Cancel AND 8-Frame Action Input Buffer EVEN during hitstop!
+	var r_mx: float = float(inp.get("mx", 0.0))
+	var r_my: float = float(inp.get("my", 0.0))
 	if bool(inp.get("shd_p", false)):
 		if state == "hitstun":
-			tech_buf_t = 0.19
+			tech_buf_t = 0.21
 		elif not on_ground and state == "attack" and move_name.begins_with("air_"):
-			lcancel_buf_t = 0.17
+			lcancel_buf_t = 0.19
+	var is_busy_now := (hitstop_t > 0.0) or (landing_lag_t > 0.0) or (state in ["attack", "hitstun", "dodge", "dizzy"])
+	if is_busy_now:
+		if bool(inp.get("jump_p", false)):
+			buf_act = "jump"; buf_t = 0.135; buf_mx = r_mx; buf_my = r_my
+		elif bool(inp.get("c_atk", false)):
+			buf_act = "c_atk"; buf_t = 0.135; buf_mx = r_mx; buf_my = r_my
+			buf_cx = float(inp.get("cx", 0.0)); buf_cy = float(inp.get("cy", 0.0))
+		elif bool(inp.get("atk_p", false)):
+			buf_act = "atk"; buf_t = 0.135; buf_mx = r_mx; buf_my = r_my
+		elif bool(inp.get("spc_p", false)):
+			buf_act = "spc"; buf_t = 0.135; buf_mx = r_mx; buf_my = r_my
+		elif bool(inp.get("grb_p", false)):
+			buf_act = "grb"; buf_t = 0.135; buf_mx = r_mx; buf_my = r_my
+		elif bool(inp.get("shd_p", false)) and state != "hitstun":
+			buf_act = "shd"; buf_t = 0.12; buf_mx = r_mx; buf_my = r_my
 
 	# Hitstop freeze frames (with Directional Influence!)
 	if hitstop_t > 0.0:
 		hitstop_t -= dt
 		if hitstop_t <= 0.0 and state == "hitstun":
-			var di_in := Vector2(float(inp.get("mx", 0.0)), float(inp.get("my", 0.0)))
-			if di_in.length() > 0.25 and vel.length() > 140.0:
+			var di_in := Vector2(r_mx, r_my)
+			if di_in.length() > 0.22 and vel.length() > 140.0:
 				var vdir := vel.normalized()
 				var cross := vdir.x * di_in.y - vdir.y * di_in.x
-				var bend := clampf(cross * 0.32, -0.32, 0.32)
+				var bend := clampf(cross * 0.34, -0.34, 0.34)
 				vel = vel.rotated(bend)
 		return
 
@@ -571,31 +610,25 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 	var cx: float = float(inp.get("cx", 0.0))
 	var cy: float = float(inp.get("cy", 0.0))
 
-	# 6-Frame (0.10s) Action Input Buffer while busy in attack/lag/hitstun/dodge!
-	var busy := (landing_lag_t > 0.0) or (state in ["attack", "hitstun", "dodge", "dizzy"])
-	if busy:
-		if jump_p:
-			buf_act = "jump"; buf_t = 0.10; buf_mx = mx; buf_my = my
-		elif atk_p:
-			buf_act = "atk"; buf_t = 0.10; buf_mx = mx; buf_my = my
-		elif spc_p:
-			buf_act = "spc"; buf_t = 0.10; buf_mx = mx; buf_my = my
-		elif grb_p:
-			buf_act = "grb"; buf_t = 0.10; buf_mx = mx; buf_my = my
-	elif buf_t > 0.0 and buf_act != "" and state in ["idle", "run", "crouch", "air"]:
+	# Consume 8-Frame Action Input Buffer on the VERY FIRST actionable frame!
+	if not is_busy_now and squat_t <= 0.0 and buf_t > 0.0 and buf_act != "" and state in ["idle", "run", "crouch", "air"]:
 		match buf_act:
 			"jump":
 				jump_p = true; jump_h = true
+			"c_atk":
+				c_atk = true; cx = buf_cx; cy = buf_cy
 			"atk":
 				atk_p = true; mx = buf_mx; my = buf_my
 			"spc":
 				spc_p = true; mx = buf_mx; my = buf_my
 			"grb":
 				grb_p = true
+			"shd":
+				shd_p = true; shd_h = true; mx = buf_mx; my = buf_my
 		buf_act = ""
 		buf_t = 0.0
 
-	# Jumpsquat short-hop vs full-hop window (plus Melee Frame-1 Wavedash air-dodge!)
+	# Snappy 3-Frame Jumpsquat (short-hop vs full-hop, Frame-1 Wavedash & Short-Hop Aerial Macro!)
 	if squat_t > 0.0:
 		squat_t -= dt
 		if not jump_h:
@@ -607,12 +640,24 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 			if wd_v.length() > 0.15:
 				squat_wavedash = true
 				squat_wd_dir = wd_v.normalized()
+		elif c_atk and squat_air_act == "":
+			squat_hold = false # Auto Short-Hop C-Stick Aerial!
+			squat_air_act = "c_atk"
+			squat_air_x = cx
+			squat_air_y = cy
+		elif atk_p and squat_air_act == "":
+			squat_hold = false # Auto Short-Hop Rising Aerial!
+			squat_air_act = "atk"
+			squat_air_x = mx
+			squat_air_y = my
 		if squat_t <= 0.0:
 			if squat_wavedash:
 				squat_wavedash = false
+				squat_air_act = ""
 				pos.y -= 3.0
 				on_ground = false
 				on_soft_plat = false
+				coyote_t = 0.0
 				fast_falling = false
 				state = "dodge"
 				dodge_t = 0.16
@@ -623,14 +668,20 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 				return
 			var jmul := 1.0 if squat_hold else 0.72
 			vel.y = -jump_v * jmul
-			vel.x = lerpf(vel.x, mx * air_spd, 0.45)
+			vel.x = lerpf(vel.x, mx * air_spd, 0.48)
 			on_ground = false
 			on_soft_plat = false
+			coyote_t = 0.0
 			fast_falling = false
 			jumps_left = maxi(0, max_jumps - 1)
 			state = "air"
 			_sfx(ctx, "jump", -7.0, 1.05 if not squat_hold else 0.96)
 			_vfx(ctx, "smoke", pos + Vector2(0.0, 20.0), 0.22, Color.WHITE, 11.0)
+			if squat_air_act != "":
+				var s_ax := squat_air_x
+				var s_ay := squat_air_y
+				squat_air_act = ""
+				_start_aerial(s_ax, s_ay, ctx)
 		return
 
 	# Brief aerial landing lag (halved / cleared by L-Cancel; still conserves wavedash glide!)
@@ -799,9 +850,20 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 					dodge_vel = Vector2.ZERO
 					_sfx(ctx, "dodge", -7.0, 1.25)
 			elif jump_p:
-				squat_t = 0.055
+				squat_t = 0.046
 				squat_hold = true
+				squat_air_act = ""
 				state = "idle"
+			elif spc_p and my < -0.40 and special_cd <= 0.0:
+				# Classic Melee Up-B Out-of-Shield punish!
+				state = "idle"
+				_start_special(mx, -1.0, ctx)
+			elif c_atk and cy < -0.50:
+				# Classic Melee Up-Smash Out-of-Shield punish!
+				state = "idle"
+				charge_t = 0.0
+				charge_kind = "usmash"
+				_release_smash(ctx)
 			elif grb_p or atk_p:
 				_start_grab(ctx)
 		"freefall":
@@ -824,6 +886,13 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 					_vfx(ctx, "ring", pos, 0.35, Color("ffe866"), 36.0)
 				elif spc_p and special_cd <= 0.0:
 					_start_special(mx, my, ctx)
+				elif jump_p and (atk_p or c_atk):
+					# Same-Frame Short-Hop Aerial Macro!
+					squat_t = 0.046
+					squat_hold = false
+					squat_air_act = "c_atk" if c_atk else "atk"
+					squat_air_x = cx if c_atk else mx
+					squat_air_y = cy if c_atk else my
 				elif c_atk:
 					# Instant C-Stick Smash on the ground!
 					if absf(cx) > 0.35:
@@ -834,8 +903,9 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 				elif atk_p:
 					_start_normal_attack(mx, my, ctx)
 				elif jump_p:
-					squat_t = 0.058
+					squat_t = 0.046
 					squat_hold = true
+					squat_air_act = ""
 				elif my > 0.62 and on_soft_plat:
 					drop_thru_t = 0.22
 					on_ground = false
@@ -912,6 +982,7 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 								warp_cd = 2.0
 								_vfx(ctx, "ring", pos, 0.32, Color("ffe472"), 42.0)
 								pos = (wp["dest"] as Vector2)
+								prev_pos = pos
 								vel = Vector2(vel.x * 0.4, -140.0)
 								on_ground = false
 								state = "air"
@@ -954,6 +1025,15 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 					_start_aerial(cx, cy, ctx)
 				elif atk_p:
 					_start_aerial(mx, my, ctx)
+				elif jump_p and coyote_t > 0.0 and jumps_left == max_jumps:
+					# Forgiving 4-Frame Edge Coyote Ground Jump (never wastes double-jump!)
+					coyote_t = 0.0
+					fast_falling = false
+					vel.y = -jump_v * (1.0 if jump_h else 0.72)
+					vel.x = lerpf(vel.x, mx * air_spd, 0.48)
+					jumps_left = maxi(0, max_jumps - 1)
+					_sfx(ctx, "jump", -7.0, 1.0)
+					_vfx(ctx, "smoke", pos + Vector2(0.0, 20.0), 0.22, Color.WHITE, 11.0)
 				elif jump_p and jumps_left > 0:
 					jumps_left -= 1
 					fast_falling = false
@@ -967,11 +1047,11 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 					_vfx(ctx, "ring", pos + Vector2(0.0, 20.0 * eff_scale()), 0.22, Color("ffe866") if sky_blessing_t > 0.0 else Color.WHITE, 18.0)
 				else:
 					var target_ax := mx * air_spd
-					vel.x = move_toward(vel.x, target_ax, 1550.0 * dt)
-					if my > 0.68 and vel.y > 0.0 and not fast_falling:
+					vel.x = move_toward(vel.x, target_ax, 1650.0 * dt)
+					if my > 0.58 and vel.y > 0.0 and not fast_falling:
 						fast_falling = true
 						_vfx(ctx, "ring", pos + Vector2(0.0, -18.0), 0.14, Color("ffe866"), 10.0)
-					if my > 0.68:
+					if my > 0.58:
 						drop_thru_t = maxf(drop_thru_t, 0.1)
 
 	# Gravity + Wind + Stage Hazard Physics + Collisions
@@ -1468,20 +1548,20 @@ func _start_normal_attack(mx: float, my: float, ctx: Dictionary) -> void:
 		_begin_move("dash_atk", "fwd", 0.32, 0.05, 0.19, 9.5, 200.0, 0.96, 46.0, Vector2(30.0 * facing, 2.0), 34.0, false, false, false)
 		_sfx(ctx, "dodge", -9.0, 1.15)
 		return
-	# Chargeable Smashes!
-	if absf(mx) > 0.65 or held_item == "bat":
+	# Chargeable Smashes (crisp analog Tilt 0.18..0.76 vs full-flick Smash > 0.76!)
+	if absf(mx) > 0.76 or held_item == "bat":
 		state = "charge"
 		charge_t = 0.0
 		charge_kind = "fsmash"
 		charge_dir = Vector2(facing, 0.0)
 		return
-	elif my < -0.65:
+	elif my < -0.76:
 		state = "charge"
 		charge_t = 0.0
 		charge_kind = "usmash"
 		charge_dir = Vector2(0.0, -1.0)
 		return
-	elif my > 0.65:
+	elif my > 0.76:
 		state = "charge"
 		charge_t = 0.0
 		charge_kind = "dsmash"
@@ -1489,11 +1569,11 @@ func _start_normal_attack(mx: float, my: float, ctx: Dictionary) -> void:
 		return
 
 	var rng_reach := 39.0 if arch == "swordie" else 31.0
-	if my < -0.35:
+	if my < -0.28:
 		_begin_move("utilt", "up", 0.26, 0.05, 0.16, 8.0, 195.0, 0.92, 82.0, Vector2(10.0 * facing, -30.0), rng_reach, false, false, false)
-	elif my > 0.35:
+	elif my > 0.28:
 		_begin_move("dtilt", "down", 0.24, 0.05, 0.15, 7.5, 165.0, 0.85, 34.0, Vector2(26.0 * facing, 14.0), rng_reach * 0.92, false, false, false)
-	elif absf(mx) > 0.22:
+	elif absf(mx) > 0.18:
 		# Crisp Forward-Tilt (spacers & Pivot F-Tilt!)
 		_begin_move("ftilt", "fwd", 0.25, 0.05, 0.15, 9.0, 185.0, 0.90, 38.0, Vector2(34.0 * facing, 0.0), rng_reach * 1.05, false, is_pivot, false)
 	else:

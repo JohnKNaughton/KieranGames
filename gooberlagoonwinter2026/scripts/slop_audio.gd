@@ -4,9 +4,12 @@ extends Node
 ## Goober Tropical Brass) + Menu groove + Powershield/Kill-Spark/Star-KO/Home-Run Bat/Item SFX!
 
 const RATE := 22050
+static var _shared_sfx_bank: Dictionary = {}
+static var _shared_bgm_tracks: Dictionary = {}
 var _sfx_bank: Dictionary = {}
 var _sfx_players: Array = []
 var _sfx_idx := 0
+var _sfx_last_ms: Dictionary = {}
 var _bgm_player: AudioStreamPlayer = null
 var _bgm_tracks: Dictionary = {}
 var _bgm_cur := ""
@@ -14,8 +17,12 @@ var _bgm_cur := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_build_sfx_bank()
-	for i in 12:
+	if _shared_sfx_bank.is_empty():
+		_build_sfx_bank()
+		_shared_sfx_bank = _sfx_bank
+	else:
+		_sfx_bank = _shared_sfx_bank
+	for i in 20:
 		var p := AudioStreamPlayer.new()
 		p.bus = _safe_bus("SFX")
 		add_child(p)
@@ -24,13 +31,23 @@ func _ready() -> void:
 	_bgm_player.bus = _safe_bus("Music")
 	_bgm_player.volume_db = -9.0
 	add_child(_bgm_player)
-	_bgm_tracks["menu"] = _build_bgm_menu()
-	_bgm_tracks["battle"] = _build_bgm_battle()
-	_bgm_tracks["space"] = _build_bgm_space()
-	_bgm_tracks["tropical"] = _build_bgm_tropical()
-	_bgm_tracks["fountain"] = _build_bgm_fountain()
-	_bgm_tracks["epic"] = _build_bgm_epic()
-	_bgm_tracks["rainbow"] = _build_bgm_rainbow()
+	_bgm_tracks = _shared_bgm_tracks
+	# Synthesize ONLY menu BGM on entry (instant startup!); stage tracks build lazily & cache globally!
+	_ensure_bgm("menu")
+
+
+func _ensure_bgm(track: String) -> void:
+	if _shared_bgm_tracks.has(track):
+		return
+	match track:
+		"menu": _shared_bgm_tracks["menu"] = _build_bgm_menu()
+		"battle": _shared_bgm_tracks["battle"] = _build_bgm_battle()
+		"space": _shared_bgm_tracks["space"] = _build_bgm_space()
+		"tropical": _shared_bgm_tracks["tropical"] = _build_bgm_tropical()
+		"fountain": _shared_bgm_tracks["fountain"] = _build_bgm_fountain()
+		"epic": _shared_bgm_tracks["epic"] = _build_bgm_epic()
+		"rainbow": _shared_bgm_tracks["rainbow"] = _build_bgm_rainbow()
+	_bgm_tracks = _shared_bgm_tracks
 
 
 func _safe_bus(prefer: String) -> String:
@@ -40,6 +57,11 @@ func _safe_bus(prefer: String) -> String:
 func play_sfx(id: String, vol_db: float = -4.0, pitch: float = 1.0) -> void:
 	if not _sfx_bank.has(id) or _sfx_players.is_empty():
 		return
+	var now_ms := Time.get_ticks_msec()
+	var prev_ms: int = int(_sfx_last_ms.get(id, -999))
+	if now_ms - prev_ms < 24:
+		return
+	_sfx_last_ms[id] = now_ms
 	var p: AudioStreamPlayer = _sfx_players[_sfx_idx % _sfx_players.size()]
 	_sfx_idx += 1
 	p.stream = _sfx_bank[id]
@@ -51,7 +73,12 @@ func play_sfx(id: String, vol_db: float = -4.0, pitch: float = 1.0) -> void:
 func play_music(track: String) -> void:
 	if _bgm_player == null:
 		return
-	if track == "" or not _bgm_tracks.has(track):
+	if track == "":
+		_bgm_player.stop()
+		_bgm_cur = ""
+		return
+	_ensure_bgm(track)
+	if not _bgm_tracks.has(track):
 		_bgm_player.stop()
 		_bgm_cur = ""
 		return

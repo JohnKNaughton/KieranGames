@@ -36,6 +36,7 @@ const SKIN_YELLOW := Color("ffd93b")
 const SKIN_GRAY := Color("c6ccd8")
 
 static var _trait_cache: Dictionary = {}
+static var _ellipse_unit_cache: Dictionary = {}
 
 
 static func slot_color(slot_idx: int, team_mode: bool = false, team_idx: int = 0) -> Color:
@@ -447,7 +448,7 @@ static func draw_showcase_fighter(c: CanvasItem, fighter: Dictionary, foot_pos: 
 # BATTLE FIGHTER RENDERER (FULL CEL-SHADED SILHOUETTES + MELEE COMBAT VFX!)
 # ==============================================================================
 
-static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_boxes: bool = false, shadow_y: float = INF) -> void:
+static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_boxes: bool = false, shadow_y: float = INF, draw_pos_opt: Vector2 = Vector2(INF, INF), draw_tag: bool = true) -> void:
 	if str(f.state) == "ko":
 		return
 	var data: Dictionary = f.data
@@ -491,7 +492,8 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 
 	# Hitstop SDI Shudder!
 	var shudder := Vector2(sin(anim_t * 140.0) * 4.5, cos(anim_t * 120.0) * 3.0) if float(f.hitstop_t) > 0.0 else Vector2.ZERO
-	var pos: Vector2 = (f.pos as Vector2) + shudder
+	var base_p: Vector2 = (f.pos as Vector2) if draw_pos_opt.x > 1e8 else draw_pos_opt
+	var pos: Vector2 = base_p + shudder
 	var facing: float = float(f.facing)
 
 	# Projected Ground Contact Shadow (gives crisp depth & landing alignment while airborne!)
@@ -788,6 +790,19 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 			c.draw_circle(sp, 4.0 * s, Color("ffe844"))
 
 	# Sleek Outlined Smash Player Tag Pointer + Held Ray Gun Ammo Badge!
+	if draw_tag:
+		draw_fighter_tag(c, f, team_mode, base_p)
+
+
+## Separate batched pass for P1..C8 tags so fighters draw 100% vector geometry with zero mid-loop font pipeline flushes!
+static func draw_fighter_tag(c: CanvasItem, f: RefCounted, team_mode: bool, render_pos: Vector2 = Vector2(INF, INF)) -> void:
+	if str(f.state) == "ko":
+		return
+	if float(f.warp_star_t) > 0.0 and str(f.warp_star_phase) == "aim":
+		return
+	var pos: Vector2 = (f.pos as Vector2) if render_pos.x > 1e8 else render_pos
+	var s: float = f.eff_scale() if f.has_method("eff_scale") else float(f.scale_vis)
+	var pcol := slot_color(int(f.slot), team_mode, int(f.team))
 	var tag_p := pos + Vector2(0.0, -45.0 * s)
 	var tri := PackedVector2Array([
 		tag_p + Vector2(-8.0, -7.0), tag_p + Vector2(8.0, -7.0), tag_p + Vector2(0.0, 2.0),
@@ -795,7 +810,7 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 	c.draw_colored_polygon(tri, pcol)
 	c.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), INK_BASE, 1.8)
 	var lbl := ("P%d" % (int(f.slot) + 1)) if not bool(f.is_cpu) else ("C%d" % (int(f.slot) + 1))
-	if held == "ray_gun":
+	if str(f.held_item) == "ray_gun":
 		lbl += " [%d]" % int(f.ray_ammo)
 	UI.draw_text(c, UI.font_title(), tag_p + Vector2(-28.0, -10.0), lbl, 13, pcol.lightened(0.32), 5, HORIZONTAL_ALIGNMENT_CENTER, 56.0)
 
@@ -2226,15 +2241,94 @@ static func _draw_bespoke_character(
 # CEL-SHADING PRIMITIVE, HATS & WEAPONS
 # ==============================================================================
 
+static var _cel_idx_cache: Dictionary = {}
+
+
+static func _cel_ellipse_indices(segs: int) -> PackedInt32Array:
+	if _cel_idx_cache.has(segs):
+		return _cel_idx_cache[segs]
+	# 4 layered triangle fans (ink, shadow, cel-lit, specular) packed into ONE Vulkan draw call!
+	var s_spec := 8
+	var total_tris := segs * 3 + s_spec
+	var idx := PackedInt32Array()
+	idx.resize(total_tris * 3)
+	var p := 0
+	var base := 0
+	for layer in 4:
+		var n := s_spec if layer == 3 else segs
+		for i in n:
+			idx[p] = base
+			idx[p + 1] = base + 1 + i
+			idx[p + 2] = base + 1 + ((i + 1) % n)
+			p += 3
+		base += n + 1
+	_cel_idx_cache[segs] = idx
+	return idx
+
+
 static func _draw_cel_ellipse(c: CanvasItem, center: Vector2, rx: float, ry: float, col: Color, ink: Color, bw: float, segs: int = 14) -> void:
-	c.draw_colored_polygon(_ellipse_pts(center, rx + bw, ry + bw, segs), ink)
-	c.draw_colored_polygon(_ellipse_pts(center, rx, ry, segs), col)
-	# Bottom-right cel shadow band
-	c.draw_colored_polygon(_ellipse_pts(center + Vector2(rx * 0.14, ry * 0.18), rx * 0.76, ry * 0.72, maxi(8, segs - 4)), col.darkened(0.18))
-	# Crisp base re-fill shifted top-left for clean 2-tone cel rim!
-	c.draw_colored_polygon(_ellipse_pts(center + Vector2(-rx * 0.08, -ry * 0.10), rx * 0.84, ry * 0.82, maxi(8, segs - 2)), col)
-	# Specular rim glint
-	c.draw_colored_polygon(_ellipse_pts(center + Vector2(-rx * 0.34, -ry * 0.36), rx * 0.24, ry * 0.18, 8), Color(1.0, 1.0, 1.0, 0.34 * col.a))
+	# Packs all 4 cel-shaded ellipse layers (ink + shadow + lit face + specular glint) into ONE single Vulkan draw call!
+	var unit: PackedVector2Array
+	if _ellipse_unit_cache.has(segs):
+		unit = _ellipse_unit_cache[segs]
+	else:
+		unit = PackedVector2Array()
+		unit.resize(segs)
+		for i in segs:
+			var a := float(i) * TAU / float(segs)
+			unit[i] = Vector2(cos(a), sin(a))
+		_ellipse_unit_cache[segs] = unit
+	var unit8: PackedVector2Array
+	if _ellipse_unit_cache.has(8):
+		unit8 = _ellipse_unit_cache[8]
+	else:
+		unit8 = PackedVector2Array()
+		unit8.resize(8)
+		for i in 8:
+			var a := float(i) * TAU / 8.0
+			unit8[i] = Vector2(cos(a), sin(a))
+		_ellipse_unit_cache[8] = unit8
+
+	var total_v := (segs + 1) * 3 + 9
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	pts.resize(total_v)
+	cols.resize(total_v)
+	var shade_col := col.darkened(0.18)
+	var spec_col := Color(1.0, 1.0, 1.0, 0.34 * col.a)
+
+	# Layer 0: Ink Outline
+	var o := 0
+	pts[o] = center; cols[o] = ink; o += 1
+	var irx := rx + bw; var iry := ry + bw
+	for i in segs:
+		var u := unit[i]
+		pts[o] = Vector2(center.x + u.x * irx, center.y + u.y * iry)
+		cols[o] = ink; o += 1
+	# Layer 1: Cel Shadow Base
+	pts[o] = center; cols[o] = shade_col; o += 1
+	for i in segs:
+		var u := unit[i]
+		pts[o] = Vector2(center.x + u.x * rx, center.y + u.y * ry)
+		cols[o] = shade_col; o += 1
+	# Layer 2: Sunlit Top-Left Cel Face
+	var lc := Vector2(center.x - rx * 0.08, center.y - ry * 0.10)
+	var lrx := rx * 0.88; var lry := ry * 0.86
+	pts[o] = lc; cols[o] = col; o += 1
+	for i in segs:
+		var u := unit[i]
+		pts[o] = Vector2(lc.x + u.x * lrx, lc.y + u.y * lry)
+		cols[o] = col; o += 1
+	# Layer 3: Specular Rim Glint
+	var sc := Vector2(center.x - rx * 0.34, center.y - ry * 0.36)
+	var srx := rx * 0.24; var sry := ry * 0.18
+	pts[o] = sc; cols[o] = spec_col; o += 1
+	for i in 8:
+		var u := unit8[i]
+		pts[o] = Vector2(sc.x + u.x * srx, sc.y + u.y * sry)
+		cols[o] = spec_col; o += 1
+
+	RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(), _cel_ellipse_indices(segs), pts, cols)
 
 
 static func _draw_hat(c: CanvasItem, hat: String, head: Vector2, facing: float, s: float, c1: Color, c2: Color, ink: Color) -> void:
@@ -3255,9 +3349,22 @@ static func draw_master_hand(c: CanvasItem, b: Dictionary, t: float) -> void:
 
 
 static func _ellipse_pts(center: Vector2, rx: float, ry: float, segs: int, close: bool = false) -> PackedVector2Array:
-	var pts := PackedVector2Array()
+	var unit: PackedVector2Array
+	if _ellipse_unit_cache.has(segs):
+		unit = _ellipse_unit_cache[segs]
+	else:
+		unit = PackedVector2Array()
+		unit.resize(segs)
+		for i in segs:
+			var a := float(i) * TAU / float(segs)
+			unit[i] = Vector2(cos(a), sin(a))
+		_ellipse_unit_cache[segs] = unit
 	var n := segs + (1 if close else 0)
-	for i in n:
-		var a := float(i % segs) * TAU / float(segs)
-		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+	var pts := PackedVector2Array()
+	pts.resize(n)
+	for i in segs:
+		var u := unit[i]
+		pts[i] = Vector2(center.x + u.x * rx, center.y + u.y * ry)
+	if close:
+		pts[segs] = pts[0]
 	return pts

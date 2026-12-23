@@ -16,6 +16,8 @@ const RED := Color("ff3b5c")
 static var _font: SystemFont
 static var _font_reg: SystemFont
 static var _font_title: SystemFont
+static var _rr_sb: StyleBoxFlat
+static var _backing_sb: StyleBoxFlat
 
 
 static func font() -> Font:
@@ -357,17 +359,20 @@ static func draw_item_icon(ci: CanvasItem, id: String, c: Vector2, r: float, alp
 
 ## TV pass: the solid, high-contrast pill behind HUD messages and hint rows.
 static func draw_backing(ci: CanvasItem, r: Rect2) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.06, 0.17, 0.86)
-	sb.border_color = Color(INK, 0.95)
-	sb.set_border_width_all(4)
-	sb.set_corner_radius_all(int(minf(r.size.y * 0.5, 30.0)))
-	sb.anti_aliasing = true
-	ci.draw_style_box(sb, r)
+	if _backing_sb == null:
+		_backing_sb = StyleBoxFlat.new()
+		_backing_sb.bg_color = Color(0.05, 0.06, 0.17, 0.86)
+		_backing_sb.border_color = Color(INK, 0.95)
+		_backing_sb.set_border_width_all(4)
+		_backing_sb.anti_aliasing = true
+	_backing_sb.set_corner_radius_all(int(minf(r.size.y * 0.5, 30.0)))
+	ci.draw_style_box(_backing_sb, r)
 
 
 static func draw_rr(ci: CanvasItem, r: Rect2, col: Color, rad: float) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = col
-	sb.set_corner_radius_all(int(rad))
-	ci.draw_style_box(sb, r)
+	if _rr_sb == null:
+		_rr_sb = StyleBoxFlat.new()
+		_rr_sb.anti_aliasing = true
+	_rr_sb.bg_color = col
+	_rr_sb.set_corner_radius_all(int(rad))
+	ci.draw_style_box(_rr_sb, r)
