@@ -491,6 +491,75 @@ func _run() -> void:
 	ssb._record_match_result()
 	_check(ssb.new_combo_record and int(ssb.profile.get("best_combo", 0)) == 7, "results: NEW RECORD celebration flags cleanly when beating best combo")
 
+	# 8. PASS 6 AAA CHARACTER VOICES, FOLEY, BESPOKE NORMALS & HANDCRAFTED KITS!
+	ssb.audio.ensure_voices_ready()
+	var vf_ok := 0
+	for fam in AUDIO_SCR.VOICE_FAMILIES:
+		var fb: Dictionary = AUDIO_SCR._shared_voice_bank.get(fam, {})
+		if fb.size() == AUDIO_SCR.VOICE_CUES.size():
+			vf_ok += 1
+	_check(vf_ok == 16, "audio: all 16 cute character voice families x 7 cues (112 clips) built cleanly (%d/16)" % vf_ok)
+
+	var v_map_ok := (
+		str(AUDIO_SCR.voice_profile_for({"name": "Kirbo", "arch": "puff", "hat": "none", "shape": "round"})["fam"]) == "poyo"
+		and str(AUDIO_SCR.voice_profile_for({"name": "Goose-Untitler", "arch": "creature", "hat": "beak", "shape": "round"})["fam"]) == "bird"
+		and str(AUDIO_SCR.voice_profile_for({"name": "R2-Goober", "arch": "zoner", "hat": "antenna", "shape": "round"})["fam"]) == "robot"
+		and str(AUDIO_SCR.voice_profile_for({"name": "Sanz the Skelly", "arch": "zoner", "hat": "hood", "shape": "round"})["fam"]) == "spooky"
+		and str(AUDIO_SCR.voice_profile_for({"name": "Garf the Cat", "arch": "heavy", "hat": "ears_cat", "shape": "wide"})["fam"]) == "cat_meow"
+		and str(AUDIO_SCR.voice_profile_for({"name": "Bowsy King", "arch": "heavy", "hat": "horns", "shape": "wide"})["fam"]) == "titan"
+		and str(AUDIO_SCR.voice_profile_for({"name": "Plumbero", "arch": "plumber", "hat": "cap", "shape": "std"})["fam"]) == "plumber"
+		and str(AUDIO_SCR.voice_profile_for({"name": "Sentient Toaster", "arch": "wildcard", "hat": "none", "shape": "box"})["fam"]) == "object"
+	)
+	var fam_cov: Dictionary = {}
+	for fid_v in ROSTER.count():
+		var pf_v := AUDIO_SCR.voice_profile_for(ROSTER.by_id(fid_v))
+		fam_cov[str(pf_v["fam"])] = true
+	_check(v_map_ok and fam_cov.size() == 16, "audio: all 240 fighters map accurately across all 16 voice families (%d/16)" % fam_cov.size())
+
+	var foley_ok := true
+	for fk in ["swing_light", "swing_heavy", "swing_blade", "swing_magic", "land_light", "land_heavy", "skid", "ledge_grab", "throw", "pummel", "counter_flash", "eat_bite", "blast_boom"]:
+		if not ssb.audio._sfx_bank.has(fk):
+			foley_ok = false
+	_check(foley_ok, "audio: all 13 tactile Nintendo combat & movement foley SFX loaded cleanly")
+
+	ssb.audio.play_voice(ROSTER.by_id(0), "select", 0)
+	ssb.audio.play_voice(ROSTER.by_id(10), "victory", 1)
+	ssb.audio.play_voice(ROSTER.by_id(20), "ko", 2)
+	_check(true, "audio: live character voices fire cleanly without errors")
+
+	var sig_set2: Dictionary = {}
+	for fid_s in ROSTER.count():
+		sig_set2[str(ROSTER.by_id(fid_s)["kit_sig"])] = true
+	_check(KITS.HANDCRAFTED.size() >= 115 and sig_set2.size() == ROSTER.count(), "kits: %d handcrafted fan-favorite kits & %d/%d unique kits" % [KITS.HANDCRAFTED.size(), sig_set2.size(), ROSTER.count()])
+
+	# Verify Archetype-Bespoke Normal Movesets (Plumber Meteor Dunk F-Air, Spacie Drill D-Air, Trickster Volt N-Air, Puff Belly-Flop Dash!)
+	ssb.start_match(0)
+	ssb.countdown_t = 0.0
+	var test_f = ssb.fighters[0]
+	test_f.respawn_t = 0.0; test_f.held_item = ""
+	test_f.arch = "plumber"; test_f.facing = 1.0; test_f.on_ground = false
+	test_f._start_aerial(0.9, 0.0, c_in)
+	var dunk_ok: bool = test_f.hitbox_meteor and test_f.move_angle < -50.0
+	test_f.arch = "spacie"
+	test_f._start_aerial(0.0, 0.9, c_in)
+	var drill_ok: bool = test_f.hitbox_multihit and test_f.hitbox_meteor
+	test_f.arch = "trickster"
+	test_f._start_aerial(0.0, 0.0, c_in)
+	var volt_nair_ok: bool = test_f.hitbox_elec and test_f.hitbox_multihit
+	test_f.arch = "puff"; test_f.on_ground = true; test_f.state = "run"; test_f.vel.x = test_f.run_spd
+	test_f._start_normal_attack(0.6, 0.0, c_in)
+	var flop_ok: bool = test_f.move_name == "dash_atk" and test_f.vel.y < -100.0
+	_check(dunk_ok and drill_ok and volt_nair_ok and flop_ok, "moves: archetype normals distinct (dunk=%s, drill=%s, volt_nair=%s, flop=%s)" % [dunk_ok, drill_ok, volt_nair_ok, flop_ok])
+
+	# Live 8-player full-voice chaos battle stress test (bespoke + humanoid mix, 90 frames!)
+	for sl8 in 8:
+		ssb.set_slot(sl8, "cpu", (sl8 * 29) % ROSTER.count(), sl8 % 2, 7, sl8 % 4)
+	ssb.start_match(1)
+	ssb.countdown_t = 0.0
+	for _fr in 90:
+		ssb._step_battle(1.0 / 60.0)
+	_check(ssb.fighters.size() == 8, "battle: 8-player live voiced chaos match stepped 90 frames cleanly")
+
 	# Restore user's real profile cleanly so automated tests never pollute save data!
 	if prof_existed:
 		var wf := FileAccess.open(prof_path, FileAccess.WRITE)

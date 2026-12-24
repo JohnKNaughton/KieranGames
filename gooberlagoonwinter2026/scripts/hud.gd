@@ -2653,9 +2653,9 @@ const TITLE_GAME_INFO := {
 	"goober": {
 		"title": "GOOBER LAGOON",
 		"meta": "Made by Kieran's friends & family   •   1–2 Players (Local Co-op)",
-		"desc": "An explorable archipelago of vibe coded islands conjured by Kieran's friends and family — complete with WW1 biplane, sky citadel zipline & solar system spaceship! Text Kieran a paragraph describing your dream island in detail and I will add it!",
-		"version": "v1.4",
-		"updated": "Dec 23, 2026",
+		"desc": "An explorable archipelago of vibe coded islands conjured by Kieran's friends and family — complete with WW1 biplane, sky citadel zipline, solar system spaceship & 120-cat Cat Island! Text Kieran a paragraph describing your dream island in detail and I will add it!",
+		"version": "v1.5",
+		"updated": "Dec 24, 2026",
 		"clips": ["res://assets/launcher_previews/goober_1.webp", "res://assets/launcher_previews/goober_2.webp"],
 	},
 	"johnbox": {
@@ -2669,9 +2669,9 @@ const TITLE_GAME_INFO := {
 	"bioslop": {
 		"title": "BIOSLOP & SUPER SLOP BROS",
 		"meta": "1–8 Players (Co-op & Melee)",
-		"desc": "Includes BIOSLOP (4-player Metal Slug type coop side scrolling adventure, 10 Pillow Brawl arenas & 6 party modes) AND AAA Deluxe Super Slop Bros (8-player Melee fighter with 240 unique character movesets & 20 passive quirks, 10 Final Smashes, 17 items, Goober-Verse Assists & 8 sprawling Hyrule-Castle / Poké-Floats morphing mega-stages!).",
-		"version": "v3.2",
-		"updated": "Dec 23, 2026",
+		"desc": "Includes BIOSLOP (4-player Metal Slug type coop side scrolling adventure, 10 Pillow Brawl arenas & 6 party modes) AND AAA Deluxe Super Slop Bros (8-player Melee fighter with 240 unique character movesets, 16 cute character voice families, tactile foley, 20 passive quirks, 10 Final Smashes, 17 items & 8 morphing mega-stages!).",
+		"version": "v3.3",
+		"updated": "Dec 24, 2026",
 		"clips": ["res://assets/launcher_previews/bioslop_1.webp", "res://assets/launcher_previews/bioslop_2.webp"],
 	},
 	"shard": {

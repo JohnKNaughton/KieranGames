@@ -437,18 +437,30 @@ static func draw_showcase_fighter(c: CanvasItem, fighter: Dictionary, foot_pos: 
 	c.draw_colored_polygon(_ellipse_pts(foot_pos + Vector2(0.0, 2.0 * s), 20.0 * s * sh_scale, 5.5 * s * sh_scale, 14), Color(0.0, 0.0, 0.0, 0.38))
 
 	var body_center := foot_pos + Vector2(0.0, -24.0 * s - hop)
+	var hop_k := absf(sin(anim_t * 5.8)) if is_cheer else 0.0
+	var sc_sx := lerpf(1.12, 0.92, hop_k) if is_cheer else (1.0 - sin(anim_t * 3.4) * 0.025)
+	var sc_sy := lerpf(0.90, 1.12, hop_k) if is_cheer else (1.0 + sin(anim_t * 3.4) * 0.032)
+	var sc_tilt := sin(anim_t * 5.8) * 0.09 if is_cheer else 0.0
+	if is_cheer:
+		for si_v in 4:
+			var sa_v := anim_t * 3.6 + float(si_v) * PI * 0.5
+			var sp_v := body_center + Vector2(cos(sa_v) * 28.0 * s, sin(sa_v) * 20.0 * s - 8.0 * s)
+			c.draw_circle(sp_v, 2.8 * s, Color("ffe866"))
 	var special: String = str(tr["special"])
 	if special != "":
+		var lxf_s := Transform2D(sc_tilt, body_center) * Transform2D().scaled(Vector2(sc_sx, sc_sy)) * Transform2D(0.0, -body_center)
+		c.draw_set_transform_matrix(lxf_s)
 		_draw_bespoke_character(c, special, fighter, tr, body_center, s, facing, anim_t, stride, is_cheer, is_cheer, false, blink, c1, c2, ink, false)
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
 	else:
-		_draw_cartoon_humanoid(c, fighter, tr, body_center, s, facing, anim_t, stride, is_cheer, is_cheer, false, false, blink, c1, c2, ink, 1.0, 1.0, 0.0, -0.35 + sin(anim_t * 3.0) * 0.12, Vector2.ZERO, false, false, str(fighter.get("weapon", "none")))
+		_draw_cartoon_humanoid(c, fighter, tr, body_center, s, facing, anim_t, stride, is_cheer, is_cheer, false, false, blink, c1, c2, ink, sc_sx, sc_sy, sc_tilt, -0.35 + sin(anim_t * 3.0) * 0.12, Vector2.ZERO, false, false, str(fighter.get("weapon", "none")))
 
 
 # ==============================================================================
 # BATTLE FIGHTER RENDERER (FULL CEL-SHADED SILHOUETTES + MELEE COMBAT VFX!)
 # ==============================================================================
 
-static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_boxes: bool = false, shadow_y: float = INF, draw_pos_opt: Vector2 = Vector2(INF, INF), draw_tag: bool = true) -> void:
+static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_boxes: bool = false, shadow_y: float = INF, draw_pos_opt: Vector2 = Vector2(INF, INF), draw_tag: bool = true, cam_xf: Transform2D = Transform2D.IDENTITY) -> void:
 	if str(f.state) == "ko":
 		return
 	var data: Dictionary = f.data
@@ -490,11 +502,17 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		UI.draw_text(c, UI.font_title(), Vector2(pill_r.position.x, pill_r.position.y + 18.0), "◄ STEER METEOR ►", 13, Color("ffe855"), 4, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x)
 		return
 
-	# Hitstop SDI Shudder!
-	var shudder := Vector2(sin(anim_t * 140.0) * 4.5, cos(anim_t * 120.0) * 3.0) if float(f.hitstop_t) > 0.0 else Vector2.ZERO
+	# True Live Hitstop SDI Vibration Shudder (uses real wall-clock ticks so it vibrates even during hitstop freeze!)
+	var hs_t: float = float(f.hitstop_t)
+	var shudder := Vector2.ZERO
+	if hs_t > 0.0:
+		var ht := float(Time.get_ticks_msec()) * 0.095 + float(f.slot) * 1.7
+		var amp := clampf(4.0 + hs_t * 44.0, 4.0, 10.5)
+		shudder = Vector2(sin(ht) * amp, cos(ht * 1.37) * amp * 0.65)
 	var base_p: Vector2 = (f.pos as Vector2) if draw_pos_opt.x > 1e8 else draw_pos_opt
 	var pos: Vector2 = base_p + shudder
 	var facing: float = float(f.facing)
+	var f_vel: Vector2 = f.vel as Vector2
 
 	# Projected Ground Contact Shadow (gives crisp depth & landing alignment while airborne!)
 	if bool(f.on_ground):
@@ -554,6 +572,34 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		c1 = Color.from_hsv(fmod(anim_t * 3.8, 1.0), 0.85, 1.0)
 		c2 = Color.from_hsv(fmod(anim_t * 3.8 + 0.45, 1.0), 0.9, 1.0)
 		c.draw_circle(pos, 35.0 * s, Color(c1.r, c1.g, c1.b, 0.28))
+
+	# Counter Stance Shimmering Parry Glint!
+	if float(f.counter_t) > 0.0:
+		var ct_r := 32.0 * s + sin(anim_t * 32.0) * 3.0
+		c.draw_circle(pos, ct_r, Color(0.45, 0.92, 1.0, 0.24))
+		c.draw_arc(pos, ct_r, 0.0, TAU, 20, Color("7ceeff"), 3.2)
+		var gp_c := pos + Vector2(facing * 12.0 * s, -12.0 * s)
+		c.draw_line(gp_c + Vector2(-14.0, 0.0), gp_c + Vector2(14.0, 0.0), Color.WHITE, 2.6)
+		c.draw_line(gp_c + Vector2(0.0, -14.0), gp_c + Vector2(0.0, 14.0), Color("ffe855"), 2.6)
+
+	# Spin-Special Cyclone & Drill Motion Blur Ring!
+	var spc_now: String = str(f.active_spc_id)
+	var is_spin_move: bool = (str(f.state) == "attack" and (spc_now in ["spin_wheel", "tornado_kick", "whirl_fort", "screw_attack"] or (str(f.move_name) == "air_dair" and bool(f.hitbox_multihit))))
+	if is_spin_move:
+		var sp_col := Color("64e8ff") if bool(f.hitbox_elec) else c2.lightened(0.2)
+		c.draw_circle(pos, 32.0 * s, Color(sp_col.r, sp_col.g, sp_col.b, 0.24))
+		c.draw_arc(pos, 33.0 * s, anim_t * 24.0, anim_t * 24.0 + PI * 1.45, 16, sp_col, 4.2)
+		c.draw_arc(pos, 24.0 * s, -anim_t * 28.0, -anim_t * 28.0 + PI * 1.25, 14, Color(1.0, 1.0, 1.0, 0.8), 2.8)
+
+	# High-Voltage Electric Quirk / Aura Rage Visual Sparkle!
+	if str(f.quirk) == "electric_body" and int(anim_t * 14.0 + float(f.slot)) % 3 == 0:
+		var ea := anim_t * 9.0 + float(f.slot)
+		var ep0 := pos + Vector2(cos(ea) * 18.0 * s, sin(ea) * 20.0 * s)
+		var ep1 := ep0 + Vector2(cos(ea + 1.2) * 12.0 * s, sin(ea + 1.2) * 12.0 * s)
+		c.draw_line(ep0, ep1, Color("ffe855"), 2.2)
+	if str(f.quirk) == "aura_rage" and float(f.percent) >= 75.0:
+		var ar_k := clampf((float(f.percent) - 75.0) / 80.0, 0.25, 1.0)
+		c.draw_arc(pos, (28.0 + sin(anim_t * 20.0) * 3.0) * s, 0.0, TAU, 18, Color(1.0, 0.36, 0.16, 0.45 * ar_k), 3.0)
 
 	# Golden Super-Armor aura
 	if bool(f.armored):
@@ -623,14 +669,19 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		tilt = -0.26 * facing
 		sx = 1.08
 		sy = 0.92
+	elif st_s == "idle":
+		# Subtle lively breathing bob!
+		var br := sin(anim_t * 3.8 + float(f.slot) * 1.3)
+		sy = 1.0 + br * 0.028
+		sx = 1.0 - br * 0.020
 	elif st_s == "run":
 		tilt = 0.20 * facing
 		sy = 1.0 + sin(anim_t * 24.0) * 0.08
 		sx = 1.0 - sin(anim_t * 24.0) * 0.05
 	elif st_s == "hitstun":
 		tilt = anim_t * 16.0 * (-facing)
-		sx = 0.92
-		sy = 1.12
+		sx = 0.90
+		sy = 1.14
 	elif st_s == "ledge":
 		tilt = -0.14 * facing
 		sy = 1.08
@@ -654,8 +705,8 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 			tilt = 0.12 * facing
 			sx = 1.04
 			sy = 0.96
-		if mname_s == "air_nair" or (mname_s == "up_b" and arch in ["heavy", "zoner"]):
-			tilt = anim_t * 22.0 * facing
+		if mname_s == "air_nair" or is_spin_move or (mname_s == "up_b" and arch in ["heavy", "zoner"]):
+			tilt = anim_t * 24.0 * facing
 	elif not bool(f.on_ground):
 		if float(f.jump_spin_t) > 0.0:
 			var jprog := 1.0 - clampf(float(f.jump_spin_t) / 0.34, 0.0, 1.0)
@@ -749,8 +800,17 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 
 	var stride: float = sin(anim_t * 22.0) * 10.5 * s if st_s == "run" else 0.0
 	var special: String = str(tr["special"])
+	var is_charging: bool = float(f.charge_t) > 0.0
+	var is_dizzy: bool = (st_s == "dizzy")
+	var is_panic: bool = (st_s == "hitstun" and (float(f.percent) >= 85.0 or spd_now > 520.0))
+	var natural_blink: bool = (not is_attacking and not is_hurt and not is_charging and fmod(anim_t + float(int(data.get("id", 0))) * 0.73, 3.6) < 0.11)
+	var use_xform: bool = (cam_xf != Transform2D.IDENTITY)
 	if special != "":
-		_draw_bespoke_character(c, special, data, tr, center, s, facing, anim_t, stride, float(f.taunt_t) > 0.0, float(f.taunt_t) > 0.0, is_hurt, is_sleeping, c1, c2, ink, false)
+		# Apply full Nintendo squash-and-stretch, lean, double-jump somersault & hitstun tumble to ALL 42+ bespoke icons!
+		if use_xform and (absf(tilt) > 0.01 or absf(sx - 1.0) > 0.01 or absf(sy - 1.0) > 0.01):
+			var lxf := Transform2D(tilt, center) * Transform2D().scaled(Vector2(sx, sy)) * Transform2D(0.0, -center)
+			c.draw_set_transform_matrix(cam_xf * lxf)
+		_draw_bespoke_character(c, special, data, tr, center, s, facing, anim_t, stride, float(f.taunt_t) > 0.0, float(f.taunt_t) > 0.0, is_hurt, is_sleeping or natural_blink, c1, c2, ink, false)
 		if weapon != "none" or is_attacking or st_s == "grab" or float(f.stored_charge) > 0.15:
 			var hp_b := center + hand_off
 			if weapon != "none":
@@ -758,8 +818,28 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 			if is_attacking or st_s == "grab":
 				c.draw_circle(hp_b, 5.5 * s, ink)
 				c.draw_circle(hp_b, 3.8 * s, Color("fff4e4"))
+		if use_xform and (absf(tilt) > 0.01 or absf(sx - 1.0) > 0.01 or absf(sy - 1.0) > 0.01):
+			c.draw_set_transform_matrix(cam_xf)
 	else:
-		_draw_cartoon_humanoid(c, data, tr, center, s, facing, anim_t, stride, float(f.taunt_t) > 0.0, float(f.taunt_t) > 0.0, is_attacking, is_hurt, is_sleeping, c1, c2, ink, sx, sy, tilt, arm_ang, hand_off, st_s == "attack" or st_s == "grab" or st_s == "ledge" or float(f.charge_t) > 0.0 or float(f.hammer_t) > 0.0, true, weapon)
+		# Apply full-body 360° somersault / spin-move / hitstun tumble rotation to humanoids too!
+		var big_rot: bool = use_xform and (st_s == "hitstun" or float(f.jump_spin_t) > 0.0 or is_spin_move or mname_s == "air_nair")
+		if big_rot:
+			var lxf2 := Transform2D(tilt, center) * Transform2D(0.0, -center)
+			c.draw_set_transform_matrix(cam_xf * lxf2)
+		var expr_ov := "sleep" if is_sleeping else ("dizzy" if is_dizzy else ("panic" if is_panic else ("hurt" if is_hurt else ("charge" if is_charging else ("attack" if is_attacking else ("cheer" if float(f.taunt_t) > 0.0 else "idle"))))))
+		_draw_cartoon_humanoid(c, data, tr, center, s, facing, anim_t, stride, float(f.taunt_t) > 0.0, float(f.taunt_t) > 0.0, is_attacking, is_hurt, is_sleeping or natural_blink, c1, c2, ink, sx, sy, 0.0 if big_rot else tilt, arm_ang, hand_off, st_s == "attack" or st_s == "grab" or st_s == "ledge" or is_charging or float(f.hammer_t) > 0.0, true, weapon, f_vel, expr_ov)
+		if big_rot:
+			c.draw_set_transform_matrix(cam_xf)
+
+	# Translucent Faceted Cel-Shaded Ice Crystal Encasement when Frozen!
+	if float(f.freeze_t) > 0.0:
+		var ic_r := Rect2(center.x - 24.0 * s, center.y - 30.0 * s, 48.0 * s, 56.0 * s)
+		c.draw_colored_polygon(PackedVector2Array([
+			ic_r.position + Vector2(6.0 * s, 0.0), Vector2(ic_r.end.x - 4.0 * s, ic_r.position.y + 4.0 * s),
+			ic_r.end + Vector2(2.0 * s, -4.0 * s), Vector2(ic_r.position.x - 2.0 * s, ic_r.end.y),
+		]), Color(0.55, 0.94, 1.0, 0.38))
+		c.draw_line(ic_r.position + Vector2(10.0 * s, 6.0 * s), ic_r.position + Vector2(28.0 * s, 26.0 * s), Color(1.0, 1.0, 1.0, 0.72), 2.8)
+		c.draw_line(ic_r.position + Vector2(6.0 * s, 22.0 * s), ic_r.position + Vector2(22.0 * s, 42.0 * s), Color(1.0, 1.0, 1.0, 0.55), 2.0)
 
 	# Held carry items above head (Crate, Bumper, Bob-Slop, Poison Mushroom!)
 	if held in ["crate", "bumper", "bomb", "mushroom_mini"]:
@@ -874,7 +954,7 @@ static func _draw_cartoon_humanoid(
 		facing: float, anim_t: float, stride: float, is_wave: bool, is_cheer: bool,
 		is_attack: bool, is_hurt: bool, is_sleep: bool, c1: Color, c2: Color, ink: Color,
 		sx: float, sy: float, tilt: float, arm_ang: float, hand_override: Vector2,
-		use_hand_override: bool, battle_mode: bool, weapon: String) -> void:
+		use_hand_override: bool, battle_mode: bool, weapon: String, vel_opt: Vector2 = Vector2.ZERO, expr_opt: String = "") -> void:
 
 	var f: float = 1.0 if facing >= 0.0 else -1.0
 	var shape: String = str(fighter.get("shape", "std"))
@@ -887,12 +967,14 @@ static func _draw_cartoon_humanoid(
 	if is_animal or is_mech:
 		skin = c1
 	skin.a = c1.a
+	# Velocity-driven secondary physics lag for flowing capes, tails, and long hair!
+	var lag := Vector2(clampf(-vel_opt.x * 0.022, -12.0, 12.0), clampf(-vel_opt.y * 0.018, -10.0, 8.0)) * s
 
 	# ---- BACK LAYER: TAILS, WINGS, CAPES ----
 	if hat in ["ears_fox", "ears_cat", "ears_dog"] or is_animal:
 		var wag := sin(anim_t * 10.0) * 5.0 * s
 		var tb := center + Vector2(-10.0 * f * s, 9.0 * s)
-		var tt := tb + Vector2(-13.0 * f * s, -5.0 * s + wag)
+		var tt := tb + Vector2(-13.0 * f * s, -5.0 * s + wag) + lag * 0.55
 		c.draw_line(tb, tt, ink, 6.8 * s)
 		c.draw_line(tb, tt, c1, 4.0 * s)
 		c.draw_circle(tt, 3.6 * s, c2)
@@ -901,8 +983,8 @@ static func _draw_cartoon_humanoid(
 		var w_col := Color(0.95, 0.96, 1.0, c1.a) if hat == "halo" else c2
 		var wp := PackedVector2Array([
 			center + Vector2(-4.0 * f * s, -4.0 * s),
-			center + Vector2(-24.0 * f * s, -14.0 * s + flap),
-			center + Vector2(-20.0 * f * s, 4.0 * s + flap * 0.5),
+			center + Vector2(-24.0 * f * s, -14.0 * s + flap) + lag * 0.35,
+			center + Vector2(-20.0 * f * s, 4.0 * s + flap * 0.5) + lag * 0.45,
 		])
 		c.draw_colored_polygon(wp, w_col)
 		c.draw_polyline(wp, ink, 1.8 * s)
@@ -910,8 +992,8 @@ static func _draw_cartoon_humanoid(
 		var flt := sin(anim_t * 9.0) * 4.5 * s
 		var cape_pts := PackedVector2Array([
 			center + Vector2(-3.0 * f * s, -5.0 * s),
-			center + Vector2(-22.0 * f * s, 16.0 * s + flt),
-			center + Vector2(-6.0 * f * s, 19.0 * s - flt * 0.4),
+			center + Vector2(-22.0 * f * s, 16.0 * s + flt) + lag,
+			center + Vector2(-6.0 * f * s, 19.0 * s - flt * 0.4) + lag * 0.75,
 		])
 		c.draw_colored_polygon(cape_pts, c2.darkened(0.14))
 		c.draw_polyline(cape_pts, ink, 1.8 * s)
@@ -998,7 +1080,7 @@ static func _draw_cartoon_humanoid(
 	# ---- EXPRESSIVE HEAD, HAIR, FACE, & HAT ----
 	var head_y: float = (-13.5 if shape != "tall" else -16.5) * s * sy
 	var head_p := center + Vector2(sin(tilt) * 10.0 * s, head_y)
-	var expr := "sleep" if is_sleep else ("hurt" if is_hurt else ("attack" if is_attack else ("cheer" if is_cheer else "idle")))
+	var expr := expr_opt if expr_opt != "" else ("sleep" if is_sleep else ("hurt" if is_hurt else ("attack" if is_attack else ("cheer" if is_cheer else "idle"))))
 	_draw_humanoid_head(c, head_p, f, s * 0.95, shape, hat, tr, c1, c2, skin, ink, expr, anim_t, is_sleep)
 
 	# ---- FRONT ARM, GLOVE, & WEAPON ----
@@ -1142,6 +1224,23 @@ static func _draw_face_expression(c: CanvasItem, head: Vector2, f: float, s: flo
 			]), Color("ffe855", ink.a) if accent.v < 0.4 else accent.lightened(0.35))
 		return
 
+	if expr == "dizzy":
+		for ex in [-3.4 * s, 4.0 * s]:
+			var ep := eb + Vector2(float(ex), 0.0)
+			c.draw_arc(ep, 3.0 * s, _anim_t * 7.0, _anim_t * 7.0 + PI * 1.5, 10, ink, 1.8 * s)
+			c.draw_circle(ep, 1.2 * s, ink)
+		c.draw_arc(head + Vector2(3.8 * f * s, 5.2 * s), 2.4 * s, PI + 0.3, TAU - 0.3, 8, ink, 1.6 * s)
+		return
+
+	if expr == "panic":
+		for ex in [-3.4 * s, 4.0 * s]:
+			var ep := eb + Vector2(float(ex), 0.0)
+			c.draw_circle(ep, 3.6 * s, Color(1, 1, 1, ink.a))
+			c.draw_arc(ep, 3.6 * s, 0.0, TAU, 10, ink, 1.6 * s)
+			c.draw_circle(ep, 1.2 * s, ink)
+		c.draw_colored_polygon(_ellipse_pts(head + Vector2(3.8 * f * s, 5.2 * s), 3.4 * s, 3.8 * s, 8), Color("961e2e", ink.a))
+		return
+
 	if expr == "hurt":
 		for ex in [-3.8 * s, 4.0 * s]:
 			var ep := eb + Vector2(float(ex), 0.0)
@@ -1158,7 +1257,7 @@ static func _draw_face_expression(c: CanvasItem, head: Vector2, f: float, s: flo
 		var is_anime: bool = (eye_style == "anime_sparkle")
 		for ex in [-3.0 * s, 3.8 * s]:
 			var ep := eb + Vector2(float(ex), 0.0)
-			var er_y: float = 3.8 * s if is_anime else 3.1 * s
+			var er_y: float = (2.3 * s if expr == "charge" else (3.8 * s if is_anime else 3.1 * s))
 			var er_x: float = 2.8 * s if is_anime else 2.7 * s
 			c.draw_colored_polygon(_ellipse_pts(ep, er_x, er_y, 10), Color(1, 1, 1, ink.a))
 			var iris_col := Color("2b78e8", ink.a) if is_anime else ink
@@ -1167,8 +1266,8 @@ static func _draw_face_expression(c: CanvasItem, head: Vector2, f: float, s: flo
 				c.draw_circle(ep + Vector2(0.8 * f * s, 0.4 * s), 1.0 * s, ink)
 			c.draw_circle(ep + Vector2(0.1 * f * s, -1.1 * s), 0.85 * s, Color(1, 1, 1, ink.a))
 		# Dynamic Eyebrows!
-		if expr == "attack":
-			c.draw_line(eb + Vector2(-5.8 * s, -4.4 * s), eb + Vector2(6.8 * s, -2.2 * s), ink, 2.1 * s)
+		if expr == "attack" or expr == "charge":
+			c.draw_line(eb + Vector2(-5.8 * s, -4.6 * s), eb + Vector2(6.8 * s, -1.8 * s), ink, 2.2 * s)
 		elif expr == "cheer":
 			c.draw_arc(eb + Vector2(-3.0 * s, -3.5 * s), 2.5 * s, PI + 0.4, TAU - 0.4, 6, ink, 1.5 * s)
 			c.draw_arc(eb + Vector2(3.8 * s, -3.5 * s), 2.5 * s, PI + 0.4, TAU - 0.4, 6, ink, 1.5 * s)
@@ -1176,7 +1275,11 @@ static func _draw_face_expression(c: CanvasItem, head: Vector2, f: float, s: flo
 	# Expressive Mouth
 	if hat != "beak":
 		var mp := head + Vector2(4.0 * f * s, 4.6 * s)
-		if expr == "attack":
+		if expr == "charge":
+			# Fierce gritted Smash-charge teeth!
+			c.draw_rect(Rect2(mp.x - 3.6 * s, mp.y - 1.6 * s, 7.2 * s, 3.2 * s), Color(1, 1, 1, ink.a), true)
+			c.draw_rect(Rect2(mp.x - 3.6 * s, mp.y - 1.6 * s, 7.2 * s, 3.2 * s), ink, false, 1.4 * s)
+		elif expr == "attack":
 			c.draw_colored_polygon(_ellipse_pts(mp, 3.4 * s, 2.3 * s, 8), Color("8a1e2e", ink.a))
 		elif expr == "cheer":
 			c.draw_colored_polygon(_ellipse_pts(mp, 3.6 * s, 2.6 * s, 8), Color("c82c42", ink.a))
@@ -2674,14 +2777,18 @@ static func _draw_slash_crescent(c: CanvasItem, pos: Vector2, off: Vector2, rad:
 	for i in range(mid_c.size() - 1, -1, -1):
 		hot_poly.append(mid_c[i])
 	c.draw_colored_polygon(hot_poly, Color(1.0, 1.0, 1.0, 0.72))
-	c.draw_polyline(outer, Color(1.0, 1.0, 1.0, 0.96), 3.0)
-	# Layer 4: Dynamic comic tip speed-sparks on sweetspot/meteor hits!
+	# Layer 4: Crisp Comic Ink Edge + Anime 4-Point Sweetspot Star Glint!
+	c.draw_polyline(outer, Color(0.06, 0.08, 0.14, 0.55), 4.6)
+	c.draw_polyline(outer, Color(1.0, 1.0, 1.0, 0.98), 2.6)
 	if sweet or meteor:
 		var mid_a := (a0 + a1) * 0.5
+		var tip_p := hb_p + Vector2(cos(mid_a), sin(mid_a)) * (rad * 1.18)
+		c.draw_line(tip_p + Vector2(-11.0, 0.0), tip_p + Vector2(11.0, 0.0), Color.WHITE, 2.8)
+		c.draw_line(tip_p + Vector2(0.0, -11.0), tip_p + Vector2(0.0, 11.0), Color("ffe866"), 2.8)
 		for si_s in [-0.45, 0.0, 0.45]:
 			var sa := mid_a + float(si_s)
 			var sd := Vector2(cos(sa), sin(sa))
-			c.draw_line(hb_p + sd * (rad * 1.05), hb_p + sd * (rad * 1.42), Color(1.0, 0.96, 0.78, 0.88), 2.4)
+			c.draw_line(hb_p + sd * (rad * 1.05), hb_p + sd * (rad * 1.46), Color(1.0, 0.96, 0.78, 0.90), 2.5)
 	if elec:
 		for ei in 4:
 			var ea := lerpf(a0, a1, float(ei) / 3.0)

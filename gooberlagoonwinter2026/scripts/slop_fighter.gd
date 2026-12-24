@@ -829,7 +829,8 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 						grab_victim.hp = maxf(1.0, grab_victim.hp - pdmg)
 					dmg_dealt += pdmg
 					grab_victim.hit_flash = 0.10
-					_sfx(ctx, "hit_light", -4.5, randf_range(0.95, 1.15))
+					_sfx(ctx, "pummel", -4.0, randf_range(0.95, 1.15))
+					_voice(ctx, "attack", -7.0)
 					_vfx(ctx, "hit", grab_victim.pos, 0.18, Color("ffe866"), 20.0)
 			elif grab_t <= 0.0:
 				state = "idle" if on_ground else "air"
@@ -905,7 +906,8 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 				elif bool(inp.get("taunt_p", false)) and taunt_t <= 0.0 and hammer_t <= 0.0:
 					taunt_t = 1.15
 					vel.x *= 0.2
-					_sfx(ctx, "taunt", -4.5, randf_range(0.95, 1.12))
+					_sfx(ctx, "taunt", -5.5, randf_range(0.95, 1.12))
+					_voice(ctx, "victory", -2.0)
 					_vfx(ctx, "ring", pos, 0.35, Color("ffe866"), 36.0)
 				elif spc_p and special_cd <= 0.0:
 					_start_special(mx, my, ctx)
@@ -952,6 +954,7 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 						if state == "run" and new_f != facing and absf(vel.x) > run_spd * 0.52 and dash_t <= 0.0:
 							# Expressive Nintendo Turnaround Skid Brake!
 							skid_t = 0.16
+							_sfx(ctx, "skid", -12.0, randf_range(0.92, 1.08))
 							_vfx(ctx, "smoke", pos + Vector2(facing * 12.0, 20.0 * eff_scale()), 0.20, Color("e6f2ff"), 11.0)
 						if state == "idle" or (dash_t > 0.0 and new_f != facing):
 							# Crisp Melee Dash-Dance snap!
@@ -1058,6 +1061,7 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 					vel.x = lerpf(vel.x, mx * air_spd, 0.48)
 					jumps_left = maxi(0, max_jumps - 1)
 					_sfx(ctx, "jump", -7.0, 1.0)
+					_voice(ctx, "jump", -6.5)
 					_vfx(ctx, "smoke", pos + Vector2(0.0, 20.0), 0.22, Color.WHITE, 11.0)
 				elif jump_p and jumps_left > 0:
 					jumps_left -= 1
@@ -1069,6 +1073,7 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 						vel.x = mx * air_spd * (1.18 if sky_blessing_t > 0.0 else 1.0)
 						facing = 1.0 if mx > 0.0 else -1.0
 					_sfx(ctx, "djump", -7.0, 1.0 + float(max_jumps - jumps_left) * 0.06)
+					_voice(ctx, "jump", -6.0)
 					_vfx(ctx, "ring", pos + Vector2(0.0, 20.0 * eff_scale()), 0.22, Color("ffe866") if sky_blessing_t > 0.0 else Color.WHITE, 18.0)
 				else:
 					var air_boost := 1.22 if turbo_aura_t > 0.0 else 1.0
@@ -1387,7 +1392,7 @@ func _resolve_stage_collisions(prev_pos: Vector2, stage: Dictionary, stage_t: fl
 						# Anti-stall Melee ledge regrab decay (no free invuln on repeat regrabs!)
 						_vfx(ctx, "ring", lp, 0.22, Color("ff4448"), 18.0)
 					hitbox_active = false
-					_sfx(ctx, "grab", -7.0, 1.25)
+					_sfx(ctx, "ledge_grab", -6.0, 1.12)
 					break
 
 	if was_ground and not on_ground:
@@ -1419,7 +1424,10 @@ func _on_land(soft: bool, mx: float, ctx: Dictionary, was_ground_before: bool = 
 		land_squash_t = 0.14
 		if size_mul >= 1.45:
 			ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 6.5)
-			_sfx(ctx, "hit_light", -5.5, 0.65)
+			_sfx(ctx, "land_heavy", -4.5, 0.72)
+		elif land_vy > 210.0:
+			var is_hvy := weight >= 115.0 or size_mul >= 1.2
+			_sfx(ctx, "land_heavy" if is_hvy else "land_light", -8.0 if is_hvy else -11.0, randf_range(0.92, 1.08))
 	if state == "hitstun" and vel.y > 220.0:
 		# MELEE GROUND TECH / TECH-ROLL!!
 		if tech_buf_t > 0.0:
@@ -1506,12 +1514,15 @@ func _check_blast_zones(stage: Dictionary, ctx: Dictionary) -> void:
 		var sx := clampf(pos.x, br.position.x + 120.0, br.end.x - 120.0)
 		_vfx(ctx, "star_ko", Vector2(sx, br.position.y + 80.0), 0.95, pcol, 30.0)
 		_sfx(ctx, "star_ko", -2.5, randf_range(0.95, 1.08))
+		_voice(ctx, "ko", -1.2)
 		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 14.0)
 	else:
 		var ko_dir := (Vector2.ZERO - pos).normalized()
 		var clamp_p := Vector2(clampf(pos.x, br.position.x + 25.0, br.end.x - 25.0), clampf(pos.y, br.position.y + 25.0, br.end.y - 25.0))
 		_vfx(ctx, "ko", clamp_p, 0.72, pcol, 90.0, ko_dir)
 		_sfx(ctx, "ko", -1.5, randf_range(0.92, 1.08))
+		_sfx(ctx, "blast_boom", -3.0, randf_range(0.94, 1.06))
+		_voice(ctx, "ko", -1.5)
 		ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 18.0)
 
 	falls += 1
@@ -1588,10 +1599,21 @@ func _start_normal_attack(mx: float, my: float, ctx: Dictionary) -> void:
 	if _try_use_held_weapon(mx, my, ctx):
 		return
 	# Sliding Dash Attack when sprinting fast forward (pivoting cancels into crisp F-Tilt/F-Smash!)
+	var wpn := str(data.get("weapon", "none"))
 	if not is_pivot and state == "run" and absf(vel.x) > run_spd * 0.72 and absf(my) < 0.45 and held_item != "bat":
-		vel.x = facing * (run_spd * 1.15)
-		_begin_move("dash_atk", "fwd", 0.32, 0.05, 0.19, 9.5, 200.0, 0.96, 46.0, Vector2(30.0 * facing, 2.0), 34.0, false, false, false)
-		_sfx(ctx, "dodge", -9.0, 1.15)
+		if arch in ["puff", "creature"]:
+			# Bouncy Belly-Flop Dash Attack!
+			vel = Vector2(facing * (run_spd * 1.12), -145.0)
+			on_ground = false
+			_begin_move("dash_atk", "fwd", 0.34, 0.05, 0.22, 10.5, 215.0, 1.02, 50.0, Vector2(26.0 * facing, 4.0), 38.0, false, true, false)
+		elif arch == "swordie" or wpn in ["sword", "saber"]:
+			vel.x = facing * (run_spd * 1.22)
+			_begin_move("dash_atk", "fwd", 0.32, 0.05, 0.18, 10.5, 205.0, 0.98, 44.0, Vector2(38.0 * facing, 0.0), 42.0, false, false, false)
+		else:
+			vel.x = facing * (run_spd * 1.15)
+			_begin_move("dash_atk", "fwd", 0.32, 0.05, 0.19, 9.5, 200.0, 0.96, 46.0, Vector2(30.0 * facing, 2.0), 34.0, false, false, false)
+		_swing_sfx(ctx, false)
+		_voice(ctx, "attack", -5.8)
 		return
 	# Chargeable Smashes (crisp analog Tilt 0.18..0.76 vs full-flick Smash > 0.76!)
 	if absf(mx) > 0.76 or held_item == "bat":
@@ -1613,36 +1635,46 @@ func _start_normal_attack(mx: float, my: float, ctx: Dictionary) -> void:
 		charge_dir = Vector2(0.0, 1.0)
 		return
 
-	var rng_reach := 39.0 if arch == "swordie" else 31.0
+	var rng_reach := 41.0 if (arch == "swordie" or wpn in ["sword", "saber"]) else (35.0 if wpn in ["hammer", "club", "wand"] else 31.0)
 	if my < -0.28:
-		_begin_move("utilt", "up", 0.26, 0.05, 0.16, 8.0, 195.0, 0.92, 82.0, Vector2(10.0 * facing, -30.0), rng_reach, false, false, false)
+		# Rising launcher Up-Tilt (extra snappy on brawlers/spacies!)
+		var ut_ang := 86.0 if arch in ["brawler", "spacie"] else 82.0
+		_begin_move("utilt", "up", 0.25 if arch in ["brawler", "spacie"] else 0.26, 0.04, 0.16, 8.5 if arch == "brawler" else 8.0, 200.0, 0.92, ut_ang, Vector2(10.0 * facing, -32.0), rng_reach, false, false, false)
+		_voice(ctx, "attack", -6.5)
 	elif my > 0.28:
-		_begin_move("dtilt", "down", 0.24, 0.05, 0.15, 7.5, 165.0, 0.85, 34.0, Vector2(26.0 * facing, 14.0), rng_reach * 0.92, false, false, false)
+		_begin_move("dtilt", "down", 0.24, 0.05, 0.15, 7.5, 165.0, 0.85, 34.0, Vector2(26.0 * facing, 14.0), rng_reach * 0.94, false, false, false)
 	elif absf(mx) > 0.18:
 		# Crisp Forward-Tilt (spacers & Pivot F-Tilt!)
-		_begin_move("ftilt", "fwd", 0.25, 0.05, 0.15, 9.0, 185.0, 0.90, 38.0, Vector2(34.0 * facing, 0.0), rng_reach * 1.05, false, is_pivot, false)
+		_begin_move("ftilt", "fwd", 0.25, 0.05, 0.15, 9.2, 188.0, 0.92, 38.0, Vector2(36.0 * facing, 0.0), rng_reach * 1.08, false, is_pivot, false)
+		_voice(ctx, "attack", -6.5)
 	else:
 		# 3-Hit Jab Combo!
 		jab_step = (jab_step % 3) + 1
 		jab_win_t = 0.42
 		if jab_step == 1:
-			_begin_move("jab1", "fwd", 0.17, 0.03, 0.10, 4.0, 85.0, 0.35, 55.0, Vector2(27.0 * facing, 0.0), rng_reach * 0.85, false, false, false)
+			_begin_move("jab1", "fwd", 0.16, 0.03, 0.10, 4.0, 85.0, 0.35, 55.0, Vector2(27.0 * facing, 0.0), rng_reach * 0.85, false, false, false)
 		elif jab_step == 2:
-			_begin_move("jab2", "fwd", 0.18, 0.04, 0.11, 4.5, 95.0, 0.42, 52.0, Vector2(29.0 * facing, -2.0), rng_reach * 0.88, false, false, false)
+			_begin_move("jab2", "fwd", 0.17, 0.04, 0.11, 4.6, 95.0, 0.42, 52.0, Vector2(29.0 * facing, -2.0), rng_reach * 0.88, false, false, false)
 		else:
-			_begin_move("jab3", "fwd", 0.26, 0.05, 0.14, 7.5, 195.0, 0.96, 40.0, Vector2(33.0 * facing, 0.0), rng_reach * 0.98, false, true, false)
+			_begin_move("jab3", "fwd", 0.26, 0.05, 0.14, 8.0, 200.0, 0.98, 40.0, Vector2(34.0 * facing, 0.0), rng_reach * 1.02, false, true, false)
+			_voice(ctx, "attack", -5.2)
 			jab_step = 0
-	_sfx(ctx, "dodge", -11.0, 1.35)
+	_swing_sfx(ctx, false)
 
 
 func _release_smash(ctx: Dictionary) -> void:
 	var c_bonus := 1.0 + clampf(charge_t, 0.0, 0.85) * 0.45
-	var reach := 47.0 if arch == "swordie" else (43.0 if arch == "heavy" else 37.0)
+	var wpn := str(data.get("weapon", "none"))
+	var is_blade := (arch == "swordie" or wpn in ["sword", "saber"])
+	var is_arcane := (arch in ["mage", "zoner"] or wpn in ["wand", "blaster"])
+	var is_bonk := (wpn in ["pan", "guitar", "wrench"])
+	var reach := 50.0 if (is_blade or is_arcane) else (45.0 if (arch == "heavy" or wpn in ["hammer", "club"]) else 38.0)
 	if held_item == "bat" and charge_kind == "fsmash":
 		held_item = ""
 		_begin_move("homerun", "fwd", 0.48, 0.09, 0.22, 32.0, 460.0, 2.35, 36.0, Vector2(40.0 * facing, -2.0), 48.0, false, true, true)
 		charge_t = 0.0
-		_sfx(ctx, "dodge", -6.0, 0.72)
+		_sfx(ctx, "swing_heavy", -4.0, 0.78)
+		_voice(ctx, "special", -1.5)
 		return
 	var bs_bonus := 1.0
 	if held_item == "beam_sword":
@@ -1656,41 +1688,76 @@ func _release_smash(ctx: Dictionary) -> void:
 	var op_kb := 1.22 if quirk == "one_punch" else 1.0
 	match charge_kind:
 		"usmash":
-			_begin_move("usmash", "up", 0.40, 0.07, 0.20, 15.0 * c_bonus * bs_bonus, 235.0, 1.18 * c_bonus * op_kb, 84.0, Vector2(8.0 * facing, -34.0), reach, false, c_bonus > 1.12 or bs_bonus > 1.0, false)
+			_begin_move("usmash", "up", 0.40, 0.07, 0.20, 15.0 * c_bonus * bs_bonus, 235.0, 1.18 * c_bonus * op_kb, 84.0, Vector2(8.0 * facing, -36.0), reach, false, c_bonus > 1.12 or bs_bonus > 1.0, false)
 		"dsmash":
-			_begin_move("dsmash", "down", 0.38, 0.06, 0.20, 13.5 * c_bonus * bs_bonus, 215.0, 1.12 * c_bonus * op_kb, 28.0, Vector2(0.0, 12.0), reach * 1.22, false, c_bonus > 1.12 or bs_bonus > 1.0, false)
+			_begin_move("dsmash", "down", 0.38, 0.06, 0.20, 14.0 * c_bonus * bs_bonus, 220.0, 1.14 * c_bonus * op_kb, 28.0, Vector2(0.0, 12.0), reach * 1.25, false, c_bonus > 1.12 or bs_bonus > 1.0, false)
+			if arch == "heavy" or wpn in ["hammer", "club"]:
+				_vfx(ctx, "smoke", pos + Vector2(-24.0, 16.0), 0.24, Color("ffe88a"), 16.0)
+				_vfx(ctx, "smoke", pos + Vector2(24.0, 16.0), 0.24, Color("ffe88a"), 16.0)
+				ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 6.0)
 		_:
-			_begin_move("fsmash", "fwd", 0.42, 0.08, 0.22, 16.5 * c_bonus * bs_bonus, 245.0, 1.24 * c_bonus * op_kb, 38.0, Vector2(36.0 * facing, -2.0), reach, false, c_bonus > 1.12 or bs_bonus > 1.0, false)
-	if quirk == "electric_body":
-		hitbox_elec = true
+			_begin_move("fsmash", "fwd", 0.42, 0.08, 0.22, 16.8 * c_bonus * bs_bonus, 248.0, 1.26 * c_bonus * op_kb, 38.0, Vector2(38.0 * facing, -2.0), reach, false, c_bonus > 1.12 or bs_bonus > 1.0 or is_bonk, false)
+			if is_arcane:
+				_vfx(ctx, "ring", pos + Vector2(facing * 36.0, -2.0), 0.24, data.get("col2", Color("64e8ff")), 38.0)
+			elif is_bonk:
+				_sfx(ctx, "honk" if wpn == "guitar" else "hammer", -5.5, 1.28)
+	if quirk == "electric_body" or is_arcane:
+		hitbox_elec = (quirk == "electric_body" or arch == "trickster")
 	charge_t = 0.0
-	_sfx(ctx, "dodge", -8.0, 0.85)
+	_swing_sfx(ctx, true)
+	_voice(ctx, "special", -3.0)
 
 
 func _start_aerial(mx: float, my: float, ctx: Dictionary) -> void:
 	if _try_use_held_weapon(mx, my, ctx):
 		return
-	var reach := 43.0 if arch == "swordie" else 34.0
+	var wpn := str(data.get("weapon", "none"))
+	var is_blade := (arch == "swordie" or wpn in ["sword", "saber"])
+	var reach := 45.0 if is_blade else (38.0 if wpn in ["hammer", "club", "wand"] else 34.0)
 	if my > 0.52:
-		_begin_move("air_dair", "down", 0.36, 0.07, 0.20, 13.0, 195.0, 1.14, -82.0, Vector2(4.0 * facing, 32.0), reach, true, true, false)
+		if arch == "spacie":
+			# Iconic Melee Spacie Spinning Multi-Hit Drill Spike!!
+			_begin_move("air_dair", "down", 0.38, 0.05, 0.26, 4.2, 155.0, 0.92, -84.0, Vector2(2.0 * facing, 30.0), 34.0, true, true, false)
+			hitbox_multihit = true
+		elif arch in ["puff", "creature"]:
+			# Tumbling Multi-Hit Drill D-Air!
+			_begin_move("air_dair", "down", 0.36, 0.06, 0.24, 3.8, 145.0, 0.82, -76.0, Vector2(2.0 * facing, 28.0), 36.0, true, false, false)
+			hitbox_multihit = true
+		else:
+			_begin_move("air_dair", "down", 0.36, 0.07, 0.20, 13.5, 198.0, 1.16, -82.0, Vector2(4.0 * facing, 32.0), reach, true, true, false)
 	elif my < -0.52:
-		_begin_move("air_uair", "up", 0.30, 0.05, 0.17, 10.5, 200.0, 1.04, 86.0, Vector2(4.0 * facing, -32.0), reach, false, false, false)
+		var u_reach := reach * (1.12 if is_blade or arch == "mage" else 1.0)
+		_begin_move("air_uair", "up", 0.30, 0.05, 0.17, 11.0, 204.0, 1.06, 86.0, Vector2(4.0 * facing, -34.0), u_reach, false, is_blade, false)
 	elif absf(mx) > 0.38 and signf(mx) != facing:
-		var b_kb := 1.24 if arch == "puff" else 1.12
-		_begin_move("air_bair", "back", 0.32, 0.06, 0.18, 12.5, 225.0, b_kb, 34.0, Vector2(-34.0 * facing, 0.0), reach, false, true, false)
+		var is_wop := arch in ["puff", "creature"]
+		var b_kb := 1.26 if is_wop else 1.14
+		_begin_move("air_bair", "back", 0.32, 0.06, 0.18, 13.0 if is_wop else 12.5, 228.0, b_kb, 34.0, Vector2((-38.0 if is_wop else -34.0) * facing, 0.0), reach * (1.14 if is_wop else 1.0), false, true, false)
 	elif absf(mx) > 0.38:
 		if arch == "speedster":
 			# THE ELECTRIC KNEE!! Devastating early sweetspot!
 			_begin_move("air_fair", "fwd", 0.34, 0.06, 0.19, 17.5, 255.0, 1.42, 34.0, Vector2(34.0 * facing, 2.0), 34.0, false, true, false)
 			hitbox_elec = true
+		elif arch in ["plumber", "heavy"] or wpn in ["hammer", "club"]:
+			# Iconic Mario/DK Meteor Spike Forward-Air DUNK!!
+			_begin_move("air_fair", "fwd", 0.36, 0.08, 0.20, 14.2, 210.0, 1.22, -76.0, Vector2(36.0 * facing, 6.0), reach, true, true, false)
 		else:
-			var sweet := arch in ["swordie", "brawler"]
-			_begin_move("air_fair", "fwd", 0.32, 0.06, 0.18, 13.5 if sweet else 10.5, 225.0 if sweet else 190.0, 1.18 if sweet else 0.98, 38.0, Vector2(34.0 * facing, 2.0), reach, false, sweet, false)
+			var sweet := is_blade or arch in ["brawler", "mage"]
+			_begin_move("air_fair", "fwd", 0.32, 0.06, 0.18, 13.8 if sweet else 10.8, 225.0 if sweet else 190.0, 1.18 if sweet else 0.98, 38.0, Vector2(35.0 * facing, 2.0), reach, false, sweet, false)
 	else:
-		_begin_move("air_nair", "fwd", 0.28, 0.04, 0.22, 9.0, 165.0, 0.88, 46.0, Vector2(0.0, 2.0), reach * 1.12, false, false, false)
+		if arch in ["trickster", "mage"]:
+			# Sparkling Electric Multi-Hit N-Air!
+			_begin_move("air_nair", "fwd", 0.30, 0.04, 0.22, 3.6, 135.0, 0.72, 52.0, Vector2.ZERO, reach * 1.16, false, false, false)
+			hitbox_multihit = true
+			hitbox_elec = true
+		elif arch in ["spacie", "speedster"]:
+			# Iconic Long-Lasting Melee Sex-Kick N-Air!
+			_begin_move("air_nair", "fwd", 0.29, 0.03, 0.25, 9.5, 175.0, 0.92, 42.0, Vector2(4.0 * facing, 2.0), reach * 1.12, false, false, false)
+		else:
+			_begin_move("air_nair", "fwd", 0.28, 0.04, 0.22, 9.2, 165.0, 0.88, 46.0, Vector2(0.0, 2.0), reach * 1.12, false, false, false)
 	if quirk == "electric_body":
 		hitbox_elec = true
-	_sfx(ctx, "dodge", -10.0, 1.2)
+	_swing_sfx(ctx, false)
+	_voice(ctx, "attack", -5.8)
 
 
 func _try_catch_item(ctx: Dictionary) -> bool:
@@ -1840,6 +1907,8 @@ func _execute_throw(mx: float, my: float, ctx: Dictionary) -> void:
 		bkb = 260.0
 		kbg = 1.28
 	v.grab_holder = null
+	_sfx(ctx, "throw", -4.5, randf_range(0.92, 1.08))
+	_voice(ctx, "attack", -4.5)
 	v.apply_hit(self, 9.0 * dmg_mul, bkb, kbg, ang, dir_x, false, false, ctx)
 
 
@@ -1876,6 +1945,7 @@ func _exec_final_smash(ctx: Dictionary) -> void:
 	}
 	_sfx(ctx, "final_cutin", -0.5, 1.0)
 	_sfx(ctx, "final_smash", -1.5, 1.0)
+	_voice(ctx, "special", -0.8)
 	_crowd(ctx, "cheer")
 	_vfx(ctx, "killspark", pos, 0.55, Color("ffe855"), 100.0)
 	_vfx(ctx, "text", pos + Vector2(-84.0, -56.0), 1.25, Color("ffe855"), 21.0, Vector2.UP, fname)
@@ -1957,6 +2027,7 @@ func _exec_final_smash(ctx: Dictionary) -> void:
 ## UNIFIED 64-MOVE SPECIAL ENGINE — Any move ID works seamlessly on N-B, S-B, U-B, or D-B!
 func _exec_special_move(mid: String, slot_tag: String, mx: float, my: float, ctx: Dictionary) -> void:
 	active_spc_id = mid
+	_voice(ctx, "special", -3.4)
 	var col: Color = data.get("col2", Color("5ce8ff"))
 	var c1_col: Color = data.get("col1", Color("ff8844"))
 	var side_v := clampf(mx, -1.0, 1.0) * 340.0
@@ -2086,7 +2157,8 @@ func _exec_special_move(mid: String, slot_tag: String, mx: float, my: float, ctx
 		"snack_heal":
 			percent = maxf(0.0, percent - 8.0)
 			hp = minf(max_hp, hp + 8.0)
-			_sfx(ctx, "heal", -4.0, 1.12)
+			_sfx(ctx, "eat_bite", -3.0, randf_range(0.94, 1.08))
+			_sfx(ctx, "heal", -5.5, 1.12)
 			_vfx(ctx, "ring", pos, 0.30, Color("7eff68"), 36.0)
 			_vfx(ctx, "text", pos + Vector2(-46.0, -38.0), 0.65, Color("7eff68"), 15.0, Vector2.UP, "-8% SNACK!")
 			_begin_move(m_tag, "fwd", 0.36, 0.99, 0.99, 0.0, 0.0, 0.0, 45.0, Vector2.ZERO, 0.0, false, false, false)
@@ -2698,7 +2770,7 @@ func _check_melee_hits(ctx: Dictionary) -> void:
 				else:
 					_crowd(ctx, "cheer")
 					_vfx(ctx, "text", other.pos + Vector2(-42.0, -40.0), 0.65, Color("64e8ff"), 18.0, Vector2.UP, "KNEE!!")
-			elif arch == "swordie" and dist > hitbox_rad * 0.65:
+			elif (arch == "swordie" or str(data.get("weapon", "")) in ["sword", "saber"]) and dist > hitbox_rad * 0.62:
 				d_final *= 1.28
 				kb_final *= 1.24
 				sw = true
@@ -2747,7 +2819,8 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 		facing = signf(attacker.pos.x - pos.x) if absf(attacker.pos.x - pos.x) > 2.0 else -dir_x
 		_vfx(ctx, "hit", pos, 0.35, Color("72f2ff"), 44.0)
 		_vfx(ctx, "text", pos + Vector2(-55.0, -36.0), 0.65, Color("72f2ff"), 16.0, Vector2.UP, "COUNTER!")
-		_sfx(ctx, "shine", -2.0, 1.15)
+		_sfx(ctx, "counter_flash", -2.0, 1.08)
+		_voice(ctx, "special", -2.2)
 		attacker.apply_hit(self, clampf(dmg * 1.4, 12.0, 26.0), 255.0, 1.25, 42.0, facing, false, true, ctx)
 		return
 
@@ -2809,6 +2882,7 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 		if combo_victim_hits >= 4:
 			_crowd(ctx, "cheer")
 
+	_voice(ctx, "hurt", -4.2 if dmg < 12.0 else -2.2)
 	percent = minf(999.0, percent + dmg)
 	ledge_grabs = 0
 	if attacker != null:
@@ -2832,6 +2906,7 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 			_vfx(ctx, "killspark", pos, 0.46, Color("ff2430"), 95.0)
 			_vfx(ctx, "text", pos + Vector2(-50.0, -40.0), 0.9, Color("ff4448"), 20.0, Vector2.UP, "STAMINA KO!")
 			_sfx(ctx, "ko", -1.5, 1.05)
+			_voice(ctx, "ko", -1.2)
 			state = "ko"
 			ko_flash_t = 0.75
 			hitbox_active = false
@@ -2969,6 +3044,24 @@ func _sfx(ctx: Dictionary, id: String, vol: float = -4.0, pitch: float = 1.0) ->
 	var au = ctx.get("audio")
 	if au != null and au.has_method("play_sfx"):
 		au.play_sfx(id, vol, pitch)
+
+
+func _voice(ctx: Dictionary, cue: String, vol: float = -3.8) -> void:
+	var au = ctx.get("audio")
+	if au != null and au.has_method("play_voice"):
+		au.play_voice(data, cue, slot, vol)
+
+
+func _swing_sfx(ctx: Dictionary, heavy: bool) -> void:
+	var wpn := str(data.get("weapon", "none"))
+	if arch == "swordie" or wpn in ["sword", "saber"]:
+		_sfx(ctx, "swing_blade", -5.5 if not heavy else -3.5, 0.86 if heavy else randf_range(1.0, 1.18))
+	elif arch in ["mage", "trickster"] or wpn == "wand":
+		_sfx(ctx, "swing_magic", -7.0 if not heavy else -4.5, 0.88 if heavy else randf_range(1.02, 1.16))
+	elif heavy or arch == "heavy" or wpn in ["hammer", "club"]:
+		_sfx(ctx, "swing_heavy", -6.5 if not heavy else -4.5, randf_range(0.9, 1.08))
+	else:
+		_sfx(ctx, "swing_light", -8.5, randf_range(0.95, 1.18))
 
 
 func _vfx(ctx: Dictionary, kind: String, p: Vector2, dur: float, col: Color, rad: float = 24.0, dir: Vector2 = Vector2.UP, txt: String = "") -> void:

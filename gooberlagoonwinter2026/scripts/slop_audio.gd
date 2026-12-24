@@ -1,21 +1,35 @@
 extends Node
-## SUPER SLOP BROS — Pass 2 Procedural Melee SFX & Multi-Stage Music Engine!
-## 3 distinct stage battle tracks (Battlefield Heroic Rock, Final Sloppination Cosmic Synth,
-## Goober Tropical Brass) + Menu groove + Powershield/Kill-Spark/Star-KO/Home-Run Bat/Item SFX!
+## SUPER SLOP BROS — AAA Procedural Melee SFX, 16-Family Cute Character Voice Engine & Multi-Stage BGM!
+## Synthesizes crisp tactile combat/movement foley, 112 adorable character voice clips (16 distinct
+## voice families x 7 expressive cues via formant VoiceSynth on a background thread), & 7 stage themes!
 
+const VoiceSynth := preload("res://scripts/audio_voice.gd")
 const RATE := 22050
 static var _shared_sfx_bank: Dictionary = {}
 static var _shared_bgm_tracks: Dictionary = {}
+static var _shared_voice_bank: Dictionary = {}   # fam -> {cue -> AudioStreamWAV}
+static var _voice_task: int = -1
+static var _voice_mutex: Mutex = null
+static var _voice_pending: Dictionary = {}
 var _sfx_bank: Dictionary = {}
 var _sfx_players: Array = []
 var _sfx_idx := 0
 var _sfx_last_ms: Dictionary = {}
+var _voice_players: Array = []
+var _voice_idx := 0
+var _voice_last_ms: Dictionary = {}
 var _bgm_player: AudioStreamPlayer = null
 var _bgm_tracks: Dictionary = {}
 var _bgm_cur := ""
 var music_level: int = 3 # 0=MUTE, 1=LOW, 2=MED, 3=FULL
 var sfx_level: int = 3   # 0=MUTE, 1=LOW, 2=MED, 3=FULL
 const VOL_LEVEL_DB := [-80.0, -14.0, -6.0, 0.0]
+
+const VOICE_FAMILIES := [
+	"poyo", "cat_meow", "bird", "critter", "robot", "spooky", "plumber", "goblin",
+	"titan", "cute_girl", "anime", "hero", "slime", "royal", "object", "goofy",
+]
+const VOICE_CUES := ["select", "jump", "attack", "special", "hurt", "ko", "victory"]
 
 
 func set_music_level(lvl: int) -> void:
@@ -40,11 +54,16 @@ func _ready() -> void:
 		_shared_sfx_bank = _sfx_bank
 	else:
 		_sfx_bank = _shared_sfx_bank
-	for i in 20:
+	for i in 22:
 		var p := AudioStreamPlayer.new()
 		p.bus = _safe_bus("SFX")
 		add_child(p)
 		_sfx_players.append(p)
+	for vi in 10:
+		var vp := AudioStreamPlayer.new()
+		vp.bus = _safe_bus("SFX")
+		add_child(vp)
+		_voice_players.append(vp)
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.bus = _safe_bus("Music")
 	_bgm_player.volume_db = -9.0
@@ -52,6 +71,142 @@ func _ready() -> void:
 	_bgm_tracks = _shared_bgm_tracks
 	# Synthesize ONLY menu BGM on entry (instant startup!); stage tracks build lazily & cache globally!
 	_ensure_bgm("menu")
+	# Kick off async 16-family cute voice bank synthesis on a worker thread (instant non-blocking startup!)
+	_start_voice_bank_async()
+
+
+func _exit_tree() -> void:
+	_flush_voice_worker()
+
+
+static func _flush_voice_worker() -> void:
+	if _voice_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_voice_task)
+		_voice_task = -1
+		if _voice_mutex != null:
+			_voice_mutex.lock()
+			if not _voice_pending.is_empty():
+				for fam in _voice_pending:
+					_shared_voice_bank[fam] = _voice_pending[fam]
+				_voice_pending.clear()
+			_voice_mutex.unlock()
+
+
+func _start_voice_bank_async() -> void:
+	if _shared_voice_bank.size() >= VOICE_FAMILIES.size() or _voice_task != -1:
+		return
+	if _voice_mutex == null:
+		_voice_mutex = Mutex.new()
+	_voice_task = WorkerThreadPool.add_task(_worker_build_voices, false, "slop voices")
+
+
+static func _worker_build_voices() -> void:
+	var built: Dictionary = {}
+	for fam in VOICE_FAMILIES:
+		built[fam] = _synth_voice_family(str(fam))
+	if _voice_mutex != null:
+		_voice_mutex.lock()
+		_voice_pending = built
+		_voice_mutex.unlock()
+
+
+func _poll_voice_bank() -> void:
+	if _voice_task != -1 and WorkerThreadPool.is_task_completed(_voice_task):
+		_flush_voice_worker()
+
+
+## Deterministic voice family + individual pitch fingerprint for ALL 240 fighters!
+static func voice_profile_for(fighter: Dictionary) -> Dictionary:
+	var nm := str(fighter.get("name", ""))
+	var low := nm.to_lower()
+	var arch := str(fighter.get("arch", "plumber"))
+	var hat := str(fighter.get("hat", "none"))
+	var shape := str(fighter.get("shape", "std"))
+	var fam := "goofy"
+
+	if low.contains("kirbo") or low.contains("jiggly") or low.contains("toadstool") or low.contains("fall-bean") or low.contains("bluey") or low.contains("sack-boyo") or low.contains("cup-bro") or low.contains("q-bort") or low.contains("little prince") or low.contains("totoro"):
+		fam = "poyo"
+	elif low.contains("garf") or low.contains("nyan") or hat == "ears_cat" or low.contains("gumball"):
+		fam = "cat_meow"
+	elif hat == "beak" or low.contains("goose") or low.contains("duck") or low.contains("gull") or low.contains("honk") or low.contains("falco") or low.contains("chocobob") or low.contains("chicken") or low.contains("kazoo"):
+		fam = "bird"
+	elif low.contains("r2-goober") or low.contains("wall-beep") or low.contains("bender") or low.contains("v1-") or low.contains("astro-botto") or low.contains("roomba") or low.contains("turntable") or low.contains("glados") or low.contains("404 not found") or low.contains("mega dude") or low.contains("sammy aran") or low.contains("eva unit") or low.contains("robo-") or low.contains("brassie") or low.contains("iron-tin") or low.contains("master chef") or low.contains("slop trooper") or low.contains("mando"):
+		fam = "robot"
+	elif low.contains("sanz") or low.contains("papy") or low.contains("skeleton") or low.contains("hollow bug") or low.contains("lucreto") or low.contains("daft vader") or low.contains("vampire") or low.contains("flowey") or low.contains("sephi") or low.contains("midna") or low.contains("gloamwing") or low.contains("ridley"):
+		fam = "spooky"
+	elif low.contains("plumbero") or low.contains("greenigio") or low.contains("peppino"):
+		fam = "plumber"
+	elif low.contains("wario") or low.contains("waluig") or low.contains("tingle") or low.contains("creeper") or low.contains("florida") or low.contains("among-sus") or low.contains("balatro"):
+		fam = "goblin"
+	elif low.contains("bowsy") or low.contains("ganon") or low.contains("shrek") or low.contains("donkey") or low.contains("kratos") or low.contains("heavy weapons") or low.contains("godzilla") or low.contains("gigachad") or low.contains("hulk") or low.contains("t-rex") or low.contains("zangief") or low.contains("kraken") or low.contains("beefo") or low.contains("shai-hulud") or low.contains("terminator") or low.contains("doom-guyver"):
+		fam = "titan"
+	elif low.contains("apricot") or low.contains("zolda") or low.contains("sailor") or low.contains("madeline") or low.contains("tifa") or low.contains("bayo") or low.contains("chun") or low.contains("morrigan") or low.contains("hornet") or low.contains("chell") or low.contains("oona") or low.contains("cocoletta") or low.contains("granny"):
+		fam = "cute_girl"
+	elif low.contains("toaster") or low.contains("grand piano") or low.contains("traffic cone") or low.contains("office chair") or low.contains("whole taco") or low.contains("banana peel") or low.contains("crazy taxi") or low.contains("forklift") or low.contains("skibidi") or low.contains("old rudder") or low.contains("moon itself") or low.contains("tetris") or low.contains("meat-cube"):
+		fam = "object"
+	elif low.contains("slop itself") or low.contains("octo") or low.contains("octavius") or low.contains("moby cloud") or low.contains("sponge") or low.contains("pat-starfish") or low.contains("squid"):
+		fam = "slime"
+	elif low.contains("peekachu") or low.contains("yosho") or low.contains("sonk") or low.contains("tailsy") or low.contains("knuckz") or low.contains("crashy") or low.contains("doge") or low.contains("cheems") or low.contains("barnaby") or low.contains("capybara") or low.contains("racoon") or low.contains("frog") or low.contains("pepe") or low.contains("diddy") or low.contains("banjo") or low.contains("faux") or low.contains("wolf") or low.contains("lucari") or low.contains("mew-three") or low.contains("charizardo") or low.contains("bugs") or low.contains("snoopy") or low.contains("jake") or low.contains("perry") or low.contains("kermit") or low.contains("slippy") or low.contains("chew-barker") or shape == "quad":
+		fam = "critter"
+	elif low.contains("deedeedoo") or low.contains("gandalf") or low.contains("lincolator") or low.contains("e=mc") or low.contains("phoenix") or low.contains("omelette") or low.contains("pik-card") or low.contains("gnome") or low.contains("barnacle"):
+		fam = "royal"
+	elif low.contains("broku") or low.contains("veggie") or low.contains("saitama") or low.contains("ryuu") or low.contains("ken-do") or low.contains("akuma") or low.contains("luffy") or low.contains("falafel") or low.contains("little mac") or low.contains("kazuya") or low.contains("naru") or low.contains("scorpion") or low.contains("sub-chilly") or low.contains("dante") or low.contains("zagreus"):
+		fam = "anime"
+	elif low.contains("lonk") or low.contains("marf") or low.contains("cloudy") or low.contains("wren") or low.contains("sir rowan") or low.contains("luke") or low.contains("sora") or low.contains("ike") or low.contains("roy") or low.contains("chrono") or low.contains("terry") or low.contains("shaggy") or low.contains("spidey") or low.contains("bat-dude") or low.contains("super-buddy") or low.contains("thor") or low.contains("neo") or low.contains("steve") or low.contains("gordon") or low.contains("meta knight"):
+		fam = "hero"
+	else:
+		match arch:
+			"heavy": fam = "titan"
+			"puff": fam = "poyo"
+			"creature": fam = "critter"
+			"spacie", "speedster": fam = "critter" if (hat in ["ears_fox", "ears_dog", "ears_long"]) else "anime"
+			"swordie": fam = "hero"
+			"brawler": fam = "anime"
+			"mage": fam = "royal"
+			"zoner": fam = "robot" if (hat in ["visor", "helmet"]) else "hero"
+			"trickster": fam = "goblin"
+			"wildcard": fam = "object" if shape == "box" else "goofy"
+			_: fam = "goofy"
+
+	var h: int = absi(hash(nm))
+	var pitch := 0.90 + float(h % 23) * 0.01   # Unique 0.90..1.12 timbre shift per fighter!
+	return {"fam": fam, "pitch": pitch}
+
+
+func play_voice(fighter: Dictionary, cue: String, slot_id: int = -1, vol_db: float = -3.5) -> void:
+	if sfx_level <= 0 or _voice_players.is_empty():
+		return
+	_poll_voice_bank()
+	var prof := voice_profile_for(fighter)
+	var fam: String = str(prof["fam"])
+	if not _shared_voice_bank.has(fam):
+		# On-demand instant synth if requested before background worker finishes!
+		_shared_voice_bank[fam] = _synth_voice_family(fam)
+	var bank: Dictionary = _shared_voice_bank[fam]
+	var eff_cue := cue if bank.has(cue) else "attack"
+	if not bank.has(eff_cue):
+		return
+	var now_ms := Time.get_ticks_msec()
+	var min_cd := 420 if eff_cue == "jump" else (240 if eff_cue in ["attack", "hurt"] else 75)
+	var key := "%d|%s" % [slot_id, eff_cue]
+	if now_ms - int(_voice_last_ms.get(key, -9999)) < min_cd:
+		return
+	_voice_last_ms[key] = now_ms
+	var p: AudioStreamPlayer = _voice_players[_voice_idx % _voice_players.size()]
+	_voice_idx += 1
+	p.stream = bank[eff_cue]
+	p.volume_db = vol_db + float(VOL_LEVEL_DB[sfx_level])
+	var jit := randf_range(0.96, 1.04) if eff_cue in ["attack", "hurt", "jump"] else 1.0
+	p.pitch_scale = clampf(float(prof["pitch"]) * jit, 0.58, 1.65)
+	p.play()
+
+
+## Ensures all 16 voice families are built (used by tests & pre-warm).
+func ensure_voices_ready() -> void:
+	_flush_voice_worker()
+	for fam in VOICE_FAMILIES:
+		if not _shared_voice_bank.has(fam):
+			_shared_voice_bank[fam] = _synth_voice_family(str(fam))
 
 
 func _ensure_bgm(track: String) -> void:
@@ -119,11 +274,18 @@ func stop_all() -> void:
 	for p in _sfx_players:
 		if p != null and is_instance_valid(p):
 			(p as AudioStreamPlayer).stop()
+	for vp in _voice_players:
+		if vp != null and is_instance_valid(vp):
+			(vp as AudioStreamPlayer).stop()
 
 
 static func clear_shared_cache() -> void:
+	_flush_voice_worker()
 	_shared_sfx_bank.clear()
 	_shared_bgm_tracks.clear()
+	_shared_voice_bank.clear()
+	_voice_pending.clear()
+	_voice_mutex = null
 
 
 func _build_sfx_bank() -> void:
@@ -184,6 +346,20 @@ func _build_sfx_bank() -> void:
 	_sfx_bank["honk"] = _synth_honk()
 	_sfx_bank["crit"] = _synth_arpeggio([1174.66, 1567.98, 2349.32], 0.20, 0.62)
 	_sfx_bank["sudden_death"] = _synth_chord([196.0, 277.18, 392.0, 554.37], 0.62, 0.72)
+	# Tactile AAA Movement, Weapon & Combat Foley SFX!
+	_sfx_bank["swing_light"] = _synth_whoosh_pitch(0.11, 1.38)
+	_sfx_bank["swing_heavy"] = _synth_whoosh_pitch(0.22, 0.62)
+	_sfx_bank["swing_blade"] = _synth_blade_shing()
+	_sfx_bank["swing_magic"] = _synth_arpeggio([784.0, 1174.66, 1568.0], 0.14, 0.38)
+	_sfx_bank["land_light"] = _synth_hit(0.065, 165.0, 62.0, 0.34)
+	_sfx_bank["land_heavy"] = _synth_hit(0.14, 125.0, 38.0, 0.68)
+	_sfx_bank["skid"] = _synth_tone(0.12, 820.0, 1260.0, 0.24, "saw")
+	_sfx_bank["ledge_grab"] = _synth_tone(0.08, 420.0, 740.0, 0.34, "tri")
+	_sfx_bank["throw"] = _synth_whoosh_pitch(0.17, 0.92)
+	_sfx_bank["pummel"] = _synth_hit(0.075, 290.0, 110.0, 0.48)
+	_sfx_bank["counter_flash"] = _synth_arpeggio([1046.5, 1567.98, 2093.0, 2637.02], 0.22, 0.56)
+	_sfx_bank["eat_bite"] = _synth_chomp()
+	_sfx_bank["blast_boom"] = _synth_blast_boom()
 
 
 static func _pack_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -529,6 +705,191 @@ static func _synth_honk() -> AudioStreamWAV:
 		var nasal := sin(ph * TAU * 2.0) * 0.45 + sin(ph * TAU * 3.0) * 0.35 + saw * 0.35
 		buf[i] = clampf(nasal * env * 0.62, -1.0, 1.0)
 	return _pack_wav(buf)
+
+
+static func _synth_whoosh_pitch(dur: float, pmul: float) -> AudioStreamWAV:
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(pmul * 997.0)
+	var lp := 0.0
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		var env := sin(k * PI) * pow(1.0 - k, 0.7)
+		var raw := rng.randf_range(-1.0, 1.0)
+		var cut := clampf(0.14 * pmul * (0.5 + 0.8 * sin(k * PI)), 0.04, 0.55)
+		lp = lerpf(lp, raw, cut)
+		ph += TAU * lerpf(240.0 * pmul, 95.0 * pmul, k) / float(RATE)
+		buf[i] = clampf((lp * 0.78 + sin(ph) * 0.24) * env * 0.72, -1.0, 1.0)
+	return _pack_wav(buf)
+
+
+static func _synth_blade_shing() -> AudioStreamWAV:
+	# Crisp metallic anime sword swing SHING!
+	var n := int(0.17 * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31415
+	for i in n:
+		var k := float(i) / float(n)
+		var t := float(i) / float(RATE)
+		var env := minf(1.0, k * 28.0) * pow(1.0 - k, 1.8)
+		var air := rng.randf_range(-1.0, 1.0) * (1.0 - k) * 0.28
+		var steel := sin(t * TAU * lerpf(2400.0, 1520.0, k)) * 0.34 + sin(t * TAU * lerpf(3650.0, 2680.0, k)) * 0.24
+		buf[i] = clampf((air + steel) * env * 0.68, -1.0, 1.0)
+	return _pack_wav(buf)
+
+
+static func _synth_chomp() -> AudioStreamWAV:
+	# Adorable crisp cartoon 2-bite snack crunch!
+	var n := int(0.24 * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 707
+	for i in n:
+		var k := float(i) / float(n)
+		var bite := fmod(k * 2.0, 1.0)
+		var env := minf(1.0, bite * 22.0) * pow(1.0 - bite, 2.4)
+		var crunch := rng.randf_range(-1.0, 1.0) * 0.55 + sin(bite * TAU * 18.0) * 0.35
+		buf[i] = clampf(crunch * env * 0.62, -1.0, 1.0)
+	return _pack_wav(buf)
+
+
+static func _synth_blast_boom() -> AudioStreamWAV:
+	# Dramatic Smash Bros blast-zone cannon BOOM!
+	var n := int(0.58 * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var ph := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8888
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		var env := minf(1.0, k * 36.0) * pow(1.0 - k, 1.45)
+		ph += TAU * lerpf(165.0, 32.0, pow(k, 0.45)) / float(RATE)
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.22)
+		var boom := sin(ph) * 0.78 + lp * 0.62 * (1.0 - k * 0.5)
+		buf[i] = clampf(boom * env * 0.94, -1.0, 1.0)
+	return _pack_wav(buf)
+
+
+static func _synth_robot_seq(notes: Array, dur: float, buzz: float = 0.25) -> AudioStreamWAV:
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var ph := 0.0
+	var seg_n := maxi(1, n / maxi(1, notes.size()))
+	for i in n:
+		var si := mini(notes.size() - 1, i / seg_n)
+		var lk := float(i - si * seg_n) / float(seg_n)
+		var f_pair: Array = notes[si]
+		var freq := lerpf(float(f_pair[0]), float(f_pair[1]), lk)
+		ph += freq / float(RATE)
+		var frac := ph - floorf(ph)
+		var sq := 1.0 if frac < 0.38 else -1.0
+		var sig := sin(ph * TAU) * (1.0 - buzz) + sq * buzz
+		var env := minf(1.0, lk * 18.0) * pow(1.0 - lk, 0.65)
+		buf[i] = clampf(sig * env * 0.48, -1.0, 1.0)
+	return _pack_wav(buf)
+
+
+static func _synth_object_seq(cue: String) -> AudioStreamWAV:
+	match cue:
+		"select", "victory":
+			return _synth_arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.34, 0.50)
+		"jump":
+			return _synth_boing(0.16, 310.0, 820.0)
+		"attack":
+			return _synth_boing(0.12, 420.0, 240.0)
+		"special":
+			return _synth_arpeggio([587.33, 880.0, 1174.66, 1760.0], 0.24, 0.54)
+		"hurt":
+			return _synth_boing(0.18, 560.0, 190.0)
+		_:
+			return _synth_tone(0.48, 1280.0, 180.0, 0.44, "tri")
+
+
+static func _synth_voice_family(fam: String) -> Dictionary:
+	var out: Dictionary = {}
+	if fam == "robot":
+		out["select"] = _synth_robot_seq([[520, 780], [920, 660], [840, 1240]], 0.30, 0.28)
+		out["jump"] = _synth_robot_seq([[480, 960]], 0.12, 0.22)
+		out["attack"] = _synth_robot_seq([[760, 420]], 0.10, 0.42)
+		out["special"] = _synth_robot_seq([[420, 980], [980, 1480]], 0.24, 0.36)
+		out["hurt"] = _synth_robot_seq([[620, 280], [340, 220]], 0.18, 0.48)
+		out["ko"] = _synth_robot_seq([[1120, 680], [640, 210], [210, 95]], 0.54, 0.35)
+		out["victory"] = _synth_robot_seq([[587, 587], [784, 784], [1046, 1318]], 0.36, 0.25)
+		return out
+	if fam == "object":
+		for c in VOICE_CUES:
+			out[c] = _synth_object_seq(str(c))
+		return out
+
+	# Formant-synthesized adorable character voices powered by VoiceSynth!
+	var cfg: Dictionary = {}
+	match fam:
+		"poyo":
+			cfg = {"f0": 620.0, "wave": "tri", "form": 1.48, "breath": 0.04, "vib": 0.03, "vrate": 7.5, "cons": 0.55}
+		"cat_meow":
+			cfg = {"f0": 520.0, "wave": "tri", "form": 1.38, "breath": 0.08, "vib": 0.03, "vrate": 6.8, "cons": 0.30}
+		"bird":
+			cfg = {"f0": 420.0, "wave": "square", "form": 1.24, "breath": 0.14, "nasal": 0.95, "squawk": 0.55, "cons": 0.45}
+		"critter":
+			cfg = {"f0": 540.0, "wave": "tri", "form": 1.38, "breath": 0.06, "vib": 0.04, "vrate": 9.0, "cons": 0.55}
+		"spooky":
+			cfg = {"f0": 210.0, "wave": "square", "form": 1.04, "breath": 0.12, "creak": 0.35, "cons": 0.72}
+		"plumber":
+			cfg = {"f0": 320.0, "wave": "saw", "form": 1.15, "breath": 0.06, "vib": 0.03, "vrate": 6.5, "cons": 0.55}
+		"goblin":
+			cfg = {"f0": 350.0, "wave": "saw", "form": 1.22, "breath": 0.09, "nasal": 0.85, "squawk": 0.25, "cons": 0.65}
+		"titan":
+			cfg = {"f0": 92.0, "wave": "saw", "form": 0.76, "breath": 0.22, "sub": 0.65, "creak": 0.32, "cons": 0.55}
+		"cute_girl":
+			cfg = {"f0": 430.0, "wave": "tri", "form": 1.26, "breath": 0.07, "vib": 0.025, "vrate": 6.0, "cons": 0.52}
+		"anime":
+			cfg = {"f0": 245.0, "wave": "saw", "form": 1.04, "breath": 0.10, "sub": 0.18, "cons": 0.68}
+		"hero":
+			cfg = {"f0": 285.0, "wave": "saw", "form": 1.08, "breath": 0.08, "cons": 0.62}
+		"slime":
+			cfg = {"f0": 370.0, "wave": "tri", "form": 1.20, "breath": 0.08, "vib": 0.09, "vrate": 13.0, "cons": 0.35}
+		"royal":
+			cfg = {"f0": 158.0, "wave": "saw", "form": 0.92, "breath": 0.08, "vib": 0.04, "vrate": 5.5, "sub": 0.25, "cons": 0.55}
+		_:
+			cfg = {"f0": 265.0, "wave": "saw", "form": 1.10, "breath": 0.07, "vib": 0.05, "vrate": 8.0, "cons": 0.50}
+
+	var p := VoiceSynth._base(cfg)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = absi(hash(fam)) + 777
+	var segs: Dictionary = {
+		"select": [["o", 0.07, 0.95, 1.22], ["a", 0.11, 1.22, 1.38]] if fam != "spooky" else [["e", 0.05, 1.0, 1.0], ["e", 0.05, 1.08, 1.08], ["e", 0.07, 1.18, 1.05]],
+		"jump": [["i", 0.045, 1.02, 1.35], ["a", 0.05, 1.28, 1.44]],
+		"attack": [["a", 0.075, 1.15, 0.92]],
+		"special": [["i", 0.06, 1.05, 1.26], ["a", 0.15, 1.26, 1.06], ["o", 0.08, 1.02, 0.84]],
+		"hurt": [["u", 0.06, 1.18, 0.78], ["o", 0.075, 0.85, 0.66]],
+		"ko": [["a", 0.12, 1.32, 1.12], ["o", 0.16, 1.12, 0.76], ["u", 0.22, 0.76, 0.44]],
+		"victory": [["e", 0.065, 1.0, 1.18], ["a", 0.08, 1.18, 1.32], ["i", 0.13, 1.32, 1.48]],
+	}
+	if fam == "cat_meow":
+		segs["select"] = [["m", 0.05, 0.95, 1.05], ["e", 0.08, 1.05, 1.26], ["a", 0.11, 1.26, 1.05], ["u", 0.07, 1.02, 0.82]]
+		segs["special"] = [["i", 0.06, 1.0, 1.32], ["a", 0.14, 1.32, 1.08], ["o", 0.08, 1.05, 0.78]]
+	elif fam == "poyo":
+		segs["select"] = [["o", 0.07, 1.02, 1.24], ["y", 0.05, 1.24, 1.35], ["o", 0.09, 1.35, 1.18]]
+		segs["victory"] = [["o", 0.06, 1.05, 1.28], ["i", 0.07, 1.28, 1.46], ["o", 0.10, 1.46, 1.32]]
+	elif fam == "bird":
+		segs["select"] = [["a", 0.09, 1.08, 0.96], ["a", 0.11, 1.16, 0.92]]
+		segs["attack"] = [["a", 0.09, 1.12, 0.90]]
+		segs["special"] = [["a", 0.18, 1.15, 0.88]]
+
+	for cue in VOICE_CUES:
+		var atk_mode := "h" if (fam == "titan" or fam == "anime" or cue == "special" or cue == "attack") else "m"
+		var gain := 0.78 if fam == "titan" else 0.72
+		out[cue] = VoiceSynth._wav(VoiceSynth._voice(p, segs[cue], atk_mode, rng), gain)
+	return out
 
 
 static func _midi_hz(m: int) -> float:

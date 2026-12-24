@@ -1107,9 +1107,10 @@ func _init_crowd_agents() -> void:
 		})
 
 
-func _trigger_crowd_cheer(_fid: int) -> void:
-	# Roster stands statically for crisp 144 FPS performance; right-side showcase celebrates!
-	pass
+func _trigger_crowd_cheer(fid: int) -> void:
+	# Roster stands statically for crisp 144 FPS performance; selected fighter greets you with their voice!
+	if audio != null and fid >= 0 and fid < ROSTER.count():
+		audio.play_voice(ROSTER.by_id(fid), "select", -1, -2.2)
 
 
 func _crowd_stage_rect(vp: Vector2) -> Rect2:
@@ -1562,6 +1563,12 @@ func _step_battle(dt: float) -> void:
 			results_lock_t = 0.65
 			audio.play_music("menu")
 			audio.play_sfx("victory", -2.0, 1.0)
+			if not winner_slots.is_empty():
+				var w0: int = int(winner_slots[0])
+				for wf in fighters:
+					if wf.slot == w0:
+						audio.play_voice(wf.data, "victory", w0, -1.2)
+						break
 		return
 
 	# Dramatic Nintendo Final Smash Cut-In Splash Freeze!
@@ -3195,7 +3202,9 @@ func _draw() -> void:
 		STAGES.draw_backdrop_art(self, stage, vp, r_cam, r_zoom)
 		STAGES.draw_backdrop_live(self, stage, vp, battle_t, _jumbo_feed(), hazards_on)
 		var shk := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake_mag if shake_mag > 0.2 else Vector2.ZERO
-		draw_set_transform(vp * 0.5 + Vector2(0.0, -34.0) + shk - r_cam * r_zoom, 0.0, Vector2(r_zoom, r_zoom))
+		var cam_off := vp * 0.5 + Vector2(0.0, -34.0) + shk - r_cam * r_zoom
+		var cam_xf := Transform2D(0.0, Vector2(r_zoom, r_zoom), 0.0, cam_off)
+		draw_set_transform_matrix(cam_xf)
 		STAGES.draw_stage_under_boats(self, stage, battle_t, hazards_on)
 		if _stage_static_vp != null:
 			draw_texture_rect(_stage_static_vp.get_texture(), _stage_bake_bounds, false)
@@ -3215,7 +3224,7 @@ func _draw() -> void:
 			var f = fighters[fi_d]
 			var rp: Vector2 = (f.prev_pos as Vector2).lerp(f.pos as Vector2, alpha)
 			f_rpos[fi_d] = rp
-			ART.draw_fighter(self, f, team_mode, training_mode and show_hitboxes, _shadow_y_for(f, stage), rp, false)
+			ART.draw_fighter(self, f, team_mode, training_mode and show_hitboxes, _shadow_y_for(f, stage), rp, false, cam_xf)
 		for p in projs:
 			ART.draw_projectile(self, p)
 		# Training Lab Knockback Trajectory & DI Cone Visualizer!
