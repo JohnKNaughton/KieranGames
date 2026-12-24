@@ -121,6 +121,11 @@ func stop_all() -> void:
 			(p as AudioStreamPlayer).stop()
 
 
+static func clear_shared_cache() -> void:
+	_shared_sfx_bank.clear()
+	_shared_bgm_tracks.clear()
+
+
 func _build_sfx_bank() -> void:
 	_sfx_bank["hit_light"] = _synth_hit(0.09, 260.0, 90.0, 0.55)
 	_sfx_bank["hit_med"] = _synth_hit(0.14, 210.0, 62.0, 0.78)

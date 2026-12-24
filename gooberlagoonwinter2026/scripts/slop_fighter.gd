@@ -105,6 +105,7 @@ var anim_t: float = 0.0
 var hitstop_t: float = 0.0
 var hitstun_t: float = 0.0
 var hit_flash: float = 0.0
+var ko_flash_t: float = 0.0
 var invuln: float = 0.0
 var respawn_t: float = 0.0
 var ko_timer: float = 0.0
@@ -408,6 +409,8 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 		coyote_t = maxf(0.0, coyote_t - dt)
 	if hit_flash > 0.0:
 		hit_flash = maxf(0.0, hit_flash - dt)
+	if ko_flash_t > 0.0:
+		ko_flash_t = maxf(0.0, ko_flash_t - dt)
 	if invuln > 0.0:
 		invuln = maxf(0.0, invuln - dt)
 	if ledge_cd > 0.0:
@@ -1290,6 +1293,7 @@ func _resolve_stage_collisions(prev_pos: Vector2, stage: Dictionary, stage_t: fl
 	var half_w := 16.0 * sc
 	var foot_h := 22.0 * sc
 	var was_ground := on_ground
+	var was_soft_plat := on_soft_plat
 	var haz_p: bool = bool(ctx.get("hazards", true))
 	on_ground = false
 	on_soft_plat = false
@@ -1299,7 +1303,7 @@ func _resolve_stage_collisions(prev_pos: Vector2, stage: Dictionary, stage_t: fl
 		if pos.x + half_w > r.position.x and pos.x - half_w < r.end.x:
 			if vel.y >= 0.0 and prev_pos.y + foot_h <= r.position.y + 18.0 and pos.y + foot_h >= r.position.y:
 				pos.y = r.position.y - foot_h
-				_on_land(false, mx, ctx)
+				_on_land(false, mx, ctx, was_ground)
 				continue
 			if vel.y < 0.0 and prev_pos.y - 20.0 * sc >= r.end.y - 12.0 and pos.y - 20.0 * sc <= r.end.y:
 				pos.y = r.end.y + 20.0 * sc
@@ -1346,14 +1350,16 @@ func _resolve_stage_collisions(prev_pos: Vector2, stage: Dictionary, stage_t: fl
 						wall_coyote = 0.14
 
 	if not on_ground and drop_thru_t <= 0.0 and vel.y >= 0.0 and state != "hitstun":
+		var snap_up := 26.0 if (was_ground and was_soft_plat) else 18.0
+		var snap_dn := 12.0 if (was_ground and was_soft_plat) else 2.0
 		for pd_v in STAGES.all_platforms(stage, stage_t, haz_p):
 			var pd: Dictionary = pd_v
 			var pr: Rect2 = pd["rect"]
 			if pos.x + half_w * 0.75 > pr.position.x and pos.x - half_w * 0.75 < pr.end.x:
-				if prev_pos.y + foot_h <= pr.position.y + 18.0 and pos.y + foot_h >= pr.position.y - 2.0:
+				if prev_pos.y + foot_h <= pr.position.y + snap_up and pos.y + foot_h >= pr.position.y - snap_dn:
 					pos.y = pr.position.y - foot_h
 					carry_vel = pd["vel"] as Vector2
-					_on_land(true, mx, ctx)
+					_on_land(true, mx, ctx, was_ground)
 					break
 
 	if not on_ground and ledge_cd <= 0.0 and state in ["air", "freefall", "attack"] and vel.y > -120.0:
@@ -1398,8 +1404,8 @@ func _resolve_stage_collisions(prev_pos: Vector2, stage: Dictionary, stage_t: fl
 			state = "air"
 
 
-func _on_land(soft: bool, mx: float, ctx: Dictionary) -> void:
-	var was_air := not on_ground
+func _on_land(soft: bool, mx: float, ctx: Dictionary, was_ground_before: bool = false) -> void:
+	var was_air := not was_ground_before
 	var land_vy := vel.y
 	on_ground = true
 	on_soft_plat = soft
@@ -1521,8 +1527,19 @@ func _check_blast_zones(stage: Dictionary, ctx: Dictionary) -> void:
 					_vfx(ctx, "ring", other.pos, 0.36, Color("ff4478"), 44.0)
 					_vfx(ctx, "text", other.pos + Vector2(-50.0, -38.0), 0.78, Color("ff6288"), 15.0, Vector2.UP, "-22% DRAIN!")
 				ctx["last_ko_msg"] = "%s KO'd %s!" % [str(other.data["name"]).to_upper(), str(data["name"]).to_upper()]
+				# Stylish CPU micro-taunt after scoring a clean KO when safe!
+				if other.is_cpu and other.on_ground and other.state == "idle" and other.taunt_t <= 0.0:
+					var safe_t := true
+					for foe in ctx["fighters"]:
+						if foe != other and foe != self and foe.state != "ko" and (foe.pos as Vector2).distance_to(other.pos) < 235.0:
+							safe_t = false
+							break
+					if safe_t:
+						other.taunt_t = 0.65
+						_sfx(ctx, "taunt", -8.0, 1.05)
 				break
 	state = "ko"
+	ko_flash_t = 0.75
 	hitbox_active = false
 	grab_victim = null
 	grab_holder = null
@@ -2816,6 +2833,7 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 			_vfx(ctx, "text", pos + Vector2(-50.0, -40.0), 0.9, Color("ff4448"), 20.0, Vector2.UP, "STAMINA KO!")
 			_sfx(ctx, "ko", -1.5, 1.05)
 			state = "ko"
+			ko_flash_t = 0.75
 			hitbox_active = false
 			grab_victim = null
 			grab_holder = null
@@ -3153,9 +3171,31 @@ func compute_ai_input(dt: float, ctx: Dictionary) -> Dictionary:
 	elif adx < 28.0:
 		out["mx"] = signf(diff.x) * ai_strife * 0.45
 
-	if diff.y < -65.0 and adx < 220.0 and randf() < 0.14 * aggro + 0.04:
-		out["jump_p"] = true
-		out["jump_h"] = true
+	if diff.y < -65.0 and adx < 220.0:
+		# Check if a solid ceiling (e.g. Sunken Acropolis Upper Bridge) blocks jumping straight up!
+		var roof_hit := false
+		var roof_r := Rect2()
+		for s_rf in STAGES.all_solids(stage, stage_t_ai, haz_ai):
+			var r_rf: Rect2 = s_rf
+			if pos.x >= r_rf.position.x - 10.0 and pos.x <= r_rf.end.x + 10.0 and r_rf.end.y < pos.y - 8.0 and r_rf.position.y > target.pos.y - 10.0:
+				roof_hit = true
+				roof_r = r_rf
+				break
+		if roof_hit:
+			# Use the Ancient Warp Pedestal if nearby on Temple, otherwise steer cleanly around the ceiling edge!
+			if str(stage.get("id", "")) == "temple" and haz_ai and warp_cd <= 0.0 and pos.y > 210.0 and absf(pos.x) < 165.0:
+				if absf(pos.x) < 34.0:
+					out["mx"] = 0.0
+					out["my"] = 1.0
+				else:
+					out["mx"] = -signf(pos.x)
+			else:
+				var exit_l := absf(pos.x - (roof_r.position.x - 36.0))
+				var exit_r := absf(pos.x - (roof_r.end.x + 36.0))
+				out["mx"] = -1.0 if exit_l < exit_r else 1.0
+		elif randf() < 0.14 * aggro + 0.04:
+			out["jump_p"] = true
+			out["jump_h"] = true
 	elif on_soft_plat and diff.y > 68.0 and randf() < 0.18:
 		out["my"] = 1.0
 

@@ -6,6 +6,7 @@ extends Node
 const ROSTER := preload("res://scripts/slop_roster.gd")
 const KITS := preload("res://scripts/slop_kits.gd")
 const STAGES := preload("res://scripts/slop_stages.gd")
+const AUDIO_SCR := preload("res://scripts/slop_audio.gd")
 const SLOP_SCN := preload("res://scenes/slop_bros.tscn")
 
 var _pass_n := 0
@@ -154,6 +155,7 @@ func _run() -> void:
 	ssb.countdown_t = 0.0
 	var p1 = ssb.fighters[0]
 	var p2 = ssb.fighters[1]
+	p1.is_cpu = false; p2.is_cpu = false
 	p1.respawn_t = 0.0; p2.respawn_t = 0.0
 	p1.pos = Vector2(-60.0, 118.0); p2.pos = Vector2(120.0, 118.0)
 
@@ -410,6 +412,85 @@ func _run() -> void:
 	ssb._step_projectiles(1.0 / 60.0, c_in)
 	_check(g_f.percent > 0.0, "combat: projectile hurtbox scales accurately with Giant eff_scale() (pct=%.1f%%)" % g_f.percent)
 
+	# 7. Final Commercial Certification Checks:
+	#    Descending platform carry, Temple ceiling-aware AI, Training Lab Final/Crate,
+	#    Pause Move List switcher, KO HUD flash, & New Combo Record celebration!
+	# Descending moving platform ride (zero micro-bouncing on Temple elevator!)
+	ssb.hazards_on = true
+	ssb.training_mode = false
+	ssb.start_match(7) # Sunken Acropolis (Temple)
+	ssb.countdown_t = 0.0
+	var tf_el = ssb.fighters[0]
+	var t_st := STAGES.get_stage(7)
+	# Pick a timestamp where a moving elevator is actively descending (vel.y > 15)
+	var desc_t := 0.0
+	var desc_pr := Rect2()
+	for ti_e in 120:
+		var tt := float(ti_e) * 0.1
+		for pd_e_v in STAGES.all_platforms(t_st, tt, true):
+			var pd_e: Dictionary = pd_e_v
+			if (pd_e["vel"] as Vector2).y > 20.0:
+				desc_t = tt
+				desc_pr = pd_e["rect"]
+				break
+		if desc_pr.size.x > 0.0:
+			break
+	tf_el.respawn_t = 0.0; tf_el.invuln = 0.0
+	tf_el.pos = Vector2(desc_pr.get_center().x, desc_pr.position.y - 22.0 * tf_el.eff_scale())
+	tf_el.vel = Vector2.ZERO
+	tf_el.on_ground = true
+	tf_el.on_soft_plat = true
+	tf_el.state = "idle"
+	var stayed_glued := true
+	for ef in 10:
+		var c_el := {"stage": t_st, "time": desc_t + float(ef) / 60.0, "fighters": ssb.fighters, "projs": ssb.projs, "items": ssb.items, "vfx": ssb.vfx, "hazards": true, "audio": ssb.audio, "shake": 0.0, "kill_flash": 0.0, "final_cutin": {}, "ko_zoom_t": 0.0, "ko_zoom_pos": Vector2.ZERO, "crowd_cd": 0.0, "last_ko_msg": "", "team_mode": false, "rule_mode": "stock"}
+		tf_el.step(1.0 / 60.0, {}, c_el)
+		if not tf_el.on_ground:
+			stayed_glued = false
+			break
+	_check(desc_pr.size.x > 0.0 and stayed_glued, "physics: fighter stays silky-grounded riding descending moving platform (zero bounce)")
+
+	# Temple Undercroft ceiling-aware AI routes around roof / toward Warp Pedestal instead of head-bonking!
+	var ai_u = ssb.fighters[1]
+	var tgt_u = ssb.fighters[0]
+	ai_u.respawn_t = 0.0; tgt_u.respawn_t = 0.0
+	ai_u.on_ground = true; ai_u.state = "idle"; ai_u.warp_cd = 0.0
+	ai_u.pos = Vector2(0.0, 256.0)   # Standing right on Ancient Warp Pedestal in Undercroft
+	tgt_u.pos = Vector2(0.0, 40.0)   # Target standing on Upper Bridge directly above!
+	var c_ai_u := {"stage": t_st, "time": 1.0, "fighters": [tgt_u, ai_u], "projs": [], "items": [], "vfx": [], "hazards": true, "team_mode": false, "rule_mode": "stock"}
+	var ai_out_u: Dictionary = ai_u.compute_ai_input(1.0 / 60.0, c_ai_u)
+	_check(not bool(ai_out_u.get("jump_p", false)) and float(ai_out_u.get("my", 0.0)) > 0.5, "ai: Temple Undercroft CPU triggers Ancient Warp Pad instead of bonking under bridge")
+
+	# Training Lab instant Final Smash & Crate spawner!
+	ssb.training_mode = true
+	ssb.start_match(0)
+	ssb.fighters[0].final_ready = false
+	ssb.items.clear()
+	ssb.training_grant_final()
+	ssb.training_spawn_crate()
+	_check(bool(ssb.fighters[0].final_ready) and ssb.items.size() == 1 and str(ssb.items[0]["kind"]) == "crate", "lab: Training Lab instant Final Smash & Loot Crate spawner work cleanly")
+
+	# Pause Move List player switcher cycles across active fighters!
+	ssb.training_mode = false
+	ssb.start_match(0)
+	var first_ps: int = ssb.pause_slot
+	ssb._cycle_pause_move_list(1)
+	var next_ps: int = ssb.pause_slot
+	ssb._cycle_pause_move_list(-1)
+	_check(next_ps != first_ps and ssb.pause_slot == first_ps, "pause: Move List player switcher cycles across active fighters cleanly")
+
+	# Stock-loss HUD flash triggers on blast-zone KO & New Combo Record flags accurately!
+	var ko_f = ssb.fighters[1]
+	ko_f.pos = Vector2(5000.0, 0.0)
+	ko_f.ko_flash_t = 0.0
+	ko_f._check_blast_zones(STAGES.get_stage(0), c_in)
+	_check(ko_f.ko_flash_t > 0.5, "hud: stock-loss crimson flash triggers cleanly on blast-zone KO")
+	ssb.profile["best_combo"] = 3
+	ssb.fighters[0].max_combo = 7
+	ssb.winner_slots = [0]
+	ssb._record_match_result()
+	_check(ssb.new_combo_record and int(ssb.profile.get("best_combo", 0)) == 7, "results: NEW RECORD celebration flags cleanly when beating best combo")
+
 	# Restore user's real profile cleanly so automated tests never pollute save data!
 	if prof_existed:
 		var wf := FileAccess.open(prof_path, FileAccess.WRITE)
@@ -423,5 +504,6 @@ func _run() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	STAGES.clear_cache()
+	AUDIO_SCR.clear_shared_cache()
 	print("\nSLOP DELUXE TEST SUMMARY: %d PASS, %d FAIL" % [_pass_n, _fail_n])
 	get_tree().quit(0 if _fail_n == 0 else 1)

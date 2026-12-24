@@ -560,10 +560,21 @@ static func draw_fighter(c: CanvasItem, f: RefCounted, team_mode: bool, show_box
 		c.draw_circle(pos, 33.0 * s, Color(1.0, 0.85, 0.25, 0.28))
 		c.draw_arc(pos, 32.0 * s, 0.0, TAU, 16, Color("ffe866"), 3.2)
 
-	# Crisp Melee Ledge-Invulnerability Halo
+	# Crisp Melee Ledge-Invulnerability & Respawn Invulnerability Countdown Halo!
 	if str(f.state) == "ledge" and float(f.invuln) > 0.0:
 		c.draw_circle(pos, 30.0 * s, Color(1.0, 0.96, 0.72, 0.24))
 		c.draw_arc(pos, 29.0 * s, 0.0, TAU, 18, Color("fff088"), 3.2)
+	elif float(f.respawn_t) > 0.0 or (float(f.invuln) > 0.45 and float(f.star_t) <= 0.0 and float(f.giga_t) <= 0.0):
+		var inv_frac := clampf(float(f.invuln) / 1.8, 0.0, 1.0)
+		var inv_r := 32.0 * s
+		c.draw_arc(pos, inv_r, -PI * 0.5, -PI * 0.5 + TAU * inv_frac, 22, Color(1.0, 0.94, 0.45, 0.82), 3.4)
+		if float(f.respawn_t) > 0.0:
+			var plat_p := pos + Vector2(0.0, 26.0 * s)
+			c.draw_colored_polygon(PackedVector2Array([
+				plat_p + Vector2(-24.0 * s, 0.0), plat_p + Vector2(24.0 * s, 0.0),
+				plat_p + Vector2(14.0 * s, 9.0 * s), plat_p + Vector2(-14.0 * s, 9.0 * s),
+			]), Color("ffd43b"))
+			c.draw_line(plat_p + Vector2(-24.0 * s, 0.0), plat_p + Vector2(24.0 * s, 0.0), Color.WHITE, 2.4)
 
 	if float(f.invuln) > 0.0 and int(floorf(float(f.invuln) * 24.0)) % 2 == 0:
 		c1 = c1.lightened(0.45)
@@ -826,7 +837,32 @@ static func draw_fighter_tag(c: CanvasItem, f: RefCounted, team_mode: bool, rend
 	var lbl := ("P%d" % (int(f.slot) + 1)) if not bool(f.is_cpu) else ("C%d" % (int(f.slot) + 1))
 	if str(f.held_item) == "ray_gun":
 		lbl += " [%d]" % int(f.ray_ammo)
-	UI.draw_text(c, UI.font_title(), tag_p + Vector2(-28.0, -10.0), lbl, 13, pcol.lightened(0.32), 5, HORIZONTAL_ALIGNMENT_CENTER, 56.0)
+	var st_glyph := ""
+	if float(f.freeze_t) > 0.0:
+		st_glyph = " ❄"
+	elif float(f.turbo_aura_t) > 0.0:
+		st_glyph = " ⚡"
+	elif bool(f.final_ready):
+		st_glyph = " ★"
+	UI.draw_text(c, UI.font_title(), tag_p + Vector2(-34.0, -10.0), lbl + st_glyph, 13, Color("98f6ff") if st_glyph == " ❄" else (Color("ffe855") if st_glyph != "" else pcol.lightened(0.32)), 5, HORIZONTAL_ALIGNMENT_CENTER, 68.0)
+
+
+static func draw_crown_at(c: CanvasItem, center: Vector2, s: float = 1.0) -> void:
+	var pts := PackedVector2Array([
+		center + Vector2(-15.0 * s, 7.0 * s),
+		center + Vector2(-18.0 * s, -8.0 * s),
+		center + Vector2(-7.5 * s, -1.0 * s),
+		center + Vector2(0.0, -13.0 * s),
+		center + Vector2(7.5 * s, -1.0 * s),
+		center + Vector2(18.0 * s, -8.0 * s),
+		center + Vector2(15.0 * s, 7.0 * s),
+	])
+	c.draw_circle(center + Vector2(0.0, -2.0 * s), 20.0 * s, Color(1.0, 0.88, 0.30, 0.24))
+	c.draw_colored_polygon(pts, Color("ffd83b"))
+	c.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[6], pts[0]]), INK_BASE, 2.2 * s)
+	c.draw_circle(center + Vector2(0.0, 1.0 * s), 3.0 * s, Color("ff3252"))
+	c.draw_circle(center + Vector2(-9.0 * s, 2.0 * s), 2.2 * s, Color("4cf2ff"))
+	c.draw_circle(center + Vector2(9.0 * s, 2.0 * s), 2.2 * s, Color("4cf2ff"))
 
 
 # ==============================================================================

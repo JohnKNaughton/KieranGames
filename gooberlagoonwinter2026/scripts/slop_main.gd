@@ -30,6 +30,7 @@ var profile: Dictionary = {"matches": 0, "best_combo": 0, "fighters": {}, "prefs
 var ko_toast_msg: String = ""
 var ko_toast_t: float = 0.0
 var _prev_ko_msg: String = ""
+var new_combo_record: bool = false
 
 # Match rules
 var rule_mode: String = "stock" # "stock" | "time" | "stamina" | "boss"
@@ -453,6 +454,8 @@ func _save_profile() -> void:
 func _record_match_result() -> void:
 	if training_mode or fighters.is_empty():
 		return
+	new_combo_record = false
+	var prev_best: int = int(profile.get("best_combo", 0))
 	profile["matches"] = int(profile.get("matches", 0)) + 1
 	var frec: Dictionary = profile.get("fighters", {})
 	for ft in fighters:
@@ -467,6 +470,8 @@ func _record_match_result() -> void:
 		frec[fnm] = cur
 		if int(ft.max_combo) > int(profile.get("best_combo", 0)):
 			profile["best_combo"] = int(ft.max_combo)
+			if int(ft.max_combo) >= 2 and int(ft.max_combo) > prev_best:
+				new_combo_record = true
 	profile["fighters"] = frec
 	_save_profile()
 
@@ -576,6 +581,7 @@ func start_match(stage_idx: int) -> void:
 	_prev_ko_msg = ""
 	ko_toast_msg = ""
 	ko_toast_t = 0.0
+	new_combo_record = false
 	winner_text = ""
 	winner_slots.clear()
 	shake_mag = 0.0
@@ -793,6 +799,10 @@ func _input(event: InputEvent) -> void:
 				_update_crowd_hover(get_viewport_rect().size)
 			_handle_click(mb.position)
 			_css_dirty = true
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT and screen_state == "css":
+			slots[active_edit_slot]["alt"] = (int(slots[active_edit_slot]["alt"]) + 1) % 4
+			audio.play_sfx("ui_move", -5.5, 1.24)
+			_css_dirty = true
 	elif event is InputEventJoypadButton:
 		var jb := event as InputEventJoypadButton
 		if jb.pressed:
@@ -890,11 +900,11 @@ func _input(event: InputEvent) -> void:
 					dummy_mode = (dummy_mode + 1) % 4
 					audio.play_sfx("ui_move", -5.0, 1.1)
 				elif ke.keycode == KEY_R or ke.keycode == KEY_F3:
-					for f in fighters:
-						f.percent = 0.0
-					last_combo_n = 0
-					last_combo_dmg = 0.0
-					audio.play_sfx("heal", -5.0)
+					training_reset_damage()
+				elif ke.keycode == KEY_F4:
+					training_grant_final()
+				elif ke.keycode == KEY_F5:
+					training_spawn_crate()
 
 
 func _handle_click(mp: Vector2) -> void:
@@ -1040,6 +1050,22 @@ func _handle_click(mp: Vector2) -> void:
 				_cycle_music_lvl(1)
 			"sfx_cycle":
 				_cycle_sfx_lvl(1)
+			"pause_ml_prev":
+				_cycle_pause_move_list(-1)
+			"pause_ml_next":
+				_cycle_pause_move_list(1)
+			"lab_hitbox":
+				show_hitboxes = not show_hitboxes
+				audio.play_sfx("ui_move", -5.0)
+			"lab_cpu":
+				dummy_mode = (dummy_mode + 1) % 4
+				audio.play_sfx("ui_move", -5.0, 1.1)
+			"lab_reset":
+				training_reset_damage()
+			"lab_final":
+				training_grant_final()
+			"lab_crate":
+				training_spawn_crate()
 			"back_css":
 				go_to_css()
 			"pause_resume":
@@ -1178,92 +1204,44 @@ func _assign_random_to_slot(sl_idx: int) -> void:
 	audio.play_sfx("ui_ok", -5.0, 1.25)
 
 
-func _step_crowd(dt: float) -> void:
-	var picked: Dictionary = {}
-	for sl in slots:
-		if str(sl["kind"]) != "off":
-			picked[int(sl["fighter_id"])] = true
-	for i in crowd_agents.size():
-		var ag: Dictionary = crowd_agents[i]
-		var fid: int = int(ag["fid"])
-		var hop_y: float = float(ag["hop_y"])
-		var hop_vy: float = float(ag["hop_vy"])
-		if hop_y < 0.0 or hop_vy < 0.0:
-			hop_vy += 460.0 * dt
-			hop_y += hop_vy * dt
-			if hop_y >= 0.0:
-				hop_y = 0.0
-				hop_vy = 0.0
-		var cheer_t: float = maxf(0.0, float(ag["cheer_t"]) - dt)
-		ag["cheer_t"] = cheer_t
-		var em_t: float = maxf(0.0, float(ag.get("emote_t", 0.0)) - dt)
-		ag["emote_t"] = em_t
-		if em_t <= 0.0 and randf() < dt * 0.025:
-			var ems := ["!", "♪", "★", "♥", "?"]
-			ag["emote"] = str(ems[randi() % ems.size()])
-			ag["emote_t"] = randf_range(1.1, 2.0)
+func training_reset_damage() -> void:
+	for f in fighters:
+		f.percent = 0.0
+	last_combo_n = 0
+	last_combo_dmg = 0.0
+	audio.play_sfx("heal", -5.0)
 
-		if fid == css_hover_fid or cheer_t > 0.0:
-			ag["off_x"] = lerpf(float(ag["off_x"]), 0.0, clampf(dt * 8.0, 0.0, 1.0))
-			ag["vel_x"] = 0.0
-			ag["act"] = "cheer"
-			ag["facing"] = 1.0
-			if hop_y >= 0.0 and (cheer_t > 0.0 or fmod(css_t + float(ag["phase"]), 0.9) < 0.06):
-				hop_vy = -135.0
-		else:
-			var tmr: float = float(ag["timer"]) - dt
-			var act: String = str(ag["act"])
-			var vx: float = float(ag["vel_x"])
-			if tmr <= 0.0:
-				var r_pick: float = randf()
-				if picked.has(fid) and r_pick < 0.35:
-					act = "cheer"
-					vx = 0.0
-					if hop_y >= 0.0:
-						hop_vy = -145.0
-					tmr = randf_range(0.8, 1.6)
-				elif r_pick < 0.48:
-					act = "walk"
-					var dir_w: float = 1.0 if randf() < 0.5 else -1.0
-					if float(ag["off_x"]) > 7.0:
-						dir_w = -1.0
-					elif float(ag["off_x"]) < -7.0:
-						dir_w = 1.0
-					vx = dir_w * randf_range(12.0, 23.0)
-					ag["facing"] = dir_w
-					tmr = randf_range(0.75, 2.1)
-				elif r_pick < 0.74:
-					act = "idle"
-					vx = 0.0
-					if randf() < 0.45:
-						ag["facing"] = -float(ag["facing"])
-					tmr = randf_range(0.9, 2.6)
-				elif r_pick < 0.90:
-					act = "wave"
-					vx = 0.0
-					tmr = randf_range(0.75, 1.55)
-				else:
-					act = "wave"
-					vx = 0.0
-					if hop_y >= 0.0:
-						hop_vy = randf_range(-150.0, -110.0)
-					tmr = randf_range(0.7, 1.3)
-				ag["act"] = act
-				ag["vel_x"] = vx
-			ag["timer"] = tmr
-			if act == "walk":
-				var ox: float = float(ag["off_x"]) + vx * dt
-				if ox > 12.5:
-					ox = 12.5
-					ag["vel_x"] = -absf(vx)
-					ag["facing"] = -1.0
-				elif ox < -12.5:
-					ox = -12.5
-					ag["vel_x"] = absf(vx)
-					ag["facing"] = 1.0
-				ag["off_x"] = ox
-		ag["hop_y"] = hop_y
-		ag["hop_vy"] = hop_vy
+
+func training_grant_final() -> void:
+	if fighters.is_empty():
+		return
+	var p1 = fighters[0]
+	p1.final_ready = true
+	audio.play_sfx("final_smash", -3.0, 1.08)
+	vfx.append({"kind": "ring", "pos": p1.pos, "t": 0.0, "dur": 0.42, "col": Color("ffe855"), "rad": 72.0})
+	_push_text_vfx((p1.pos as Vector2) + Vector2(-78.0, -48.0), 1.0, Color("ffe855"), "★ FINAL SMASH READY! [G / ○]")
+
+
+func training_spawn_crate() -> void:
+	if fighters.is_empty():
+		return
+	var p1 = fighters[0]
+	var drop_p: Vector2 = (p1.pos as Vector2) + Vector2(float(p1.facing) * 115.0, -140.0)
+	_spawn_item("crate", drop_p, Vector2(0.0, 60.0), 0.55)
+	audio.play_sfx("item_get", -4.0, 1.05)
+
+
+func _cycle_pause_move_list(delta: int) -> void:
+	if fighters.is_empty():
+		return
+	var cur_i := 0
+	for fi_p in fighters.size():
+		if int(fighters[fi_p].slot) == pause_slot:
+			cur_i = fi_p
+			break
+	var nxt_i := posmod(cur_i + delta, fighters.size())
+	pause_slot = int(fighters[nxt_i].slot)
+	audio.play_sfx("ui_move", -5.0, 1.12 if delta > 0 else 0.94)
 
 
 # ========================== MAIN 60 HZ SIM + HIGH-FPS RENDER LOOP ==========================
@@ -1498,6 +1476,7 @@ func _step_battle(dt: float) -> void:
 		var p_mx: float = float(kb_in["mx"])
 		var p_ok: bool = bool(kb_in["jump_p"]) or bool(kb_in["start_p"]) or bool(kb_in["atk_p"])
 		var p_cancel: bool = false
+		var p_ml_delta: int = (-1 if bool(kb_in["lb_p"]) else (1 if bool(kb_in["rb_p"]) else 0))
 		for d in pad_ins.keys():
 			if int(d) >= 0:
 				var gi: Dictionary = pad_ins[d]
@@ -1509,6 +1488,12 @@ func _step_battle(dt: float) -> void:
 					p_ok = true
 				if bool(gi["spc_p"]) or bool(gi["back_p"]):
 					p_cancel = true
+				if bool(gi["lb_p"]):
+					p_ml_delta = -1
+				elif bool(gi["rb_p"]):
+					p_ml_delta = 1
+		if p_ml_delta != 0:
+			_cycle_pause_move_list(p_ml_delta)
 		if p_cancel:
 			paused = false
 			audio.play_sfx("ui_back", -5.0)
@@ -2961,7 +2946,7 @@ func _update_camera(dt: float) -> void:
 	if alive_n > 0:
 		target_c = (min_p + max_p) * 0.5 + Vector2(0.0, 14.0)
 		target_c.x = clampf(target_c.x, -max_cx, max_cx)
-		target_c.y = clampf(target_c.y, -280.0, 180.0)
+		target_c.y = clampf(target_c.y, -280.0, 218.0)
 		var span_x := maxf(680.0, (max_p.x - min_p.x) + 420.0)
 		var span_y := maxf(410.0, (max_p.y - min_p.y) + 330.0)
 		var vp := get_viewport_rect().size
@@ -3478,7 +3463,15 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 			c.draw_arc(tok_c, 9.5, 0.0, TAU, 14, Color.WHITE, 1.6)
 			UI.draw_text(c, f_title, tok_c + Vector2(-11.0, 4.0), "P%d" % (p_slot + 1), 10, Color("101320"), 0, HORIZONTAL_ALIGNMENT_CENTER, 22.0)
 
-	# Spotlight + pop-out highlight ONLY for the 1 hovered fighter!
+	# Ready-to-Fight broadcast banner across open stage ceiling sky!
+	if ready:
+		var rdy_txt := "★ READY TO FIGHT! — PRESS START / ENTER  •  RIGHT-CLICK TO CYCLE COSTUME" if not training_mode else "★ TRAINING LAB READY — PRESS START / ENTER TO TEST ANY FIGHTER"
+		var rw := clampf(f_title.get_string_size(rdy_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 34.0, 320.0, stage_r.size.x - 40.0)
+		var rr := Rect2(stage_r.get_center().x - rw * 0.5, stage_r.position.y + 6.0, rw, 22.0)
+		_draw_skew_box(c, rr, Color(0.08, 0.22, 0.14, 0.90) if not training_mode else Color(0.07, 0.19, 0.28, 0.90), Color("88ff74") if not training_mode else Color("68e8ff"), 5.0, 1.8, false)
+		UI.draw_text(c, f_title, Vector2(rr.position.x, rr.position.y + 15.5), rdy_txt, 11, Color("e6ffcf") if not training_mode else Color("c4f6ff"), 3, HORIZONTAL_ALIGNMENT_CENTER, rw)
+
+	# Spotlight + pop-out highlight ONLY for the 1 hovered fighter (or active controller cursor when not mouse-hovering)!
 	if css_hover_fid >= 0 and css_hover_fid < ROSTER.count():
 		var ag_h: Dictionary = crowd_agents[css_hover_fid]
 		var fp_h := _crowd_agent_foot_pos(stage_r, ag_h, vp)
@@ -3496,10 +3489,21 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 		var nw := clampf(f_title.get_string_size(h_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 26.0, 180.0, 360.0)
 		var nx := clampf(fp_h.x - nw * 0.5, stage_r.position.x + 8.0, stage_r.end.x - nw - 8.0)
 		var h_row: int = css_hover_fid / CROWD_COLS
-		var ny := (fp_h.y + 12.0) if h_row == 0 else maxf(stage_r.position.y + 8.0, fp_h.y - 54.0 * sc_h - 32.0)
+		var ny := (fp_h.y + 12.0) if h_row == 0 else maxf(stage_r.position.y + 32.0, fp_h.y - 54.0 * sc_h - 32.0)
 		var nr := Rect2(nx, ny, nw, 26.0)
 		_draw_skew_box(c, nr, Color("10162c", 0.96), Color("ffd43b"), 5.0, 2.4, true)
 		UI.draw_text(c, f_title, Vector2(nr.position.x, nr.position.y + 18.0), h_txt, 13, Color("ffe866"), 4, HORIZONTAL_ALIGNMENT_CENTER, nr.size.x)
+	else:
+		# Crisp Controller/Keyboard Cursor Spotlight Ring on the 8-tier stage!
+		var cur_fid: int = posmod(int(slots[active_edit_slot].get("cursor", int(slots[active_edit_slot]["fighter_id"]))), ROSTER.count())
+		if cur_fid >= 0 and cur_fid < crowd_agents.size():
+			var ag_c: Dictionary = crowd_agents[cur_fid]
+			var fp_c := _crowd_agent_foot_pos(stage_r, ag_c, vp)
+			var m_c: Dictionary = _crowd_tier_metrics(stage_r, int(ag_c["row"]), vp)
+			var sc_c: float = float(m_c["s"]) * 1.15
+			var c_col := ART.slot_color(active_edit_slot, team_mode, int(slots[active_edit_slot]["team"]))
+			c.draw_arc(fp_c + Vector2(0.0, -14.0 * sc_c), 24.0 * sc_c, 0.0, TAU, 20, Color("ffe855"), 2.8)
+			c.draw_arc(fp_c + Vector2(0.0, -14.0 * sc_c), 27.5 * sc_c, 0.0, TAU, 20, c_col, 2.0)
 
 	# ---- 4. RIGHT-SIDE LIVE ANIMATED FIGHTER SHOWCASE PEDESTAL ----
 	var sp_x := vp.x - 306.0
@@ -3522,8 +3526,8 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 	var rec_s := " • %dW/%dK" % [int(frec_s.get("w", 0)), int(frec_s.get("ko", 0))] if int(frec_s.get("p", 0)) > 0 else " • ALT %d" % (preview_alt + 1)
 	UI.draw_text(c, f_title, Vector2(sp_r.position.x + 10.0, sp_r.position.y + 21.0), "P%d SHOWCASE • #%03d%s" % [active_edit_slot + 1, preview_fid + 1, rec_s], 12, Color("101320"), 0, HORIZONTAL_ALIGNMENT_LEFT, sp_r.size.x - 20.0)
 
-	# Animated Large Fighter Studio Stage (scales gracefully from 900p to 1200p!)
-	var studio_h := clampf(sp_r.size.y * 0.285, 134.0, 238.0)
+	# Animated Large Fighter Studio Stage (scales gracefully from 720p to 1440p!)
+	var studio_h := clampf(sp_r.size.y * (0.24 if vp.y < 780.0 else 0.285), 108.0, 238.0)
 	var studio_r := Rect2(sp_r.position.x + 10.0, sp_r.position.y + 36.0, sp_r.size.x - 20.0, studio_h)
 	UI.draw_rr(c, studio_r, Color("080c1a"), 10.0)
 	var ped_c := Vector2(studio_r.get_center().x, studio_r.end.y - 24.0)
@@ -3824,27 +3828,41 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 			UI.draw_rr(c, Rect2(edge.x - 26.0, edge.y + 22.0, 52.0, 18.0), Color(0.05, 0.07, 0.14, 0.94), 6.0)
 			UI.draw_text(c, f_title, Vector2(edge.x - 26.0, edge.y + 35.0), "%d%%" % int(f.percent), 12, Color("ffd43b") if f.percent < 100.0 else Color("ff4448"), 4, HORIZONTAL_ALIGNMENT_CENTER, 52.0)
 
-	# Top-Left Training Lab Frame-Data, Stale Queue & Combo Telemetry Overlay!
+	# Top-Left Training Lab Frame-Data, Stale Queue & Clickable Quick-Action Toolbar!
 	if training_mode:
 		var d_lbls := ["STAND", "JUMP", "EVADE", "FIGHT"]
-		var tr := Rect2(14.0, 10.0, 368.0, 162.0)
-		_draw_card_box(c, tr, Color(0.06, 0.09, 0.18, 0.90), Color("68e8ff"), 10.0, 2.2)
-		UI.draw_text(c, f_title, Vector2(26.0, 31.0), "MELEE TRAINING LAB  •  FRAME DATA & DI", 13, Color("68e8ff"), 4, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
-		UI.draw_text(c, f_title, Vector2(26.0, 52.0), "COMBO: %d HIT  |  DMG: %.1f%%  |  %d px/s" % [last_combo_n, last_combo_dmg, int(last_launch_spd)], 13, Color("ffe24a"), 4, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
+		var tr := Rect2(14.0, 10.0, 384.0, 198.0)
+		_draw_card_box(c, tr, Color(0.06, 0.09, 0.18, 0.92), Color("68e8ff"), 10.0, 2.2)
+		UI.draw_text(c, f_title, Vector2(26.0, 31.0), "MELEE TRAINING LAB  •  FRAME DATA & DI", 13, Color("68e8ff"), 4, HORIZONTAL_ALIGNMENT_LEFT, 360.0)
+		UI.draw_text(c, f_title, Vector2(26.0, 52.0), "COMBO: %d HIT  |  DMG: %.1f%%  |  %d px/s" % [last_combo_n, last_combo_dmg, int(last_launch_spd)], 13, Color("ffe24a"), 4, HORIZONTAL_ALIGNMENT_LEFT, 360.0)
 		var p1_f = fighters[0] if not fighters.is_empty() else null
 		if p1_f != null:
 			var lmi: Dictionary = p1_f.last_move_info
 			if not lmi.is_empty():
 				var st_m: float = float(lmi.get("stale", 1.0))
 				var f_lbl := "FRESH %.2fx" % st_m if st_m >= 1.0 else "STALE %.2fx" % st_m
-				UI.draw_text(c, f_ui, Vector2(26.0, 74.0), "MOVE: %s  |  ST %df  ACT %df  LAG %df" % [str(lmi["name"]), int(lmi["startup"]), int(lmi["active"]), int(lmi["endlag"])], 12, Color.WHITE, 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
-				UI.draw_text(c, f_ui, Vector2(26.0, 94.0), "POWER: %.1f%%  (%s)" % [float(lmi["dmg"]), f_lbl], 12, Color("9bff6a") if st_m >= 1.0 else Color("ff9c54"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
+				UI.draw_text(c, f_ui, Vector2(26.0, 74.0), "MOVE: %s  |  ST %df  ACT %df  LAG %df" % [str(lmi["name"]), int(lmi["startup"]), int(lmi["active"]), int(lmi["endlag"])], 12, Color.WHITE, 3, HORIZONTAL_ALIGNMENT_LEFT, 360.0)
+				UI.draw_text(c, f_ui, Vector2(26.0, 94.0), "POWER: %.1f%%  (%s)" % [float(lmi["dmg"]), f_lbl], 12, Color("9bff6a") if st_m >= 1.0 else Color("ff9c54"), 3, HORIZONTAL_ALIGNMENT_LEFT, 360.0)
 			else:
-				UI.draw_text(c, f_ui, Vector2(26.0, 74.0), "MOVE: —  (Perform any move for Frame Data)", 12, Color("9ab0d8"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
-				UI.draw_text(c, f_ui, Vector2(26.0, 94.0), "DI ARC: Gold = No DI  •  Cyan = Max DI Cone", 11, Color("7ceeff"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
-			UI.draw_text(c, f_ui, Vector2(26.0, 116.0), "TECH: WD %d  •  L-CAN %d  •  TECH %d  •  PARRY %d" % [int(p1_f.wavedashes_landed), int(p1_f.lcancels_landed), int(p1_f.techs_landed), int(p1_f.parries_landed)], 11, Color("d8c4ff"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
-		UI.draw_text(c, f_ui, Vector2(26.0, 138.0), "[V / F1] Hitboxes: %s   [T] CPU: %s" % ["ON" if show_hitboxes else "OFF", d_lbls[dummy_mode]], 12, Color("a6e8b0"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
-		UI.draw_text(c, f_ui, Vector2(26.0, 158.0), "[R] Reset 0%  •  [H] Grab  •  Shield+Diag = Wavedash", 11, Color("b8c8e8"), 3, HORIZONTAL_ALIGNMENT_LEFT, 344.0)
+				UI.draw_text(c, f_ui, Vector2(26.0, 74.0), "MOVE: —  (Perform any move for Frame Data)", 12, Color("9ab0d8"), 3, HORIZONTAL_ALIGNMENT_LEFT, 360.0)
+				UI.draw_text(c, f_ui, Vector2(26.0, 94.0), "DI ARC: Gold = No DI  •  Cyan = Max DI Cone", 11, Color("7ceeff"), 3, HORIZONTAL_ALIGNMENT_LEFT, 360.0)
+			UI.draw_text(c, f_ui, Vector2(26.0, 116.0), "TECH: WD %d  •  L-CAN %d  •  TECH %d  •  PARRY %d" % [int(p1_f.wavedashes_landed), int(p1_f.lcancels_landed), int(p1_f.techs_landed), int(p1_f.parries_landed)], 11, Color("d8c4ff"), 3, HORIZONTAL_ALIGNMENT_LEFT, 360.0)
+		UI.draw_text(c, f_ui, Vector2(26.0, 138.0), "[V/F1] Boxes  [T/F2] CPU  [R/F3] 0%  [F4] Final  [F5] Crate", 10, Color("b8c8e8"), 3, HORIZONTAL_ALIGNMENT_LEFT, 360.0)
+		var lb_y := 148.0
+		var lb_defs := [
+			["BOX:" + ("ON" if show_hitboxes else "OFF"), Color("1e6c44") if show_hitboxes else Color("202a46"), Color("7eff84") if show_hitboxes else Color("6078a8"), "lab_hitbox"],
+			["CPU:" + d_lbls[dummy_mode], Color("243c6a"), Color("7ceeff"), "lab_cpu"],
+			["0%", Color("264858"), Color("9bffea"), "lab_reset"],
+			["★ FINAL!", Color("7e4410"), Color("ffe855"), "lab_final"],
+			["CRATE", Color("5e3818"), Color("ffba68"), "lab_crate"],
+		]
+		var lb_ws := [68.0, 82.0, 42.0, 86.0, 62.0]
+		var lb_x := 22.0
+		for lbi in lb_defs.size():
+			var ld: Array = lb_defs[lbi]
+			_btn(c, Rect2(lb_x, lb_y, float(lb_ws[lbi]), 26.0), str(ld[0]), ld[1], ld[2], str(ld[3]), 0, 10, Color.WHITE, true, 0.0)
+			lb_x += float(lb_ws[lbi]) + 6.0
+		UI.draw_text(c, f_ui, Vector2(26.0, 192.0), "Click any button above or press hotkeys • [H] Grab • Shield+Diag = Wavedash", 9, Color("98b0dc"), 2, HORIZONTAL_ALIGNMENT_LEFT, 360.0)
 
 	# Top-Center Master Slop Hand Boss Raid Health Bar!
 	if rule_mode == "boss" and not training_mode and not boss.is_empty():
@@ -3930,9 +3948,10 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 		var jolt := Vector2(randf_range(-4.5, 4.5), randf_range(-4.5, 4.5)) if f.hit_flash > 0.0 else Vector2.ZERO
 		var dr := Rect2(r.position + jolt, r.size)
 		var danger_pulse: bool = (int(f.stocks) > 0 and float(f.percent) >= 120.0 and rule_mode != "stamina")
-		var plate_bg := Color(0.09, 0.12, 0.24, 0.94) if f.stocks > 0 else Color(0.05, 0.06, 0.12, 0.65)
-		var b_col := Color("ff3238") if (danger_pulse and int(battle_t * 10.0) % 2 == 0) else (pcol if f.stocks > 0 else Color("3a445e"))
-		_draw_skew_box(c, dr, plate_bg, b_col, 9.0, 3.6 if danger_pulse else 2.8, true)
+		var ko_fl: bool = float(f.ko_flash_t) > 0.0
+		var plate_bg := Color(0.28, 0.07, 0.12, 0.96) if (ko_fl and int(battle_t * 18.0) % 2 == 0) else (Color(0.09, 0.12, 0.24, 0.94) if f.stocks > 0 else Color(0.05, 0.06, 0.12, 0.65))
+		var b_col := Color("ff3238") if (ko_fl or (danger_pulse and int(battle_t * 10.0) % 2 == 0)) else (pcol if f.stocks > 0 else Color("3a445e"))
+		_draw_skew_box(c, dr, plate_bg, b_col, 9.0, 4.0 if (ko_fl or danger_pulse) else 2.8, true)
 		c.draw_colored_polygon(PackedVector2Array([
 			Vector2(dr.position.x + 9.0, dr.position.y),
 			Vector2(dr.position.x + 19.0, dr.position.y),
@@ -3950,7 +3969,7 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 			badge_col = Color("ffe855")
 		elif bool(f.final_ready):
 			badge_txt = "★ FINAL SMASH READY! [B]"
-			badge_col = Color.from_hsv(fmod(battle_t * 1.4, 1.0), 0.8, 1.0)
+			badge_col = Color.from_hsv(fmod(battle_t * 1.4, 1.0), 0.48, 1.0)
 		elif float(f.giga_t) > 0.0:
 			badge_txt = "GIGA-SLOP! %.1fs" % float(f.giga_t)
 			badge_col = Color("ff8a28")
@@ -4043,9 +4062,16 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 		elif f.stocks > max_icons:
 			UI.draw_text(c, f_title, Vector2(dot_x + 15.0, dot_y + 4.0), "x%d" % f.stocks, 14, Color("ffe24a"), 4, HORIZONTAL_ALIGNMENT_LEFT, 54.0)
 
-	# Dramatic Animated Nintendo Countdown & GAME! Banners
+	# Dramatic Animated Nintendo Countdown & Match Intro Broadcast Banner!
 	if countdown_t > 0.0:
 		var is_go := countdown_t <= 0.35
+		if not is_go:
+			var rm_s := "BOSS RAID" if rule_mode == "boss" else ("%d-MIN TIME" % time_mins if rule_mode == "time" else ("%d HP STAMINA" % stamina_hp if rule_mode == "stamina" else "%d-STOCK %s" % [stock_count, "TEAMS" if team_mode else "FFA"]))
+			var intro_s := "%s  •  %d FIGHTERS  •  %s" % [str(stage["name"]).to_upper(), fighters.size(), rm_s]
+			var in_w := clampf(f_title.get_string_size(intro_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 48.0, 340.0, vp.x - 100.0)
+			var in_r := Rect2((vp.x - in_w) * 0.5, vp.y * 0.25, in_w, 34.0)
+			_draw_skew_box(c, in_r, Color(0.07, 0.10, 0.22, 0.92), Color("ffd43b"), 8.0, 2.6, true)
+			UI.draw_text(c, f_title, Vector2(in_r.position.x, in_r.position.y + 23.0), intro_s, 15, Color("ffe866"), 5, HORIZONTAL_ALIGNMENT_CENTER, in_w)
 		var cd_s := "GO!!" if is_go else str(int(ceil(countdown_t)))
 		var frac := 1.0 - fmod(countdown_t, 1.0) if not is_go else (1.0 - clampf(countdown_t / 0.35, 0.0, 1.0))
 		var pop_fs := int(round(lerpf(132.0, 96.0, clampf(frac * 2.4, 0.0, 1.0))))
@@ -4089,9 +4115,9 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 			var sel := pi == pause_sel
 			_btn(c, Rect2(pr_m.position.x + 26.0, by, left_w - 52.0, 42.0), ("▶  " + str(pb[0]) + "  ◀") if sel else str(pb[0]), (pb[2] as Color).lightened(0.16) if sel else pb[2], Color.WHITE if sel else Color("ffd43b"), str(pb[1]), 0, 14, Color.WHITE, true, 5.0)
 			by += 50.0
-		UI.draw_text(c, f_ui, Vector2(pr_m.position.x, pr_m.end.y - 14.0), "[○ / ESC] Resume  •  [◄/►] Volume  •  [X / Enter] Confirm", 10, Color("9eb4df"), 2, HORIZONTAL_ALIGNMENT_CENTER, left_w)
+		UI.draw_text(c, f_ui, Vector2(pr_m.position.x, pr_m.end.y - 14.0), "[○ / ESC] Resume  •  [◄/►] Vol  •  [L1/R1] Switch Move List", 10, Color("9eb4df"), 2, HORIZONTAL_ALIGNMENT_CENTER, left_w)
 
-		# Right Card: Live Fighter Move List & Quirk Reference!
+		# Right Card: Live Fighter Move List & Quirk Reference (with P1..P8 Player Switcher!)
 		var ml_r := Rect2(mx0 + left_w + gap_m, my0, right_w, ph)
 		_draw_card_box(c, ml_r, Color("111830"), Color("68e8ff"), 14.0, 2.8)
 		var pf_obj: RefCounted = null
@@ -4106,7 +4132,11 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 			var pcol_p := ART.slot_color(int(pf_obj.slot), team_mode, int(pf_obj.team))
 			UI.draw_rr(c, Rect2(ml_r.position.x, ml_r.position.y, ml_r.size.x, 34.0), pcol_p, 12.0)
 			c.draw_rect(Rect2(ml_r.position.x, ml_r.position.y + 18.0, ml_r.size.x, 16.0), pcol_p, true)
-			UI.draw_text(c, f_title, Vector2(ml_r.position.x + 12.0, ml_r.position.y + 23.0), "P%d MOVE LIST  •  %s" % [int(pf_obj.slot) + 1, str(fdp["arch_label"]).to_upper()], 12, Color("101320"), 0, HORIZONTAL_ALIGNMENT_CENTER, ml_r.size.x - 24.0)
+			if fighters.size() > 1:
+				_btn(c, Rect2(ml_r.position.x + 6.0, ml_r.position.y + 5.0, 30.0, 24.0), "◄", Color("141c34"), Color("ffd43b"), "pause_ml_prev", 0, 12, Color.WHITE, true, 0.0)
+				_btn(c, Rect2(ml_r.end.x - 36.0, ml_r.position.y + 5.0, 30.0, 24.0), "►", Color("141c34"), Color("ffd43b"), "pause_ml_next", 0, 12, Color.WHITE, true, 0.0)
+			var ptag_m := ("P%d" % (int(pf_obj.slot) + 1)) if not bool(pf_obj.is_cpu) else ("C%d" % (int(pf_obj.slot) + 1))
+			UI.draw_text(c, f_title, Vector2(ml_r.position.x + 40.0, ml_r.position.y + 23.0), "%s MOVE LIST  •  %s" % [ptag_m, str(fdp["arch_label"]).to_upper()], 12, Color("101320"), 0, HORIZONTAL_ALIGNMENT_CENTER, ml_r.size.x - 80.0)
 			var p_ctr_m := Vector2(ml_r.position.x + 58.0, ml_r.position.y + 84.0)
 			c.draw_circle(p_ctr_m, 34.0, Color(pcol_p.r, pcol_p.g, pcol_p.b, 0.24))
 			c.draw_arc(p_ctr_m, 34.0, 0.0, TAU, 20, pcol_p, 2.6)
@@ -4154,13 +4184,13 @@ func _draw_results_ui(c: CanvasItem, vp: Vector2) -> void:
 		c.draw_rect(Rect2(cx, cy, 8.0, 5.0), Color(ccol.r, ccol.g, ccol.b, 0.55), true)
 
 	# Bold Winner Banner
-	UI.draw_text(c, f_title, Vector2(0.0, 68.0), winner_text, 44, Color("ffe24a"), 10, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
+	UI.draw_text(c, f_title, Vector2(0.0, 52.0), winner_text, 40, Color("ffe24a"), 10, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 
 	# Full-Body Celebrating Champions on Gleaming Golden Podiums (scales cleanly for 1..8 winners!)
 	var wn: int = maxi(1, winner_slots.size())
 	var pod_sp := minf(185.0, (vp.x - 200.0) / maxf(1.0, float(wn - 1))) if wn > 1 else 0.0
 	var pod_w := clampf(pod_sp * 0.78, 86.0, 132.0) if wn > 1 else 132.0
-	var fig_s := 2.15 if wn <= 4 else (1.75 if wn <= 6 else 1.48)
+	var fig_s := 1.92 if wn <= 4 else (1.65 if wn <= 6 else 1.42)
 	for wi in winner_slots.size():
 		var wslot: int = int(winner_slots[wi])
 		for f in fighters:
@@ -4176,6 +4206,8 @@ func _draw_results_ui(c: CanvasItem, vp: Vector2) -> void:
 				_draw_skew_box(c, Rect2(cx - pod_w * 0.5, 224.0, pod_w, 32.0), Color("b8841c"), Color("ffe866"), 7.0, 2.6, true)
 				c.draw_line(Vector2(cx - pod_w * 0.45, 226.0), Vector2(cx + pod_w * 0.52, 226.0), pcol, 4.0)
 				ART.draw_showcase_fighter(c, f.data, Vector2(cx, 220.0), fig_s, css_t + float(wi) * 0.7, int(f.alt_idx), "cheer")
+				var cr_bob := sin(css_t * 5.0 + float(wi)) * 3.0
+				ART.draw_crown_at(c, Vector2(cx, 220.0 - 68.0 * fig_s + cr_bob), clampf(fig_s * 0.48, 0.75, 1.05))
 
 	# Glossy 4-Card Match Awards Strip!
 	if not fighters.is_empty():
@@ -4210,6 +4242,10 @@ func _draw_results_ui(c: CanvasItem, vp: Vector2) -> void:
 			_draw_skew_box(c, ar, Color("131b36"), awards[ai][2], 6.0, 2.2, true)
 			UI.draw_text(c, f_title, Vector2(ar.position.x + 6.0, ar.position.y + 19.0), str(awards[ai][0]), 11, awards[ai][2], 3, HORIZONTAL_ALIGNMENT_CENTER, ar.size.x - 12.0)
 			UI.draw_text(c, f_title, Vector2(ar.position.x + 6.0, ar.position.y + 40.0), str(awards[ai][1]), 14, Color.WHITE, 4, HORIZONTAL_ALIGNMENT_CENTER, ar.size.x - 12.0)
+			if ai == 2 and new_combo_record:
+				var nr_b := Rect2(ar.end.x - 104.0, ar.position.y - 12.0, 102.0, 18.0)
+				UI.draw_rr(c, nr_b, Color("d49214"), 6.0)
+				UI.draw_text(c, f_title, Vector2(nr_b.position.x, nr_b.position.y + 13.0), "★ NEW RECORD!", 9, Color("101320"), 0, HORIZONTAL_ALIGNMENT_CENTER, nr_b.size.x)
 
 	# Sleek Rounded Match Scorecard Table
 	var tw := minf(1020.0, vp.x - 80.0)
