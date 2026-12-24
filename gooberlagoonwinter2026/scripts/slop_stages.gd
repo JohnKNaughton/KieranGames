@@ -313,6 +313,8 @@ static func load_bg_texture(stage: Dictionary) -> Texture2D:
 			if err == OK:
 				img.generate_mipmaps()
 				tex = ImageTexture.create_from_image(img)
+	if tex == null and ResourceLoader.exists(full):
+		tex = load(full) as Texture2D
 	_bg_tex_cache[fname] = tex
 	return tex
 

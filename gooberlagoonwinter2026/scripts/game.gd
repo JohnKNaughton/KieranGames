@@ -88,7 +88,7 @@ var _held := {}
 const SETTINGS_PATH := "user://settings.cfg"
 var settings := {
 	"mouse_sens": 1.0, "invert_y": false, "pad_cam_speed": 1.0,
-	"master_vol": 1.0, "sfx_vol": 1.0, "music_vol": 0.8, "fullscreen": true, "settings_ver": 2, "glyphs": "playstation", "rumble": true,
+	"master_vol": 1.0, "sfx_vol": 1.0, "music_vol": 0.8, "fullscreen": true, "settings_ver": 2, "glyphs": "auto", "rumble": true,
 	"ambience_vol": 1.0, "voice_vol": 1.0, "invert_x": false, "text_speed": "normal", "text_size": "normal", "gfx": "high", "vsync": true, "show_fps": false, "ui_scale": 1.0, "dyn_res": true, "tips": true, "tips_seen": "",
 }
 
@@ -139,11 +139,35 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
 	Input.joy_connection_changed.connect(_on_joy_changed)
+	var run_cert := false
+	var boot_shot := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			save_enabled = false
+		elif a == "--run-cert-test":
+			save_enabled = false
+			run_cert = true
+		elif a.begins_with("--boot-shot="):
+			save_enabled = false
+			boot_shot = a.substr(12)
 	load_settings()
 	_detect_pad()
+	if run_cert:
+		get_tree().call_deferred("change_scene_to_file", "res://scenes/itch_cert_test.tscn")
+	elif boot_shot != "":
+		call_deferred("_capture_boot_shot", boot_shot)
+
+
+func _capture_boot_shot(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	if img != null and img.save_png(path) == OK:
+		print("BOOT_SHOT_OK: " + path)
+		get_tree().quit(0)
+	else:
+		print("BOOT_SHOT_FAIL: " + path)
+		get_tree().quit(1)
 
 
 func _input(event: InputEvent) -> void:
@@ -295,28 +319,67 @@ func cell_center(c: int, r: int) -> Vector3:
 	return Vector3((c - 2) * CELL, 0.0, (r - 2) * CELL)
 
 
-## Text for a button, matching whatever the player last touched.
+## Detect controller brand ("playstation" | "xbox" | "nintendo") from device name or connected pad.
+static func detect_pad_brand(dev_name: String = "") -> String:
+	var nm := dev_name.strip_edges().to_lower()
+	if nm == "":
+		var pads := Input.get_connected_joypads()
+		if not pads.is_empty():
+			nm = Input.get_joy_name(pads[0]).to_lower()
+	if nm == "":
+		return "playstation"
+	if nm.contains("xbox") or nm.contains("xinput") or nm.contains("microsoft") or nm.contains("8bitdo"):
+		return "xbox"
+	if nm.contains("nintendo") or nm.contains("switch") or nm.contains("joy-con") or nm.contains("pro controller"):
+		return "nintendo"
+	if nm.contains("playstation") or nm.contains("dualsense") or nm.contains("dualshock") or nm.contains("sony") or nm.contains("ps5") or nm.contains("ps4") or nm.contains("ps3") or nm.contains("wireless controller"):
+		return "playstation"
+	return "xbox"
+
+
+## Effective pad glyph brand respecting Settings ("auto" detects the plugged-in controller!).
+func effective_pad_brand(device: int = -1) -> String:
+	var gl := str(settings.get("glyphs", "auto"))
+	if gl == "xbox":
+		return "xbox"
+	if gl == "nintendo":
+		return "nintendo"
+	if gl == "playstation" or gl == "ps5":
+		return "playstation"
+	var dn := Input.get_joy_name(device) if device >= 0 else pad_name
+	return detect_pad_brand(dn)
+
+
+## Text for a button, matching whatever the player last touched (and the real controller brand!).
 func btn(action: String) -> String:
+	var brand := effective_pad_brand()
 	var pad := {
 		"interact": "△", "jump": "✕", "roll": "○", "attack": "□", "item": "D-pad ↑ / R3",
 		"aim": "L2", "fire": "R2", "sprint": "R1", "menu": "Options", "map": "Touchpad/Share",
 		"recenter": "L1", "lock_on": "L1", "move": "Left stick", "camera": "Right stick", "confirm": "✕",
 		"cancel": "○", "tab_prev": "L1", "tab_next": "R1", "nav": "D-pad", "skip": "○", "crouch": "R2", "nozzle": "D-pad ↓", "spout": "R1", "item_prev": "D-pad ←", "item_next": "D-pad →",
 	}
-	if str(settings.get("glyphs", "playstation")) == "xbox":
+	if brand == "xbox":
 		pad = {
 			"interact": "Y", "jump": "A", "roll": "B", "attack": "X", "item": "D-pad ↑ / RS",
 			"aim": "LT", "fire": "RT", "sprint": "RB", "menu": "Menu", "map": "View",
 			"recenter": "LB", "lock_on": "LB", "move": "Left stick", "camera": "Right stick", "confirm": "A",
 			"cancel": "B", "tab_prev": "LB", "tab_next": "RB", "nav": "D-pad", "skip": "B", "crouch": "RT", "nozzle": "D-pad ↓", "spout": "RB", "item_prev": "D-pad ←", "item_next": "D-pad →",
 		}
+	elif brand == "nintendo":
+		pad = {
+			"interact": "X", "jump": "B", "roll": "A", "attack": "Y", "item": "D-pad ↑ / RS",
+			"aim": "ZL", "fire": "ZR", "sprint": "R", "menu": "+", "map": "-",
+			"recenter": "L", "lock_on": "L", "move": "Left stick", "camera": "Right stick", "confirm": "B",
+			"cancel": "A", "tab_prev": "L", "tab_next": "R", "nav": "D-pad", "skip": "A", "crouch": "ZR", "nozzle": "D-pad ↓", "spout": "R", "item_prev": "D-pad ←", "item_next": "D-pad →",
+		}
 	var keys := {
 		"interact": "E", "jump": "Space", "roll": "Ctrl", "attack": "Left Click", "item": "Q",
 		"aim": "Right Click", "fire": "Left Click", "sprint": "Shift", "menu": "Tab", "map": "M",
 		"recenter": "R", "lock_on": "R / Middle Click", "move": "WASD", "camera": "Mouse", "confirm": "Space",
-		"cancel": "Backspace", "tab_prev": "Q", "tab_next": "E", "nav": "Arrows", "skip": "Backspace", "crouch": "C", "nozzle": "X", "spout": "Q", "item_prev": "1", "item_next": "3",
+		"cancel": "Esc / Backspace", "tab_prev": "Q", "tab_next": "E", "nav": "Arrows", "skip": "Backspace", "crouch": "C", "nozzle": "X", "spout": "Q", "item_prev": "1", "item_next": "3",
 	}
-	var gl: String = str(settings.get("glyphs", "playstation"))
+	var gl: String = str(settings.get("glyphs", "auto"))
 	var use_pad := using_pad
 	if gl == "keyboard":
 		use_pad = false

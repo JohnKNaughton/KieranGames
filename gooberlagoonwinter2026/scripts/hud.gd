@@ -32,7 +32,7 @@ const SPEAKER_COLORS := {
 	"Wren": Color("7ee0c0"), "Grandma Oona": Color("d0a8ff"),
 }
 const TEXT_SPEEDS := ["slow", "normal", "fast", "instant"]
-const GLYPH_MODES := ["playstation", "xbox", "ps5", "keyboard"]
+const GLYPH_MODES := ["auto", "playstation", "xbox", "nintendo", "ps5", "keyboard"]
 
 var font: Font
 var root: Control
@@ -1944,26 +1944,28 @@ func _build_controls() -> void:
 	grid.position = Vector2(10, 0)
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_content.add_child(grid)
-	var xb := str(Game.settings.get("glyphs", "playstation")) == "xbox"
+	var br: String = Game.effective_pad_brand()
+	var xb := br == "xbox"
+	var ns := br == "nintendo"
 	var rows := [
-		["", "KEYBOARD & MOUSE", "CONTROLLER"],
+		["", "KEYBOARD & MOUSE", "CONTROLLER (" + ("XBOX" if xb else ("SWITCH" if ns else "PS")) + ")"],
 		["Move", "WASD", "Left stick"],
 		["Camera", "Mouse / Arrows", "Right stick"],
-		["Jump", "Space", "A" if xb else "✕"],
-		["Roll / dodge", "Ctrl", "B" if xb else "○"],
-		["Crouch", "C / Mouse back", "RT" if xb else "R2"],
-		["Sprint", "Shift", ("RB" if xb else "R1") + " or L3"],
-		["Sword", "Left click", "X" if xb else "□"],
-		["Aim / shoot", "Right click / Left click", ("LT / RT" if xb else "L2 / R2")],
-		["Lock-on", "R / Middle click", "LB" if xb else "L1"],
-		["Talk / interact", "E", "Y" if xb else "△"],
-		["Use item", "Q / F", "D-pad up / " + ("RS" if xb else "R3")],
+		["Jump", "Space", "A" if xb else ("B" if ns else "✕")],
+		["Roll / dodge", "Ctrl", "B" if xb else ("A" if ns else "○")],
+		["Crouch", "C / Mouse back", "RT" if xb else ("ZR" if ns else "R2")],
+		["Sprint", "Shift", ("RB" if xb else ("R" if ns else "R1")) + " or L3"],
+		["Sword", "Left click", "X" if xb else ("Y" if ns else "□")],
+		["Aim / shoot", "Right click / Left click", "LT / RT" if xb else ("ZL / ZR" if ns else "L2 / R2")],
+		["Lock-on", "R / Middle click", "LB" if xb else ("L" if ns else "L1")],
+		["Talk / interact", "E", "Y" if xb else ("X" if ns else "△")],
+		["Use item", "Q / F", "D-pad up / " + ("RS" if (xb or ns) else "R3")],
 		["Switch item", "1 / 3 / Wheel", "D-pad left / right"],
-		["Spout: fire (hold) / nozzle", "Q / X", ("RB" if xb else "R1") + " / D-pad down"],
-		["Pause menu", "Tab / Esc", "Menu" if xb else "Options"],
-		["Sea chart", "M", "View" if xb else "Touchpad"],
-		["Menu tabs", "Q / E", ("LB / RB" if xb else "L1 / R1")],
-		["Skip dialog (hold)", "Backspace", "B" if xb else "○"],
+		["Spout: fire (hold) / nozzle", "Q / X", ("RB" if xb else ("R" if ns else "R1")) + " / D-pad down"],
+		["Pause menu", "Tab / Esc", "Menu" if xb else ("+" if ns else "Options")],
+		["Sea chart", "M", "View" if xb else ("-" if ns else "Touchpad")],
+		["Menu tabs", "Q / E", "LB / RB" if xb else ("L / R" if ns else "L1 / R1")],
+		["Skip dialog (hold)", "Backspace", "B" if xb else ("A" if ns else "○")],
 	]
 	for i in rows.size():
 		for j in 3:
@@ -2244,7 +2246,7 @@ func _setting_value(key: String) -> Array:
 		"text_size":
 			return ["Text size", "Large" if str(v) == "large" else "Normal", -1.0]
 		"glyphs":
-			var names := {"playstation": "Auto (PlayStation)", "xbox": "Auto (Xbox)", "ps5": "Always PlayStation", "keyboard": "Always keyboard"}
+			var names := {"auto": "Auto (Detect Pad)", "playstation": "Auto (PlayStation)", "xbox": "Auto (Xbox)", "nintendo": "Auto (Nintendo)", "ps5": "Always PlayStation", "keyboard": "Always keyboard"}
 			return ["Button prompts", str(names.get(str(v), str(v))), -1.0]
 		"@reset_tips":
 			return ["Show all control tips again", "", -1.0]
@@ -2667,8 +2669,8 @@ const TITLE_GAME_INFO := {
 	"bioslop": {
 		"title": "BIOSLOP & SUPER SLOP BROS",
 		"meta": "1–8 Players (Co-op & Melee)",
-		"desc": "Includes BIOSLOP (4-player Metal Slug type coop side scrolling adventure, 10 Pillow Brawl arenas & 6 party modes) AND AAA Deluxe Super Slop Bros (8-player Melee fighter with 240 characters, 12-archetype movesets, 6 Final Smashes, 16-item physics, Goober-Verse Assists & 8 sprawling Hyrule-Castle / Poké-Floats morphing mega-stages!).",
-		"version": "v3.1",
+		"desc": "Includes BIOSLOP (4-player Metal Slug type coop side scrolling adventure, 10 Pillow Brawl arenas & 6 party modes) AND AAA Deluxe Super Slop Bros (8-player Melee fighter with 240 unique character movesets & 20 passive quirks, 10 Final Smashes, 17 items, Goober-Verse Assists & 8 sprawling Hyrule-Castle / Poké-Floats morphing mega-stages!).",
+		"version": "v3.2",
 		"updated": "Dec 23, 2026",
 		"clips": ["res://assets/launcher_previews/bioslop_1.webp", "res://assets/launcher_previews/bioslop_2.webp"],
 	},
@@ -2709,6 +2711,8 @@ func _load_preview_strip(res_path: String) -> Texture2D:
 			var img := Image.new()
 			if img.load_webp_from_buffer(bytes) == OK:
 				tex = ImageTexture.create_from_image(img)
+	if tex == null and ResourceLoader.exists(res_path):
+		tex = load(res_path) as Texture2D
 	_preview_tex_cache[res_path] = tex
 	return tex
 

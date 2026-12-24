@@ -49,6 +49,8 @@ var _guard_badge_lbl: Label
 var _hovered_item_id: String = ""
 var _continue_btn: Button
 var _pause_ft_btns: Array[Button] = []
+var _pause_action_btns: Array[Button] = []
+var _pause_focus_idx: int = 0
 var _narrate_pos_inited: bool = false
 var _prompt_pos_inited: bool = false
 
@@ -620,10 +622,42 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
+	if _pause_panel and _pause_panel.visible:
+		if event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
+			var jb_p := event as InputEventJoypadButton
+			if jb_p.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_UP]:
+				_move_pause_focus(-1)
+				get_viewport().set_input_as_handled()
+				return
+			elif jb_p.button_index in [JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN]:
+				_move_pause_focus(1)
+				get_viewport().set_input_as_handled()
+				return
+		elif event is InputEventKey and (event as InputEventKey).pressed:
+			var ke_p := event as InputEventKey
+			if ke_p.keycode in [KEY_LEFT, KEY_A, KEY_UP, KEY_W]:
+				_move_pause_focus(-1)
+				get_viewport().set_input_as_handled()
+				return
+			elif ke_p.keycode in [KEY_RIGHT, KEY_D, KEY_DOWN, KEY_S]:
+				_move_pause_focus(1)
+				get_viewport().set_input_as_handled()
+				return
+			elif ke_p.keycode in [KEY_ENTER, KEY_SPACE]:
+				_activate_pause_focus()
+				get_viewport().set_input_as_handled()
+				return
+		if event.is_action_pressed("soe_interact"):
+			_activate_pause_focus()
+			get_viewport().set_input_as_handled()
+			return
+		elif event.is_action_pressed("soe_pause") or event.is_action_pressed("soe_hop"):
+			_toggle_pause()
+			get_viewport().set_input_as_handled()
+			return
+		return
+
 	if event.is_action_pressed("soe_pause"):
-		_toggle_pause()
-		get_viewport().set_input_as_handled()
-	elif _pause_panel and _pause_panel.visible and event.is_action_pressed("soe_hop"):
 		_toggle_pause()
 		get_viewport().set_input_as_handled()
 
@@ -643,10 +677,10 @@ func _refresh_prompt() -> void:
 	_prompt_panel.visible = true
 	var prefix := ""
 	if _last_is_enemy:
-		prefix = "[Square] " if state.input_mode == "gamepad" else "[Left-Click / F] "
+		prefix = ("[%s] " % String(state.call("pad_btn", "attack"))) if state.input_mode == "gamepad" else "[Left-Click / F] "
 		_prompt_label.add_theme_color_override("font_color", Color(1.0, 0.56, 0.48))
 	else:
-		prefix = "[X Cross] " if state.input_mode == "gamepad" else "[Click / E] "
+		prefix = ("[%s] " % String(state.call("pad_btn", "interact"))) if state.input_mode == "gamepad" else "[Click / E] "
 		_prompt_label.add_theme_color_override("font_color", COL_GOLD)
 	var new_txt := prefix + _last_prompt
 	if _prompt_label.text != new_txt:
@@ -1385,7 +1419,8 @@ func _rebuild_inventory() -> void:
 
 	if state.inventory.is_empty():
 		var empty_lbl := Label.new()
-		empty_lbl.text = "(Empty — click or press E / PS Cross near items to gather them)"
+		var i_btn: String = String(state.call("pad_btn", "interact")) if state.has_method("pad_btn") else "✕ / A"
+		empty_lbl.text = "(Empty — press %s near items to gather them)" % i_btn if state.input_mode == "gamepad" else "(Empty — click or press E near items to gather them)"
 		empty_lbl.add_theme_font_size_override("font_size", 12)
 		empty_lbl.add_theme_color_override("font_color", COL_MUTED)
 		_inv_bar.add_child(empty_lbl)
@@ -1440,7 +1475,12 @@ func _refresh_selected_banner() -> void:
 		var nm := String(sinfo.get("name", show_id))
 		var desc := String(sinfo.get("desc", ""))
 		var is_cons := bool(sinfo.get("consumable", false))
-		var cue := "[Press X / Click Twice to Use]" if is_cons else "[Key Relic — Use with E on World Object]"
+		var cue := ""
+		if state.input_mode == "gamepad":
+			var ib := String(state.call("pad_btn", "interact")) if state.has_method("pad_btn") else "✕ / A"
+			cue = "[Press D-Pad ↑ to Use]" if is_cons else ("[Key Relic — Press %s on World Object]" % ib)
+		else:
+			cue = "[Press X / Click Twice to Use]" if is_cons else "[Key Relic — Press E on World Object]"
 		_selected_banner.text = "%s %s — %s" % [nm, cue, desc]
 		if _selected_banner_panel:
 			_selected_banner_panel.visible = true
@@ -1514,18 +1554,20 @@ func _refresh_hud() -> void:
 	if _mp_gloss != null:
 		_mp_gloss.set("fill_ratio", mp_ratio)
 		_mp_gloss.queue_redraw()
-	var ss_key := "[Triangle]" if state.input_mode == "gamepad" else "[Q]"
+	var ss_key := ("[%s]" % String(state.call("pad_btn", "sun_sight"))) if state.input_mode == "gamepad" else "[Q]"
 	_shard_btn.text = ("SUN-SIGHT\n" + ss_key) if state.has_shard else "NO SHARD\nYET"
 
+	var plbl: String = String(state.call("get_pad_label")) if state.has_method("get_pad_label") else "Controller"
 	if state.input_mode == "gamepad":
-		_input_badge.text = "PlayStation Controller"
-		_inv_hint_label.text = "SATCHEL [D-Pad L/R]:"
+		_input_badge.text = plbl
+		_inv_hint_label.text = "SATCHEL [D-Pad ◄/► · ↑ Use]:"
 	elif state.is_gamepad_connected():
-		_input_badge.text = "Mouse/KB (PS Pad Ready)"
+		_input_badge.text = "Mouse/KB (%s Ready)" % plbl.split(" ")[0]
 		_inv_hint_label.text = "SATCHEL [1-9 · X Use]:"
 	else:
 		_input_badge.text = "Mouse & Keyboard"
 		_inv_hint_label.text = "SATCHEL [1-9 · X Use]:"
+	_refresh_selected_banner()
 	_refresh_prompt()
 
 
@@ -1660,7 +1702,7 @@ func _build_journal_overlay() -> void:
 	close_row.add_child(hint_btn)
 
 	var close_btn := Button.new()
-	close_btn.text = "Close   [M / G / Esc / Circle]"
+	close_btn.text = "Close   [M / G / Esc / ○ / B]"
 	_style_button(close_btn, true)
 	close_btn.pressed.connect(_toggle_journal)
 	close_row.add_child(close_btn)
@@ -1963,7 +2005,7 @@ func _build_title_overlay() -> void:
 	vb.add_child(ctrl_box)
 
 	var ctrl_lbl := Label.new()
-	ctrl_lbl.text = "TRACKPAD / MOUSE & KB:  WASD Move  |  Look: Move Mouse/Trackpad  |  L-Click / F Strike  |  Right-Click / Shift Sun-Parry  |  E Interact  |  C Dodge  |  Q Sun-Sight  |  M Map  |  G Relics & Stats  |  F11 Fullscreen\nPLAYSTATION PAD:  L-Stick Move  |  R-Stick Orbit  |  X Interact  |  Square Strike  |  L1/L2 Sun-Parry  |  Circle Dodge/Hop  |  Triangle Sun-Sight  |  D-Pad Satchel"
+	ctrl_lbl.text = "TRACKPAD / MOUSE & KB:  WASD Move  |  Look: Move Mouse/Trackpad  |  L-Click / F Strike  |  Right-Click / Shift Sun-Parry  |  E Interact  |  C Dodge  |  Q Sun-Sight  |  M Map  |  G Relics  |  F11 Fullscreen\nCONTROLLER (PS / XBOX / SWITCH):  L-Stick Move  |  R-Stick Orbit  |  ✕/A Interact  |  □/X Strike  |  L1/LB or L2/LT Sun-Parry  |  ○/B Dodge/Hop  |  △/Y Sun-Sight  |  D-Pad Satchel (↑ Use)"
 	ctrl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ctrl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ctrl_lbl.add_theme_font_size_override("font_size", 12)
@@ -1995,7 +2037,7 @@ func _build_title_overlay() -> void:
 		btn_row.add_child(_continue_btn)
 
 	var start_btn := Button.new()
-	start_btn.text = "BEGIN NEW CAMPAIGN (X)" if saved_ch > 0 else "BEGIN CAMPAIGN — CH. I (X)"
+	start_btn.text = "BEGIN NEW CAMPAIGN" if saved_ch > 0 else "BEGIN CAMPAIGN — CH. I"
 	start_btn.custom_minimum_size = Vector2(246, 46)
 	start_btn.add_theme_font_size_override("font_size", 15)
 	_style_button(start_btn, saved_ch == 0)
@@ -2103,11 +2145,11 @@ func _build_pause_overlay() -> void:
 		+ "  - Two-Finger Scroll / Wheel — Zoom   |   F11 — Fullscreen   |   V / Mid-Click — Lock-On\n"
 		+ "  - Left-Click / F — 3-Hit Combo   |   Right-Click / Shift / B — Block & Timed SUN-PARRY\n"
 		+ "  - E / Click Object — Examine & Talk   |   C — Dodge   |   Q — Sun-Sight   |   M — Map   |   G — Gear & Relics   |   1-9 / X — Satchel\n\n"
-		+ "PLAYSTATION BLUETOOTH CONTROLLER (DualSense / DualShock 4):\n"
+		+ "CONTROLLER (PlayStation / Xbox / Switch Pro):\n"
 		+ "  - Left Stick — Move   |   Right Stick — Orbit (R3 recenter, L3 Lock-On)\n"
-		+ "  - X (Cross) — Examine / Interact   |   Square — 3-Hit Sword Combo\n"
-		+ "  - Hold L1 / L2 — Block & Timed SUN-PARRY   |   Triangle — Sun-Sight Magic\n"
-		+ "  - Circle — Dodge-Roll (while moving) / Hop / Cancel   |   D-Pad — Satchel & Use"
+		+ "  - ✕ / A — Examine & Interact   |   □ / X — 3-Hit Sword Combo\n"
+		+ "  - Hold L1/LB or L2/LT — Block & Timed SUN-PARRY   |   △ / Y — Sun-Sight Magic\n"
+		+ "  - ○ / B — Dodge-Roll (moving) / Hop / Cancel   |   D-Pad ◄/► Satchel · ↑ Use Item"
 	)
 	grid_txt.add_theme_font_size_override("font_size", 13)
 	grid_txt.add_theme_color_override("font_color", COL_TEXT)
@@ -2179,12 +2221,33 @@ func _build_pause_overlay() -> void:
 	)
 	row.add_child(restart)
 
+	_pause_action_btns = [resume, save_btn, restart]
 	if show_goober_back:
 		var back := Button.new()
 		back.text = "Back to Goober"
 		_style_button(back)
 		back.pressed.connect(func() -> void: quit_to_goober_requested.emit())
 		row.add_child(back)
+		_pause_action_btns.append(back)
+
+
+func _refresh_pause_focus() -> void:
+	for i in _pause_action_btns.size():
+		_style_button(_pause_action_btns[i], i == _pause_focus_idx)
+
+
+func _move_pause_focus(step: int) -> void:
+	if _pause_action_btns.is_empty():
+		return
+	_pause_focus_idx = posmod(_pause_focus_idx + step, _pause_action_btns.size())
+	if state != null:
+		state.play_sfx("ui_click", 0.55)
+	_refresh_pause_focus()
+
+
+func _activate_pause_focus() -> void:
+	if _pause_focus_idx >= 0 and _pause_focus_idx < _pause_action_btns.size():
+		_pause_action_btns[_pause_focus_idx].pressed.emit()
 
 
 func _toggle_pause() -> void:
@@ -2193,6 +2256,8 @@ func _toggle_pause() -> void:
 	state.is_paused = not state.is_paused
 	_pause_panel.visible = state.is_paused
 	if state.is_paused:
+		_pause_focus_idx = 0
+		_refresh_pause_focus()
 		state.save_progress()
 		for fb in _pause_ft_btns:
 			var cn: int = int(fb.get_meta("ch_num", 1))

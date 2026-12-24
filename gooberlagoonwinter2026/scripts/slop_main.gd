@@ -1212,6 +1212,24 @@ func training_reset_damage() -> void:
 	audio.play_sfx("heal", -5.0)
 
 
+func _pad_glyphs(dev: int = -1) -> Dictionary:
+	var brand := "playstation"
+	var g := get_node_or_null("/root/Game")
+	if g != null and g.has_method("effective_pad_brand"):
+		brand = str(g.call("effective_pad_brand", dev))
+	elif dev >= 0:
+		var nm := Input.get_joy_name(dev).to_lower()
+		if nm.contains("nintendo") or nm.contains("switch") or nm.contains("pro controller"):
+			brand = "nintendo"
+		elif not (nm.contains("playstation") or nm.contains("dualsense") or nm.contains("dualshock") or nm.contains("sony") or nm.contains("ps5") or nm.contains("ps4")):
+			brand = "xbox"
+	if brand == "xbox":
+		return {"jump": "A", "atk": "X", "spc": "B", "grb": "Y", "lb": "LB", "rb": "RB", "shd": "LB/RB/LT/RT", "ok": "A", "cancel": "B", "tag": "XBOX"}
+	if brand == "nintendo":
+		return {"jump": "B", "atk": "Y", "spc": "A", "grb": "X", "lb": "L", "rb": "R", "shd": "L/R/ZL/ZR", "ok": "B", "cancel": "A", "tag": "NSW"}
+	return {"jump": "✕", "atk": "□", "spc": "○", "grb": "△", "lb": "L1", "rb": "R1", "shd": "L1/R1/L2/R2", "ok": "✕", "cancel": "○", "tag": "PS"}
+
+
 func training_grant_final() -> void:
 	if fighters.is_empty():
 		return
@@ -1219,7 +1237,8 @@ func training_grant_final() -> void:
 	p1.final_ready = true
 	audio.play_sfx("final_smash", -3.0, 1.08)
 	vfx.append({"kind": "ring", "pos": p1.pos, "t": 0.0, "dur": 0.42, "col": Color("ffe855"), "rad": 72.0})
-	_push_text_vfx((p1.pos as Vector2) + Vector2(-78.0, -48.0), 1.0, Color("ffe855"), "★ FINAL SMASH READY! [G / ○]")
+	var pg := _pad_glyphs(int(slots[int(p1.slot)]["device"]))
+	_push_text_vfx((p1.pos as Vector2) + Vector2(-78.0, -48.0), 1.0, Color("ffe855"), "★ FINAL SMASH READY! [G / %s]" % str(pg["spc"]))
 
 
 func training_spawn_crate() -> void:
@@ -3612,11 +3631,12 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 			UI.draw_text(c, f_title, Vector2(sr_p.position.x + 6.0, sr_p.position.y + 16.0), "C%d" % (ai_p + 1), 11, Color.WHITE, 4, HORIZONTAL_ALIGNMENT_LEFT, 28.0)
 			_hit_rects.append({"rect": sr_p, "act": "slot_alt_set", "val": ai_p})
 
-	# Styled Controls Box pinned neatly to the bottom of the right card!
+	# Styled Controls Box pinned neatly to the bottom of the right card (adapts to PS / Xbox / Switch!)
+	var pg_css := _pad_glyphs(-1)
 	if ctl_r.position.y > mv_y + 68.0:
 		UI.draw_rr(c, ctl_r, Color("0b1022"), 9.0)
-		UI.draw_text(c, f_title, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 17.0), "PAD (8P): X Jump • □ Atk • ○ Spc • △ Grab", 10, Color("7ceeff"), 3, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
-		UI.draw_text(c, f_ui, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 35.0), "L/R: Shield/Parry/Wavedash • Shift+?RND: All", 10, Color("c8d8f8"), 2, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
+		UI.draw_text(c, f_title, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 17.0), "PAD (%s): %s Jump • %s Atk • %s Spc • %s Grab" % [str(pg_css["tag"]), str(pg_css["jump"]), str(pg_css["atk"]), str(pg_css["spc"]), str(pg_css["grb"])], 10, Color("7ceeff"), 3, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
+		UI.draw_text(c, f_ui, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 35.0), "%s/%s: Shield/Parry/Wavedash • Shift+?RND: All" % [str(pg_css["lb"]), str(pg_css["rb"])], 10, Color("c8d8f8"), 2, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
 		UI.draw_text(c, f_ui, Vector2(ctl_r.position.x + 10.0, ctl_r.position.y + 53.0), "KB: WASD • Space • F Atk • G Spc • H Grab • Shift", 10, Color("ffe28a"), 2, HORIZONTAL_ALIGNMENT_LEFT, ctl_r.size.x - 20.0)
 
 	# ---- 5. BOTTOM 8-PLAYER SMASH ROSTER STRIP ----
@@ -3646,7 +3666,7 @@ func _draw_css_ui(c: CanvasItem, vp: Vector2) -> void:
 
 		if kind == "off":
 			UI.draw_text(c, f_ui, Vector2(r.position.x + 4.0, r.get_center().y + 4.0), "Click or press", 12, Color("68789e"), 2, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 8.0)
-			UI.draw_text(c, f_title, Vector2(r.position.x + 4.0, r.get_center().y + 22.0), "PAD X TO JOIN", 12, Color("8698c4"), 3, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 8.0)
+			UI.draw_text(c, f_title, Vector2(r.position.x + 4.0, r.get_center().y + 22.0), "PAD %s TO JOIN" % str(pg_css["ok"]), 12, Color("8698c4"), 3, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 8.0)
 		else:
 			var fdata := ROSTER.by_id(int(sl["fighter_id"]))
 			var p_center := Vector2(r.get_center().x, r.position.y + 68.0)
@@ -3968,7 +3988,9 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 			badge_txt = "%d HIT COMBO!  •  %d%%" % [int(f.active_combo_n), int(round(float(f.active_combo_dmg)))]
 			badge_col = Color("ffe855")
 		elif bool(f.final_ready):
-			badge_txt = "★ FINAL SMASH READY! [B]"
+			var f_dev: int = int(slots[int(f.slot)]["device"])
+			var spc_key := str(_pad_glyphs(f_dev)["spc"]) if f_dev >= 0 else ("/" if f_dev == -2 else "G")
+			badge_txt = "★ FINAL SMASH READY! [%s]" % spc_key
 			badge_col = Color.from_hsv(fmod(battle_t * 1.4, 1.0), 0.48, 1.0)
 		elif float(f.giga_t) > 0.0:
 			badge_txt = "GIGA-SLOP! %.1fs" % float(f.giga_t)
@@ -4115,7 +4137,8 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 			var sel := pi == pause_sel
 			_btn(c, Rect2(pr_m.position.x + 26.0, by, left_w - 52.0, 42.0), ("▶  " + str(pb[0]) + "  ◀") if sel else str(pb[0]), (pb[2] as Color).lightened(0.16) if sel else pb[2], Color.WHITE if sel else Color("ffd43b"), str(pb[1]), 0, 14, Color.WHITE, true, 5.0)
 			by += 50.0
-		UI.draw_text(c, f_ui, Vector2(pr_m.position.x, pr_m.end.y - 14.0), "[○ / ESC] Resume  •  [◄/►] Vol  •  [L1/R1] Switch Move List", 10, Color("9eb4df"), 2, HORIZONTAL_ALIGNMENT_CENTER, left_w)
+		var pg_p := _pad_glyphs(-1)
+		UI.draw_text(c, f_ui, Vector2(pr_m.position.x, pr_m.end.y - 14.0), "[%s / ESC] Resume  •  [◄/►] Vol  •  [%s/%s] Switch Move List" % [str(pg_p["cancel"]), str(pg_p["lb"]), str(pg_p["rb"])], 10, Color("9eb4df"), 2, HORIZONTAL_ALIGNMENT_CENTER, left_w)
 
 		# Right Card: Live Fighter Move List & Quirk Reference (with P1..P8 Player Switcher!)
 		var ml_r := Rect2(mx0 + left_w + gap_m, my0, right_w, ph)
@@ -4150,7 +4173,7 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 			UI.draw_text(c, f_ui, Vector2(pq_r.position.x + 10.0, pq_r.position.y + 34.0), str(fdp.get("quirk_desc", "")), 11, Color.WHITE, 2, HORIZONTAL_ALIGNMENT_LEFT, pq_r.size.x - 20.0)
 
 			var my_l := pq_r.end.y + 20.0
-			UI.draw_text(c, f_title, Vector2(ml_r.position.x + 18.0, my_l), "SPECIAL MOVES (○ / G)", 12, Color("ffd43b"), 4, HORIZONTAL_ALIGNMENT_LEFT, ml_r.size.x - 36.0)
+			UI.draw_text(c, f_title, Vector2(ml_r.position.x + 18.0, my_l), "SPECIAL MOVES (%s / G)" % str(pg_p["spc"]), 12, Color("ffd43b"), 4, HORIZONTAL_ALIGNMENT_LEFT, ml_r.size.x - 36.0)
 			my_l += 10.0
 			var mvs_p: Array = fdp["moves"]
 			var m_meta := [["NEUTRAL + B", Color("5098ff")], ["SIDE + B", Color("ff6b4a")], ["UP + B", Color("48d878")], ["DOWN + B", Color("c868ff")]]
@@ -4304,4 +4327,5 @@ func _draw_results_ui(c: CanvasItem, vp: Vector2) -> void:
 		var is_rsel := (rbi == results_sel)
 		var lbl_r := ("▶ " + str(rb_d[0]) + " ◀") if is_rsel else str(rb_d[0])
 		_btn(c, Rect2(bx0 + float(rbi) * (bw + 16.0), by, bw, 46.0), lbl_r, (rb_d[1] as Color).lightened(0.14) if is_rsel else rb_d[1], Color("ffe855") if is_rsel else rb_d[2], str(rb_d[3]), 0, 15 if bw < 210.0 else 17, Color.WHITE, true, 7.0)
-	UI.draw_text(c, f_ui, Vector2(0.0, vp.y - 10.0), "◄/► Select   •   [X / Enter] Confirm   •   [○ / Esc] Fighters   •   Career Matches: %d   •   Best Combo: %d HIT" % [int(profile.get("matches", 0)), int(profile.get("best_combo", 0))], 11, Color("b4c8ee"), 3, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
+	var pg_r := _pad_glyphs(-1)
+	UI.draw_text(c, f_ui, Vector2(0.0, vp.y - 10.0), "◄/► Select   •   [%s / Enter] Confirm   •   [%s / Esc] Fighters   •   Career Matches: %d   •   Best Combo: %d HIT" % [str(pg_r["ok"]), str(pg_r["cancel"]), int(profile.get("matches", 0)), int(profile.get("best_combo", 0))], 11, Color("b4c8ee"), 3, HORIZONTAL_ALIGNMENT_CENTER, vp.x)

@@ -424,7 +424,7 @@ func is_any_bark_playing() -> bool:
 
 func _resolve_voice_path(clip_id: String) -> String:
 	var bundled := "res://assets/soe_voices/%s.mp3" % clip_id
-	if FileAccess.file_exists(bundled):
+	if FileAccess.file_exists(bundled) or ResourceLoader.exists(bundled):
 		return bundled
 	var user_p := "user://soe_voices/%s.mp3" % clip_id
 	if FileAccess.file_exists(user_p):
@@ -444,13 +444,19 @@ func _load_voice_stream(clip_id: String) -> AudioStream:
 	var path := _resolve_voice_path(clip_id)
 	if path == "":
 		return null
-	var bytes := FileAccess.get_file_as_bytes(path)
-	if bytes.size() < 64:
-		return null
-	var mp3 := AudioStreamMP3.new()
-	mp3.data = bytes
-	_voice_cache[clip_id] = mp3
-	return mp3
+	if FileAccess.file_exists(path):
+		var bytes := FileAccess.get_file_as_bytes(path)
+		if bytes.size() >= 64:
+			var mp3 := AudioStreamMP3.new()
+			mp3.data = bytes
+			_voice_cache[clip_id] = mp3
+			return mp3
+	if ResourceLoader.exists(path):
+		var res := load(path) as AudioStream
+		if res != null:
+			_voice_cache[clip_id] = res
+			return res
+	return null
 
 
 func get_chapter_track_title(chapter: int) -> String:

@@ -12,7 +12,8 @@ static var _tint_mat_cache: Dictionary = {}
 static func has_asset(asset_name: String) -> bool:
 	if _mesh_cache.has(asset_name):
 		return not (_mesh_cache[asset_name] as Array).is_empty()
-	return FileAccess.file_exists(ASSET_DIR + asset_name + ".glb")
+	var path := ASSET_DIR + asset_name + ".glb"
+	return FileAccess.file_exists(path) or ResourceLoader.exists(path)
 
 
 static func _collect_meshes(node: Node, parent_xf: Transform3D, out: Array) -> void:
@@ -32,24 +33,26 @@ static func _load_entries(asset_name: String) -> Array:
 		return _mesh_cache[asset_name] as Array
 	var out: Array = []
 	var path := ASSET_DIR + asset_name + ".glb"
-	if not FileAccess.file_exists(path):
-		_mesh_cache[asset_name] = out
-		return out
-	var bytes := FileAccess.get_file_as_bytes(path)
-	if bytes.is_empty():
-		_mesh_cache[asset_name] = out
-		return out
-	var doc := GLTFDocument.new()
-	var gstate := GLTFState.new()
-	var err := doc.append_from_buffer(bytes, "", gstate)
-	if err != OK:
-		push_warning("SoeAssets: failed to parse %s (err=%d)" % [path, err])
-		_mesh_cache[asset_name] = out
-		return out
-	var scene_root := doc.generate_scene(gstate)
-	if scene_root != null:
-		_collect_meshes(scene_root, Transform3D.IDENTITY, out)
-		scene_root.free()
+	if FileAccess.file_exists(path):
+		var bytes := FileAccess.get_file_as_bytes(path)
+		if not bytes.is_empty():
+			var doc := GLTFDocument.new()
+			var gstate := GLTFState.new()
+			var err := doc.append_from_buffer(bytes, "", gstate)
+			if err == OK:
+				var scene_root := doc.generate_scene(gstate)
+				if scene_root != null:
+					_collect_meshes(scene_root, Transform3D.IDENTITY, out)
+					scene_root.free()
+			else:
+				push_warning("SoeAssets: failed to parse %s (err=%d)" % [path, err])
+	if out.is_empty() and ResourceLoader.exists(path):
+		var ps := load(path) as PackedScene
+		if ps != null:
+			var inst := ps.instantiate()
+			if inst != null:
+				_collect_meshes(inst, Transform3D.IDENTITY, out)
+				inst.free()
 	_mesh_cache[asset_name] = out
 	return out
 

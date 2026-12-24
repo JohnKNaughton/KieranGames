@@ -367,6 +367,38 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	state_changed.emit()
 
 
+func get_pad_brand() -> String:
+	var g := get_node_or_null("/root/Game")
+	if g != null and g.has_method("effective_pad_brand"):
+		return str(g.call("effective_pad_brand"))
+	var nm := controller_name.to_lower()
+	if nm == "":
+		var pads := Input.get_connected_joypads()
+		if not pads.is_empty():
+			nm = Input.get_joy_name(pads[0]).to_lower()
+	if nm.contains("xbox") or nm.contains("xinput") or nm.contains("microsoft"):
+		return "xbox"
+	if nm.contains("nintendo") or nm.contains("switch") or nm.contains("pro controller"):
+		return "nintendo"
+	if nm == "" or nm.contains("playstation") or nm.contains("dualsense") or nm.contains("dualshock") or nm.contains("sony") or nm.contains("ps5") or nm.contains("ps4") or nm.contains("wireless controller"):
+		return "playstation"
+	return "xbox"
+
+
+func get_pad_label() -> String:
+	var b := get_pad_brand()
+	return "Xbox Controller" if b == "xbox" else ("Nintendo Controller" if b == "nintendo" else "PlayStation Controller")
+
+
+func pad_btn(action: String) -> String:
+	var b := get_pad_brand()
+	if b == "xbox":
+		return {"interact": "A", "attack": "X", "block": "LB / LT", "sun_sight": "Y", "dodge": "B", "cancel": "B", "use": "D-Pad ↑", "map": "View"}.get(action, action)
+	if b == "nintendo":
+		return {"interact": "B", "attack": "Y", "block": "L / ZL", "sun_sight": "X", "dodge": "A", "cancel": "A", "use": "D-Pad ↑", "map": "-"}.get(action, action)
+	return {"interact": "✕ Cross", "attack": "□ Square", "block": "L1 / L2", "sun_sight": "△ Triangle", "dodge": "○ Circle", "cancel": "○ Circle", "use": "D-Pad ↑", "map": "Share"}.get(action, action)
+
+
 func set_input_mode(mode: String) -> void:
 	if mode != input_mode:
 		input_mode = mode

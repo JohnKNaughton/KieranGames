@@ -1,3 +1,6 @@
 .godot/
 *.import
+*.translation
 shots/
+build/
+

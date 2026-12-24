@@ -542,15 +542,33 @@ func _draw() -> void:
 		# who changes the difficulty, and how (WRITING_NEEDED: the user may reword this)
 		var hint := ("P%d: ▼ to change" if _hats_s != null else "P%d: ▲▼ to change") % (lead + 1)
 		UI.draw_text(self, UI.font(), Vector2(dr.position.x + 18, dy - 16), hint, 24, dcol, 6)
-	# footer
-	var foot := "✕ / Enter: join, ready    ◀ ▶: hero    ▲: hat & skin    ○ / Esc: back" if _hats_s != null else "✕ / Enter: join, ready    ◀ ▶: hero    ○ / Esc: back"
+	_draw_lobby_footer(vs)
+
+
+func _pad_g() -> Dictionary:
+	var g := get_node_or_null("/root/Game")
+	var brand: String = str(g.call("effective_pad_brand")) if (g != null and g.has_method("effective_pad_brand")) else "playstation"
+	if brand == "xbox":
+		return {"ok": "A", "back": "B", "fire": "X", "act": "Y", "l1": "LB", "r1": "RB / RT"}
+	if brand == "nintendo":
+		return {"ok": "B", "back": "A", "fire": "Y", "act": "X", "l1": "L", "r1": "R / ZR"}
+	return {"ok": "✕", "back": "○", "fire": "□", "act": "△", "l1": "L1", "r1": "R1 / R2"}
+
+
+func _adapt_help(s: String, g: Dictionary) -> String:
+	return s.replace("R1 / R2", str(g["r1"])).replace("L1", str(g["l1"])).replace("□", str(g["fire"])).replace("✕", str(g["ok"])).replace("○", str(g["back"])).replace("△", str(g["act"]))
+
+
+func _draw_lobby_footer(vs: Vector2) -> void:
+	var g := _pad_g()
+	var foot := ("%s / Enter: join, ready    ◀ ▶: hero    ▲: hat & skin    %s / Esc: back" % [g["ok"], g["back"]]) if _hats_s != null else ("%s / Enter: join, ready    ◀ ▶: hero    %s / Esc: back" % [g["ok"], g["back"]])
 	if start_t >= 0.0:
 		foot = "EVERYBODY'S READY!  GO IN %d..." % int(ceil(start_t / COUNTDOWN * 3.0))
 	UI.draw_text(self, UI.font(), Vector2(0, vs.y - 30), foot, 28 if start_t < 0.0 else 40, Color("ffd23f") if start_t >= 0.0 else Color(1, 1, 1, 0.85), 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	if help_open:
 		_draw_help(vs)
 	elif start_t < 0.0:
-		UI.draw_text(self, UI.font(), Vector2(0, vs.y - 74), "△ / H: HOW TO PLAY", 30, Color("9bff3a"), 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+		UI.draw_text(self, UI.font(), Vector2(0, vs.y - 74), "%s / H: HOW TO PLAY" % str(g["act"]), 30, Color("9bff3a"), 8, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 
 
 ## CORE: the HOW TO PLAY card (big-TV sizes), over the middle of the lobby.
@@ -569,12 +587,13 @@ func _draw_help(vs: Vector2) -> void:
 	UI.draw_text(self, fr, Vector2(cx[1], y), "CONTROLLER", int(28 * k), Color("ffd23f"), 6)
 	UI.draw_text(self, fr, Vector2(cx[2], y), "KEYBOARD", int(28 * k), Color("ffd23f"), 6)
 	y += 8 * k
+	var g_h := _pad_g()
 	for row in HELP_ROWS:
 		y += 54 * k
 		UI.draw_text(self, f, Vector2(cx[0], y), str(row[0]), int(34 * k), Color.WHITE, 8)
-		UI.draw_text(self, fr, Vector2(cx[1], y), str(row[1]), int(32 * k), Color("7fd8ff"), 6)
+		UI.draw_text(self, fr, Vector2(cx[1], y), _adapt_help(str(row[1]), g_h), int(32 * k), Color("7fd8ff"), 6)
 		UI.draw_text(self, fr, Vector2(cx[2], y), str(row[2]), int(32 * k), Color("ffb36b"), 6)
-	UI.draw_text(self, fr, Vector2(r.position.x, r.end.y - 22 * k), "△ / H or ○ / Esc: close   (you can still join and ready up)", int(26 * k), Color(1, 1, 1, 0.75), 6, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	UI.draw_text(self, fr, Vector2(r.position.x, r.end.y - 22 * k), "%s / H or %s / Esc: close   (you can still join and ready up)" % [g_h["act"], g_h["back"]], int(26 * k), Color(1, 1, 1, 0.75), 6, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
 
 func _draw_bg(vs: Vector2) -> void:
@@ -599,9 +618,11 @@ func _draw_card(i: int, r: Rect2) -> void:
 	if s != null and _is_lost(i):
 		var la := 0.6 + 0.4 * sin(_t * 6.0)
 		UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 92), "PAD LOST!", 30, Color(Color("ff5a5a"), la), 8, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	var g_c := _pad_g()
 	if s == null:
 		var a := 0.55 + 0.45 * sin(_t * 5.0)   # all open slots pulse together (no uneven dimming)
-		UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 270), "PRESS ✕", 40, Color(1, 1, 1, a), 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		var join_lbl := "PRESS %s / ENTER" % str(g_c["ok"]) if (i == 0 and slot_of_device(-1) == -1) else ("PRESS " + str(g_c["ok"]))
+		UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 270), join_lbl, 30 if join_lbl.length() > 10 else 40, Color(1, 1, 1, a), 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		UI.draw_text(self, f, Vector2(r.position.x, r.position.y + 318), "TO JOIN", 40, Color(1, 1, 1, a), 10, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		return
 	var h := hero_entry(i)
@@ -627,7 +648,7 @@ func _draw_card(i: int, r: Rect2) -> void:
 		UI.draw_rr(self, br, col, 20)
 		UI.draw_text(self, f, Vector2(br.position.x, br.position.y + 36), "READY!", 36, UI.INK, 0, HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
 	else:
-		UI.draw_text(self, UI.font(), Vector2(br.position.x, br.position.y + 32), "Enter when ready" if int(s["device"]) == -1 else "✕ when ready", 26, Color(1, 1, 1, 0.8), 6, HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
+		UI.draw_text(self, UI.font(), Vector2(br.position.x, br.position.y + 32), "Enter when ready" if int(s["device"]) == -1 else ("%s when ready" % str(g_c["ok"])), 26, Color(1, 1, 1, 0.8), 6, HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
 
 
 ## The keyboard player's keys (BsInput device -1), shown on their lobby card.
