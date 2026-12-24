@@ -1,0 +1,67 @@
+{
+  "schema_version": 2,
+  "mode": "mcat",
+  "title": "MCAT Mode (California Pre-Med Rigor)",
+  "updated_date": "2026-12-24",
+  "audited_date": "2026-12-24",
+  "total_questions": 1430,
+  "counts_by_source_type": {
+    "ai_authored": 1430
+  },
+  "counts_by_difficulty": {
+    "2": 86,
+    "3": 464,
+    "4": 605,
+    "5": 275
+  },
+  "audit_summary": {
+    "total_candidates_evaluated": 1920,
+    "total_eliminated": 490,
+    "layer_a_structural_and_dedup_cuts": 6,
+    "layer_b_independent_blind_audit_cuts": 407,
+    "final_same_answer_redundancy_cuts": 77,
+    "fail_categories": {
+      "weak_or_obvious_distractors": 200,
+      "too_easy_or_off_mcat_scope": 59,
+      "scientific_or_math_error": 81,
+      "ambiguous_or_multiple_correct": 3,
+      "answer_leak_or_bad_explanation": 61,
+      "confusing_or_incomplete_stem": 3
+    }
+  },
+  "supported_source_types": [
+    "ai_authored"
+  ],
+  "packs": [
+    {
+      "pack_id": "mcat_1",
+      "file": "pack_mcat_1.json",
+      "count": 350,
+      "description": "Independently blind-audited AAMC MCAT California-rigor multiple-choice bank (set 1, category-agnostic)"
+    },
+    {
+      "pack_id": "mcat_2",
+      "file": "pack_mcat_2.json",
+      "count": 350,
+      "description": "Independently blind-audited AAMC MCAT California-rigor multiple-choice bank (set 2, category-agnostic)"
+    },
+    {
+      "pack_id": "mcat_3",
+      "file": "pack_mcat_3.json",
+      "count": 350,
+      "description": "Independently blind-audited AAMC MCAT California-rigor multiple-choice bank (set 3, category-agnostic)"
+    },
+    {
+      "pack_id": "mcat_4",
+      "file": "pack_mcat_4.json",
+      "count": 350,
+      "description": "Independently blind-audited AAMC MCAT California-rigor multiple-choice bank (set 4, category-agnostic)"
+    },
+    {
+      "pack_id": "mcat_5",
+      "file": "pack_mcat_5.json",
+      "count": 30,
+      "description": "Independently blind-audited AAMC MCAT California-rigor multiple-choice bank (set 5, category-agnostic)"
+    }
+  ]
+}

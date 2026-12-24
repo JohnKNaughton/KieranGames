@@ -151,6 +151,8 @@ func _run() -> void:
 	var bank := BANK_CLS.new()
 	var atlas: Dictionary = BANK_CLS.ul_atlas()
 	_ok(BANK_CLS.all_questions().size() >= 3000 and atlas.get("nodes", []).size() >= 3000, "pck: Trivia Survival Island 3,010-question JSON bank & 2D/3D UL atlas load cleanly (%d qs)" % BANK_CLS.all_questions().size())
+	var m_atlas: Dictionary = BANK_CLS.ul_atlas("mcat")
+	_ok(BANK_CLS.all_questions("mcat").size() >= 1400 and m_atlas.get("nodes", []).size() >= 1400, "pck: MCAT Mode California-rigor JSON bank & 2D/3D UL atlas load cleanly (%d qs)" % BANK_CLS.all_questions("mcat").size())
 	var _b_ref = bank
 
 	var glb_ok := 0

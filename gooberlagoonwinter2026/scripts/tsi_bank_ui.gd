@@ -10,6 +10,7 @@ extends Control
 
 signal closed
 signal hints_changed
+signal mode_toggled(new_mode: String)
 
 const UI := preload("res://scripts/ui_kit.gd")
 const P := preload("res://scripts/tsi_pastel_theme.gd")
@@ -17,6 +18,7 @@ const BANK_CLS := preload("res://scripts/tsi_question_bank.gd")
 const UL := preload("res://scripts/tsi_ul_engine.gd")
 
 const BACK_RECT := Rect2(56.0, 26.0, 134.0, 44.0)
+const MODE_RECT := Rect2(468.0, 26.0, 384.0, 44.0)
 const TAB_RECTS := [
 	Rect2(56.0, 92.0, 146.0, 44.0),   # All
 	Rect2(212.0, 92.0, 198.0, 44.0),  # Unanswered
@@ -94,6 +96,7 @@ var _active_clusters: Array = []      # active K cluster dicts from current Ward
 var _active_micro_map: Array = []     # 32-entry micro-cluster -> active cluster ID remap
 var _atlas_hulls: Array = []          # cached PackedVector2Array per cluster in normalized [0..1]
 var _cached_cut_k: int = -1
+var _cached_atlas_mode: String = ""
 var _ul_hover_id: String = ""         # hovered qid on Global Atlas
 var _ul_pinned_id: String = ""        # pinned qid on Global Atlas
 var _ul_hover_cluster: int = -1       # hovered continent label pill
@@ -151,7 +154,57 @@ func _init() -> void:
 
 
 func bind_bank(shared_bank) -> void:
+	var prev_m := str(bank.mode) if bank != null else ""
 	bank = shared_bank
+	var new_m := str(bank.mode) if bank != null else "classic"
+	if prev_m != new_m:
+		_invalidate_mode_caches()
+
+
+func _invalidate_mode_caches() -> void:
+	_cached_atlas_mode = ""
+	_cached_cut_k = -1
+	_atlas_q_by_id.clear()
+	_active_clusters.clear()
+	_active_micro_map.clear()
+	_atlas_hulls.clear()
+	_prepared_cache.clear()
+	_revealed.clear()
+	_ul_sample_records.clear()
+	_ul_sample_by_id.clear()
+	_ul_sample_snap = {}
+	_ul_hover_id = ""
+	_ul_pinned_id = ""
+	_ul_hover_cluster = -1
+	_ul_focus_cluster = -1
+	_ul_hover_node = -1
+	_ul_pinned_node = -1
+	ul_date_idx = 0
+	ul_cluster_k = 0
+
+
+func set_mode(new_mode: String) -> void:
+	var nm: String = BANK_CLS.norm_mode(new_mode)
+	_ensure_bank()
+	if str(bank.mode) == nm:
+		return
+	bank = BANK_CLS.new("", nm)
+	_invalidate_mode_caches()
+	_ul_real_snap = UL.load_snapshot(bank.snapshot_path())
+	_ensure_atlas_cache()
+	_rebuild_list(true)
+	_refresh_ul_dates()
+	reset_ul_view()
+	UI.play_ui("open" if nm == "mcat" else "move")
+	mode_toggled.emit(nm)
+	hints_changed.emit()
+	queue_redraw()
+	_ul_clip.queue_redraw()
+
+
+func toggle_mode() -> void:
+	_ensure_bank()
+	set_mode("classic" if bank.is_mcat() else "mcat")
 
 
 func _ensure_bank() -> void:
@@ -173,7 +226,7 @@ func open() -> void:
 	_ul_hover_cluster = -1
 	_ul_zoom = 1.0
 	_ul_pan = Vector2.ZERO
-	_ul_real_snap = UL.load_snapshot()
+	_ul_real_snap = UL.load_snapshot(bank.snapshot_path())
 	_ensure_atlas_cache()
 	_rebuild_list(true)
 	_refresh_ul_dates()
@@ -183,24 +236,30 @@ func open() -> void:
 
 
 func _ensure_atlas_cache() -> void:
-	if _atlas_q_by_id.is_empty():
-		for q_v in BANK_CLS.all_questions():
+	_ensure_bank()
+	var cur_m: String = str(bank.mode)
+	if _cached_atlas_mode != cur_m or _atlas_q_by_id.is_empty():
+		_atlas_q_by_id.clear()
+		for q_v in bank.bank_all_questions():
 			var qd: Dictionary = q_v
 			_atlas_q_by_id[str(qd.get("id", ""))] = qd
-		var atlas: Dictionary = BANK_CLS.ul_atlas()
+		var atlas: Dictionary = bank.bank_ul_atlas()
 		var def_k: int = int(atlas.get("default_k", int(atlas.get("cluster_count", 20))))
-		if ul_cluster_k <= 0:
+		if ul_cluster_k <= 0 or _cached_atlas_mode != cur_m:
 			ul_cluster_k = def_k
+		_cached_atlas_mode = cur_m
+		_cached_cut_k = -1
 	if _cached_cut_k != ul_cluster_k or _active_clusters.is_empty():
 		_refresh_atlas_cut_cache()
 
 
 func _refresh_atlas_cut_cache() -> void:
-	var atlas: Dictionary = BANK_CLS.ul_atlas()
+	_ensure_bank()
+	var atlas: Dictionary = bank.bank_ul_atlas()
 	var min_k: int = int(atlas.get("min_k", 3))
 	var max_k: int = int(atlas.get("max_k", 32))
 	ul_cluster_k = clampi(ul_cluster_k, min_k, max_k)
-	var cut: Dictionary = BANK_CLS.ul_atlas_cut(ul_cluster_k)
+	var cut: Dictionary = bank.bank_ul_atlas_cut(ul_cluster_k)
 	_active_clusters = cut.get("clusters", []) as Array
 	_active_micro_map = cut.get("map", []) as Array
 	_atlas_hulls.clear()
@@ -242,7 +301,7 @@ func _current_k_bounds() -> Vector2i:
 	if ul_session_only:
 		var n_rec: int = maxi(1, _active_ul_records().size())
 		return Vector2i(1, mini(12, n_rec))
-	var atlas: Dictionary = BANK_CLS.ul_atlas()
+	var atlas: Dictionary = bank.bank_ul_atlas()
 	return Vector2i(int(atlas.get("min_k", 3)), int(atlas.get("max_k", 32)))
 
 
@@ -331,7 +390,7 @@ func _get_prepared(raw: Dictionary) -> Dictionary:
 func _rebuild_list(reset_scroll: bool = false) -> void:
 	_ensure_bank()
 	_stats = bank.stats()
-	var all_qs: Array = BANK_CLS.all_questions()
+	var all_qs: Array = bank.bank_all_questions()
 	var needle: String = search_text.strip_edges().to_lower()
 	_items.clear()
 	if active_tab != "ul":
@@ -360,15 +419,16 @@ func _rebuild_list(reset_scroll: bool = false) -> void:
 
 
 func _active_ul_records() -> Array:
+	_ensure_bank()
 	if ul_sample_mode:
 		if _ul_sample_records.is_empty():
-			_ul_sample_records = UL.build_sample_records(BANK_CLS.all_questions())
+			_ul_sample_records = UL.build_sample_records(bank.bank_all_questions())
 			_ul_sample_by_id.clear()
 			for sr_v in _ul_sample_records:
 				var sr: Dictionary = sr_v
 				_ul_sample_by_id[str(sr.get("id", ""))] = sr
 		return _ul_sample_records
-	return UL.collect_answered_records(bank, BANK_CLS.all_questions())
+	return UL.collect_answered_records(bank, bank.bank_all_questions())
 
 
 func _active_answered_lookup() -> Dictionary:
@@ -561,7 +621,7 @@ func run_new_clustering() -> void:
 		_ul_sample_snap = snap
 	else:
 		_ul_real_snap = snap
-		UL.save_snapshot(snap)
+		UL.save_snapshot(snap, bank.snapshot_path())
 	_ul_hover_node = -1
 	_ul_pinned_node = -1
 	_ul_hover_id = ""
@@ -820,7 +880,7 @@ func _atlas_pt_design(nx: float, ny: float) -> Vector2:
 func _hit_atlas_node(q: Vector2) -> String:
 	if not UL_PLOT_RECT.has_point(q):
 		return ""
-	var atlas: Dictionary = BANK_CLS.ul_atlas()
+	var atlas: Dictionary = bank.bank_ul_atlas()
 	var nodes: Array = atlas.get("nodes", [])
 	var ans_map: Dictionary = _active_answered_lookup()
 	var best_ans_id: String = ""
@@ -980,6 +1040,8 @@ func _gui_input(e: InputEvent) -> void:
 		_hover_ctrl = ""
 		if BACK_RECT.has_point(q):
 			_hover_ctrl = "back"
+		elif MODE_RECT.has_point(q):
+			_hover_ctrl = "mode"
 		else:
 			for ti in TAB_RECTS.size():
 				if (TAB_RECTS[ti] as Rect2).has_point(q):
@@ -1126,6 +1188,9 @@ func _gui_input(e: InputEvent) -> void:
 			Game.hud._title_ok()
 		if BACK_RECT.has_point(q):
 			close()
+			return
+		if MODE_RECT.has_point(q):
+			toggle_mode()
 			return
 		var tab_ids := ["all", "unanswered", "answered", "ul"]
 		for ti in TAB_RECTS.size():
@@ -1341,14 +1406,23 @@ func _draw() -> void:
 
 func _draw_header() -> void:
 	var back_on := _hover_ctrl == "back"
+	var is_mcat: bool = bank != null and bank.is_mcat()
 	P.draw_pill(self, BACK_RECT, P.BUTTER if back_on else P.PAPER, P.INK if back_on else P.BORDER_SOFT, 2)
 	P.draw_text_centered(self, P.font_ui(), BACK_RECT.get_center(), "← Back", 20, P.INK)
-	P.draw_text(self, P.font_display(), Vector2(210.0, 56.0), "Question Bank", 38, P.INK, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	P.draw_text(self, P.font_display(), Vector2(210.0, 56.0), "MCAT Bank" if is_mcat else "Question Bank", 38, P.INK, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+
+	# One-click Classic Trivia <-> MCAT Mode (CA) toggle pill!
+	var mode_hov := _hover_ctrl == "mode"
+	var m_bg: Color = P.MINT if is_mcat else (P.PERIWINKLE_SOFT if mode_hov else P.PAPER)
+	var m_bd: Color = P.INK if mode_hov else (P.MINT_DEEP if is_mcat else P.PERIWINKLE_DEEP)
+	P.draw_pill(self, MODE_RECT, m_bg, m_bd, 2)
+	var m_lbl := "✦ MCAT Mode (CA)  •  Switch to Classic" if is_mcat else "✦ Classic Trivia  •  Switch to MCAT Mode"
+	P.draw_text_centered(self, P.font_ui(), MODE_RECT.get_center(), m_lbl, 15, P.INK)
 
 	var tot: int = int(_stats.get("total", 0))
 	var ans_n: int = int(_stats.get("answered", 0))
 	var corr_n: int = int(_stats.get("correct", 0))
-	var summary := "%s Questions  •  %s Answered in Games" % [P.fmt_int(tot), P.fmt_int(ans_n)]
+	var summary := "%s Questions  •  %s Answered" % [P.fmt_int(tot), P.fmt_int(ans_n)]
 	if ans_n > 0:
 		summary += " (%d%% correct)" % int(round(float(corr_n) * 100.0 / float(ans_n)))
 	var f_b: Font = P.font_body()
@@ -1439,25 +1513,46 @@ func _draw_reader_panels() -> void:
 	P.draw_pill(self, tag_r, tag_bg, Color(0, 0, 0, 0), 0)
 	P.draw_text_centered(self, P.font_ui(), tag_r.get_center(), tag_txt, 14, tag_tc)
 
-	# Full question text in refined editorial serif
+	# Full question text in refined editorial serif — auto-scales cleanly for multi-sentence MCAT vignettes!
 	var f_q: Font = P.font_display()
-	var q_lines: PackedStringArray = P.wrap_text(str(qd.get("question", "")), f_q, 24, pw)
-	var qy: float = py + 66.0
+	var q_str: String = str(qd.get("question", ""))
+	var q_fs: int = 24
+	var q_lh: float = 31.0
+	var q_lines: PackedStringArray = P.wrap_text(q_str, f_q, q_fs, pw)
+	if q_lines.size() > 4:
+		q_fs = 20
+		q_lh = 26.5
+		q_lines = P.wrap_text(q_str, f_q, q_fs, pw)
+	if q_lines.size() > 6:
+		q_fs = 18
+		q_lh = 23.5
+		q_lines = P.wrap_text(q_str, f_q, q_fs, pw)
+	if q_lines.size() > 7:
+		q_fs = 16
+		q_lh = 21.0
+		q_lines = P.wrap_text(q_str, f_q, q_fs, pw)
+	var qy: float = py + 58.0
 	for ln in q_lines:
-		P.draw_text(self, f_q, Vector2(px, qy), ln, 24, P.INK)
-		qy += 33.0
+		P.draw_text(self, f_q, Vector2(px, qy), ln, q_fs, P.INK)
+		qy += q_lh
 
-	# Subtle divider
-	var div_y: float = clampf(qy + 10.0, RIGHT_PANEL.position.y + 196.0, RIGHT_PANEL.position.y + 286.0)
+	# Subtle divider — always cleanly below the final baseline with breathing room
+	var q_bottom: float = (qy - q_lh + 20.0) if not q_lines.is_empty() else (py + 78.0)
+	var div_y: float = clampf(q_bottom, RIGHT_PANEL.position.y + 184.0, RIGHT_PANEL.position.y + 298.0)
 	draw_line(Vector2(px, div_y), Vector2(px + pw, div_y), P.BORDER_SOFT, 1.5)
 	P.draw_text(self, P.font_ui(), Vector2(px, div_y + 26.0), "POSSIBLE ANSWERS", 13, P.INK_FAINT)
 
-	# 4 Clean Read-Only Answer Pills — auto-sized so Choice D always breathes cleanly above the footer pill!
-	var foot_r := Rect2(px, RIGHT_PANEL.end.y - 58.0, pw, 38.0)
-	var opt_y: float = div_y + 38.0
-	var opt_gap: float = 10.0
-	var avail_h: float = maxf(212.0, foot_r.position.y - 16.0 - opt_y)
-	var opt_h: float = clampf((avail_h - 3.0 * opt_gap) / 4.0, 48.0, 62.0)
+	# 4 Clean Read-Only Answer Pills — auto-sized so Choice D & optional MCAT Study Note breathe cleanly!
+	var expl_txt: String = str(qd.get("explanation", "")).strip_edges()
+	var show_expl: bool = revealed and expl_txt != ""
+	var foot_r := Rect2(px, RIGHT_PANEL.end.y - 52.0, pw, 34.0)
+	var expl_h: float = 70.0 if show_expl else 0.0
+	var expl_r := Rect2(px, foot_r.position.y - expl_h - 8.0, pw, expl_h)
+	var opt_y: float = div_y + 36.0
+	var opt_gap: float = 7.0 if show_expl else 10.0
+	var bottom_lim: float = (expl_r.position.y - 10.0) if show_expl else (foot_r.position.y - 16.0)
+	var avail_h: float = maxf(184.0, bottom_lim - opt_y)
+	var opt_h: float = clampf((avail_h - 3.0 * opt_gap) / 4.0, 40.0, 62.0)
 	var letters := ["A", "B", "C", "D"]
 	var f_b: Font = P.font_body()
 	for ci in mini(4, choices.size()):
@@ -1497,17 +1592,38 @@ func _draw_reader_panels() -> void:
 		P.draw_text_centered(self, P.font_ui(), mc, letters[ci], 15, med_tc)
 
 		var reserve := 124.0 if right_tag != "" else 16.0
-		var clines: PackedStringArray = P.wrap_text(ch_txt, f_b, 18, cr.size.x - 58.0 - reserve)
-		var ly: float = cr.get_center().y - float(clines.size()) * 11.0 + 15.0
+		var c_fs: int = 18
+		var clines: PackedStringArray = P.wrap_text(ch_txt, f_b, c_fs, cr.size.x - 58.0 - reserve)
+		if clines.size() >= 2 and opt_h < 54.0:
+			c_fs = 15
+			clines = P.wrap_text(ch_txt, f_b, c_fs, cr.size.x - 58.0 - reserve)
+		var c_lh: float = float(c_fs) * 1.22
+		var ly: float = cr.get_center().y - float(clines.size() - 1) * c_lh * 0.5 + f_b.get_ascent(c_fs) * 0.34
 		for cl in clines:
-			P.draw_text(self, f_b, Vector2(cr.position.x + 54.0, ly), cl, 18, P.INK)
-			ly += 22.0
+			P.draw_text(self, f_b, Vector2(cr.position.x + 54.0, ly), cl, c_fs, P.INK)
+			ly += c_lh
 
 		if right_tag != "":
 			var rtw: float = P.font_ui().get_string_size(right_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 			P.draw_text(self, P.font_ui(), Vector2(cr.end.x - rtw - 16.0, cr.get_center().y + 5.0), right_tag, 14, right_col)
 
 		opt_y += opt_h + opt_gap
+
+	# High-Yield MCAT Study Note (shown ONLY after double-clicking to reveal!)
+	if show_expl:
+		P.draw_card(self, expl_r, P.MINT_SOFT, P.MINT_DEEP, 14, 1, 0.04)
+		var e_fs: int = 14
+		var e_lh: float = 18.0
+		var elines: PackedStringArray = P.wrap_text("Study Note: " + expl_txt, f_b, e_fs, expl_r.size.x - 24.0)
+		if elines.size() > 3:
+			e_fs = 12
+			e_lh = 15.0
+			elines = P.wrap_text("Study Note: " + expl_txt, f_b, e_fs, expl_r.size.x - 24.0)
+		var max_el: int = mini(4 if e_fs == 12 else 3, elines.size())
+		var ey: float = expl_r.position.y + (16.0 if max_el >= 4 else 21.0)
+		for eli in max_el:
+			P.draw_text(self, f_b, Vector2(expl_r.position.x + 12.0, ey), elines[eli], e_fs, P.INK)
+			ey += e_lh
 
 	# Calm bottom hint ribbon (no way to answer here — double-click reveals/hides!)
 	P.draw_pill(self, foot_r, P.MINT_SOFT if revealed else P.PAPER_ALT, P.MINT if revealed else P.BORDER_SOFT, 1)
@@ -1599,8 +1715,8 @@ const ATLAS_DEEPS := [
 
 func _draw_ul_view(t: float) -> void:
 	_ensure_atlas_cache()
-	var atlas: Dictionary = BANK_CLS.ul_atlas()
-	var total_bank: int = int(atlas.get("total_questions", BANK_CLS.total_count()))
+	var atlas: Dictionary = bank.bank_ul_atlas()
+	var total_bank: int = int(atlas.get("total_questions", bank.bank_total_count()))
 	var ans_map: Dictionary = _active_answered_lookup()
 	var uncovered_n: int = ans_map.size()
 	var cur_k: int = _current_k_display()
@@ -1767,7 +1883,7 @@ func _draw_ul_atlas_clipped() -> void:
 
 
 func _draw_ul_atlas_2d(ci: CanvasItem) -> void:
-	var atlas: Dictionary = BANK_CLS.ul_atlas()
+	var atlas: Dictionary = bank.bank_ul_atlas()
 	var clusters: Array = _active_clusters
 	var nodes: Array = atlas.get("nodes", [])
 	var ans_map: Dictionary = _active_answered_lookup()
@@ -2058,7 +2174,7 @@ func _draw_ul_atlas_3d(ci: CanvasItem) -> void:
 	_prep_3d_cam()
 	_draw_3d_backdrop_and_cube(ci)
 
-	var atlas: Dictionary = BANK_CLS.ul_atlas()
+	var atlas: Dictionary = bank.bank_ul_atlas()
 	var clusters: Array = _active_clusters
 	var nodes: Array = atlas.get("nodes", [])
 	var ans_map: Dictionary = _active_answered_lookup()

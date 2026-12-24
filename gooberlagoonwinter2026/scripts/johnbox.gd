@@ -15,9 +15,11 @@ const BANK_UI_CLS := preload("res://scripts/tsi_bank_ui.gd")
 const BACK := 4          # sel value of the Back button
 const FEATURED := 5      # sel value of the Start Game / Trivia Survival Island hero card
 const BANK_TAB := 6      # sel value of the Question Bank tab directly below Start Game
+const MCAT_TOGGLE := 7   # sel value of the Classic <-> MCAT MODE (CA) switcher pill
 
 const CARD := Vector2(640, 158)
 const FEAT := Rect2(146, 128, 1308, 194)
+const MODE_BTN_RECT := Rect2(648, 265, 344, 44)
 const BANK_RECT := Rect2(146, 334, 1308, 66)
 
 const TMP0_LOBBY := preload("res://scripts/tmp0_lobby.gd")
@@ -44,7 +46,9 @@ var _poked_at: Array = [-100.0, -100.0, -100.0, -100.0]
 var _noises := {}
 var lobby: Control       # tmp0_lobby.gd, built the first time it's chosen
 var bank_ui: Control     # tsi_bank_ui.gd, built the first time Question Bank is chosen
-var shared_bank = null   # shared TsiQuestionBank so live counts stay synced
+var tsi_mode: String = "classic" # "classic" | "mcat"
+var _banks_by_mode: Dictionary = {}
+var shared_bank = null   # active mode's TsiQuestionBank so live counts stay synced
 var page: Control        # the open toy page, if any
 var pending := -1        # a poked card whose page opens when its wobble ends
 var _pending_left := 0.0
@@ -56,11 +60,38 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
+func _bank_for(p_mode: String):
+	var nm: String = BANK_CLS.norm_mode(p_mode)
+	if not _banks_by_mode.has(nm):
+		_banks_by_mode[nm] = BANK_CLS.new("", nm)
+	return _banks_by_mode[nm]
+
+
+func set_tsi_mode(new_mode: String, play_sfx: bool = true) -> void:
+	var nm: String = BANK_CLS.norm_mode(new_mode)
+	if tsi_mode == nm and shared_bank != null:
+		return
+	tsi_mode = nm
+	shared_bank = _bank_for(tsi_mode)
+	shared_bank.load_seen()
+	_bank_stats = shared_bank.stats()
+	if lobby != null:
+		lobby.bind_bank(shared_bank)
+	if bank_ui != null:
+		bank_ui.bind_bank(shared_bank)
+	if play_sfx:
+		UI.play_ui("open" if nm == "mcat" else "move")
+	hints_changed.emit()
+	queue_redraw()
+
+
+func toggle_tsi_mode() -> void:
+	set_tsi_mode("classic" if tsi_mode == "mcat" else "mcat", true)
+
+
 func _ensure_bank() -> void:
-	if shared_bank == null:
-		shared_bank = BANK_CLS.new()
-	else:
-		shared_bank.load_seen()
+	shared_bank = _bank_for(tsi_mode)
+	shared_bank.load_seen()
 	_bank_stats = shared_bank.stats()
 
 
@@ -104,7 +135,7 @@ func _sub() -> Control:
 func hints() -> Array:
 	if _sub() != null:
 		return _sub().hints()
-	var ok_lbl := "Play" if sel == FEATURED else ("Open Question Bank" if sel == BANK_TAB else ("Back" if sel == BACK else "Poke it"))
+	var ok_lbl := "Play" if sel == FEATURED else ("Switch Mode" if sel == MCAT_TOGGLE else ("Open Question Bank" if sel == BANK_TAB else ("Back" if sel == BACK else "Poke it")))
 	return [["nav", "Choose"], ["confirm", ok_lbl], ["cancel", "Back"]]
 
 
@@ -117,27 +148,29 @@ func nav(a: String) -> void:
 	match a:
 		"nav_left":
 			if s == BANK_TAB:
+				s = MCAT_TOGGLE
+			elif s == MCAT_TOGGLE:
 				s = FEATURED
 			elif s < BACK and s % 2 == 1:
 				s -= 1
 		"nav_right":
 			if s == FEATURED:
+				s = MCAT_TOGGLE
+			elif s == MCAT_TOGGLE:
 				s = BANK_TAB
 			elif s < BACK and s % 2 == 0:
 				s += 1
 		"nav_up":
 			if s == FEATURED:
 				pass
-			elif s == BANK_TAB:
+			elif s == MCAT_TOGGLE or s == BANK_TAB:
 				s = FEATURED
 			elif s < 2:
 				s = FEATURED
 			else:
 				s = 2 if s == BACK else s - 2
 		"nav_down":
-			if s == FEATURED:
-				s = 0
-			elif s == BANK_TAB:
+			if s == FEATURED or s == MCAT_TOGGLE or s == BANK_TAB:
 				s = 0
 			elif s != BACK:
 				s = s + 2 if s < 2 else BACK
@@ -171,6 +204,9 @@ func choose() -> void:
 	if sel == FEATURED:
 		_open_lobby()
 		return
+	if sel == MCAT_TOGGLE:
+		toggle_tsi_mode()
+		return
 	if sel == BANK_TAB:
 		_open_bank()
 		return
@@ -195,6 +231,8 @@ func _open_bank() -> void:
 			sel = BANK_TAB
 			hints_changed.emit()
 			queue_redraw())
+		bank_ui.mode_toggled.connect(func(nm: String) -> void:
+			set_tsi_mode(nm, false))
 		bank_ui.hints_changed.connect(func() -> void: hints_changed.emit())
 	else:
 		bank_ui.bind_bank(shared_bank)
@@ -231,6 +269,8 @@ func _open_lobby() -> void:
 			_ensure_bank()
 			sel = FEATURED
 			hints_changed.emit())
+		lobby.mode_toggled.connect(func(nm: String) -> void:
+			set_tsi_mode(nm, false))
 		lobby.hints_changed.connect(func() -> void: hints_changed.emit())
 	else:
 		lobby.bind_bank(shared_bank)
@@ -251,6 +291,8 @@ func _rect(i: int) -> Rect2:
 		return Rect2(600, 766, 400, 56)
 	if i == FEATURED:
 		return FEAT
+	if i == MCAT_TOGGLE:
+		return MODE_BTN_RECT
 	if i == BANK_TAB:
 		return BANK_RECT
 	return Rect2(Vector2(146.0 + (i % 2) * 668.0, 416.0 + floorf(i / 2.0) * 172.0), CARD)
@@ -258,10 +300,22 @@ func _rect(i: int) -> Rect2:
 
 func _at(p: Vector2) -> int:
 	var q: Vector2 = _fit().affine_inverse() * p
+	if MODE_BTN_RECT.has_point(q):
+		return MCAT_TOGGLE
 	for i in 7:
 		if _rect(i).has_point(q):
 			return i
 	return -1
+
+
+func _input(e: InputEvent) -> void:
+	if not visible or _sub() != null:
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		var kc: int = (e as InputEventKey).keycode
+		if kc == KEY_M or kc == KEY_TAB:
+			toggle_tsi_mode()
+			get_viewport().set_input_as_handled()
 
 
 func _gui_input(e: InputEvent) -> void:
@@ -338,20 +392,23 @@ func _logo(t: float) -> void:
 	P.draw_text_centered(self, P.font_ui(), sub_r.get_center(), "Pastel Party Edition  •  JohnBOX Collection", 16, P.INK_SOFT)
 
 
-## The Start Game Hero Card (Trivia Survival Island lobby)
+## The Start Game Hero Card (Trivia Survival Island lobby — Classic or MCAT Mode!)
 func _featured(t: float, fit: Transform2D) -> void:
+	var is_mcat := (tsi_mode == "mcat")
 	var on := sel == FEATURED
+	var m_on := sel == MCAT_TOGGLE
 	var r := FEAT
 	var sc := 1.015 if on else 1.0
 	var x := fit * Transform2D(sin(t * 2.2) * 0.003 if on else 0.0, Vector2.ONE * sc, 0.0, r.get_center())
 	draw_set_transform_matrix(x)
 	var b := Rect2(-r.size * 0.5, r.size)
-	# Sunlit cotton paper card with seafoam-mint watercolor accent wash
-	P.draw_card(self, b, P.PAPER, P.MINT_DEEP if on else P.MINT, 28, 3 if on else 2, 0.14 if on else 0.09)
-	# Soft inner seafoam-mint tint along the left & right botanical edges
-	P.draw_card(self, Rect2(b.position + Vector2(10, 10), Vector2(b.size.x - 20, b.size.y - 20)), P.MINT_SOFT.lerp(P.PAPER, 0.52), Color(0, 0, 0, 0), 22, 0, 0.0)
+	# Sunlit cotton paper card with seafoam-mint (Classic) or serene clinical periwinkle (MCAT Mode) wash!
+	var accent_bd: Color = P.PERIWINKLE_DEEP if is_mcat else P.MINT_DEEP
+	var accent_soft: Color = P.PERIWINKLE_SOFT if is_mcat else P.MINT_SOFT
+	P.draw_card(self, b, P.PAPER, accent_bd if (on or m_on) else (P.PERIWINKLE if is_mcat else P.MINT), 28, 3 if (on or m_on) else 2, 0.14 if on else 0.09)
+	P.draw_card(self, Rect2(b.position + Vector2(10, 10), Vector2(b.size.x - 20, b.size.y - 20)), accent_soft.lerp(P.PAPER, 0.48), Color(0, 0, 0, 0), 22, 0, 0.0)
 	# Soft pastel decorative dots
-	var dot_cols := [P.PEACH, P.BUTTER, P.LAVENDER, P.MINT, P.PERIWINKLE]
+	var dot_cols := [P.PERIWINKLE, P.MINT, P.LAVENDER, P.BUTTER, P.PEACH] if is_mcat else [P.PEACH, P.BUTTER, P.LAVENDER, P.MINT, P.PERIWINKLE]
 	for k in 8:
 		var dc: Color = dot_cols[k % dot_cols.size()]
 		draw_circle(Vector2(-460.0 + float(k) * 130.0, -76.0 + sin(t * 1.3 + float(k)) * 5.0), 4.0, Color(dc.r, dc.g, dc.b, 0.55))
@@ -359,16 +416,25 @@ func _featured(t: float, fit: Transform2D) -> void:
 	TMP0_HOST.draw_host(self, x * Transform2D(0.0, Vector2(0.37, 0.37), 0.0, Vector2(-548, 18)), t, on, TMP0_HOST.PROUD)
 	draw_set_transform_matrix(x)
 	# Editorial eyebrow badge cleanly above "Start Game"
-	var badge_r := Rect2(-446.0, -76.0, 128.0, 26.0)
-	P.draw_pill(self, badge_r, P.PEACH, P.PEACH_DEEP, 1)
-	P.draw_text_centered(self, P.font_ui(), badge_r.get_center(), "FEATURED", 13, P.INK)
+	var badge_r := Rect2(-446.0, -76.0, 224.0 if is_mcat else 128.0, 26.0)
+	P.draw_pill(self, badge_r, P.PERIWINKLE if is_mcat else P.PEACH, P.PERIWINKLE_DEEP if is_mcat else P.PEACH_DEEP, 1)
+	P.draw_text_centered(self, P.font_ui(), badge_r.get_center(), "🩺 MCAT MODE • CA PRE-MED" if is_mcat else "FEATURED", 13, P.INK)
 	# Editorial hero text
-	P.draw_text(self, P.font_display(), Vector2(-446.0, -8.0), "Start Game", 48, P.INK, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-	P.draw_text(self, P.font_body(), Vector2(-444.0, 24.0), "1 to 12 passengers  •  Board Flight TSI-26  •  Deluxe 16-Character Cast", 21, P.INK_SOFT)
-	# Tactile Seafoam Mint Start pill button
+	var hero_title := "Start Game — MCAT Mode" if is_mcat else "Start Game"
+	P.draw_text(self, P.font_display(), Vector2(-446.0, -8.0), hero_title, 44 if is_mcat else 48, P.INK, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	var hero_sub := "California 515–528 AAMC MCAT Rigor  •  Flight MCAT-CA  •  C/P, CARS, B/B & P/S" if is_mcat else "1 to 12 passengers  •  Board Flight TSI-26  •  Deluxe 16-Character Cast"
+	P.draw_text(self, P.font_body(), Vector2(-444.0, 24.0), hero_sub, 19 if is_mcat else 21, P.INK_SOFT)
+	# Tactile Primary Start pill button
 	var play_r := Rect2(-446.0, 40.0, 276.0, 44.0)
-	P.draw_pill(self, play_r, P.BUTTER if on else P.MINT, P.INK if on else P.MINT_DEEP, 2)
-	P.draw_text_centered(self, P.font_ui(), play_r.get_center(), "✈  Board Cabin Lobby", 20, P.INK)
+	P.draw_pill(self, play_r, P.BUTTER if on else (P.PERIWINKLE if is_mcat else P.MINT), P.INK if on else accent_bd, 2)
+	P.draw_text_centered(self, P.font_ui(), play_r.get_center(), "✈  Board MCAT Flight" if is_mcat else "✈  Board Cabin Lobby", 20, P.INK)
+	# Tactile Classic <-> MCAT MODE Switcher Pill directly beside Start Game!
+	var mode_r := Rect2(-152.0, 40.0, 344.0, 44.0)
+	var m_bg: Color = P.BUTTER if m_on else (P.PEACH_SOFT if is_mcat else P.PERIWINKLE_SOFT)
+	var m_bd: Color = P.INK if m_on else (P.PEACH_DEEP if is_mcat else P.PERIWINKLE_DEEP)
+	P.draw_pill(self, mode_r, m_bg, m_bd, 2)
+	var m_txt := "🏝 Switch to Classic Trivia [M]" if is_mcat else "🩺 Switch to MCAT MODE (CA) [M]"
+	P.draw_text_centered(self, P.font_ui(), mode_r.get_center(), m_txt, 17, P.INK)
 	# Peeking cozy winter holiday friends along the right (Tusk-Tusk, Buddy, Flurry, Mallow!)
 	var ids: Array = [8, 9, 10, 12]
 	for k in ids.size():
@@ -379,18 +445,21 @@ func _featured(t: float, fit: Transform2D) -> void:
 
 ## Prominent "Question Bank" tab DIRECTLY BELOW Start Game!
 func _bank_tab(t: float, fit: Transform2D) -> void:
+	var is_mcat := (tsi_mode == "mcat")
 	var on := sel == BANK_TAB
 	var r := BANK_RECT
 	var sc := 1.012 if on else 1.0
 	var x := fit * Transform2D(0.0, Vector2.ONE * sc, 0.0, r.get_center())
 	draw_set_transform_matrix(x)
 	var b := Rect2(-r.size * 0.5, r.size)
-	P.draw_card(self, b, P.PEACH if on else P.PEACH_SOFT, P.INK if on else P.PEACH, 24, 3 if on else 2, 0.13 if on else 0.08)
+	var bar_bg: Color = (P.PERIWINKLE if on else P.PERIWINKLE_SOFT) if is_mcat else (P.PEACH if on else P.PEACH_SOFT)
+	var bar_bd: Color = P.INK if on else (P.PERIWINKLE_DEEP if is_mcat else P.PEACH)
+	P.draw_card(self, b, bar_bg, bar_bd, 24, 3 if on else 2, 0.13 if on else 0.08)
 
 	# Drawn pastel book / archive medallion on the left
 	var ic := Vector2(-606.0, 0.0)
 	draw_circle(ic, 23.0, P.PAPER)
-	draw_arc(ic, 23.0, 0.0, TAU, 24, P.PEACH_DEEP, 2.0, true)
+	draw_arc(ic, 23.0, 0.0, TAU, 24, P.PERIWINKLE_DEEP if is_mcat else P.PEACH_DEEP, 2.0, true)
 	# Cute open-book icon inside medallion
 	draw_colored_polygon(PackedVector2Array([ic + Vector2(-13, -7), ic + Vector2(0, -10), ic + Vector2(0, 9), ic + Vector2(-13, 11)]), P.LAVENDER_SOFT)
 	draw_colored_polygon(PackedVector2Array([ic + Vector2(13, -7), ic + Vector2(0, -10), ic + Vector2(0, 9), ic + Vector2(13, 11)]), P.MINT_SOFT)
@@ -398,18 +467,17 @@ func _bank_tab(t: float, fit: Transform2D) -> void:
 	draw_line(ic + Vector2(0, -10), ic + Vector2(0, 9), P.INK, 1.8, true)
 
 	# Title & live local stats with generous editorial spacing
-	P.draw_text(self, P.font_display(), Vector2(-564.0, 10.0), "Question Bank", 30, P.INK)
-	var tot: int = int(_bank_stats.get("total", BANK_CLS.total_count()))
+	P.draw_text(self, P.font_display(), Vector2(-564.0, 10.0), "MCAT Bank" if is_mcat else "Question Bank", 30, P.INK)
+	var tot: int = int(_bank_stats.get("total", BANK_CLS.total_count(tsi_mode)))
 	var ans_n: int = int(_bank_stats.get("answered", 0))
-	var un_n: int = int(_bank_stats.get("unanswered", tot))
-	var meta_s := "%s Questions  •  %s Answered  •  Double-click to reveal  •  UL Topic Map" % [P.fmt_int(tot), P.fmt_int(ans_n)]
+	var meta_s := "%s Audited MCAT Qs  •  %s Answered  •  2D & 3D UL Topic Atlas" % [P.fmt_int(tot), P.fmt_int(ans_n)] if is_mcat else "%s Questions  •  %s Answered  •  Double-click to reveal  •  UL Topic Map" % [P.fmt_int(tot), P.fmt_int(ans_n)]
 	P.draw_text(self, P.font_body(), Vector2(-312.0, 7.0), meta_s, 18, P.INK if on else P.INK_SOFT)
 
 	# Right-aligned interactive pill
 	var btn_r := Rect2(442.0, -21.0, 188.0, 42.0)
 	var pulse := sin(t * 3.0) * 2.0 if on else 0.0
-	P.draw_pill(self, btn_r, P.BUTTER if on else P.PAPER, P.INK if on else P.PEACH_DEEP, 2)
-	P.draw_text_centered(self, P.font_ui(), btn_r.get_center() + Vector2(pulse, 0.0), "Browse Bank →", 18, P.INK)
+	P.draw_pill(self, btn_r, P.BUTTER if on else P.PAPER, P.INK if on else (P.PERIWINKLE_DEEP if is_mcat else P.PEACH_DEEP), 2)
+	P.draw_text_centered(self, P.font_ui(), btn_r.get_center() + Vector2(pulse, 0.0), "Browse MCAT →" if is_mcat else "Browse Bank →", 18, P.INK)
 	draw_set_transform_matrix(fit)
 
 

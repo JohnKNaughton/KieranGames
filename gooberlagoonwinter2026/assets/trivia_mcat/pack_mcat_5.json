@@ -1,0 +1,517 @@
+{
+  "pack_id": "mcat_5",
+  "description": "Independently blind-audited AAMC MCAT California-rigor multiple-choice bank (set 5, category-agnostic)",
+  "audited_date": "2026-12-24",
+  "questions": [
+    {
+      "id": "mcat_1401",
+      "question": "Pancreatic acinar cells synthesizing digestive zymogens initiate translation on free cytosolic ribosomes until a hydrophobic N-terminal signal sequence binds the signal recognition particle, pausing elongation to dock onto which organelle for co-translational import?",
+      "answer": "Rough endoplasmic reticulum",
+      "distractors": [
+        "Smooth endoplasmic reticulum",
+        "Cis-Golgi network",
+        "Peroxisome"
+      ],
+      "difficulty": 2,
+      "explanation": "The signal recognition particle halts cytosolic translation of secretory proteins and docks the ribosome onto the rough endoplasmic reticulum for co-translational translocation.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1402",
+      "question": "Cocaine blocks dopamine reuptake transporters in the nucleus accumbens, amplifying reward signaling along the mesolimbic pathway. Dopaminergic cell bodies of this reward circuit originate in the midbrain's:",
+      "answer": "Ventral tegmental area",
+      "distractors": [
+        "Substantia nigra",
+        "Locus coeruleus",
+        "Raphe nuclei"
+      ],
+      "difficulty": 5,
+      "explanation": "Mesolimbic reward neurons originate in the ventral tegmental area and project to the nucleus accumbens, whereas the substantia nigra drives nigrostriatal motor control.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1403",
+      "question": "During the absolute refractory period of an axonal action potential, no stimulus—however strong—can trigger a second spike because intracellular inactivation gates lock which membrane proteins in a non-activatable state until repolarization?",
+      "answer": "Voltage-gated sodium channels",
+      "distractors": [
+        "Voltage-gated potassium channels",
+        "Voltage-gated calcium channels",
+        "Ligand-gated chloride channels"
+      ],
+      "difficulty": 4,
+      "explanation": "Inactivation gates on voltage-gated sodium channels cannot reopen until repolarization, causing the absolute refractory period, whereas slow K+ closure causes the relative period.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1404",
+      "question": "In Los Angeles County, low-income neighborhoods situated beside diesel freight corridors experience double the pediatric asthma hospitalizations and far fewer primary-care clinics than affluent coastal ZIP codes ten miles away. What sociological pattern does this illustrate?",
+      "answer": "Spatial inequality",
+      "distractors": [
+        "Demographic transition",
+        "Cultural lag",
+        "Urban gentrification"
+      ],
+      "difficulty": 3,
+      "explanation": "Spatial inequality is the uneven geographic distribution of clinics, wealth, and hazards across areas; gentrification is resident displacement, and cultural lag tracks slow norms.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1405",
+      "question": "Halfway through a 12-month study measuring wildfire-smoke lung inflammation, a clinic replaces its older spirometer with a newly calibrated higher-sensitivity model, causing recorded FEV1 values to shift systematically at month 6 without any true physiological change. Which threat to validity occurred?",
+      "answer": "Instrumentation bias",
+      "distractors": [
+        "Attrition bias",
+        "Maturation effect",
+        "Hawthorne effect"
+      ],
+      "difficulty": 4,
+      "explanation": "Instrumentation bias arises when measurement tools, calibrations, or scoring standards change mid-study, unlike participant dropout (attrition) or natural aging (maturation).",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1406",
+      "question": "According to Durkheim, a small pre-industrial agrarian village maintains tight social cohesion because residents perform similar daily labor and share uniform religious traditions and collective values rather than specialized interdependence. This bond is:",
+      "answer": "Mechanical solidarity",
+      "distractors": [
+        "Organic solidarity",
+        "Class consciousness",
+        "Bureaucratic rationality"
+      ],
+      "difficulty": 4,
+      "explanation": "Durkheim's mechanical solidarity binds traditional societies via shared beliefs and similar tasks, whereas organic solidarity binds industrial societies via specialized interdependence.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1407",
+      "question": "A linguist notes that 'frugal' and 'stingy' share the same literal dictionary definition—spending money sparingly—yet evoke opposite moral judgments in public debate. Which rhetorical term refers strictly to their shared literal, neutral meaning?",
+      "answer": "Denotation",
+      "distractors": [
+        "Connotation",
+        "Euphemism",
+        "Hyperbole"
+      ],
+      "difficulty": 3,
+      "explanation": "Denotation refers to a word's strict literal dictionary definition, whereas connotation encompasses the contrasting positive or negative emotional associations of 'frugal' vs 'stingy'.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1408",
+      "question": "Which rarest circulating granulocytes (<1% of blood leukocytes) display high-affinity Fc-epsilon-RI receptors for IgE and release preformed histamine and heparin granules upon allergen cross-linking during Type I hypersensitivity?",
+      "answer": "Basophils",
+      "distractors": [
+        "Eosinophils",
+        "Neutrophils",
+        "Monocytes"
+      ],
+      "difficulty": 3,
+      "explanation": "Basophils (<1% of WBCs) bind IgE via FcεRI and release histamine and heparin in Type I allergy; eosinophils target helminths, while neutrophils dominate acute bacterial defense.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1409",
+      "question": "Two acoustic oscillators emitting 512 Hz and 516 Hz sound waves simultaneously generate a tone whose perceived loudness waxes and wanes four times every second. This 4 Hz amplitude-modulation rate equals the:",
+      "answer": "Beat frequency",
+      "distractors": [
+        "Fundamental frequency",
+        "Overtone frequency",
+        "Carrier frequency"
+      ],
+      "difficulty": 3,
+      "explanation": "Superposing close frequencies produces periodic loudness pulsations at the beat frequency |f1 - f2| = 4 Hz, whereas the perceived pitch reflects the average carrier frequency (514 Hz).",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1410",
+      "question": "To resolve an enzyme-inhibitor active site at 0.15 nm atomic resolution, researchers direct ~0.1 nm electromagnetic radiation through a purified, ordered protein lattice and Fourier-transform the diffraction pattern into an electron-density map. This method is:",
+      "answer": "X-ray crystallography",
+      "distractors": [
+        "Cryo-electron microscopy",
+        "Nuclear magnetic resonance",
+        "Circular dichroism"
+      ],
+      "difficulty": 4,
+      "explanation": "X-ray crystallography diffracts ~0.1 nm waves through protein crystals to map electron density, whereas cryo-EM uses electron beams and NMR uses radio waves in solution.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1411",
+      "question": "In Milgram's classic Yale shock experiment, 65% of participants administered apparent 450-volt shocks despite protesting verbally, solely because a lab-coated authority figure instructed them to continue. Which social influence process did this demonstrate?",
+      "answer": "Obedience",
+      "distractors": [
+        "Conformity",
+        "Compliance",
+        "Groupthink"
+      ],
+      "difficulty": 3,
+      "explanation": "Obedience involves following direct orders from a perceived authority figure, distinct from conformity to unspoken peer norms or compliance with non-authority requests.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1412",
+      "question": "An editorial declares: 'For-profit pharmacy middlemen are parasitic cartels bankrupting rural clinics, and any legislator defending their rebates is complicit in patient deaths.' Which adjective best characterizes the passage's rhetorical tone?",
+      "answer": "Polemical",
+      "distractors": [
+        "Dispassionate",
+        "Ambivalent",
+        "Conciliatory"
+      ],
+      "difficulty": 4,
+      "explanation": "Calling opponents 'parasitic cartels' and 'complicit in patient deaths' exemplifies a fiercely partisan, combative polemical tone rather than dispassionate or conciliatory prose.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1413",
+      "question": "Heating aqueous lactose, maltose, or fructose with an alkaline Cu2+ citrate reagent produces a brick-red Cu2O precipitate, whereas sucrose stays blue because its alpha-1,beta-2 linkage locks both anomeric carbons. Which chemical assay is this?",
+      "answer": "Benedict's test",
+      "distractors": [
+        "Tollens' test",
+        "Ninhydrin test",
+        "Iodine-starch test"
+      ],
+      "difficulty": 4,
+      "explanation": "Benedict's test reduces alkaline Cu2+ to brick-red Cu2O with any reducing sugar (including fructose via enediol tautomerism) but not sucrose; Tollens' test instead yields a silver mirror.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1414",
+      "question": "Beyond formal math and science instruction, public schools implicitly teach unspoken norms—punctuality, conformity, and deference to authority—that conflict theorists argue reproduce existing class hierarchies. Sociologists call this latent lesson set the:",
+      "answer": "Hidden curriculum",
+      "distractors": [
+        "Cultural lag",
+        "Teacher expectancy",
+        "Educational segregation"
+      ],
+      "difficulty": 4,
+      "explanation": "The hidden curriculum transmits unwritten social norms like obedience and punctuality through schooling, whereas cultural lag describes social norms trailing technological change.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1415",
+      "question": "A synthetic analog mimicking the strained, partially bonded geometry at the peak of an enzyme's reaction coordinate binds 10^5 times tighter than substrate (Ki = 10 pM vs. Km = 1 μM). Enzymes accelerate catalysis primarily by stabilizing the:",
+      "answer": "Transition state",
+      "distractors": [
+        "Enzyme-substrate complex",
+        "Reaction intermediate",
+        "Ground-state product"
+      ],
+      "difficulty": 5,
+      "explanation": "Enzymes lower activation energy ΔG‡ by preferentially stabilizing the high-energy transition state; overly tight stabilization of the ground-state ES complex would raise ΔG‡.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1416",
+      "question": "Participants easily navigate a mental floor plan while reciting digits aloud, yet reciting digits severely impairs recalling a word list because both tasks compete for the phonological loop rather than the visuospatial sketchpad. Which framework explains this?",
+      "answer": "Baddeley's working memory model",
+      "distractors": [
+        "Atkinson-Shiffrin modal model",
+        "Levels-of-processing framework",
+        "Spreading activation model"
+      ],
+      "difficulty": 4,
+      "explanation": "Baddeley's working memory model separates verbal (phonological loop) and visual (visuospatial sketchpad) stores, unlike Atkinson-Shiffrin's single unitary short-term store.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1417",
+      "question": "A patient develops acute hemolytic anemia with Heinz bodies after taking primaquine because his erythrocytes lack the rate-limiting cytosolic enzyme of the oxidative pentose phosphate pathway, which normally generates NADPH to keep glutathione reduced. Which enzyme is deficient?",
+      "answer": "Glucose-6-phosphate dehydrogenase",
+      "distractors": [
+        "Pyruvate dehydrogenase",
+        "Isocitrate dehydrogenase",
+        "Glyceraldehyde-3-phosphate dehydrogenase"
+      ],
+      "difficulty": 5,
+      "explanation": "Glucose-6-phosphate dehydrogenase catalyzes the rate-limiting PPP step generating cytosolic NADPH to maintain reduced glutathione in RBCs, unlike NADH-producing GAPDH, PDH, or IDH.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1418",
+      "question": "Acidic, fatty chyme exits the pyloric sphincter and triggers mucosal S cells and I cells to secrete secretin and cholecystokinin while brush-border enteropeptidase activates pancreatic trypsinogen. Which GI segment carries out these functions?",
+      "answer": "Duodenum",
+      "distractors": [
+        "Jejunum",
+        "Ileum",
+        "Stomach"
+      ],
+      "difficulty": 3,
+      "explanation": "The duodenum receives chyme past the pylorus, expresses enteropeptidase, and houses S and I cells releasing secretin and CCK, upstream of jejunal absorption and ileal B12 uptake.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1419",
+      "question": "To determine which specific embryonic brain layers transcribe Sonic hedgehog mRNA without grinding up the tissue, a developmental biologist applies a fluorescently labeled antisense RNA probe directly onto fixed thin embryo slices. Which spatial nucleic-acid technique is used?",
+      "answer": "In situ hybridization",
+      "distractors": [
+        "Northern blotting",
+        "Southern blotting",
+        "Quantitative RT-PCR"
+      ],
+      "difficulty": 5,
+      "explanation": "In situ hybridization anneals labeled complementary probes directly inside intact tissue slices to map spatial gene expression, whereas Northern blots and RT-qPCR homogenize tissue.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1420",
+      "question": "When norepinephrine binds a seven-transmembrane vascular α₁-adrenergic receptor, it triggers GDP-for-GTP exchange on a heterotrimeric αq subunit, activating phospholipase C to cleave PIP₂ into ER Ca²⁺-releasing IP₃ and PKC-activating DAG. What receptor class is this?",
+      "answer": "G protein-coupled receptor",
+      "distractors": [
+        "Receptor tyrosine kinase",
+        "Ligand-gated ion channel",
+        "Intracellular steroid receptor"
+      ],
+      "difficulty": 4,
+      "explanation": "Seven-transmembrane G protein-coupled receptors (like α₁-adrenergic) trigger heterotrimeric αq GDP/GTP exchange to activate PLC/IP₃/DAG signaling, unlike autophosphorylating RTKs.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1421",
+      "question": "In a clinical trial for a new antihypertensive, investigators use a computer-generated coin flip to allocate enrolled volunteers to drug or placebo arms, balancing known and unknown baseline confounders to boost internal validity. Which procedure is this?",
+      "answer": "Random assignment",
+      "distractors": [
+        "Random sampling",
+        "Stratified sampling",
+        "Cluster sampling"
+      ],
+      "difficulty": 3,
+      "explanation": "Random assignment allocates enrolled participants by chance to balance confounders and bolster internal validity, whereas random sampling selects subjects to boost external validity.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1422",
+      "question": "During one week in October, California public-health officials survey 5,000 adults simultaneously about current wildfire-mask use and existing asthma symptoms, calculating prevalence without longitudinal follow-up. Which study design is this?",
+      "answer": "Cross-sectional study",
+      "distractors": [
+        "Prospective cohort study",
+        "Retrospective cohort study",
+        "Randomized crossover trial"
+      ],
+      "difficulty": 2,
+      "explanation": "A cross-sectional study captures exposure and outcome simultaneously at one point in time to measure prevalence, whereas cohort studies track incidence across time to infer temporality.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1423",
+      "question": "During an acute threat, a small blue-pigmented nucleus in the dorsal pons fires rapidly to project norepinephrine across the cortex, amygdala, and hippocampus, heightening vigilance and physiological arousal. What brainstem structure is this?",
+      "answer": "Locus coeruleus",
+      "distractors": [
+        "Raphe nuclei",
+        "Substantia nigra",
+        "Ventral tegmental area"
+      ],
+      "difficulty": 4,
+      "explanation": "The pontine locus coeruleus is the brain's primary norepinephrine source driving vigilance, whereas raphe nuclei release serotonin and VTA/substantia nigra release dopamine.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1424",
+      "question": "A clinic enrolls adults solely because one fasting glucose test fell in the top 5% of all screened patients; a week later, with zero treatment or diet change, the group's average drops sharply toward the population norm. Which statistical artifact explains this?",
+      "answer": "Regression to the mean",
+      "distractors": [
+        "Hawthorne effect",
+        "Confounding bias",
+        "Type I error"
+      ],
+      "difficulty": 5,
+      "explanation": "Regression to the mean occurs when subjects selected for an extreme noisy score naturally shift closer to the true average on retesting, creating an illusory intervention effect.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1425",
+      "question": "Three distinct presynaptic neurons fire simultaneously onto separate dendrites of a cortical neuron; each 5 mV EPSP alone is subthreshold, yet together they depolarize the axon hillock by +15 mV to trigger a spike. What integration process occurred?",
+      "answer": "Spatial summation",
+      "distractors": [
+        "Temporal summation",
+        "Long-term potentiation",
+        "Refractory period"
+      ],
+      "difficulty": 4,
+      "explanation": "Spatial summation adds simultaneous potentials from multiple presynaptic inputs at the axon hillock; temporal summation stacks rapid sequential pulses from a single synapse.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1426",
+      "question": "A focal posterior-circulation stroke damages the most caudal brainstem division, causing sudden apnea, loss of baroreceptor blood-pressure reflexes, and impaired swallowing while sparing conscious cortical sensory relay. Which brain structure was injured?",
+      "answer": "Medulla oblongata",
+      "distractors": [
+        "Pons",
+        "Thalamus",
+        "Cerebellum"
+      ],
+      "difficulty": 3,
+      "explanation": "The medulla oblongata is the caudal brainstem center controlling respiratory rhythm and baroreceptor reflexes, unlike the sensory-relaying thalamus or motor-coordinating cerebellum.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1427",
+      "question": "Even after a healthy adult performs a maximal forced exhalation, roughly 1.2 L of air remains trapped in the lungs to prevent alveolar collapse and cannot be measured directly by standard spirometry. What lung measurement is this?",
+      "answer": "Residual volume",
+      "distractors": [
+        "Expiratory reserve volume",
+        "Functional residual capacity",
+        "Inspiratory reserve volume"
+      ],
+      "difficulty": 3,
+      "explanation": "Residual volume is the unexhalable air remaining after maximal forced expiration, whereas functional residual capacity (ERV + RV) remains after a normal passive exhalation.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1428",
+      "question": "A clinician prescribes disulfiram—which blocks aldehyde dehydrogenase so drinking alcohol triggers immediate acetaldehyde-induced nausea—to classically pair alcohol cues with visceral sickness and suppress craving. Which behavioral therapy technique is this?",
+      "answer": "Aversion therapy",
+      "distractors": [
+        "Systematic desensitization",
+        "Exposure flooding",
+        "Token economy"
+      ],
+      "difficulty": 3,
+      "explanation": "Aversion therapy classically pairs an unwanted habit with an unpleasant stimulus (disulfiram-induced nausea), unlike relaxation-based systematic desensitization or operant token economies.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1429",
+      "question": "Dissolving solid NaCl in water requires +787 kJ/mol of lattice energy to separate its crystal into gaseous ions, yet ΔH_soln is only +4 kJ/mol because ion-dipole attraction with water releases −783 kJ/mol—known as:",
+      "answer": "Hydration energy",
+      "distractors": [
+        "Ionization energy",
+        "Electron affinity",
+        "Bond dissociation energy"
+      ],
+      "difficulty": 4,
+      "explanation": "Hydration energy is the exothermic stabilization released when polar water molecules solvate gaseous ions, nearly offsetting NaCl's endothermic lattice energy (unlike ionization energy).",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    },
+    {
+      "id": "mcat_1430",
+      "question": "A diethyl ether (ρ = 0.71 g/mL) mixture of benzoic acid (pKa 4.2) and phenol (pKa 10.0) is shaken with aqueous NaHCO₃ (pKa of H₂CO₃ ≈ 6.4). Into which phase of the separatory funnel does phenol predominantly partition?",
+      "answer": "Organic upper layer",
+      "distractors": [
+        "Organic lower layer",
+        "Aqueous upper layer",
+        "Aqueous lower layer"
+      ],
+      "difficulty": 5,
+      "explanation": "Weak base NaHCO₃ (H₂CO₃ pKa ≈ 6.4) deprotonates benzoic acid (pKa 4.2) but not phenol (pKa 10.0), leaving neutral phenol in less-dense diethyl ether (ρ = 0.71), the organic upper layer.",
+      "source_type": "ai_authored",
+      "source_detail": "AI-authored & Blind-Audited (AAMC MCAT California Rigor Bank) as of 2026-12-24",
+      "source_date": "2026-12-24",
+      "show_type": "MCAT",
+      "source_category": ""
+    }
+  ]
+}

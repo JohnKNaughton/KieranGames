@@ -281,11 +281,95 @@ func _run() -> void:
 	_check(CAST.cast_name(8) == "Tusk-Tusk" and CAST.cast_name(9) == "Buddy", "winter cast includes Tusk-Tusk (#8) and Buddy (#9)")
 	_check(CAST.ANIM_PREVIEW.size() == 10 and CAST.SAD == 10 and CAST.IN_LOVE == 9 and CAST.POISONED == 7 and CAST.CONFUSED == 8, "all 11 animation constants & 10 preview strip entries present")
 
+	# ==========================================================================
+	# MCAT MODE (California Pre-Med Rigor) Bank, Separate History & 2D+3D UL Atlas!
+	# ==========================================================================
+	BANK.ensure_loaded(true, "mcat")
+	var mcat_tot: int = BANK.total_count("mcat")
+	_check(mcat_tot >= 1400, "mcat: loaded >= 1,400 blind-audited category-agnostic MCAT questions (got %d)" % mcat_tot)
+	var mcat_all: Array = BANK.all_questions("mcat")
+	var m_bad_opts := 0
+	var m_bad_cat := 0
+	var m_bad_expl := 0
+	var m_dup_ids := 0
+	var m_seen_id: Dictionary = {}
+	for mq_v in mcat_all:
+		var mq: Dictionary = mq_v
+		var mid: String = str(mq.get("id", ""))
+		if mid == "" or m_seen_id.has(mid):
+			m_dup_ids += 1
+		m_seen_id[mid] = true
+		var mans: String = str(mq.get("answer", ""))
+		var mdists: Array = mq.get("distractors", [])
+		if mans == "" or mdists.size() != 3:
+			m_bad_opts += 1
+		else:
+			var mu: Dictionary = {mans.to_lower(): true}
+			for md in mdists:
+				mu[str(md).to_lower()] = true
+			if mu.size() != 4:
+				m_bad_opts += 1
+		if str(mq.get("source_category", "")) != "":
+			m_bad_cat += 1
+		if str(mq.get("explanation", "")).strip_edges() == "":
+			m_bad_expl += 1
+	_check(m_dup_ids == 0 and m_bad_opts == 0, "mcat: all %d questions have unique IDs & 4 distinct options (dup=%d bad=%d)" % [mcat_tot, m_dup_ids, m_bad_opts])
+	_check(m_bad_cat == 0 and m_bad_expl == 0, "mcat: zero manual categories & 100%% include high-yield study explanations (cat=%d expl=%d)" % [m_bad_cat, m_bad_expl])
+
+	# Verify MCAT 2D + 3D Multi-K UL Atlas (K=3..32)
+	var m_atlas: Dictionary = BANK.ul_atlas("mcat")
+	var m_nodes: Array = m_atlas.get("nodes", [])
+	var m_clusters: Array = m_atlas.get("clusters", [])
+	_check(int(m_atlas.get("schema_version", 1)) == 2 and m_nodes.size() == mcat_tot, "mcat: 2D+3D UL atlas maps 100%% of MCAT bank (%d / %d)" % [m_nodes.size(), mcat_tot])
+	_check(m_clusters.size() >= 12, "mcat: UL atlas has >= 12 emergent MCAT topic continents (%d)" % m_clusters.size())
+	var m_cuts_ok := true
+	for mk in [3, 4, 10, 16, 32]:
+		var mc: Dictionary = BANK.ul_atlas_cut(mk, "mcat")
+		var mmap: Array = mc.get("map", [])
+		var mcls: Array = mc.get("clusters", [])
+		if mmap.size() != 32 or mcls.size() != mk:
+			m_cuts_ok = false
+			break
+		for mcl_v in mcls:
+			var mcl: Dictionary = mcl_v
+			if str(mcl.get("label", "")).strip_edges() == "" or float(mcl.get("rx3", 0.0)) <= 0.0 or (mcl.get("hull", []) as Array).size() < 3:
+				m_cuts_ok = false
+				break
+	_check(m_cuts_ok, "mcat: BANK.ul_atlas_cut(K, 'mcat') returns exact 2D hulls, 3D ellipsoids & labels across K=3,4,10,16,32")
+
+	# Verify MCAT bank keeps separate local history & does not collide with Classic history
+	var mcat_hist_tmp := "user://tsi_mcat_hist_test_tmp.json"
+	if FileAccess.file_exists(mcat_hist_tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(mcat_hist_tmp))
+	var mbank := BANK.new(mcat_hist_tmp, "mcat")
+	var mdraw: Array = mbank.draw(10, {"mark_as_seen": true, "persist_seen": true})
+	_check(mbank.is_mcat() and mdraw.size() == 10 and str((mdraw[0] as Dictionary).get("id", "")).begins_with("mcat_") and str((mdraw[0] as Dictionary).get("explanation", "")) != "", "mcat: TsiQuestionBank('mcat') draws MCAT questions with study explanations cleanly")
+	_check(not hbank2.is_seen(str((mdraw[0] as Dictionary)["id"])), "mcat: local seen/answer history stays 100%% isolated from Classic Trivia history")
+
+	# Verify TsiBankUi switches seamlessly between Classic Trivia <-> MCAT Mode in both 2D and 3D UL views!
+	var ui_m := BANK_UI.new()
+	add_child(ui_m)
+	ui_m.bind_bank(hbank2)
+	ui_m.open()
+	var classic_n: int = ui_m._items.size()
+	ui_m.set_mode("mcat")
+	var mcat_ui_n: int = ui_m._items.size()
+	ui_m.set_tab("ul")
+	ui_m.set_3d_mode(true)
+	ui_m.set_cluster_k(4)
+	var mcat_k4_ok: bool = ui_m.bank.is_mcat() and ui_m._active_clusters.size() == 4
+	ui_m.toggle_mode()
+	var back_classic_ok: bool = (not ui_m.bank.is_mcat()) and ui_m.bank.bank_total_count() == tot
+	ui_m.queue_free()
+	_check(classic_n == tot and mcat_ui_n == mcat_tot and mcat_k4_ok and back_classic_ok, "mcat: TsiBankUi live-switches Classic (%d) <-> MCAT Mode (%d) & 3D K=4 cleanly" % [classic_n, mcat_ui_n])
+
 	# Clean up temp files
 	if FileAccess.file_exists(seen_tmp):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(seen_tmp))
 	if FileAccess.file_exists(hist_tmp):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(hist_tmp))
+	if FileAccess.file_exists(mcat_hist_tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(mcat_hist_tmp))
 
 	print("==== TSI BANK TEST DONE ==== pass %d fail %d" % [_pass, _fail])
 	get_tree().quit(0 if _fail == 0 else 1)

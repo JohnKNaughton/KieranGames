@@ -275,7 +275,7 @@ func trough_prompt(tid: int) -> String:
 	if tid < 0 or tid >= troughs.size():
 		return "Feed cats"
 	var tr: Dictionary = troughs[tid]
-	return "Fill %s (Ring Bell!)" % str(tr["name"]) if float(tr["full"]) < 0.95 else "Ring Dinner Bell at %s" % str(tr["name"])
+	return "Fill %s" % str(tr["name"]) if float(tr["full"]) < 0.95 else "Ring Cat Dinner Bell"
 
 
 func feed_trough(tid: int) -> void:

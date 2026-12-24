@@ -2661,9 +2661,9 @@ const TITLE_GAME_INFO := {
 	"johnbox": {
 		"title": "JOHNBOX & TRIVIA SURVIVAL ISLAND",
 		"meta": "1–12 Players (Party & Trivia)",
-		"desc": "Pastel-styled Trivia Survival Island with a 3,010-question Jeopardy!-audited Question Bank, navigable 2D & 3D unsupervised NLP topic space (toggle boundaries & K=3..32 clusters), commercial airplane cabin lobby & 16-character winter cast, plus work-in-progress jackbox type games.",
-		"version": "v0.6",
-		"updated": "Dec 23, 2026",
+		"desc": "Pastel-styled Trivia Survival Island with Classic Trivia (3,010 Jeopardy!-audited Qs) AND MCAT MODE (1,430 blind-audited California 515–528 AAMC MCAT Qs with study notes), navigable 2D & 3D unsupervised NLP topic spaces for BOTH banks, airplane cabin lobby & 16-character winter cast, plus JohnBox mini-games.",
+		"version": "v0.7",
+		"updated": "Dec 24, 2026",
 		"clips": ["res://assets/launcher_previews/johnbox_1.webp", "res://assets/launcher_previews/johnbox_2.webp"],
 	},
 	"bioslop": {

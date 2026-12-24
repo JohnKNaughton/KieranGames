@@ -6,6 +6,7 @@ extends Control
 
 signal closed          # left for the hub menu (the players are forgotten)
 signal hints_changed   # the footer's button hints changed; read hints()
+signal mode_toggled(new_mode: String)
 
 const UI := preload("res://scripts/ui_kit.gd")
 const P := preload("res://scripts/tsi_pastel_theme.gd")
@@ -27,6 +28,7 @@ const PICK_COLS := 8
 const CPS := 40.0      # host typing speed, characters per second
 const AUTO_NEXT := 4.0 # greeting: seconds a finished line stays before moving on
 const PLAYER_ROWS := ["Change name", "Change character", "Remove", "Done"]
+const MODE_PILL_RECT := Rect2(1004.0, 38.0, 308.0, 44.0)
 
 var players: Array = []
 var mode := "lobby"    # lobby | name | pick | player | leave | greet
@@ -59,6 +61,7 @@ var _bank_stats: Dictionary = {}
 var _preview_mood: int = -1     # -1 = auto (hop on select), or explicit CAST animation id
 var _preview_t: float = 0.0
 var _hover_anim: int = -1
+var _hover_mode_pill: bool = false
 
 
 func _init() -> void:
@@ -93,6 +96,21 @@ func open() -> void:
 	_talk(HOST.line("back" if not players.is_empty() else "hello"))
 
 
+func is_mcat_mode() -> bool:
+	return shared_bank != null and shared_bank.is_mcat()
+
+
+func _toggle_lobby_mode() -> void:
+	var nm := "classic" if is_mcat_mode() else "mcat"
+	shared_bank = BANK_CLS.new("", nm)
+	_refresh_bank_stats()
+	if bank_ui != null:
+		bank_ui.bind_bank(shared_bank)
+	UI.play_ui("open" if nm == "mcat" else "move")
+	mode_toggled.emit(nm)
+	queue_redraw()
+
+
 func _open_bank() -> void:
 	_refresh_bank_stats()
 	UI.play_ui("confirm")
@@ -104,6 +122,11 @@ func _open_bank() -> void:
 		bank_ui.closed.connect(func() -> void:
 			_refresh_bank_stats()
 			hints_changed.emit()
+			queue_redraw())
+		bank_ui.mode_toggled.connect(func(nm: String) -> void:
+			shared_bank = BANK_CLS.new("", nm)
+			_refresh_bank_stats()
+			mode_toggled.emit(nm)
 			queue_redraw())
 		bank_ui.hints_changed.connect(func() -> void: hints_changed.emit())
 	else:
@@ -709,6 +732,7 @@ func _gui_input(e: InputEvent) -> void:
 					ha = k
 					break
 			_hover_anim = ha
+		_hover_mode_pill = (mode == "lobby" and MODE_PILL_RECT.has_point(q))
 		var i := _hit(q)
 		if i < 0:
 			return
@@ -733,6 +757,9 @@ func _gui_input(e: InputEvent) -> void:
 			Game.hud._title_ok()
 		if mode == "greet":
 			choose()
+			return
+		if mode == "lobby" and MODE_PILL_RECT.has_point(q):
+			_toggle_lobby_mode()
 			return
 		if mode == "pick":
 			for k in CAST.ANIM_PREVIEW.size():
@@ -925,7 +952,8 @@ func _draw_airplane_cabin(t: float) -> void:
 	var pulse := 0.55 + 0.45 * sin(t * 2.8)
 	draw_circle(Vector2(sign_r.position.x + 20.0, sign_r.get_center().y), 5.0, Color(P.PEACH_DEEP.r, P.PEACH_DEEP.g, P.PEACH_DEEP.b, pulse))
 	draw_circle(Vector2(sign_r.end.x - 20.0, sign_r.get_center().y), 5.0, Color(P.MINT_DEEP.r, P.MINT_DEEP.g, P.MINT_DEEP.b, pulse))
-	P.draw_text_centered(self, P.font_ui(), sign_r.get_center(), "FLIGHT TSI-26  •  FASTEN SEATBELTS  •  BOARDING", 14, P.INK)
+	var sign_txt := "FLIGHT MCAT-CA  •  CALIFORNIA PRE-MED  •  BOARDING" if is_mcat_mode() else "FLIGHT TSI-26  •  FASTEN SEATBELTS  •  BOARDING"
+	P.draw_text_centered(self, P.font_ui(), sign_r.get_center(), sign_txt, 14, P.INK)
 
 	# 12 Oval Commercial Airplane Windows (6 port windows cleanly above Row A, 6 starboard cleanly below Row B!)
 	for col in 6:
@@ -960,9 +988,17 @@ func _dim(a: float = 0.56) -> void:
 
 func _title(t: float) -> void:
 	var f: Font = P.font_display()
-	var y := 78.0 + sin(t * 1.4) * 1.4
-	P.draw_text(self, f, Vector2(406.0, y + 2.0), TITLE, 48, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.92))
-	P.draw_text(self, f, Vector2(406.0, y), TITLE, 48, P.INK)
+	var y := 70.0 + sin(t * 1.4) * 1.4
+	var ttl := "MCAT Mode • Trivia Island" if is_mcat_mode() else TITLE
+	var ttl_fs := 38 if is_mcat_mode() else 48
+	P.draw_text(self, f, Vector2(406.0, y + 2.0), ttl, ttl_fs, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.92))
+	P.draw_text(self, f, Vector2(406.0, y), ttl, ttl_fs, P.INK)
+	if mode == "lobby":
+		var mp_bg: Color = P.BUTTER if _hover_mode_pill else (P.MINT if is_mcat_mode() else P.PAPER)
+		var mp_bd: Color = P.INK if _hover_mode_pill else (P.MINT_DEEP if is_mcat_mode() else P.BORDER_SOFT)
+		P.draw_pill(self, MODE_PILL_RECT, mp_bg, mp_bd, 2)
+		var mp_lbl := "MCAT Mode (CA)  •  Switch" if is_mcat_mode() else "Classic Mode  •  MCAT Mode"
+		P.draw_text_centered(self, P.font_ui(), MODE_PILL_RECT.get_center(), mp_lbl, 16, P.INK)
 	var n := players.size()
 	var cnt := "%d / %d boarded" % [n, MAX_PLAYERS]
 	var pill_r := Rect2(1328.0, 38.0, 240.0, 44.0)
@@ -1138,14 +1174,15 @@ func _draw_buttons() -> void:
 			if not ok:
 				P.draw_text_centered(self, P.font_body(), Vector2(0, 18), "Add a player first", 17, tc)
 		elif i == BANK_BTN:
-			var tot: int = int(_bank_stats.get("total", BANK_CLS.total_count()))
+			var tot: int = int(_bank_stats.get("total", shared_bank.bank_total_count() if shared_bank != null else BANK_CLS.total_count()))
 			var ans_n: int = int(_bank_stats.get("answered", 0))
-			P.draw_text_centered(self, P.font_ui(), Vector2(0, 0), "Question Bank & 2D/3D Atlas • %s/%s →" % [P.fmt_int(ans_n), P.fmt_int(tot)], 17, P.INK)
+			var b_lbl := ("🩺 MCAT Bank & 2D/3D Atlas • %s/%s →" if is_mcat_mode() else "Question Bank & 2D/3D Atlas • %s/%s →") % [P.fmt_int(ans_n), P.fmt_int(tot)]
+			P.draw_text_centered(self, P.font_ui(), Vector2(0, 0), b_lbl, 17, P.INK)
 		else:
 			P.draw_text_centered(self, P.font_ui(), Vector2(0, 0), "← Back", 28, tc)
 	draw_set_transform_matrix(_fit())
 	if players.size() < MAX_PLAYERS:
-		P.draw_text_centered(self, P.font_ui(), Vector2(930, 748), "Board Flight TSI-26!", 22, P.INK)
+		P.draw_text_centered(self, P.font_ui(), Vector2(930, 748), "Board Flight MCAT-CA!" if is_mcat_mode() else "Board Flight TSI-26!", 22, P.INK)
 		P.draw_text_centered(self, P.font_body(), Vector2(930, 780), "Pass the controller  •  1 to 12 seats", 18, P.INK_SOFT)
 	else:
 		P.draw_text_centered(self, P.font_ui(), Vector2(930, 766), "All 12 cabin seats booked!", 22, P.MINT_DEEP)
