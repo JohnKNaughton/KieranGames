@@ -89,16 +89,23 @@ static func run(T) -> void:
 			var rp: Vector3 = (cs as Node3D).global_position
 			rock_near = minf(rock_near, Vector2(rp.x - c16.x, rp.z - c16.z).length())
 	T.check("cats: no sea rocks on or crowding the island", rock_near > cmax + 12.0, "nearest rock %.0f m, coast %.0f m" % [rock_near, cmax])
-	T.check("cats: 100 cats built", ci.cats.size() == Data.COUNT, str(ci.cats.size()))
+	T.check("cats: 120 cats built", ci.cats.size() == Data.COUNT and Data.COUNT == 120, str(ci.cats.size()))
 	var names := {}
 	var looks := {}
 	var meshes := {}
+	var military_hits: Array = []
 	for c in ci.cats:
-		names[str(c.d["name"])] = true
+		var nm := str(c.d["name"])
+		names[nm] = true
 		looks[Data.look_key(c.d)] = true
 		meshes[c.mi.mesh.get_instance_id()] = true
-	T.check("cats: 100 unique names", names.size() == Data.COUNT and Data.NAMES.size() == Data.COUNT, "%d names, list %d" % [names.size(), Data.NAMES.size()])
-	T.check("cats: 100 unique looks (pattern + coat + accessory) and meshes", looks.size() == Data.COUNT and meshes.size() == Data.COUNT, "%d looks %d meshes" % [looks.size(), meshes.size()])
+		for rank in ["Captain ", "Admiral ", "Colonel ", "Sergeant ", "General ", "Commodore ", "Grand Marshal "]:
+			if nm.begins_with(rank):
+				military_hits.append(nm)
+	T.check("cats: 120 unique names with varied non-military professions", names.size() == Data.COUNT and Data.NAMES.size() == Data.COUNT and military_hits.is_empty(), "%d names, mil %s" % [names.size(), str(military_hits)])
+	T.check("cats: 120 unique looks (pattern + coat + accessory) and meshes", looks.size() == Data.COUNT and meshes.size() == Data.COUNT, "%d looks %d meshes" % [looks.size(), meshes.size()])
+	var sk = ci.cats[Data.SKUNK_ID]
+	T.check("cats: 1 of the 120 is a skunk in cardboard-ear disguise", bool(sk.d.get("is_skunk", false)) and sk.d["pattern"] == "skunk" and sk.d["acc"] == "cardboard_ears", str(sk.d["name"]))
 	var hmin := INF
 	var hmax := 0.0
 	var small := 0
@@ -340,24 +347,65 @@ static func run(T) -> void:
 	T.check("cats: turning to look at it counts it (flag saved, name queued)", got and Game.flag("cat_%d" % ti) and ci.sight_checks > 0, "cat %d checks %d" % [ti, ci.sight_checks])
 	var txt_ok: bool = await T._wait_for(func(): return ci.counter != null and (ci.counter.get_node("L") as Label).text == "Cats seen %d/100" % ci.seen_count(), 2.0)
 	T.check("cats: the counter follows the count", txt_ok, (ci.counter.get_node("L") as Label).text)
-	# --- names: several at once still each show, through the one toast queue
-	var hud = T.hud
-	var shown_names := {}
-	var want_names: Array = []
-	Game.flags.erase("cats_landed")   # no new sightings during this check
-	ci._names.clear()
-	await T._wait_for(func(): return hud._msg_queue.is_empty() and hud._msg_cur.is_empty(), 15.0)
-	for i in [1, 2, 3, 5, 6]:
-		if not ci.is_seen(i):
-			want_names.append(str(ci.cats[i].d["name"]))
-			ci.mark_seen(i)
-	await T._wait_for(func():
-		var t: String = str(hud._msg_cur.get("text", ""))
-		if t in want_names:
-			shown_names[t] = true
-		return shown_names.size() >= want_names.size(), 60.0)
-	Game.flags["cats_landed"] = true
-	T.check("cats: five cats seen at once each get their name on screen", shown_names.size() == want_names.size(), "%d of %d; queue %s cur '%s' hold %s dialog %s banner %.2f tip %s names left %d" % [shown_names.size(), want_names.size(), str(hud._msg_queue.map(func(q): return str(q.get("text", "")))), str(hud._msg_cur.get("text", "")), hud._msg_hold(), hud.dialog_active, hud.banner_card.modulate.a, str(hud._tip_cur.get("id", "")), ci._names.size()])
+	# --- proximity names (NOT toast-spam on spotting!) + snack troughs + yarn balls + adorable per-cat reactions!
+	var c_ti = ci.cats[ti]
+	var near_feet: Vector3 = c_ti.node.global_position + Vector3(1.6, 0.3, 0.0)
+	T.tp(near_feet)
+	var prox_ok: bool = await T._wait_for(func(): return ci.play != null and ti in ci.play.near_cats and ci.play.near_panel != null and ci.play.near_panel.modulate.a > 0.5 and ci.play._name3d.visible, 4.0)
+	var panel_has_name := false
+	if ci.play != null:
+		for r_lbl in ci.play.near_rows:
+			if (r_lbl as Label).visible and str(c_ti.d["name"]) in (r_lbl as Label).text:
+				panel_has_name = true
+	T.check("cats: proximity shows names of nearby cats (HUD + 3D tag) instead of sight-toast spam", prox_ok and panel_has_name and ci._names.is_empty(), "prox %s panel %s queue %d" % [prox_ok, panel_has_name, ci._names.size()])
+	# adorable interactions across small, medium, big, & skunk!
+	ci.frozen = false
+	var small_sh := -1
+	var med_bf := -1
+	var big_toss := -1
+	for i in Data.COUNT:
+		var r_kind := str(ci.cats[i].d.get("react", ""))
+		if small_sh < 0 and r_kind == "shoulder_hop" and not ci.cats[i].perch and not ci.cats[i].indoor:
+			small_sh = i
+		elif med_bf < 0 and r_kind == "bother_friend" and not ci.cats[i].perch and not ci.cats[i].indoor:
+			med_bf = i
+		elif big_toss < 0 and r_kind == "toss_on_back" and ci.cats[i].h >= 4.0 and ci.cats[i].h <= 14.0:
+			big_toss = i
+	# 1) Small cat hops onto Wren's shoulder!
+	T.tp(ci.cats[small_sh].node.global_position + Vector3(1.5, 0.3, 0.0))
+	await _steps(T, 3)
+	ci.play.interact_cat(small_sh)
+	await _steps(T, 6)
+	var sh_ok: bool = ci.play._shoulder_id == small_sh and ci.cats[small_sh].state == "shoulder"
+	ci.play._drop_shoulder_cat(false)
+	# 2) Medium cat sprints to bother another cat!
+	T.tp(ci.cats[med_bf].node.global_position + Vector3(2.0, 0.3, 0.0))
+	await _steps(T, 3)
+	ci.play.interact_cat(med_bf)
+	await _steps(T, 4)
+	var bf_ok: bool = ci.play.last_react == "bother_friend" and ci.cats[med_bf].state in ["seek_buddy", "play_buddy", "leapfrog"]
+	# 3) Large cat scoops & tosses Wren onto its giant back!
+	var c_big = ci.cats[big_toss]
+	T.tp(c_big.node.global_position + Vector3(c_big.len * 0.6 + 1.5, 0.3, 0.0))
+	await _steps(T, 3)
+	ci.play.interact_cat(big_toss)
+	var tossed_ok: bool = await T._wait_for(func(): return ci.play._toss_cat == null and p.global_position.y > c_big.node.global_position.y + c_big.h * 0.45, 4.0)
+	# 4) Skunk in disguise puffs cartoon stink cloud!
+	var c_sk = ci.cats[Data.SKUNK_ID]
+	T.tp(c_sk.node.global_position + Vector3(1.4, 0.3, 0.0))
+	await _steps(T, 3)
+	ci.play.interact_cat(Data.SKUNK_ID)
+	await _steps(T, 3)
+	var sk_ok: bool = Game.flag("cats_found_skunk") and ci.play._stink_t > 0.0 and ci.play.last_react == "skunk_puff"
+	T.check("cats: interacting with cats triggers adorable size-unique reactions (shoulder=%s, buddy=%s, toss=%s, skunk=%s)" % [sh_ok, bf_ok, tossed_ok, sk_ok], sh_ok and bf_ok and tossed_ok and sk_ok)
+	# Snack troughs & yarn balls
+	var tr_ok: bool = ci.play.troughs.size() >= 4 and ci.play.yarns.size() >= 4
+	ci.play.feed_trough(0)
+	await _steps(T, 4)
+	T.check("cats: 4 Snack Troughs (feed + dinner bell) and 4 Yarn Balls work cleanly", tr_ok and ci.play.feeds >= 1 and float(ci.play.troughs[0]["bell_t"]) > 0.0)
+	ci.frozen = true
+	await _steps(T, 2)
+	T.tp(land + Vector3(0, 0.5, 0))
 	# --- save / load per cat
 	var sd: Dictionary = Game._save_dict()
 	var flags_rt: Dictionary = JSON.parse_string(JSON.stringify(sd["flags"]))
@@ -373,8 +421,9 @@ static func run(T) -> void:
 	await ad.booth()
 	await T.idle()
 	T.check("cats: adopting is locked before all 100 are seen (booth closed, no picker, no cat to talk to)", ad.picker == null and not ad.adopt(12, false) and ad.adopted < 0 and not ad.can_talk_to(12))
-	# --- the 100th sighting: one Gem Container, once (answer the adoption offer "Maybe later")
-	for i in Data.COUNT:
+	# --- the 100th sighting (out of 120): one Gem Container, once (answer the adoption offer "Maybe later")
+	_clear_seen()
+	for i in Data.GOAL:
 		if i != ti:
 			Game.flags["cat_%d" % i] = true
 	Game.flags.erase("cat_%d" % ti)
@@ -385,13 +434,13 @@ static func run(T) -> void:
 	var hundred: bool = await T._wait_for(func(): return Game.flag("c_cats"), 6.0)
 	await T.idle()
 	T.answers.clear()
-	T.check("cats: the 100th cat gives exactly one Gem Container (and a full heal)", hundred and Game.max_gems == mg + 1 and Game.health == Game.max_gems * 2 and "c_cats" in preload("res://scripts/story.gd").CONTAINERS, "gems %d -> %d" % [mg, Game.max_gems])
+	T.check("cats: the 100th cat (of 120) gives exactly one Gem Container (and a full heal)", hundred and Game.max_gems == mg + 1 and Game.health == Game.max_gems * 2 and "c_cats" in preload("res://scripts/story.gd").CONTAINERS, "gems %d -> %d" % [mg, Game.max_gems])
 	Game.flags.erase("cat_%d" % ti)
 	await T._wait_for(func(): return ci.is_seen(ti), 4.0)
 	await _steps(T, 30)
 	await T.idle()
-	T.check("cats: seeing all 100 again gives nothing more", ci.is_seen(ti) and Game.max_gems == mg + 1, "gems %d" % Game.max_gems)
-	# --- adopting: the picker lists all 100, scrolls, previews
+	T.check("cats: seeing 100 again gives nothing more", ci.is_seen(ti) and Game.max_gems == mg + 1, "gems %d" % Game.max_gems)
+	# --- adopting: the picker lists all 120, scrolls, previews
 	ad.choose()
 	var opened: bool = await T._wait_for(func(): return ad.picker != null, 3.0)
 	await _steps(T, 3)
@@ -405,7 +454,7 @@ static func run(T) -> void:
 	await _steps(T, 2)
 	var scrolled: bool = pk != null and pk.sc.scroll_vertical > 0
 	var prev_ok: bool = pk != null and pk.pv_mi.mesh == ci.cats[80].mi.mesh and is_equal_approx(pk.pv_mi.scale.x, ci.cats[80].h)
-	T.check("cats: the adoption picker opens, lists all 100 by name, scrolls and previews the cat", opened and names_ok and scrolled and prev_ok, "open %s rows %d scrolled %s preview %s" % [opened, rows_n, scrolled, prev_ok])
+	T.check("cats: the adoption picker opens, lists all 120 by name, scrolls and previews the cat", opened and names_ok and scrolled and prev_ok, "open %s rows %d scrolled %s preview %s" % [opened, rows_n, scrolled, prev_ok])
 	# --- adopt the biggest cat: it rides Old Rudder at its true size
 	var boat = T.boat
 	var cols0: int = T.collect(boat, func(n): return n is CollisionObject3D or n is CollisionShape3D).size()
@@ -470,15 +519,25 @@ static func run(T) -> void:
 	T.answers.clear()
 	await _steps(T, 2)
 	T.check("cats: talking to the cat aboard and choosing \"Send home\" pops it straight back home", ad.adopted < 0 and (rider == null or not is_instance_valid(rider) or rider.is_queued_for_deletion()) and c99.node.visible and c99.pos.distance_to(home99) < 0.01 and not Game.flag("catpet_99"), "adopted %d" % ad.adopted)
-	# --- go back and talk to a cat on the island to adopt it (a different one)
+	# --- go back and adopt another cat directly + verify Best Friend follows Wren across other islands!
+	if p.in_boat:
+		p.exit_boat(land + Vector3(0, 0.5, 0))
+	else:
+		T.tp(land + Vector3(0, 0.5, 0))
+	await _steps(T, 3)
+	var pick := 12
+	var talk_ok: bool = await T._wait_for(func(): return ad.can_talk_to(pick), 3.0)
+	T.answers = [0]
+	ad.talk_to(pick)
+	await T.idle()
+	T.answers.clear()
+	await _steps(T, 4)
+	var home_spot: Vector3 = T.home.spawn_point()
+	T.tp(home_spot)
+	var fol_ok: bool = await T._wait_for(func(): return ad.follower != null and ad.follower.visible and ad.follower.get_parent() == T.main and ad.follower.global_position.distance_to(p.global_position) < 6.0, 4.0)
 	T.tp(land + Vector3(0, 0.5, 0))
 	await _steps(T, 2)
-	var pick := 12
-	var talk: Node3D = ci.cats[pick].node.get_node_or_null("Talk")
-	var talk_ok: bool = talk != null and await T._wait_for(func(): return talk.can_interact(), 3.0)
-	if talk != null:
-		await T.talk(talk, [0])
-	T.check("cats: talking to a cat on the island adopts it again (one cat at a time)", talk_ok and ad.adopted == pick and ad.rider != null and ad.rider.get_parent() == boat and not ci.cats[pick].node.visible and c99.node.visible, "talk %s adopted %d" % [talk_ok, ad.adopted])
+	T.check("cats: adopting a Best Friend follows Wren on foot across EVERY island (even Home Island!) AND rides Old Rudder", talk_ok and ad.adopted == pick and ad.rider != null and ad.rider.get_parent() == boat and fol_ok and not ci.cats[pick].node.visible and c99.node.visible, "talk %s adopted %d fol %s" % [talk_ok, ad.adopted, fol_ok])
 	if shot != "" and DisplayServer.get_name() != "headless":
 		boat.global_position = sea
 		boat.board()

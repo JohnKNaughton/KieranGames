@@ -24,9 +24,13 @@ const BUCKETS := [
 ]
 
 var streams: Array = []          # AudioStreamWAV per bucket (filled by the worker)
+var purr_stream: AudioStreamWAV
+var skunk_stream: AudioStreamWAV
 var _task := -1
 var _mutex := Mutex.new()
 var _pending: Array = []
+var _pending_purr: AudioStreamWAV
+var _pending_skunk: AudioStreamWAV
 
 
 func start() -> void:
@@ -43,8 +47,18 @@ func _render() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 4242 + i * 17
 		out.append(VoiceSynth._wav(VoiceSynth._voice(p, bk[2], "h" if i >= 3 else "m", rng), 0.8))
+	var rng_p := RandomNumberGenerator.new()
+	rng_p.seed = 9001
+	var pp := VoiceSynth._base({"f0": 115.0, "wave": "tri", "form": 0.9, "breath": 0.35, "vib": 0.12, "vrate": 24.0, "cons": 0.15})
+	var purr := VoiceSynth._wav(VoiceSynth._voice(pp, [["m", 0.18, 0.95, 1.05], ["u", 0.24, 1.05, 0.95], ["m", 0.2, 0.95, 1.0]], "m", rng_p), 0.65)
+	var rng_s := RandomNumberGenerator.new()
+	rng_s.seed = 9002
+	var sp := VoiceSynth._base({"f0": 760.0, "wave": "saw", "form": 1.45, "breath": 0.55, "squawk": 0.45, "cons": 0.6})
+	var sk := VoiceSynth._wav(VoiceSynth._voice(sp, [["i", 0.08, 1.25, 1.55], ["e", 0.09, 1.4, 0.9], ["u", 0.18, 0.75, 0.42]], "h", rng_s), 0.8)
 	_mutex.lock()
 	_pending = out
+	_pending_purr = purr
+	_pending_skunk = sk
 	_mutex.unlock()
 
 
@@ -55,6 +69,8 @@ func ready_now() -> bool:
 		_task = -1
 		_mutex.lock()
 		streams = _pending
+		purr_stream = _pending_purr
+		skunk_stream = _pending_skunk
 		_mutex.unlock()
 	return not streams.is_empty()
 
@@ -64,6 +80,8 @@ func finish() -> void:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_mutex.lock()
 		streams = _pending
+		purr_stream = _pending_purr
+		skunk_stream = _pending_skunk
 		_mutex.unlock()
 	_task = -1
 
@@ -79,6 +97,9 @@ static func bucket(h: float) -> int:
 func meow(d: Dictionary, dist: float) -> void:
 	if not ready_now():
 		return
+	if bool(d.get("is_skunk", false)) and skunk_stream != null:
+		Sfx.play_ex(skunk_stream, "Voice", 0.08, -2.0)
+		return
 	var h: float = d["h"]
 	var k := bucket(h)
 	var s: AudioStreamWAV = streams[k]
@@ -88,3 +109,21 @@ func meow(d: Dictionary, dist: float) -> void:
 	var p: AudioStreamPlayer = Sfx._pool[(Sfx._next - 1 + Sfx.POOL) % Sfx.POOL]
 	if p != null and p.stream == s:
 		p.pitch_scale = maxf(0.3, 1.0 + off * 0.14)
+
+
+## Warm purr rumble (pitched by cat size!).
+func purr(h: float = 1.0) -> void:
+	if not ready_now() or purr_stream == null:
+		return
+	var pitch := clampf(1.35 - log(maxf(0.4, h)) * 0.22, 0.42, 1.55)
+	Sfx.play_ex(purr_stream, "Voice", 0.0, -3.5)
+	var p: AudioStreamPlayer = Sfx._pool[(Sfx._next - 1 + Sfx.POOL) % Sfx.POOL]
+	if p != null and p.stream == purr_stream:
+		p.pitch_scale = pitch
+
+
+## Squeaky cartoon "m-meek! *pffft*" for Monsieur Pepe de la Stripe!
+func skunk_puff() -> void:
+	if ready_now() and skunk_stream != null:
+		Sfx.play_ex(skunk_stream, "Voice", 0.05, 0.5)
+	Sfx.play("pop", 0.15, -1.0)

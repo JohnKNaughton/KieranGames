@@ -25,9 +25,21 @@ const OFFICE := "Cat Adoption Office"
 
 var isle                          # cats_island.gd
 var adopted := -1
-var rider: Node3D                 # on the boat
+var rider: Node3D                 # on the boat (true size!)
 var rider_mi: MeshInstance3D
 var talk_boat: Node3D
+var follower: Node3D              # best friend trotting beside Wren on EVERY island! (parented to Game.main)
+var follower_mi: MeshInstance3D
+var talk_land: Node3D
+var follow_on_land := true
+var _f_pos := Vector3.ZERO
+var _f_yaw := 0.0
+var _f_ph := 0.0
+var _f_walk := 0.0
+var _f_loaf := 0.0
+var _f_idle_t := 0.0
+var _f_happy_t := 0.0
+var _f_on_land := false
 var picker: Control
 var busy := false
 var _sync_t := 0.0
@@ -73,10 +85,30 @@ class BoatTalk extends Node3D:
 		return office.boat_prompt() if office != null else "Talk"
 
 	func can_interact() -> bool:
-		return office != null and office.adopted >= 0 and not office.busy
+		return office != null and office.adopted >= 0 and not office.busy and (office.rider != null and office.rider.visible)
 
 	func interact() -> void:
 		office.talk_aboard()
+
+
+## Your adopted Best Friend trotting alongside you on ANY island!
+class LandTalk extends Node3D:
+	var office
+	var interact_radius := 3.4
+
+	func _ready() -> void:
+		add_to_group("interactable")
+		set_meta("cue", "talk")
+		set_meta("cue_h", 1.1)
+
+	func get_prompt() -> String:
+		return office.land_prompt() if office != null else "Pet Best Friend"
+
+	func can_interact() -> bool:
+		return office != null and office.adopted >= 0 and not office.busy and office.follower != null and office.follower.visible and Game.can_act()
+
+	func interact() -> void:
+		office.talk_on_land()
 
 
 ## The Cat Adoption Office booth at each dock.
@@ -143,8 +175,8 @@ class Picker extends Control:
 		left.custom_minimum_size = Vector2(vs.x * 0.47, 0)
 		left.add_theme_constant_override("separation", 10)
 		hb.add_child(left)
-		left.add_child(UI.label("Adopt a cat!", 46, UI.GOLD, 10, UI.font_title()))
-		left.add_child(UI.label("Pick one to sail with you on Old Rudder.", 26, UI.CREAM, 6))
+		left.add_child(UI.label("Adopt a Best Friend!", 46, UI.GOLD, 10, UI.font_title()))
+		left.add_child(UI.label("Sails with you on Old Rudder AND trots beside you on every island!", 24, UI.CREAM, 6))
 		sc = ScrollContainer.new()
 		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -157,7 +189,7 @@ class Picker extends Control:
 			var row := W.ListRow.new()
 			row.text = str(info[i][0])
 			row.fs = 26
-			row.tag = "On board!" if i == current else size_class(float(info[i][1]))
+			row.tag = "★ Best Friend!" if i == current else size_class(float(info[i][1]))
 			row.custom_minimum_size = Vector2(vs.x * 0.45, 48)
 			var k := i
 			row.hovered.connect(func() -> void:
@@ -265,8 +297,12 @@ class Picker extends Control:
 			size_l.text = "%s   %.1f m tall\nAbout as tall as Wren." % [size_class(h), h]
 		else:
 			size_l.text = "%s   %.1f m tall\nAs tall as %d Wrens stacked up!" % [size_class(h), h, int(round(wrens))]
+		if idx == Data.SKUNK_ID and Game.flag("cats_found_skunk"):
+			size_l.text += "\n(100% certified French longhair cat. Do not mention the cardboard ears.)"
+		elif h > 3.2:
+			size_l.text += "\n(Travel-sized beside you on islands; FULL size on Old Rudder!)"
 		if idx == current:
-			size_l.text += "\n(Already sailing with you.)"
+			size_l.text += "\n(Already your Best Friend!)"
 		pv_mi.mesh = e[2]
 		pv_mi.scale = Vector3.ONE * h
 		pv_mi.set_instance_shader_parameter("g1", e[3])
@@ -399,8 +435,15 @@ func _ready() -> void:
 	set_process(true)
 
 
+func _exit_tree() -> void:
+	if follower != null and is_instance_valid(follower):
+		follower.queue_free()
+	if rider != null and is_instance_valid(rider):
+		rider.queue_free()
+
+
 func unlocked() -> bool:
-	return Game.flag("c_cats")
+	return Game.flag("c_cats") or (isle != null and isle.seen_count() >= Data.GOAL)
 
 
 func cat_name(i: int) -> String:
@@ -409,7 +452,7 @@ func cat_name(i: int) -> String:
 
 func short_name(i: int) -> String:
 	var parts := cat_name(i).split(" ")
-	if parts.size() >= 2 and parts[0] in ["The", "Her", "His", "Old", "Little", "Ancient"]:
+	if parts.size() >= 3 and parts[0] in ["The", "Her", "His", "Old", "Little", "Ancient", "Head", "Pastry", "Lighthouse", "Orchestra", "Chief"]:
 		return " ".join(parts.slice(0, mini(3, parts.size())))
 	return " ".join(parts.slice(0, mini(2, parts.size())))
 
@@ -448,20 +491,7 @@ func _physics_process(delta: float) -> void:
 	elif adopted >= 0 and (rider == null or not is_instance_valid(rider)):
 		_board()
 	if unlocked() and not _talks:
-		_make_talks()
-
-
-func _make_talks() -> void:
-	_talks = true
-	for c in isle.cats:
-		var t := CatTalk.new()
-		t.name = "Talk"
-		t.who = c.id
-		t.office = self
-		t.position = Vector3(0, clampf(c.h * 0.3, 0.3, 2.0), c.len * 0.3)
-		t.interact_radius = 2.4 + c.len * 0.45
-		t.set_meta("cue_h", clampf(c.h * 0.85, 0.7, 3.0))
-		c.node.add_child(t)
+		_talks = true
 
 
 func can_talk_to(i: int) -> bool:
@@ -469,7 +499,11 @@ func can_talk_to(i: int) -> bool:
 
 
 func boat_prompt() -> String:
-	return "Talk to " + short_name(adopted) if adopted >= 0 else "Talk"
+	return "Talk to " + short_name(adopted) + " ♥" if adopted >= 0 else "Talk"
+
+
+func land_prompt() -> String:
+	return "Pet " + short_name(adopted) + " ♥" if adopted >= 0 else "Pet Best Friend"
 
 
 # ====================================================================== talking
@@ -479,7 +513,7 @@ func offer() -> void:
 	if not unlocked() or busy:
 		return
 	busy = true
-	var r: int = await Game.ask(OFFICE, "All 100 cats want to meet you properly now! Want to adopt one to sail with you on Old Rudder? You can swap any time at the Cat Adoption Office.", ["Pick a cat!", "Maybe later"])
+	var r: int = await Game.ask(OFFICE, "You spotted 100 cats! Want to adopt one as your forever Best Friend? They'll sail with you on Old Rudder AND trot beside you on every island! (Swap anytime at the Cat Adoption Office.)", ["Pick a Best Friend!", "Maybe later"])
 	busy = false
 	if r == 0:
 		await choose()
@@ -489,7 +523,8 @@ func booth() -> void:
 	if busy:
 		return
 	if not unlocked():
-		Game.say([[OFFICE, "Closed! A note in the window says: Spot all 100 cats first. THEN we'll talk. (Signed, the cats.)"]])
+		var have: int = isle.seen_count() if isle != null else 0
+		Game.say([[OFFICE, "Closed! A note in the window says: Spot at least %d of the %d cats first (you've spotted %d so far!). Tip: Ring a Snack Trough bell to call shy cats out! (Signed, the cats.)" % [Data.GOAL, Data.COUNT, have]]])
 		return
 	await choose()
 
@@ -499,12 +534,14 @@ func talk_to(i: int) -> void:
 		return
 	busy = true
 	var c = isle.cats[i]
-	var line := "Mrrp? (%s looks you up and down.)" % short_name(i)
-	if c.h > 8.0:
-		line = "MRRRROOOWWW? (The ground shakes a little. %s wants to know if Old Rudder is comfy.)" % short_name(i)
+	var line := "Mrrp? (%s wants to be your forever Best Friend across every island!)" % short_name(i)
+	if i == Data.SKUNK_ID:
+		line = "M-meow! (%s adjusts his cardboard ears hopefully. He promises to only puff on bad guys.)" % short_name(i)
+	elif c.h > 8.0:
+		line = "MRRRROOOWWW? (The ground shakes happily. %s promises to shrink to travel-size in town and go FULL SIZE on Old Rudder!)" % short_name(i)
 	elif c.h < 1.0:
-		line = "Mew! (%s rubs against your boots.)" % short_name(i)
-	var r: int = await Game.ask(cat_name(i), line, ["Adopt me!", "Not now"])
+		line = "Mew! (%s purrs against your boots and wants to adventure with you forever!)" % short_name(i)
+	var r: int = await Game.ask(cat_name(i), line, ["Adopt as Best Friend!", "Not now"])
 	busy = false
 	if r == 0:
 		adopt(i, true)
@@ -516,12 +553,55 @@ func talk_aboard() -> void:
 	busy = true
 	var i := adopted
 	var c = isle.cats[i]
-	var line := "Mrrrp. (%s is very happy on the deck.)" % short_name(i)
+	var line := "Mrrrp! (%s is beaming with joy on Old Rudder's deck.)" % short_name(i)
 	if c.h > 8.0:
-		line = "MRRRP. (%s is VERY happy on the deck. Old Rudder is being very brave about it.)" % short_name(i)
-	var r: int = await Game.ask(cat_name(i), line, ["Stay aboard", "Send home"])
+		line = "MRRRP! (%s is VERY happy on the deck. Old Rudder is being extraordinarily brave about it.)" % short_name(i)
+	var choices: Array = ["Pet & stay aboard ♥", "Send home"] if follow_on_land else ["Pet & stay aboard ♥", "Follow me ashore again ♥", "Send home"]
+	var r: int = await Game.ask(cat_name(i), line, choices)
 	busy = false
-	if r == 1 and adopted == i:
+	if r == 0:
+		if isle.sfx:
+			isle.sfx.purr(c.h)
+		if rider != null and is_instance_valid(rider):
+			Fx.sparks(rider.global_position + Vector3(0, minf(c.h, 3.0) + 0.5, 0), Color("ff8ac4"), 10)
+		_hop = 1.0
+	elif not follow_on_land and r == 1:
+		follow_on_land = true
+		_sync_companion_mode(true)
+		if Game.hud != null:
+			Game.hud.toast("%s will trot beside you whenever you step ashore!" % short_name(i), 2.8)
+	elif r == choices.size() - 1 and adopted == i:
+		send_home()
+
+
+func talk_on_land() -> void:
+	if busy or adopted < 0:
+		return
+	busy = true
+	var i := adopted
+	var c = isle.cats[i]
+	_f_happy_t = 2.6
+	if isle.sfx:
+		isle.sfx.meow(c.d, 2.0)
+		isle.sfx.purr(c.h)
+	if follower != null and is_instance_valid(follower):
+		Fx.sparks(follower.global_position + Vector3(0, minf(c.h, 1.85) + 0.4, 0), Color("ff8ac4"), 10)
+	var line := "Mrrp~ ♥ (%s rubs happily against your leg, thrilled to be adventuring together!)" % short_name(i)
+	if i == Data.SKUNK_ID:
+		line = "M-mrrp~ ♥ (%s taps his cardboard cat ears proudly — Best Friend forever!)" % short_name(i)
+	var r: int = await Game.ask(cat_name(i), line, ["Give treats & cuddles ♥", "Wait on Old Rudder", "Send home to Cat Island"])
+	busy = false
+	if r == 0:
+		Game.heal(2)
+		_f_happy_t = 3.2
+		if Game.hud != null:
+			Game.hud.toast("%s purrs blissfully! (+1 heart)" % short_name(i), 2.4)
+	elif r == 1 and adopted == i:
+		follow_on_land = false
+		_sync_companion_mode(true)
+		if Game.hud != null:
+			Game.hud.toast("%s hopped back to keep watch on Old Rudder!" % short_name(i), 2.8)
+	elif r == 2 and adopted == i:
 		send_home()
 
 
@@ -565,10 +645,10 @@ func adopt(i: int, announce: bool = true) -> bool:
 	_set_pet_flag(i)
 	if announce and Game.hud != null:
 		var c = isle.cats[i]
-		var msg := "%s hopped aboard Old Rudder!" % cat_name(i)
+		var msg := "%s is now your forever Best Friend! (Follows you on land & sails on Old Rudder!)" % cat_name(i)
 		if c.h > 8.0:
-			msg = "%s squeezed aboard Old Rudder. Somehow." % cat_name(i)
-		Game.hud.toast(msg, 3.5)
+			msg = "%s is now your Best Friend — travel-sized in town, FULL %.0f m size on Old Rudder!" % [cat_name(i), c.h]
+		Game.hud.toast(msg, 4.0)
 	return true
 
 
@@ -589,18 +669,29 @@ func _take(i: int, puff: bool) -> void:
 	if c.node is CollisionObject3D:
 		(c.node as CollisionObject3D).collision_layer = 0
 	adopted = i
+	follow_on_land = true
 	_board()
+	_spawn_follower()
+	_sync_companion_mode(false)
 
 
 func _go_home(i: int, announce: bool, puff: bool) -> void:
 	var c = isle.cats[i]
 	if rider != null and is_instance_valid(rider):
-		if puff:
+		if puff and rider.visible:
 			_puff(rider.global_position, c.h)
 		rider.queue_free()
 	rider = null
 	rider_mi = null
 	talk_boat = null
+	if follower != null and is_instance_valid(follower):
+		if puff and follower.visible:
+			_puff(follower.global_position, minf(c.h, 1.85))
+		follower.queue_free()
+	follower = null
+	follower_mi = null
+	talk_land = null
+	_f_on_land = false
 	c.away = false
 	c.pos = c.home
 	c.target = c.home
@@ -679,20 +770,107 @@ func _board() -> void:
 	_lands = int(Game.boat.hop.lands) if Game.boat.get("hop") != null else -1
 
 
-# ====================================================================== on the deck
+func _spawn_follower() -> void:
+	if adopted < 0 or Game.main == null or not is_instance_valid(Game.main):
+		return
+	if follower != null and is_instance_valid(follower):
+		follower.queue_free()
+	var c = isle.cats[adopted]
+	var fh: float = minf(c.h, 1.85)
+	follower = Node3D.new()
+	follower.name = "CatBestFriend"
+	Game.main.add_child(follower)
+	follower_mi = MeshInstance3D.new()
+	follower_mi.name = "Cat"
+	follower_mi.mesh = c.mi.mesh
+	follower_mi.material_override = Model.material()
+	follower_mi.scale = Vector3.ONE * fh
+	follower_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	follower.add_child(follower_mi)
+	follower_mi.set_instance_shader_parameter("g1", c.geo["g1"])
+	follower_mi.set_instance_shader_parameter("g2", c.geo["g2"])
+	follower_mi.set_instance_shader_parameter("a3", Vector4(0.55, 2.2, 0.0, float(c.id) * 1.7))
+	talk_land = LandTalk.new()
+	talk_land.name = "Talk"
+	talk_land.office = self
+	talk_land.position = Vector3(0, clampf(fh * 0.45, 0.4, 1.2), 0)
+	talk_land.set_meta("cue_h", clampf(fh * 0.95 + 0.3, 0.85, 2.2))
+	follower.add_child(talk_land)
+	_place_follower_by_player()
+
+
+func _place_follower_by_player() -> void:
+	var p = Game.player
+	if follower == null or p == null or not is_instance_valid(p):
+		return
+	var fy: float = p.model.rotation.y
+	var side := Vector3(cos(fy), 0, -sin(fy))
+	_f_pos = p.global_position + side * 1.65 - Vector3(sin(fy), 0, cos(fy)) * 0.9
+	_f_pos.y = _ground_y_at(_f_pos, p.global_position.y)
+	_f_yaw = fy
+	follower.global_transform = Transform3D(Basis(Vector3.UP, _f_yaw), _f_pos)
+
+
+func _ground_y_at(pos: Vector3, fallback_y: float) -> float:
+	if Game.main == null or not is_instance_valid(Game.main):
+		return fallback_y
+	var w3: World3D = Game.main.get_world_3d()
+	if w3 == null:
+		return fallback_y
+	var excl: Array[RID] = []
+	if Game.player != null and is_instance_valid(Game.player) and Game.player is CollisionObject3D:
+		excl.append((Game.player as CollisionObject3D).get_rid())
+	var q := PhysicsRayQueryParameters3D.create(Vector3(pos.x, fallback_y + 3.5, pos.z), Vector3(pos.x, fallback_y - 4.0, pos.z), 1, excl)
+	var hit: Dictionary = w3.direct_space_state.intersect_ray(q)
+	return float(hit["position"].y) if not hit.is_empty() else fallback_y
+
+
+func _want_land_follow() -> bool:
+	var p = Game.player
+	if adopted < 0 or not follow_on_land or p == null or not is_instance_valid(p):
+		return false
+	if p.in_boat or p.get("in_plane") == true or p.get("swimming") == true:
+		return false
+	return true
+
+
+func _sync_companion_mode(puff: bool) -> void:
+	var want_land := _want_land_follow()
+	if rider != null and is_instance_valid(rider):
+		rider.visible = not want_land
+	if follower != null and is_instance_valid(follower):
+		if want_land and not _f_on_land:
+			_place_follower_by_player()
+			if puff:
+				_puff(_f_pos, 1.0)
+		follower.visible = want_land
+	_f_on_land = want_land
+
+
+# ====================================================================== on the deck & on land
 
 func _process(delta: float) -> void:
+	if adopted < 0:
+		return
 	if rider == null or not is_instance_valid(rider) or rider_mi == null:
 		return
 	_t += delta
 	var c = isle.cats[adopted]
-	# blink now and then, look about, a lazy tail
+	if follower == null or not is_instance_valid(follower):
+		_spawn_follower()
+	var want_land := _want_land_follow()
+	if want_land != _f_on_land:
+		_sync_companion_mode(true)
+	# blink timer shared cleanly
 	_blink_t -= delta
 	if _blink_t <= -0.14:
 		_blink_t = randf_range(2.0, 4.5)
 	var bl := 1.0 if _blink_t < 0.0 else 0.0
+	if _f_on_land and follower != null and follower.visible and follower_mi != null:
+		_tick_follower(delta, c, bl)
+		return
+	# riding Old Rudder's deck at FULL true size!
 	rider_mi.set_instance_shader_parameter("a2", Vector4(0.0, sin(_t * 0.45 + c.id) * 0.35, 0.05 * sin(_t * 0.3), bl))
-	# a little hop of its own when Old Rudder lands a hop
 	var b = Game.boat
 	if b != null and b.get("hop") != null:
 		var ln := int(b.hop.lands)
@@ -704,6 +882,53 @@ func _process(delta: float) -> void:
 	rider_mi.position.y = bump
 	rider_mi.scale = Vector3(c.h * (1.0 + 0.06 * _hop), c.h * (1.0 - 0.08 * _hop), c.h * (1.0 + 0.06 * _hop))
 	_fade_tick(delta, c)
+
+
+func _tick_follower(delta: float, c, bl: float) -> void:
+	var p = Game.player
+	if p == null or not is_instance_valid(p):
+		return
+	var fh: float = minf(c.h, 1.85)
+	var pp: Vector3 = p.global_position
+	var flat := Vector3(pp.x - _f_pos.x, 0.0, pp.z - _f_pos.z)
+	var dist := flat.length()
+	# If Wren ziplined, teleported, or ran way ahead, pop right beside Wren!
+	if dist > 26.0 or absf(pp.y - _f_pos.y) > 10.0:
+		_place_follower_by_player()
+		_puff(_f_pos, fh)
+		return
+	var moving := false
+	var want_walk := 0.0
+	var want_loaf := 0.0
+	var want_stretch := 0.0
+	_f_happy_t = maxf(0.0, _f_happy_t - delta)
+	if dist > 2.35:
+		_f_idle_t = 0.0
+		var want_yaw := atan2(flat.x, flat.z)
+		_f_yaw = lerp_angle(_f_yaw, want_yaw, clampf(8.5 * delta, 0.0, 1.0))
+		var spd := clampf(4.2 + (dist - 2.35) * 1.15, 4.2, 13.5)
+		var dir := flat.normalized()
+		var np := _f_pos + dir * minf(dist - 1.75, spd * delta)
+		np.y = lerpf(_f_pos.y, _ground_y_at(np, pp.y), clampf(delta * 14.0, 0.0, 1.0))
+		_f_pos = np
+		_f_ph += delta * spd / maxf(0.18, fh * 0.45) * 2.1
+		moving = true
+		want_walk = 1.15
+	else:
+		_f_idle_t += delta
+		var look_yaw := atan2(flat.x, flat.z) if dist > 0.2 else _f_yaw
+		_f_yaw = lerp_angle(_f_yaw, look_yaw, clampf(4.0 * delta, 0.0, 1.0))
+		if _f_happy_t > 0.0:
+			want_stretch = 0.7 * absf(sin(_t * 4.5))
+		elif _f_idle_t > 3.2:
+			want_loaf = 1.0
+	_f_walk = move_toward(_f_walk, want_walk, delta * 5.0)
+	_f_loaf = move_toward(_f_loaf, want_loaf, delta * 1.4)
+	var happy_hop := absf(sin(_t * 8.0)) * 0.28 * minf(1.0, _f_happy_t) if _f_happy_t > 0.0 else 0.0
+	follower.global_transform = Transform3D(Basis(Vector3.UP, _f_yaw), _f_pos + Vector3(0, happy_hop, 0))
+	follower_mi.set_instance_shader_parameter("a1", Vector4(_f_ph, _f_walk, _f_loaf, want_stretch))
+	follower_mi.set_instance_shader_parameter("a2", Vector4(0.0, sin(_t * 0.9) * 0.28, -0.1 if not moving else 0.0, bl))
+	follower_mi.set_instance_shader_parameter("a3", Vector4(1.1 if _f_happy_t > 0.0 else 0.55, 5.5 if _f_happy_t > 0.0 else 2.2, 0.0, float(c.id) * 1.7))
 
 
 ## Fade the cat out while it would hide Wren or the camera sits inside it.

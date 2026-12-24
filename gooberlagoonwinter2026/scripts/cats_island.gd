@@ -32,6 +32,7 @@ const Model = preload("res://scripts/cats_model.gd")
 const CatSfx = preload("res://scripts/cats_sfx.gd")
 const Desert = preload("res://scripts/cats_desert.gd")
 const Adopt = preload("res://scripts/cats_adopt.gd")
+const Play = preload("res://scripts/cats_play.gd")
 
 signal cat_seen(id: int)
 
@@ -78,8 +79,13 @@ const PATHS := [
 ## the big cats' yards, glades and sun patios are planned at build time
 ## (_plan): [Vector2 centre, radius, zone]
 ## zones: 0 jungle, 1 desert
-const BIG_JUNGLE := [94, 96, 97, 98, 83, 85, 87, 89, 91, 92, 93]
+const BIG_JUNGLE := [94, 96, 97, 98, 83, 85, 87, 89, 91, 92, 93, 119]
 const BIG_DESERT := [99, 95, 84, 86, 88, 90]
+const PLAY_STATES := {
+	"windup": true, "swipe": true, "shoulder": true, "cuddle": true, "zoomies": true,
+	"seek_buddy": true, "play_buddy": true, "leapfrog": true, "biscuits": true,
+	"spin_tail": true, "skunk_freeze": true, "seek_trough": true, "munch": true,
+}
 ## cats in or at the tomb: id -> [local offset from the pyramid centre (feet), roam, perch, indoor]
 const TOMB_CATS := {
 	4: [Vector3(-6.0, 7.2, 8.6), 0.0, true, true],
@@ -152,6 +158,12 @@ class Cat:
 	var indoor := false              # lives in the tomb
 	var yard := -1                   # index into yards (big cats)
 	var away := false                # adopted: riding Old Rudder (cats_adopt.gd)
+	var buddy_id := -1               # play-wrestle buddy cat (cats_play.gd)
+	var trough_idx := -1             # snack trough target (cats_play.gd)
+	var play_center := Vector3.ZERO
+	var play_angle := 0.0
+	var home_before_ride := Vector3.ZERO
+	var munch_fx := 0.0
 
 
 var world
@@ -174,6 +186,7 @@ var perches_d: Array = []         # desert perches [Vector3 local, kind]
 var tree_spots: Array = []
 var landings: Array = []          # [Vector3 local landing spot, angle] jungle, desert
 var adopt: Adopt                  # cats_adopt.gd
+var play: Play                    # cats_play.gd (interactions, proximity names, troughs, yarn)
 var flames: Array = []            # [Vector3 local] torch flames (cats_desert.gd)
 var _rr := 0
 var _unseen: Array = []
@@ -206,7 +219,7 @@ func build_steps(w) -> Array:
 	world = w
 	name = "CatsIsland"
 	return [_b_terrain, _b_layout, _b_ruins, _b_pyramid, _b_desert, _b_trees, _b_undergrowth, _b_desert_flora, _b_jungle_mm,
-		_b_cats.bind(0, 25), _b_cats.bind(25, 50), _b_cats.bind(50, 75), _b_cats.bind(75, 100), _b_finish]
+		_b_cats.bind(0, 25), _b_cats.bind(25, 50), _b_cats.bind(50, 75), _b_cats.bind(75, 100), _b_cats.bind(100, 120), _b_finish]
 
 
 func build(w) -> void:
@@ -457,11 +470,11 @@ func _plan() -> void:
 		yards.append([at, yr, zone, id])
 	glades.clear()
 	patios.clear()
-	for k in 9:
+	for k in 11:
 		var g := _find_open(rng, 8.5, 0, 2.0)
 		if g != Vector2.INF:
 			glades.append([g, 8.5])
-	for k in 9:
+	for k in 10:
 		var g2 := _find_open(rng, 8.0, 1, 2.0)
 		if g2 != Vector2.INF:
 			patios.append([g2, 8.0])
@@ -569,8 +582,8 @@ func _b_layout() -> void:
 	add_child(_sight)
 	# two docks so Old Rudder can pull in on either side, each with a flag + sign
 	var signs := [
-		["Welcome to Cats of various sizes!", "One hundred cats live on this island, from teeny to ENORMOUS: in the jungle, in the desert, even in the old tomb. Spot every one of them."],
-		["Welcome to the sunny side!", "The desert half of Cats of various sizes. Mind the pyramid. Some of the cats think it's a scratching post."],
+		["Welcome to Cats of various sizes!", "120 cats (mostly!) roam this island, from teeny to ENORMOUS. Walk close to see their names, pet them, ring Snack Trough bells, and spot 100 to adopt a forever best friend!"],
+		["Welcome to the sunny side!", "The desert half of Cats of various sizes. Mind the pyramid — some cats think it's a scratching post. Try ringing a Snack Trough bell or kicking a yarn ball!"],
 	]
 	for k in 2:
 		var a: float = landings[k][1]
@@ -1220,9 +1233,12 @@ func _make_cat(d: Dictionary) -> Cat:
 		c.home = Vector3(yc.x, height(yc.x, yc.y), yc.y)
 		c.roam = maxf(3.0, float(y[1]) - c.len * 0.4)
 	elif band == 2:
-		c.zone = 0 if i < 74 else 1
+		if i >= 116:
+			c.zone = 0 if i < 118 else 1
+		else:
+			c.zone = 0 if i < 74 else 1
 		var list: Array = glades if c.zone == 0 else patios
-		var gi := (i - 65) if c.zone == 0 else (i - 74)
+		var gi := (i - 65) if (i < 100 and c.zone == 0) else ((i - 74) if i < 100 else ((9 + i - 116) if c.zone == 0 else 9))
 		if gi < list.size():
 			var g: Array = list[gi]
 			var gp: Vector2 = g[0]
@@ -1332,6 +1348,9 @@ func _b_finish() -> void:
 	adopt = Adopt.new()
 	adopt.isle = self
 	add_child(adopt)
+	play = Play.new()
+	play.isle = self
+	add_child(play)
 	set_physics_process(true)
 
 
@@ -1454,8 +1473,9 @@ func _physics_process(delta: float) -> void:
 		if cat.away:
 			continue
 		# far from the camera: a quarter of them per step, with 4x the time
-		if cat.anim_on or cat.id % 4 == _stagger or cat.state == "windup" or cat.state == "swipe":
-			_cat_tick(cat, delta if cat.anim_on else delta * 4.0, pl, pv, ref, on_cat)
+		var active_play: bool = PLAY_STATES.has(cat.state)
+		if cat.anim_on or cat.id % 4 == _stagger or active_play:
+			_cat_tick(cat, delta if (cat.anim_on or active_play) else delta * 4.0, pl, pv, ref, on_cat)
 	if pv:
 		_carry(p)
 		_land_check(p, delta)
@@ -1477,7 +1497,7 @@ func _land_check(p, delta: float) -> void:
 	if not p.in_boat and p.is_on_floor() and on_island(p.global_position, -3.0) and p.global_position.y > global_position.y + 0.3:
 		Game.set_flag("cats_landed")
 		if Game.hud:
-			Game.hud.toast("So many cats! Spot all 100 of them.", 4.0)
+			Game.hud.toast("So many cats! Walk close to learn their names, pet them, and spot 100 of the 120!", 4.5)
 
 
 ## The climbable cat Wren is standing on (-1 if none).
@@ -1607,7 +1627,8 @@ func _cat_tick(c: Cat, delta: float, pl: Vector3, pv: bool, cam_ref: Vector3, on
 	var dist := dp.length()
 	var riding := on_cat == c.id
 	# --- reactions to Wren
-	if pv and not frozen and not riding and c.react_cd <= 0.0 and c.state != "windup" and c.state != "swipe":
+	var in_play: bool = PLAY_STATES.has(c.state)
+	if pv and not frozen and not riding and c.react_cd <= 0.0 and not in_play:
 		var react_r := 3.0 + 2.2 * c.h
 		if dist < react_r and absf(pl.y - c.pos.y) < 2.0 + c.h:
 			if bool(c.d["batter"]) and c.bat_cd <= 0.0 and on_cat < 0 and dist < 1.0 + c.len * 0.75 and _facing(c, dp) and not (Game.player.in_boat or Game.player.is_climbing):
@@ -1712,16 +1733,172 @@ func _cat_tick(c: Cat, delta: float, pl: Vector3, pv: bool, cam_ref: Vector3, on
 			want_tail = 0.8
 			if c.st_t <= 0.0:
 				_set_state(c, "idle", 1.0)
+		"shoulder", "cuddle":
+			want_loaf = 0.75 if c.state == "shoulder" else 0.45
+			want_tail = 1.15
+			tail_rate = 5.0
+			want_look = Vector2(sin(_t * 2.2 + c.id) * 0.25, -0.15)
+		"zoomies":
+			c.play_angle += delta * 6.8
+			var rad := 1.45 + 0.35 * sin(c.play_angle * 2.0)
+			var np := c.play_center + Vector3(cos(c.play_angle) * rad, 0.0, sin(c.play_angle) * rad)
+			if _walk_ok(c, c.pos, np):
+				var tang := Vector3(-sin(c.play_angle), 0.0, cos(c.play_angle))
+				c.yaw = atan2(tang.x, tang.z)
+				np.y = _floor_y(c, np)
+				c.pos = np
+				moving = true
+				spd = c.speed * 3.4
+				want_walk = 1.35
+			want_tail = 1.25
+			tail_rate = 8.0
+			if c.st_t <= 0.0:
+				_set_state(c, "nap", 2.2)
+		"seek_buddy":
+			if c.buddy_id >= 0 and c.buddy_id < cats.size() and not cats[c.buddy_id].away:
+				var bd: Cat = cats[c.buddy_id]
+				var to_b := Vector3(bd.pos.x - c.pos.x, 0.0, bd.pos.z - c.pos.z)
+				var stop_d := maxf(1.0, (c.len + bd.len) * 0.48)
+				if to_b.length() <= stop_d + 0.4 or c.st_t <= 0.0:
+					c.yaw = atan2(to_b.x, to_b.z)
+					bd.yaw = atan2(-to_b.x, -to_b.z)
+					bd.buddy_id = c.id
+					_set_state(c, "play_buddy", 4.2)
+					_set_state(bd, "play_buddy", 4.2)
+					if sfx:
+						sfx.meow(bd.d, 5.0)
+					Fx.sparks((c.node.global_position + bd.node.global_position) * 0.5 + Vector3(0, c.h * 0.8 + 0.3, 0), Color("ff93c4"), 10)
+				else:
+					var want_yaw := atan2(to_b.x, to_b.z)
+					c.yaw = lerp_angle(c.yaw, want_yaw, clampf(6.5 * delta, 0.0, 1.0))
+					var fwd := Vector3(sin(c.yaw), 0.0, cos(c.yaw))
+					spd = c.speed * 2.5
+					var np2 := c.pos + fwd * spd * delta
+					if _walk_ok(c, c.pos, np2):
+						np2.y = _floor_y(c, np2)
+						c.pos = np2
+						moving = true
+						want_walk = 1.25
+					else:
+						_set_state(c, "idle", 1.2)
+			else:
+				_set_state(c, "idle", 1.0)
+		"play_buddy":
+			var ph_b := _t * 6.5 + float(c.id)
+			want_swipe = 0.85 if sin(ph_b) > 0.15 else 0.0
+			want_stretch = 0.55 if sin(ph_b) < -0.35 else 0.0
+			want_tail = 1.3
+			tail_rate = 7.5
+			if c.buddy_id >= 0 and c.buddy_id < cats.size():
+				var bd2: Cat = cats[c.buddy_id]
+				var dv_b := Vector2(bd2.pos.x - c.pos.x, bd2.pos.z - c.pos.z)
+				c.yaw = lerp_angle(c.yaw, atan2(dv_b.x, dv_b.y) + sin(ph_b * 0.5) * 0.35, clampf(7.0 * delta, 0.0, 1.0))
+				want_look = Vector2(sin(ph_b) * 0.4, 0.0)
+			if c.st_t <= 0.0:
+				c.buddy_id = -1
+				_set_state(c, "stretch", 1.5)
+		"leapfrog":
+			var dur := 1.15
+			var u := clampf(1.0 - c.st_t / dur, 0.0, 1.0)
+			var across := c.play_center + (c.play_center - c.home_before_ride).normalized() * 2.2
+			var lp := c.home_before_ride.lerp(across, u)
+			if _walk_ok(c, c.pos, Vector3(lp.x, _floor_y(c, lp), lp.z)):
+				lp.y = _floor_y(c, lp) + sin(u * PI) * 2.35
+				c.pos = lp
+			want_stretch = 0.65
+			want_tail = 1.2
+			tail_rate = 7.0
+			if c.st_t <= 0.0:
+				c.pos.y = _floor_y(c, c.pos)
+				_set_state(c, "stretch", 1.4)
+		"biscuits":
+			want_groom = 0.65 + 0.35 * sin(_t * 8.0)
+			want_swipe = 0.55 + 0.45 * cos(_t * 8.0)
+			want_tail = 0.9
+			tail_rate = 4.0
+			want_look = _look_at(c, dp)
+			if c.st_t <= 0.0:
+				_set_state(c, "nap", 2.4)
+		"spin_tail":
+			c.yaw += delta * 11.5
+			want_walk = 1.35
+			moving = true
+			spd = c.speed * 2.2
+			want_tail = 1.4
+			tail_rate = 10.0
+			want_look = Vector2(1.05, 0.15)
+			if c.st_t <= 0.0:
+				_set_state(c, "nap", 2.0)
+		"skunk_freeze":
+			want_tail = 1.45
+			tail_rate = 11.0
+			want_look = Vector2(sin(_t * 14.0) * 0.45, -0.15)
+			if c.st_t <= 0.0:
+				_set_state(c, "dart", 2.2)
+				var away_s := Vector3(-dp.x, 0, -dp.y).normalized()
+				var tp_s := c.pos + away_s * 5.0
+				if _walk_ok(c, c.pos, tp_s):
+					tp_s.y = _floor_y(c, tp_s)
+					c.target = tp_s
+		"seek_trough":
+			if frozen or c.trough_idx < 0 or play == null or c.trough_idx >= play.troughs.size():
+				_set_state(c, "idle", 1.0)
+			else:
+				var to_t := Vector3(c.target.x - c.pos.x, 0.0, c.target.z - c.pos.z)
+				if to_t.length() < 0.45 + c.len * 0.15 or c.st_t <= 0.0:
+					var tr_p: Vector3 = play.troughs[c.trough_idx]["pos"]
+					c.yaw = atan2(tr_p.x - c.pos.x, tr_p.z - c.pos.z)
+					c.munch_fx = 0.4
+					_set_state(c, "munch", _rng.randf_range(5.0, 8.5))
+				else:
+					var want_yaw := atan2(to_t.x, to_t.z)
+					c.yaw = lerp_angle(c.yaw, want_yaw, clampf(4.5 * delta, 0.0, 1.0))
+					var fwd := Vector3(sin(c.yaw), 0.0, cos(c.yaw))
+					spd = c.speed * 1.9
+					var np3 := c.pos + fwd * spd * delta
+					if _walk_ok(c, c.pos, np3):
+						np3.y = _floor_y(c, np3)
+						c.pos = np3
+						moving = true
+						want_walk = 1.15
+						want_tail = 0.85
+						tail_rate = 4.0
+					else:
+						_set_state(c, "idle", 1.4)
+		"munch":
+			want_look = Vector2(sin(_t * 6.0) * 0.15, 0.42 + 0.16 * sin(_t * 9.0))
+			want_tail = 0.75
+			tail_rate = 3.5
+			c.munch_fx -= delta
+			if c.munch_fx <= 0.0:
+				c.munch_fx = 1.1
+				if near_cam:
+					Fx.dust(c.node.global_position + Vector3(sin(c.yaw) * c.len * 0.45, c.h * 0.45, cos(c.yaw) * c.len * 0.45), 3, Color("f0b45a"), 0.25)
+			if c.st_t <= 0.0:
+				c.trough_idx = -1
+				_set_state(c, "groom", 2.5)
 		_:
 			if c.st_t <= 0.0:
 				var r := _rng.randf()
-				if not frozen and not c.perch and r < 0.42 and _pick_target(c):
+				var tr_id := play.nearest_trough_for(c) if (play != null and not frozen and r < 0.14) else -1
+				if tr_id >= 0:
+					var tp_tr: Vector3 = play.troughs[tr_id]["pos"]
+					var ang_tr := atan2(c.pos.z - tp_tr.z, c.pos.x - tp_tr.x) + _rng.randf_range(-0.5, 0.5)
+					var spot_tr := tp_tr + Vector3(cos(ang_tr), 0.0, sin(ang_tr)) * (2.25 + c.len * 0.45)
+					if _walk_ok(c, c.pos, spot_tr):
+						spot_tr.y = _floor_y(c, spot_tr)
+						c.target = spot_tr
+						c.trough_idx = tr_id
+						_set_state(c, "seek_trough", 12.0)
+					else:
+						_set_state(c, "idle", 2.0)
+				elif not frozen and not c.perch and r < 0.46 and _pick_target(c):
 					_set_state(c, "walk", 8.0 + c.roam / maxf(0.5, c.speed) * 1.5)
-				elif r < 0.62:
+				elif r < 0.64:
 					_set_state(c, "nap", _rng.randf_range(5.0, 12.0))
-				elif r < 0.78:
+				elif r < 0.80:
 					_set_state(c, "groom", _rng.randf_range(2.0, 4.0))
-				elif r < 0.88:
+				elif r < 0.90:
 					_set_state(c, "stretch", 1.6)
 				else:
 					_set_state(c, "idle", _rng.randf_range(1.5, 4.0))
@@ -1870,7 +2047,7 @@ func mark_seen(i: int, dist: float = 20.0) -> void:
 	_unseen.erase(i)
 	_seen_n = _count_seen()
 	var c: Cat = cats[i]
-	_names.append(str(c.d["name"]))
+	# Names now display via proximity (cats_play.gd Nearby Cats panel + 3D tag) instead of sight-toast spam!
 	if sfx:
 		sfx.meow(c.d, dist)
 	# a little "seen!" sparkle over the cat
@@ -1912,14 +2089,14 @@ func _names_tick() -> void:
 
 
 func _celebrate_check() -> void:
-	if _celebrating or Game.flag("c_cats") or _seen_n < Data.COUNT:
+	if _celebrating or Game.flag("c_cats") or _seen_n < Data.GOAL:
 		return
 	if not Game.can_act() or (Game.hud != null and Game.hud.dialog_active):
 		return
 	_celebrate()
 
 
-## All 100 seen: a cat chorus, sparkles, and the Gem Container.
+## 100 cats spotted (out of 120): a cat chorus, sparkles, the Gem Container, and Cat Adoption!
 func _celebrate() -> void:
 	_celebrating = true
 	Game.set_flag("c_cats")
@@ -1938,7 +2115,7 @@ func _celebrate() -> void:
 	if sfx and sfx.ready_now():
 		for b in [0, 2, 5]:
 			sfx.meow({"h": [0.5, 2.0, 30.0][[0, 2, 5].find(b)], "id": b}, 30.0)
-	await Game.say([["★ Gem Container!", "You spotted all 100 cats, from the teeny ones to the ENORMOUS ones! Your Health Gems went up by one, and you're fully healed!"]])
+	await Game.say([["★ Gem Container!", "You spotted 100 cats (out of %d!), from the teeny ones to the ENORMOUS ones! Your Health Gems went up by one, you're fully healed, and the Cat Adoption Office is now open!" % Data.COUNT]])
 	if adopt != null:
 		await adopt.offer()
 	_celebrating = false
@@ -1958,7 +2135,10 @@ func _counter_tick(delta: float, show: bool) -> void:
 		if _shown_n >= 0 and n > _shown_n:
 			_bump = 1.0
 		_shown_n = n
-		(counter.get_node("L") as Label).text = "Cats seen %d/%d" % [n, Data.COUNT]
+		if n < Data.GOAL:
+			(counter.get_node("L") as Label).text = "Cats seen %d/%d" % [n, Data.GOAL]
+		else:
+			(counter.get_node("L") as Label).text = "Cats seen %d/%d ★" % [n, Data.COUNT]
 	var want: bool = show and not Game.hud.dialog_active
 	_counter_k = move_toward(_counter_k, 1.0 if want else 0.0, delta * (5.0 if want else 2.0))
 	counter.modulate.a = _counter_k

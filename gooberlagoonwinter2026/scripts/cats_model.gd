@@ -257,6 +257,17 @@ static func _paint(b: Dictionary, from: int, d: Dictionary, part: String, geo: D
 					col = sec if sin(p.y * 40.0 + p.z * 30.0) > 0.0 else base
 				if part == "ear":
 					col = sec
+			"skunk":
+				# Classic glossy midnight skunk with bold twin white dorsal stripes & snowy plume tail!
+				col = base
+				if part == "torso" and p.y > ty + 0.03 and absf(p.x) > 0.018 and absf(p.x) < 0.088:
+					col = thr
+				elif part == "head" and p.y > hc.y + 0.035 and absf(p.x) < 0.038:
+					col = thr
+				elif part == "tail" and (absf(p.x) < 0.055 or p.y > ty + 0.24):
+					col = thr
+				elif part == "muzzle":
+					col = sec
 			_:
 				col = base
 				if part == "muzzle":
@@ -352,13 +363,18 @@ static func build(d: Dictionary) -> Dictionary:
 		f = (b["v"] as PackedVector3Array).size()
 		GM.add(b, _sph(8), _x(hc + Vector3(0.042 * sx, -0.058, 0.118), Vector3.ZERO, Vector3(0.055, 0.042, 0.045)), _code(base, CODE_HEAD))
 		_paint(b, f, d, "muzzle", geo)
-	# ears (outer coat cone + inner pink)
-	for sx in [-1.0, 1.0]:
-		var ep := hc + Vector3(0.095 * sx, rh * 0.72, -0.01)
-		f = (b["v"] as PackedVector3Array).size()
-		GM.add(b, _cyl(0.0, 0.062, 0.13 * ear, 7), _x(ep + Vector3(0.012 * sx, 0.05 * ear, 0), Vector3(-6, 0, -20 * sx)), _code(base, CODE_HEAD))
-		_paint(b, f, d, "ear", geo)
-		GM.add(b, _cyl(0.0, 0.036, 0.085 * ear, 6), _x(ep + Vector3(0.012 * sx, 0.045 * ear, 0.024), Vector3(-6, 0, -20 * sx)), _code(PINK, CODE_HEAD))
+	# ears (outer coat cone + inner pink; skunk hides tiny round ears under a fake cardboard cat-ear headband!)
+	if bool(d.get("is_skunk", false)):
+		for sx in [-1.0, 1.0]:
+			var ep0 := hc + Vector3(0.092 * sx, rh * 0.55, -0.02)
+			GM.add(b, _sph(8), _x(ep0, Vector3.ZERO, Vector3(0.032, 0.036, 0.024)), _code(base, CODE_HEAD))
+	else:
+		for sx in [-1.0, 1.0]:
+			var ep := hc + Vector3(0.095 * sx, rh * 0.72, -0.01)
+			f = (b["v"] as PackedVector3Array).size()
+			GM.add(b, _cyl(0.0, 0.062, 0.13 * ear, 7), _x(ep + Vector3(0.012 * sx, 0.05 * ear, 0), Vector3(-6, 0, -20 * sx)), _code(base, CODE_HEAD))
+			_paint(b, f, d, "ear", geo)
+			GM.add(b, _cyl(0.0, 0.036, 0.085 * ear, 6), _x(ep + Vector3(0.012 * sx, 0.045 * ear, 0.024), Vector3(-6, 0, -20 * sx)), _code(PINK, CODE_HEAD))
 	# face
 	var eye_y := 0.0
 	for sx in [-1.0, 1.0]:
@@ -504,6 +520,21 @@ static func _accessory(b: Dictionary, d: Dictionary, hc: Vector3, rh: float, hs:
 			GM.add(b, _tor(0.1, 0.12), _x(neck, Vector3(70, 0, 0)), _code(ac, B))
 			GM.add(b, _sph(10), _x(neck + Vector3(0, -0.07, 0.09), Vector3(20, 0, 0), Vector3(0.07, 0.06, 0.02)), _code(ac, B))
 			GM.add(b, _sph(6), _x(neck + Vector3(0.025, -0.06, 0.105), Vector3.ZERO, Vector3(0.008, 0.008, 0.004)), _code(Color.WHITE, B))
+		"cardboard_ears":
+			# Hilarious "100% Real Cat" disguise: elastic headband, crooked cardboard triangle ears, masking tape & fake nose sticker!
+			var cb := Color("cfa268")
+			var tape := Color("f5ebd1")
+			GM.add(b, _tor(0.105, 0.118), _x(hc + Vector3(0, rh * 0.42, 0.0), Vector3(82, 0, 0)), _code(Color("e8434f"), H))
+			for sx in [-1.0, 1.0]:
+				var sxf: float = float(sx)
+				var ep := hc + Vector3(0.095 * sxf, rh * 0.72, 0.01)
+				var tilt: float = -14.0 * sxf + (9.0 if sxf > 0.0 else -3.0)   # slightly crooked!
+				GM.add(b, Toon.box_mesh(Vector3(0.095, 0.115, 0.014)), _x(ep + Vector3(0.005 * sxf, 0.055, 0.0), Vector3(-5, 0, tilt)), _code(cb, H))
+				GM.add(b, Toon.box_mesh(Vector3(0.052, 0.068, 0.018)), _x(ep + Vector3(0.005 * sxf, 0.05, 0.004), Vector3(-5, 0, tilt)), _code(Color("ff7fa6"), H))
+				GM.add(b, Toon.box_mesh(Vector3(0.055, 0.018, 0.022)), _x(ep + Vector3(0.0, 0.005, 0.008), Vector3(0, 0, 16.0 * sxf)), _code(tape, H))
+			# Cute "MEOW" wooden collar tag
+			GM.add(b, _tor(0.102, 0.122), _x(neck, Vector3(70, 0, 0)), _code(Color("4fa3ff"), B))
+			GM.add(b, Toon.box_mesh(Vector3(0.07, 0.042, 0.012)), _x(neck + Vector3(0, -0.075, 0.078), Vector3(18, 0, -6)), _code(tape, B))
 
 
 ## A flat ellipse sticker (like char_models dot(), on a low-poly disc).
