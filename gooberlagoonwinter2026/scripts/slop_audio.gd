@@ -21,9 +21,24 @@ var _voice_last_ms: Dictionary = {}
 var _bgm_player: AudioStreamPlayer = null
 var _bgm_tracks: Dictionary = {}
 var _bgm_cur := ""
+var music_overdrive: bool = false
+var _overdrive_pitch: float = 1.0
 var music_level: int = 3 # 0=MUTE, 1=LOW, 2=MED, 3=FULL
 var sfx_level: int = 3   # 0=MUTE, 1=LOW, 2=MED, 3=FULL
 const VOL_LEVEL_DB := [-80.0, -14.0, -6.0, 0.0]
+
+const BGM_CATALOG := [
+	["battle", "Aurelia Sky-Parade"],
+	["orchestra", "Astral Horizon Orchestra"],
+	["fountain", "Moonlit Sakura Waltz"],
+	["tropical", "Goober Armada Bay"],
+	["rainbow", "Grand Prix Synthwave"],
+	["epic", "Shattered Mask Fortress"],
+	["cantina", "Twin-Suns Cantina Swing"],
+	["chiptune", "Acropolis 8-Bit Brawl"],
+	["space", "Deep-Space Starlight"],
+	["boss_metal", "Master Slop Shred"],
+]
 
 const VOICE_FAMILIES := [
 	"poyo", "cat_meow", "bird", "critter", "robot", "spooky", "plumber", "goblin",
@@ -209,6 +224,27 @@ func ensure_voices_ready() -> void:
 			_shared_voice_bank[fam] = _synth_voice_family(str(fam))
 
 
+func _process(delta: float) -> void:
+	if _bgm_player == null:
+		return
+	var target_p := 1.09 if music_overdrive else 1.0
+	if absf(_overdrive_pitch - target_p) > 0.001:
+		_overdrive_pitch = move_toward(_overdrive_pitch, target_p, delta * 0.30)
+		_bgm_player.pitch_scale = _overdrive_pitch
+
+
+func set_music_overdrive(active: bool, immediate: bool = false) -> void:
+	music_overdrive = active
+	if immediate:
+		_overdrive_pitch = 1.09 if active else 1.0
+		if _bgm_player != null:
+			_bgm_player.pitch_scale = _overdrive_pitch
+
+
+func is_music_overdrive() -> bool:
+	return music_overdrive
+
+
 func _ensure_bgm(track: String) -> void:
 	if _shared_bgm_tracks.has(track):
 		return
@@ -220,6 +256,10 @@ func _ensure_bgm(track: String) -> void:
 		"fountain": _shared_bgm_tracks["fountain"] = _build_bgm_fountain()
 		"epic": _shared_bgm_tracks["epic"] = _build_bgm_epic()
 		"rainbow": _shared_bgm_tracks["rainbow"] = _build_bgm_rainbow()
+		"chiptune": _shared_bgm_tracks["chiptune"] = _build_bgm_chiptune()
+		"cantina": _shared_bgm_tracks["cantina"] = _build_bgm_cantina()
+		"orchestra": _shared_bgm_tracks["orchestra"] = _build_bgm_orchestra()
+		"boss_metal": _shared_bgm_tracks["boss_metal"] = _build_bgm_boss_metal()
 	_bgm_tracks = _shared_bgm_tracks
 
 
@@ -360,6 +400,10 @@ func _build_sfx_bank() -> void:
 	_sfx_bank["counter_flash"] = _synth_arpeggio([1046.5, 1567.98, 2093.0, 2637.02], 0.22, 0.56)
 	_sfx_bank["eat_bite"] = _synth_chomp()
 	_sfx_bank["blast_boom"] = _synth_blast_boom()
+	# Match Entrance & Arcade Hype Callout SFX!
+	_sfx_bank["hype"] = _synth_arpeggio([587.33, 739.99, 880.0, 1174.66, 1479.98], 0.36, 0.56)
+	_sfx_bank["entrance_pipe"] = _synth_arpeggio([311.13, 392.0, 466.16, 622.25], 0.28, 0.44)
+	_sfx_bank["entrance_beam"] = _synth_tone(0.32, 1620.0, 460.0, 0.42, "tri")
 
 
 static func _pack_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -1036,3 +1080,192 @@ static func _build_bgm_rainbow() -> AudioStreamWAV:
 		53, 60, 53, 60, 50, 57, 50, 57, 48, 55, 48, 55, 55, 62, 55, 62,
 		53, 60, 55, 62, 57, 64, 55, 62, 53, 60, 55, 62, 48, 55, 48, 55,
 	], 0.32, 7070)
+
+
+static func _build_bgm_chiptune() -> AudioStreamWAV:
+	# Acropolis 8-Bit Brawl — 166 BPM punchy NES 12.5% pulse lead + rapid triangle arps!
+	var bpm := 166.0
+	var lead := [
+		76, 79, 83, 88, 0, 86, 83, 79, 81, 83, 86, 83, 79, 76, 74, 0,
+		76, 79, 83, 91, 0, 88, 86, 83, 84, 86, 88, 86, 83, 81, 79, 0,
+		88, 88, 91, 88, 86, 83, 86, 0, 84, 84, 88, 84, 83, 79, 83, 0,
+		81, 83, 84, 86, 88, 91, 95, 91, 88, 86, 83, 79, 76, 0, 76, 0,
+	]
+	var bass := [
+		40, 52, 40, 52, 43, 55, 43, 55, 45, 57, 45, 57, 47, 59, 43, 55,
+		40, 52, 40, 52, 48, 60, 48, 60, 45, 57, 47, 59, 43, 55, 47, 59,
+		48, 60, 48, 60, 47, 59, 47, 59, 45, 57, 45, 57, 43, 55, 47, 59,
+		45, 57, 47, 59, 48, 60, 50, 62, 47, 59, 43, 55, 40, 52, 40, 52,
+	]
+	var step_s := 60.0 / bpm / 2.0
+	var steps := lead.size()
+	var total := int(float(steps) * step_s * float(RATE))
+	var buf := PackedFloat32Array()
+	buf.resize(total)
+	var s_len := int(step_s * float(RATE))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8088
+	var arp_off := [0, 7, 12, 7]
+	for s in steps:
+		var lf := _midi_hz(int(lead[s])) if int(lead[s]) > 0 else 0.0
+		var bf := _midi_hz(int(bass[s % bass.size()]))
+		var af := _midi_hz(int(bass[s % bass.size()]) + 12 + int(arp_off[s % 4]))
+		for j in s_len:
+			var idx := s * s_len + j
+			if idx >= total:
+				break
+			var k := float(j) / float(s_len)
+			var t := float(idx) / float(RATE)
+			# Crisp NES triangle bass
+			var bph := fmod(t * bf, 1.0)
+			var tri := (4.0 * absf(bph - 0.5) - 1.0)
+			var b_val := tri * pow(1.0 - k, 0.65) * 0.28
+			# Classic 12.5% NES pulse lead + quick octave arpeggio sparkle!
+			var l_val := 0.0
+			if lf > 0.0:
+				var lph := fmod(t * lf, 1.0)
+				l_val = (1.0 if lph < 0.125 else -1.0) * minf(1.0, k * 24.0) * pow(1.0 - k, 0.55) * 0.21
+			var aph := fmod(t * af, 1.0)
+			var a_val := (1.0 if aph < 0.25 else -1.0) * (1.0 - k) * 0.08
+			var drum := 0.0
+			if s % 4 == 0:
+				drum += sin(TAU * lerpf(160.0, 44.0, minf(1.0, k * 4.5)) * k * step_s) * pow(1.0 - minf(1.0, k * 4.5), 2.0) * 0.24
+			elif s % 4 == 2:
+				drum += rng.randf_range(-1.0, 1.0) * pow(1.0 - minf(1.0, k * 5.0), 2.2) * 0.18
+			if s % 2 == 1 and k < 0.14:
+				drum += rng.randf_range(-1.0, 1.0) * (1.0 - k / 0.14) * 0.08
+			buf[idx] = clampf(b_val + l_val + a_val + drum, -0.95, 0.95)
+	var xf := mini(64, total / 8)
+	for xi in xf:
+		var a := float(xi) / float(xf)
+		buf[xi] *= a
+		buf[total - 1 - xi] *= a
+	return _pack_wav(buf, true)
+
+
+static func _build_bgm_cantina() -> AudioStreamWAV:
+	# Twin-Suns Cantina Swing — 148 BPM bouncy Mos Eisley brass & walking jazz-bass groove!
+	var bpm := 148.0
+	var lead := [
+		74, 0, 77, 0, 81, 0, 77, 74, 73, 74, 76, 74, 72, 0, 69, 0,
+		74, 0, 77, 0, 81, 82, 81, 77, 79, 0, 76, 73, 74, 0, 0, 0,
+		81, 0, 82, 81, 79, 0, 77, 76, 77, 79, 81, 77, 74, 0, 69, 0,
+		70, 74, 77, 81, 82, 81, 79, 77, 76, 73, 76, 79, 74, 0, 74, 0,
+	]
+	var bass := [
+		38, 45, 50, 45, 41, 48, 53, 48, 43, 50, 55, 50, 45, 52, 57, 45,
+		38, 45, 50, 45, 46, 53, 58, 53, 45, 52, 49, 45, 38, 45, 50, 45,
+		41, 48, 53, 48, 43, 50, 55, 50, 38, 45, 50, 45, 38, 45, 50, 45,
+		46, 53, 58, 53, 41, 48, 53, 48, 45, 52, 49, 45, 38, 45, 50, 38,
+	]
+	var step_s := 60.0 / bpm / 2.0
+	var steps := lead.size()
+	var total := int(float(steps) * step_s * float(RATE))
+	var buf := PackedFloat32Array()
+	buf.resize(total)
+	var s_len := int(step_s * float(RATE))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for s in steps:
+		var lf := _midi_hz(int(lead[s])) if int(lead[s]) > 0 else 0.0
+		var bf := _midi_hz(int(bass[s % bass.size()]))
+		for j in s_len:
+			var idx := s * s_len + j
+			if idx >= total:
+				break
+			var k := float(j) / float(s_len)
+			var t := float(idx) / float(RATE)
+			# Plucky upright jazz bass
+			var b_env := minf(1.0, k * 28.0) * pow(1.0 - k, 1.35)
+			var b_val := (sin(t * TAU * bf) * 0.68 + sin(t * TAU * bf * 2.0) * 0.24) * b_env * 0.30
+			# Bouncy clarinet/sax reed lead (warm odd harmonics!)
+			var l_val := 0.0
+			if lf > 0.0:
+				var l_env := minf(1.0, k * 20.0) * pow(1.0 - k, 0.85)
+				l_val = (sin(t * TAU * lf) * 0.52 + sin(t * TAU * lf * 3.0) * 0.24 + sin(t * TAU * lf * 5.0) * 0.09) * l_env * 0.26
+			# Swing ride cymbal + woodblock rimbeat!
+			var drum := 0.0
+			if s % 4 == 0:
+				drum += sin(TAU * lerpf(118.0, 46.0, minf(1.0, k * 4.0)) * k * step_s) * pow(1.0 - minf(1.0, k * 4.0), 2.0) * 0.22
+			elif s % 4 == 2:
+				drum += (rng.randf_range(-1.0, 1.0) * 0.55 + sin(t * TAU * 780.0) * 0.45) * pow(1.0 - minf(1.0, k * 5.5), 2.0) * 0.16
+			if s % 2 == 1 and k < 0.22:
+				drum += rng.randf_range(-1.0, 1.0) * pow(1.0 - k / 0.22, 2.0) * 0.07
+			buf[idx] = clampf(b_val + l_val + drum, -0.95, 0.95)
+	var xf := mini(64, total / 8)
+	for xi in xf:
+		var a := float(xi) / float(xf)
+		buf[xi] *= a
+		buf[total - 1 - xi] *= a
+	return _pack_wav(buf, true)
+
+
+static func _build_bgm_orchestra() -> AudioStreamWAV:
+	# Astral Horizon Orchestra — 168 BPM dramatic Final Destination brass/string-metal showdown!
+	var bpm := 168.0
+	var lead := [
+		64, 0, 67, 71, 76, 0, 74, 71, 72, 0, 71, 69, 67, 0, 66, 0,
+		64, 0, 67, 71, 79, 0, 78, 76, 74, 76, 78, 79, 83, 0, 79, 0,
+		84, 83, 81, 79, 78, 0, 76, 74, 76, 0, 79, 83, 88, 0, 86, 83,
+		81, 83, 84, 86, 88, 86, 84, 83, 79, 78, 76, 74, 76, 0, 71, 0,
+	]
+	var bass := [
+		40, 40, 47, 40, 40, 40, 47, 40, 36, 36, 43, 36, 35, 35, 42, 35,
+		40, 40, 47, 40, 43, 43, 50, 43, 38, 38, 45, 38, 35, 35, 42, 47,
+		36, 36, 43, 36, 38, 38, 45, 38, 40, 40, 47, 40, 43, 43, 50, 43,
+		36, 36, 38, 38, 40, 40, 43, 43, 35, 35, 42, 47, 40, 40, 47, 40,
+	]
+	var step_s := 60.0 / bpm / 2.0
+	var steps := lead.size()
+	var total := int(float(steps) * step_s * float(RATE))
+	var buf := PackedFloat32Array()
+	buf.resize(total)
+	var s_len := int(step_s * float(RATE))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9191
+	for s in steps:
+		var lf := _midi_hz(int(lead[s])) if int(lead[s]) > 0 else 0.0
+		var bf := _midi_hz(int(bass[s % bass.size()]))
+		var hf := _midi_hz(int(bass[s % bass.size()]) + 19) # Orchestral brass fifth!
+		for j in s_len:
+			var idx := s * s_len + j
+			if idx >= total:
+				break
+			var k := float(j) / float(s_len)
+			var t := float(idx) / float(RATE)
+			var bph := fmod(t * bf, 1.0)
+			var b_val := ((bph * 2.0 - 1.0) * 0.42 + sin(t * TAU * bf) * 0.48) * pow(1.0 - k, 0.9) * 0.28
+			var h_val := (sin(t * TAU * hf) * 0.6 + sin(t * TAU * hf * 1.5) * 0.25) * 0.10
+			var l_val := 0.0
+			if lf > 0.0:
+				var l_env := minf(1.0, k * 14.0) * pow(1.0 - k, 0.55)
+				var sp1 := fmod(t * lf, 1.0) * 2.0 - 1.0
+				var sp2 := fmod(t * lf * 1.006, 1.0) * 2.0 - 1.0
+				l_val = (sp1 * 0.45 + sp2 * 0.45 + sin(t * TAU * lf * 2.0) * 0.15) * l_env * 0.21
+			var drum := 0.0
+			if s % 2 == 0:
+				drum += sin(TAU * lerpf(150.0, 38.0, minf(1.0, k * 4.2)) * k * step_s) * pow(1.0 - minf(1.0, k * 4.2), 2.0) * 0.25
+			if s % 4 == 2:
+				drum += rng.randf_range(-1.0, 1.0) * pow(1.0 - minf(1.0, k * 4.0), 2.0) * 0.20
+			buf[idx] = clampf(b_val + h_val + l_val + drum, -0.95, 0.95)
+	var xf := mini(64, total / 8)
+	for xi in xf:
+		var a := float(xi) / float(xf)
+		buf[xi] *= a
+		buf[total - 1 - xi] *= a
+	return _pack_wav(buf, true)
+
+
+static func _build_bgm_boss_metal() -> AudioStreamWAV:
+	# Master Slop Shred — 174 BPM frantic thrash-metal boss rush anthem!
+	return _build_seq(174.0, [
+		69, 70, 72, 76, 75, 72, 70, 69, 69, 70, 72, 77, 76, 72, 70, 69,
+		72, 74, 76, 81, 80, 76, 74, 72, 74, 76, 77, 79, 81, 0, 76, 0,
+		81, 82, 84, 88, 87, 84, 82, 81, 79, 81, 82, 81, 79, 76, 75, 0,
+		76, 77, 79, 81, 84, 82, 81, 79, 76, 75, 72, 70, 69, 0, 69, 0,
+	], [
+		33, 33, 40, 33, 34, 34, 41, 34, 33, 33, 40, 33, 36, 36, 43, 36,
+		36, 36, 43, 36, 38, 38, 45, 38, 40, 40, 47, 40, 40, 39, 38, 36,
+		33, 33, 40, 33, 34, 34, 41, 34, 36, 36, 43, 36, 39, 39, 40, 40,
+		34, 34, 36, 36, 38, 38, 40, 40, 34, 34, 33, 33, 33, 33, 40, 33,
+	], 0.16, 9966)

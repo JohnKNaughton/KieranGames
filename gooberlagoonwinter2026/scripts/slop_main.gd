@@ -31,6 +31,13 @@ var ko_toast_msg: String = ""
 var ko_toast_t: float = 0.0
 var _prev_ko_msg: String = ""
 var new_combo_record: bool = false
+var first_blood_done: bool = false
+var overdrive_active: bool = false
+var entrance_land_sfx_done: bool = false
+var hype_banner_title: String = ""
+var hype_banner_sub: String = ""
+var hype_banner_col: Color = Color("ffe855")
+var hype_banner_t: float = 0.0
 
 # Match rules
 var rule_mode: String = "stock" # "stock" | "time" | "stamina" | "boss"
@@ -46,6 +53,7 @@ var time_mins: int = 2
 var stamina_hp: int = 150
 var selected_stage: int = 0
 var stage_cursor: int = 0
+var stage_music_idx: int = 0 # 0 = STAGE DEFAULT, 1..N = AUDIO_SCR.BGM_CATALOG[idx - 1]
 
 # CSS live 240-fighter stage state
 var css_cat: int = 0
@@ -527,8 +535,10 @@ func set_slot(idx: int, kind: String, fighter_id: int = -1, team_idx: int = -1, 
 func go_to_css() -> void:
 	screen_state = "css"
 	paused = false
+	overdrive_active = false
 	Engine.time_scale = 1.0
 	_css_dirty = true
+	audio.set_music_overdrive(false, true)
 	audio.play_music("menu")
 
 
@@ -537,9 +547,55 @@ func go_to_stage_select() -> void:
 		return
 	screen_state = "stage"
 	paused = false
+	overdrive_active = false
 	stage_cursor = posmod(selected_stage, STAGES.count())
 	_css_dirty = true
+	audio.set_music_overdrive(false, true)
 	audio.play_sfx("ui_ok", -4.0)
+
+
+func stage_music_label() -> String:
+	if stage_music_idx <= 0 or stage_music_idx > AUDIO_SCR.BGM_CATALOG.size():
+		var st_h := STAGES.get_stage(stage_cursor)
+		var def_id := "boss_metal" if (rule_mode == "boss" and not training_mode) else str(st_h.get("music", "battle"))
+		for ent in AUDIO_SCR.BGM_CATALOG:
+			if str(ent[0]) == def_id:
+				return "STAGE DEFAULT (%s)" % str(ent[1])
+		return "STAGE DEFAULT"
+	var entry: Array = AUDIO_SCR.BGM_CATALOG[stage_music_idx - 1]
+	return "%s  (%d/%d)" % [str(entry[1]).to_upper(), stage_music_idx, AUDIO_SCR.BGM_CATALOG.size()]
+
+
+func cycle_stage_music(delta: int = 1) -> void:
+	var n_cat := AUDIO_SCR.BGM_CATALOG.size() + 1
+	stage_music_idx = posmod(stage_music_idx + delta, n_cat)
+	_css_dirty = true
+	audio.play_sfx("ui_move", -5.0, 1.12 if delta > 0 else 0.92)
+	if stage_music_idx > 0:
+		var tid: String = str(AUDIO_SCR.BGM_CATALOG[stage_music_idx - 1][0])
+		audio.play_music(tid)
+	else:
+		var st_h := STAGES.get_stage(stage_cursor)
+		audio.play_music(str(st_h.get("music", "battle")))
+
+
+func _resolve_battle_music(stage: Dictionary) -> String:
+	if stage_music_idx > 0 and stage_music_idx <= AUDIO_SCR.BGM_CATALOG.size():
+		return str(AUDIO_SCR.BGM_CATALOG[stage_music_idx - 1][0])
+	if rule_mode == "boss" and not training_mode:
+		return "boss_metal"
+	return str(stage.get("music", "battle"))
+
+
+func _trigger_hype(title: String, sub: String, col: Color) -> void:
+	hype_banner_title = title
+	hype_banner_sub = sub
+	hype_banner_col = col
+	hype_banner_t = 2.45
+	audio.play_sfx("hype", -2.5, randf_range(0.96, 1.08))
+	if crowd_cd <= 0.0:
+		crowd_cd = 2.4
+		audio.play_sfx("crowd_cheer", -5.0, 1.04)
 
 
 func start_match(stage_idx: int) -> void:
@@ -582,6 +638,12 @@ func start_match(stage_idx: int) -> void:
 	ko_toast_msg = ""
 	ko_toast_t = 0.0
 	new_combo_record = false
+	first_blood_done = false
+	overdrive_active = false
+	entrance_land_sfx_done = false
+	hype_banner_title = ""
+	hype_banner_sub = ""
+	hype_banner_t = 0.0
 	winner_text = ""
 	winner_slots.clear()
 	shake_mag = 0.0
@@ -617,9 +679,13 @@ func start_match(stage_idx: int) -> void:
 	_latched_presses.clear()
 	_ensure_stage_static_baked(selected_stage, "neutral")
 	_ensure_portraits_baked(true)
-	audio.play_music("epic" if (rule_mode == "boss" and not training_mode) else str(stage.get("music", "battle")))
+	audio.set_music_overdrive(false, true)
+	audio.play_music(_resolve_battle_music(stage))
 	if not training_mode:
 		audio.play_sfx("count", -4.0, 1.0)
+		if not fighters.is_empty():
+			var e0 := ART.entrance_style_for(fighters[0].data)
+			audio.play_sfx("entrance_pipe" if e0 == "pipe" else "entrance_beam", -5.5, 1.0)
 
 
 func back_to_bioslop() -> void:
@@ -892,6 +958,8 @@ func _input(event: InputEvent) -> void:
 					_save_profile()
 					_css_dirty = true
 					audio.play_sfx("go", -5.0, 1.08)
+				elif ke.keycode == KEY_M or ke.keycode == KEY_TAB:
+					cycle_stage_music(-1 if ke.shift_pressed else 1)
 			elif screen_state == "battle" and training_mode and not paused:
 				if ke.keycode == KEY_V or ke.keycode == KEY_F1:
 					show_hitboxes = not show_hitboxes
@@ -1033,6 +1101,10 @@ func _handle_click(mp: Vector2) -> void:
 				start_match(val)
 			"stage_random":
 				start_match(randi() % STAGES.count())
+			"stage_music_prev":
+				cycle_stage_music(-1)
+			"stage_music_next":
+				cycle_stage_music(1)
 			"hazards_toggle":
 				hazards_on = not hazards_on
 				_save_profile()
@@ -1429,11 +1501,13 @@ func _step_stage_select(dt: float) -> void:
 			if bool(gi["atk_p"]):
 				start_match(randi() % STAGES.count())
 				return
-			if bool(gi["lb_p"]) or bool(gi["rb_p"]):
+			if bool(gi["lb_p"]):
 				rule_mode = "stock"; stock_count = 4; items_enabled = false; item_freq = 0; hazards_on = false; training_mode = false
 				_save_profile()
 				_css_dirty = true
 				audio.play_sfx("go", -5.0, 1.08)
+			if bool(gi["rb_p"]):
+				cycle_stage_music(1)
 			if bool(gi["back_p"]) or bool(gi["spc_p"]):
 				go_to_css()
 				audio.play_sfx("ui_back", -5.0)
@@ -1547,10 +1621,18 @@ func _step_battle(dt: float) -> void:
 		var prev_s := int(ceil(countdown_t))
 		countdown_t -= dt
 		var cur_s := int(ceil(countdown_t))
+		if not entrance_land_sfx_done and countdown_t <= 1.05:
+			entrance_land_sfx_done = true
+			audio.play_sfx("land_heavy", -4.5, 1.0)
+			for ef in fighters:
+				vfx.append({"kind": "ring", "pos": (ef.pos as Vector2) + Vector2(0.0, 18.0), "t": 0.0, "dur": 0.34, "col": Color("ffe866"), "rad": 42.0})
+			if not fighters.is_empty():
+				audio.play_voice(fighters[0].data, "select", int(fighters[0].slot), -2.5)
 		if countdown_t <= 0.0:
 			audio.play_sfx("go", -2.0)
 		elif cur_s < prev_s:
 			audio.play_sfx("count", -4.0, 1.0 + float(3 - cur_s) * 0.08)
+		_step_vfx(dt)
 		_update_camera(dt)
 		return
 
@@ -1558,6 +1640,8 @@ func _step_battle(dt: float) -> void:
 		game_end_t -= dt
 		if game_end_t <= 0.0:
 			Engine.time_scale = 1.0
+			overdrive_active = false
+			audio.set_music_overdrive(false, true)
 			screen_state = "results"
 			results_sel = 0
 			results_lock_t = 0.65
@@ -1585,6 +1669,7 @@ func _step_battle(dt: float) -> void:
 	crowd_cd = maxf(0.0, crowd_cd - dt)
 	last_launch_arc_t = maxf(0.0, last_launch_arc_t - dt)
 	ko_toast_t = maxf(0.0, ko_toast_t - dt)
+	hype_banner_t = maxf(0.0, hype_banner_t - dt)
 	for hk in _haz_cds.keys():
 		var hnv: float = float(_haz_cds[hk]) - dt
 		if hnv <= 0.0:
@@ -1613,6 +1698,8 @@ func _step_battle(dt: float) -> void:
 		"ko_zoom_pos": ko_zoom_pos,
 		"crowd_cd": crowd_cd,
 		"last_ko_msg": last_ko_msg,
+		"first_blood_done": first_blood_done,
+		"hype_event": {},
 		"last_launch": last_launch_spd,
 		"last_launch_v": last_launch_v,
 		"last_launch_p": last_launch_p,
@@ -1642,6 +1729,10 @@ func _step_battle(dt: float) -> void:
 	ko_zoom_pos = ctx["ko_zoom_pos"] as Vector2
 	crowd_cd = float(ctx["crowd_cd"])
 	last_ko_msg = str(ctx["last_ko_msg"])
+	first_blood_done = bool(ctx["first_blood_done"])
+	var hv: Dictionary = ctx.get("hype_event", {}) as Dictionary
+	if not hv.is_empty():
+		_trigger_hype(str(hv["title"]), str(hv["sub"]), hv["col"] as Color)
 	if last_ko_msg != "" and last_ko_msg != _prev_ko_msg:
 		_prev_ko_msg = last_ko_msg
 		ko_toast_msg = last_ko_msg
@@ -1662,7 +1753,47 @@ func _step_battle(dt: float) -> void:
 	_step_vfx(dt)
 	_update_camera(dt)
 	if not training_mode:
+		_check_music_overdrive()
 		_check_victory()
+
+
+func _check_music_overdrive() -> void:
+	if overdrive_active or game_end_t > 0.0:
+		return
+	if rule_mode == "boss":
+		if int(boss.get("phase", 1)) >= 2:
+			overdrive_active = true
+			audio.set_music_overdrive(true)
+			_trigger_hype("⚡ FINAL PHASE OVERDRIVE! ⚡", "MASTER SLOP HAND ENRAGED — MUSIC HYPER-SPEED!", Color("ff4868"))
+		return
+	if rule_mode == "time" and not sudden_death:
+		var rem_t := float(time_mins * 60) - battle_t
+		if rem_t <= 30.0 and rem_t > 0.0:
+			overdrive_active = true
+			audio.set_music_overdrive(true)
+			_trigger_hype("⚡ FINAL 30 SECONDS! ⚡", "CLUTCH TIME — MUSIC OVERDRIVE!", Color("ffe84a"))
+		return
+	# Stock / Stamina: trigger when down to final 2 competitors with 1 stock each!
+	if team_mode:
+		var team_stks: Dictionary = {}
+		for f in fighters:
+			if f.stocks > 0:
+				team_stks[f.team] = int(team_stks.get(f.team, 0)) + int(f.stocks)
+		if team_stks.size() == 2:
+			var vals: Array = team_stks.values()
+			if int(vals[0]) == 1 and int(vals[1]) == 1:
+				overdrive_active = true
+				audio.set_music_overdrive(true)
+				_trigger_hype("⚡ FINAL STOCK OVERDRIVE! ⚡", "LAST STOCK DECIDES THE TEAM MATCH!", Color("ff5c72"))
+	else:
+		var alive_f: Array = []
+		for f in fighters:
+			if f.stocks > 0:
+				alive_f.append(f)
+		if alive_f.size() == 2 and int(alive_f[0].stocks) == 1 and int(alive_f[1].stocks) == 1:
+			overdrive_active = true
+			audio.set_music_overdrive(true)
+			_trigger_hype("⚡ FINAL STOCK OVERDRIVE! ⚡", "%s VS %s — SUDDEN CLUTCH!" % [str(alive_f[0].data["name"]).to_upper(), str(alive_f[1].data["name"]).to_upper()], Color("ff5c72"))
 
 
 func _init_boss(player_n: int) -> void:
@@ -3217,14 +3348,25 @@ func _draw() -> void:
 			ART.draw_assist(self, a, battle_t)
 		if bool(boss.get("alive", false)):
 			ART.draw_master_hand(self, boss, battle_t)
-		# Pass 1: All fighters 100% vector geometry (no mid-loop font batch flushes!)
+		# Pass 1: All fighters 100% vector geometry (with dramatic character-themed entrances during countdown!)
+		var in_ent: bool = (countdown_t > 0.0 and not training_mode)
+		var ent_p: float = clampf((2.4 - countdown_t) / 1.55, 0.0, 1.0) if in_ent else 1.0
 		var f_rpos: Array = []
 		f_rpos.resize(fighters.size())
 		for fi_d in fighters.size():
 			var f = fighters[fi_d]
 			var rp: Vector2 = (f.prev_pos as Vector2).lerp(f.pos as Vector2, alpha)
-			f_rpos[fi_d] = rp
-			ART.draw_fighter(self, f, team_mode, training_mode and show_hitboxes, _shadow_y_for(f, stage), rp, false, cam_xf)
+			if in_ent:
+				var est := ART.entrance_style_for(f.data)
+				ART.draw_entrance_prop(self, f, rp, ent_p, team_mode, false)
+				var dp := rp + ART.entrance_draw_offset(est, ent_p)
+				f_rpos[fi_d] = dp
+				if not (est == "crate" and ent_p < 0.65):
+					ART.draw_fighter(self, f, team_mode, false, _shadow_y_for(f, stage), dp, false, cam_xf)
+				ART.draw_entrance_prop(self, f, rp, ent_p, team_mode, true)
+			else:
+				f_rpos[fi_d] = rp
+				ART.draw_fighter(self, f, team_mode, training_mode and show_hitboxes, _shadow_y_for(f, stage), rp, false, cam_xf)
 		for p in projs:
 			ART.draw_projectile(self, p)
 		# Training Lab Knockback Trajectory & DI Cone Visualizer!
@@ -3731,7 +3873,7 @@ func _draw_stage_ui(c: CanvasItem, vp: Vector2) -> void:
 	var rows := 2
 	var pad := 22.0
 	var cw := (vp.x - pad * 2.0) / float(cols)
-	var ch := (vp.y - 130.0) / float(rows)
+	var ch := (vp.y - 168.0) / float(rows)
 	for i in STAGES.count():
 		var st := STAGES.get_stage(i)
 		var is_legal: bool = legal_ids.has(str(st["id"]))
@@ -3766,10 +3908,21 @@ func _draw_stage_ui(c: CanvasItem, vp: Vector2) -> void:
 		UI.draw_text(c, f_ui, Vector2(dr.position.x + 12.0, dr.end.y - 10.0), str(st["subtitle"]), 11, Color("c4d6f4"), 3, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 24.0)
 		_hit_rects.append({"rect": r, "act": "stage_pick", "val": i})
 
+	# Interactive Stage Music Jukebox Picker Bar (Live Preview across all 10 battle tracks!)
+	var jw := minf(680.0, vp.x - 64.0)
+	var jx := (vp.x - jw) * 0.5
+	var jy := vp.y - 76.0
+	_draw_skew_box(c, Rect2(jx, jy, jw, 32.0), Color("111b38"), Color("7ceeff") if stage_music_idx > 0 else Color("ffd43b"), 7.0, 2.2, true)
+	_btn(c, Rect2(jx + 6.0, jy + 3.0, 38.0, 26.0), "◀", Color("223462"), Color("82c4ff"), "stage_music_prev", 0, 14, Color.WHITE, true, 0.0)
+	_btn(c, Rect2(jx + jw - 44.0, jy + 3.0, 38.0, 26.0), "▶", Color("223462"), Color("82c4ff"), "stage_music_next", 0, 14, Color.WHITE, true, 0.0)
+	var j_lbl := "♪ JUKEBOX:  " + stage_music_label()
+	UI.draw_text(c, f_title, Vector2(jx + 48.0, jy + 22.0), j_lbl, 13, Color("7ceeff") if stage_music_idx > 0 else Color("ffe866"), 4, HORIZONTAL_ALIGNMENT_CENTER, jw - 96.0)
+	_hit_rects.append({"rect": Rect2(jx + 46.0, jy, jw - 92.0, 32.0), "act": "stage_music_next", "val": 0})
+
 	# Sleek Bottom Controller Hint Strip!
 	var hint_r := Rect2(24.0, vp.y - 38.0, vp.x - 48.0, 28.0)
 	UI.draw_rr(c, hint_r, Color(0.07, 0.10, 0.21, 0.90), 8.0)
-	UI.draw_text(c, f_ui, Vector2(hint_r.position.x, hint_r.position.y + 19.0), "PAD / KB:  [X / Enter] Start Battle   •   [△ / H] Toggle Hazards   •   [□ / R] Random Stage   •   [L1 / T] Melee 4-Stock Tourney   •   [○ / Esc] Fighters", 12, Color("cfe0ff"), 3, HORIZONTAL_ALIGNMENT_CENTER, hint_r.size.x)
+	UI.draw_text(c, f_ui, Vector2(hint_r.position.x, hint_r.position.y + 19.0), "PAD / KB:  [X / Enter] Start Battle   •   [R1 / M / Tab] Jukebox Music   •   [△ / H] Hazards   •   [□ / R] Random   •   [L1 / T] Tourney   •   [○ / Esc] Fighters", 11, Color("cfe0ff"), 3, HORIZONTAL_ALIGNMENT_CENTER, hint_r.size.x)
 
 
 func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
@@ -3943,6 +4096,18 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 		_draw_skew_box(c, kt_r, Color(0.16, 0.05, 0.09, 0.90 * ka_t), Color(1.0, 0.84, 0.28, ka_t), 6.0, 2.2, true)
 		UI.draw_text(c, f_title, Vector2(kt_r.position.x, kt_r.position.y + 20.0), "★ " + ko_toast_msg, 12, Color(1.0, 0.92, 0.45, ka_t), 4, HORIZONTAL_ALIGNMENT_CENTER, kt_w)
 
+	# Dynamic Arcade Hype Callout Banner (FIRST BLOOD / 0-TO-DEATH / REVENGE KO / DOUBLE KO / OVERDRIVE!)
+	if hype_banner_t > 0.0 and hype_banner_title != "" and not training_mode:
+		var ha := clampf(hype_banner_t / 0.45, 0.0, 1.0)
+		var pop_h := clampf((2.45 - hype_banner_t) / 0.16, 0.0, 1.0)
+		var hw := clampf(maxf(f_title.get_string_size(hype_banner_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x, f_ui.get_string_size(hype_banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x) + 64.0, 320.0, 560.0)
+		var hy := lerpf(50.0, 68.0, pop_h)
+		var hr := Rect2((vp.x - hw) * 0.5, hy, hw, 48.0)
+		var hcol := Color(hype_banner_col.r, hype_banner_col.g, hype_banner_col.b, ha)
+		_draw_skew_box(c, hr, Color(0.08, 0.06, 0.18, 0.92 * ha), hcol, 10.0, 3.0, true)
+		UI.draw_text(c, f_title, Vector2(hr.position.x, hr.position.y + 24.0), hype_banner_title, 21, hcol, 7, HORIZONTAL_ALIGNMENT_CENTER, hw)
+		UI.draw_text(c, f_ui, Vector2(hr.position.x, hr.position.y + 42.0), hype_banner_sub, 11, Color(1.0, 1.0, 1.0, ha), 3, HORIZONTAL_ALIGNMENT_CENTER, hw)
+
 	# Top-Right Sleek Match Info Pill
 	var clock_s := ""
 	var clock_col := Color("e6f0ff")
@@ -3954,7 +4119,8 @@ func _draw_battle_hud(c: CanvasItem, vp: Vector2) -> void:
 	else:
 		clock_s = "%02d:%02d" % [int(battle_t) / 60, int(battle_t) % 60]
 	var mode_tag := "BOSS RAID • " if (rule_mode == "boss" and not training_mode) else ("STAMINA • " if (rule_mode == "stamina" and not training_mode) else ("TIME • " if (rule_mode == "time" and not training_mode) else ""))
-	var info_s := "%s  •  %s%s  •  %s[ESC] Pause" % [str(stage["name"]).to_upper(), mode_tag, clock_s, "ITEMS • " if items_enabled else ""]
+	var ov_tag := "⚡ OVERDRIVE • " if overdrive_active else ""
+	var info_s := "%s  •  %s%s%s  •  %s[ESC] Pause" % [str(stage["name"]).to_upper(), ov_tag, mode_tag, clock_s, "ITEMS • " if items_enabled else ""]
 	var iw := clampf(f_ui.get_string_size(info_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 34.0, 280.0, 520.0)
 	_draw_skew_box(c, Rect2(vp.x - iw - 14.0, 10.0, iw, 30.0), Color(0.06, 0.09, 0.19, 0.86), Color("4f669e"), 6.0, 2.0, true)
 	UI.draw_text(c, f_title, Vector2(vp.x - iw - 6.0, 30.0), info_s, 12, clock_col, 4, HORIZONTAL_ALIGNMENT_RIGHT, iw - 18.0)
@@ -4218,6 +4384,16 @@ func _draw_results_ui(c: CanvasItem, vp: Vector2) -> void:
 	# Bold Winner Banner
 	UI.draw_text(c, f_title, Vector2(0.0, 52.0), winner_text, 40, Color("ffe24a"), 10, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 
+	# Sort standings once for BOTH Victory Podium (Champions + Clapping Runners-Up!) & Scorecard!
+	var sorted_f: Array = fighters.duplicate()
+	sorted_f.sort_custom(func(a, b) -> bool:
+		if a.stocks != b.stocks:
+			return a.stocks > b.stocks
+		if a.kos != b.kos:
+			return a.kos > b.kos
+		return a.dmg_dealt > b.dmg_dealt
+	)
+
 	# Full-Body Celebrating Champions on Gleaming Golden Podiums (scales cleanly for 1..8 winners!)
 	var wn: int = maxi(1, winner_slots.size())
 	var pod_sp := minf(185.0, (vp.x - 200.0) / maxf(1.0, float(wn - 1))) if wn > 1 else 0.0
@@ -4240,6 +4416,32 @@ func _draw_results_ui(c: CanvasItem, vp: Vector2) -> void:
 				ART.draw_showcase_fighter(c, f.data, Vector2(cx, 220.0), fig_s, css_t + float(wi) * 0.7, int(f.alt_idx), "cheer")
 				var cr_bob := sin(css_t * 5.0 + float(wi)) * 3.0
 				ART.draw_crown_at(c, Vector2(cx, 220.0 - 68.0 * fig_s + cr_bob), clampf(fig_s * 0.48, 0.75, 1.05))
+
+	# Classic Smash Bros Clapping Runners-Up flanking the Champion(s) on Silver & Bronze Steps!
+	var runners: Array = []
+	for sf in sorted_f:
+		if not winner_slots.has(int(sf.slot)):
+			runners.append(sf)
+			if runners.size() >= 4:
+				break
+	if not runners.is_empty() and wn <= 2:
+		var base_off := 196.0 if wn == 1 else 258.0
+		var r_offsets := [-base_off, base_off, -base_off - 132.0, base_off + 132.0]
+		for ri in runners.size():
+			var rf = runners[ri]
+			var rx := vp.x * 0.5 + float(r_offsets[ri])
+			if rx < 76.0 or rx > vp.x - 76.0:
+				continue
+			var rcol := ART.slot_color(rf.slot, team_mode, rf.team)
+			var is_silver := (ri == 0)
+			var ped_y := 230.0 if is_silver else 238.0
+			var ped_h := 26.0 if is_silver else 20.0
+			var ped_bg := Color("4c5870") if is_silver else Color("68422c")
+			var ped_bd := Color("dce8ff") if is_silver else Color("e09a64")
+			_draw_skew_box(c, Rect2(rx - 52.0, ped_y, 104.0, ped_h), ped_bg, ped_bd, 6.0, 2.0, true)
+			c.draw_line(Vector2(rx - 46.0, ped_y + 2.0), Vector2(rx + 48.0, ped_y + 2.0), rcol, 3.0)
+			UI.draw_text(c, f_title, Vector2(rx - 50.0, ped_y + ped_h - 5.0), "#%d" % (ri + 2), 13, ped_bd, 4, HORIZONTAL_ALIGNMENT_CENTER, 100.0)
+			ART.draw_showcase_fighter(c, rf.data, Vector2(rx, ped_y - 2.0), 1.44 if is_silver else 1.34, css_t + float(ri) * 0.55, int(rf.alt_idx), "clap")
 
 	# Glossy 4-Card Match Awards Strip!
 	if not fighters.is_empty():
@@ -4293,14 +4495,6 @@ func _draw_results_ui(c: CanvasItem, vp: Vector2) -> void:
 	UI.draw_text(c, f_title, Vector2(tx + 725.0, ty + 23.0), "TECH / PARRY", 13, Color("ffe24a"), 4, HORIZONTAL_ALIGNMENT_CENTER, 130.0)
 	UI.draw_text(c, f_title, Vector2(tx + 870.0, ty + 23.0), "DAMAGE", 13, Color("ffe24a"), 4, HORIZONTAL_ALIGNMENT_RIGHT, 125.0)
 
-	var sorted_f: Array = fighters.duplicate()
-	sorted_f.sort_custom(func(a, b) -> bool:
-		if a.stocks != b.stocks:
-			return a.stocks > b.stocks
-		if a.kos != b.kos:
-			return a.kos > b.kos
-		return a.dmg_dealt > b.dmg_dealt
-	)
 	var ry := ty + 40.0
 	var row_h := minf(46.0, (vp.y - 442.0) / float(maxi(1, sorted_f.size())))
 	for idx in sorted_f.size():

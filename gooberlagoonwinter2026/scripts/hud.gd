@@ -2669,8 +2669,8 @@ const TITLE_GAME_INFO := {
 	"bioslop": {
 		"title": "BIOSLOP & SUPER SLOP BROS",
 		"meta": "1–8 Players (Co-op & Melee)",
-		"desc": "Includes BIOSLOP (4-player Metal Slug type coop side scrolling adventure, 10 Pillow Brawl arenas & 6 party modes) AND AAA Deluxe Super Slop Bros (8-player Melee fighter with 240 unique character movesets, 16 cute character voice families, tactile foley, 20 passive quirks, 10 Final Smashes, 17 items & 8 morphing mega-stages!).",
-		"version": "v3.3",
+		"desc": "Includes BIOSLOP (4-player Metal Slug type coop side scrolling adventure, 10 Pillow Brawl arenas & 6 party modes) AND AAA Deluxe Super Slop Bros (8-player Melee fighter with 240 unique movesets, 26 bespoke signature projectiles, 16 cute character voice families, 7 match entrances, 3 directional taunts, hype callouts, 10-track Jukebox & music overdrive, clapping podiums, & 8 morphing mega-stages!).",
+		"version": "v3.4",
 		"updated": "Dec 24, 2026",
 		"clips": ["res://assets/launcher_previews/bioslop_1.webp", "res://assets/launcher_previews/bioslop_2.webp"],
 	},

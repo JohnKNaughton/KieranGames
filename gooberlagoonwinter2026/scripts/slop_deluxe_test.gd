@@ -5,6 +5,7 @@ extends Node
 
 const ROSTER := preload("res://scripts/slop_roster.gd")
 const KITS := preload("res://scripts/slop_kits.gd")
+const ART := preload("res://scripts/slop_art.gd")
 const STAGES := preload("res://scripts/slop_stages.gd")
 const AUDIO_SCR := preload("res://scripts/slop_audio.gd")
 const SLOP_SCN := preload("res://scenes/slop_bros.tscn")
@@ -358,7 +359,14 @@ func _run() -> void:
 		var m_id: String = str(STAGES.get_stage(sm_i).get("music", ""))
 		stage_mus[m_id] = true
 		ssb.audio.play_music(m_id)
-	_check(stage_mus.size() == 6, "audio: all 6 distinct battle BGM tracks assigned across 8 stages (%d/6)" % stage_mus.size())
+	_check(stage_mus.size() == 8, "audio: ALL 8 stages have 100%% distinct default battle BGM tracks (%d/8)" % stage_mus.size())
+	var cat_ok := 0
+	for cent in AUDIO_SCR.BGM_CATALOG:
+		var cid: String = str(cent[0])
+		ssb.audio.play_music(cid)
+		if ssb.audio._bgm_tracks.has(cid):
+			cat_ok += 1
+	_check(cat_ok == 10 and AUDIO_SCR.BGM_CATALOG.size() == 10, "audio: all 10 Stage Jukebox battle BGM tracks synthesized cleanly (%d/10)" % cat_ok)
 	var has_new_sfx: bool = ssb.audio._sfx_bank.has("victory") and ssb.audio._sfx_bank.has("freeze") and ssb.audio._sfx_bank.has("honk") and ssb.audio._sfx_bank.has("crit") and ssb.audio._sfx_bank.has("sudden_death")
 	_check(has_new_sfx, "audio: all 5 gold-master SFX synthesized (victory/freeze/honk/crit/sudden_death)")
 	ssb.audio.set_music_level(0)
@@ -559,6 +567,116 @@ func _run() -> void:
 	for _fr in 90:
 		ssb._step_battle(1.0 / 60.0)
 	_check(ssb.fighters.size() == 8, "battle: 8-player live voiced chaos match stepped 90 frames cleanly")
+
+	# 9. PASS 7 (#1, #5, #7): BESPOKE PROJECTILES, ENTRANCES, 3 TAUNTS, HYPE CALLOUTS, OVERDRIVE & JUKEBOX!
+	# 9a. Bespoke Character-Specific Projectiles (#1)
+	ssb.rule_mode = "stock"
+	ssb.training_mode = false
+	ssb.start_match(0)
+	ssb.countdown_t = 0.0
+	var pf_test = ssb.fighters[0]
+	var expected_styles := {
+		"Sentient Toaster": ["fireball", "toast"],
+		"Sanz the Skelly": ["laser", "gaster"],
+		"Papy-Pasta": ["fireball", "bone"],
+		"Goose-Untitler": ["fireball", "bell"],
+		"Garf the Cat": ["fireball", "lasagna"],
+		"Steve-o Blox": ["fireball", "pickaxe"],
+		"Grand Piano": ["wave", "music_note"],
+		"Princess Apricot": ["fireball", "turnip"],
+		"Yosho": ["fireball", "egg"],
+		"Balatro Joker": ["fireball", "card"],
+		"Bat-Dude": ["boomerang", "batarang"],
+		"Daft Vader": ["laser", "saber_spin"],
+		"Broku": ["hadou", "kame_beam"],
+		"Plumbero": ["fireball", "fireball_red"],
+		"Greenigio": ["fireball", "fireball_green"],
+	}
+	var style_ok := 0
+	for fn_k in expected_styles.keys():
+		var pair: Array = expected_styles[fn_k]
+		pf_test.data = {"name": str(fn_k), "arch": "plumber"}
+		var prj: Dictionary = pf_test._spawn_proj(c_in, str(pair[0]), Vector2.ZERO, Vector2(300.0, 0.0), 8.0, 120.0, 0.6, 40.0, 14.0, 1.0, Color.WHITE)
+		if str(prj.get("style", "")) == str(pair[1]):
+			style_ok += 1
+	_check(style_ok == expected_styles.size(), "projectiles: bespoke character projectiles tagged accurately (%d/%d)" % [style_ok, expected_styles.size()])
+
+	# 9b. 7 Character-Themed Match Entrances + Countdown Transition (#5)
+	var ent_seen: Dictionary = {}
+	for fid_e in ROSTER.count():
+		ent_seen[ART.entrance_style_for(ROSTER.by_id(fid_e))] = true
+	_check(ent_seen.size() == 7, "entrances: all 7 themed match-start entrance styles represented (%d/7)" % ent_seen.size())
+	ssb.start_match(0)
+	_check(ssb.countdown_t > 2.0 and not ssb.entrance_land_sfx_done, "entrances: match starts in dramatic entrance countdown")
+	for _ce in 95:
+		ssb._step_battle(1.0 / 60.0)
+	_check(ssb.entrance_land_sfx_done, "entrances: fighter entrance landing cues & dust rings fired during countdown")
+
+	# 9c. 3 Directional Taunts (up / side / down) (#5)
+	ssb.countdown_t = 0.0
+	var tf_t = ssb.fighters[0]
+	tf_t.trigger_taunt("up", c_in)
+	var tu_ok: bool = (tf_t.taunt_dir == "up" and tf_t.taunt_t > 1.0)
+	tf_t.trigger_taunt("down", c_in)
+	var td_ok: bool = (tf_t.taunt_dir == "down" and tf_t.taunt_t > 1.0)
+	tf_t.trigger_taunt("side", c_in)
+	var ts_ok: bool = (tf_t.taunt_dir == "side" and tf_t.taunt_t > 1.0)
+	_check(tu_ok and td_ok and ts_ok, "taunts: all 3 directional taunts (up/side/down) trigger cleanly")
+
+	# 9d. Dynamic Arcade Hype Callouts (FIRST BLOOD -> REVENGE KO -> DOUBLE KO) (#5)
+	ssb.start_match(0)
+	ssb.countdown_t = 0.0
+	var hf0 = ssb.fighters[0]
+	var hf1 = ssb.fighters[1]
+	hf0.stocks = 3; hf1.stocks = 3
+	hf1.last_hit_by = hf0.slot
+	hf1.pos = Vector2(5000.0, 0.0)
+	var hctx := {"stage": STAGES.get_stage(0), "time": 5.0, "fighters": ssb.fighters, "projs": ssb.projs, "items": ssb.items, "vfx": ssb.vfx, "audio": ssb.audio, "hazards": true, "shake": 0.0, "kill_flash": 0.0, "final_cutin": {}, "ko_zoom_t": 0.0, "ko_zoom_pos": Vector2.ZERO, "crowd_cd": 0.0, "last_ko_msg": "", "first_blood_done": false, "hype_event": {}, "team_mode": false, "rule_mode": "stock"}
+	hf1._check_blast_zones(STAGES.get_stage(0), hctx)
+	var fb_ok: bool = bool(hctx["first_blood_done"]) and str((hctx["hype_event"] as Dictionary).get("title", "")) == "FIRST BLOOD!!"
+	hctx["hype_event"] = {}
+	hctx["time"] = 12.0
+	hf0.last_hit_by = hf1.slot
+	hf0.pos = Vector2(5000.0, 0.0)
+	hf0._check_blast_zones(STAGES.get_stage(0), hctx)
+	var rev_ok: bool = str((hctx["hype_event"] as Dictionary).get("title", "")) == "REVENGE KO!!"
+	_check(fb_ok and rev_ok, "hype: FIRST BLOOD!! & REVENGE KO!! callouts trigger accurately (fb=%s, rev=%s)" % [fb_ok, rev_ok])
+
+	# 9e. Final-Stock & Last-30s Music Overdrive (#5)
+	ssb.rule_mode = "stock"
+	ssb.team_mode = false
+	ssb.set_slot(0, "cpu", 0, 0, 5, 0)
+	ssb.set_slot(1, "cpu", 10, 1, 5, 0)
+	for sl_off in range(2, 8):
+		ssb.set_slot(sl_off, "off")
+	ssb.start_match(0)
+	ssb.countdown_t = 0.0
+	ssb.fighters[0].stocks = 1
+	ssb.fighters[1].stocks = 1
+	ssb._check_music_overdrive()
+	ssb.audio._process(1.0)
+	var ov_stock_ok: bool = ssb.overdrive_active and ssb.audio.is_music_overdrive() and ssb.audio._bgm_player.pitch_scale > 1.05
+	ssb.rule_mode = "time"
+	ssb.time_mins = 1
+	ssb.start_match(0)
+	ssb.countdown_t = 0.0
+	ssb.battle_t = 35.0
+	ssb._check_music_overdrive()
+	var ov_time_ok: bool = ssb.overdrive_active and ssb.audio.is_music_overdrive()
+	ssb.go_to_css()
+	var ov_reset_ok: bool = not ssb.overdrive_active and not ssb.audio.is_music_overdrive() and absf(ssb.audio._bgm_player.pitch_scale - 1.0) < 0.01
+	_check(ov_stock_ok and ov_time_ok and ov_reset_ok, "overdrive: Final-Stock & Last-30s Music Overdrive shifts pitch & resets cleanly")
+
+	# 9f. Stage Jukebox Picker Override & Live Preview (#7)
+	ssb.rule_mode = "stock"
+	ssb.stage_music_idx = 0
+	ssb.go_to_stage_select()
+	var lbl_def: String = ssb.stage_music_label()
+	ssb.cycle_stage_music(7) # Pick Twin-Suns Cantina Swing!
+	var juke_id: String = ssb._resolve_battle_music(STAGES.get_stage(0))
+	ssb.cycle_stage_music(-7) # Back to STAGE DEFAULT
+	var def_id: String = ssb._resolve_battle_music(STAGES.get_stage(6)) # Cantina stage default
+	_check(lbl_def.begins_with("STAGE DEFAULT") and juke_id == "cantina" and def_id == "cantina" and ssb.stage_music_idx == 0, "jukebox: Stage Music Picker previews & overrides stage track cleanly")
 
 	# Restore user's real profile cleanly so automated tests never pollute save data!
 	if prof_existed:

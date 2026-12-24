@@ -149,6 +149,11 @@ var star_hit_cds: Dictionary = {}
 var hammer_t: float = 0.0
 var hammer_hit_cds: Dictionary = {}
 var taunt_t: float = 0.0
+var taunt_dir: String = "side" # "up" | "side" | "down"
+var stock_hits_taken: int = 0
+var last_killer_slot: int = -1
+var streak_kos: int = 0
+var last_ko_time: float = -99.0
 var final_ready: bool = false
 var stored_charge: float = 0.0
 var jab_step: int = 0
@@ -312,6 +317,11 @@ func setup(p_slot: int, fighter_data: Dictionary, spawn_pos: Vector2, p_stocks: 
 	hammer_t = 0.0
 	hammer_hit_cds.clear()
 	taunt_t = 0.0
+	taunt_dir = "side"
+	stock_hits_taken = 0
+	last_killer_slot = -1
+	streak_kos = 0
+	last_ko_time = -99.0
 	final_ready = false
 	stored_charge = 0.0
 	hitbox_active = false
@@ -368,6 +378,9 @@ func respawn(spawn_pos: Vector2) -> void:
 	hammer_t = 0.0
 	hammer_hit_cds.clear()
 	taunt_t = 0.0
+	taunt_dir = "side"
+	stock_hits_taken = 0
+	streak_kos = 0
 	final_ready = false
 	stored_charge = 0.0
 	jab_step = 0
@@ -904,11 +917,8 @@ func step(dt: float, inp: Dictionary, ctx: Dictionary) -> void:
 				elif grb_p:
 					_start_grab(ctx)
 				elif bool(inp.get("taunt_p", false)) and taunt_t <= 0.0 and hammer_t <= 0.0:
-					taunt_t = 1.15
-					vel.x *= 0.2
-					_sfx(ctx, "taunt", -5.5, randf_range(0.95, 1.12))
-					_voice(ctx, "victory", -2.0)
-					_vfx(ctx, "ring", pos, 0.35, Color("ffe866"), 36.0)
+					var td := "up" if my < -0.35 else ("down" if my > 0.35 else "side")
+					trigger_taunt(td, ctx)
 				elif spc_p and special_cd <= 0.0:
 					_start_special(mx, my, ctx)
 				elif jump_p and (atk_p or c_atk):
@@ -1532,12 +1542,15 @@ func _check_blast_zones(stage: Dictionary, ctx: Dictionary) -> void:
 		for other in ctx["fighters"]:
 			if other.slot == last_hit_by:
 				other.kos += 1
+				other.streak_kos += 1
+				last_killer_slot = other.slot
 				if other.quirk == "vampire_drain":
 					other.percent = maxf(0.0, other.percent - 22.0)
 					other.hp = minf(other.max_hp, other.hp + 22.0)
 					_vfx(ctx, "ring", other.pos, 0.36, Color("ff4478"), 44.0)
 					_vfx(ctx, "text", other.pos + Vector2(-50.0, -38.0), 0.78, Color("ff6288"), 15.0, Vector2.UP, "-22% DRAIN!")
 				ctx["last_ko_msg"] = "%s KO'd %s!" % [str(other.data["name"]).to_upper(), str(data["name"]).to_upper()]
+				_record_ko_hype(other, ctx, not on_ground and absf(pos.x) > 380.0)
 				# Stylish CPU micro-taunt after scoring a clean KO when safe!
 				if other.is_cpu and other.on_ground and other.state == "idle" and other.taunt_t <= 0.0:
 					var safe_t := true
@@ -1546,7 +1559,9 @@ func _check_blast_zones(stage: Dictionary, ctx: Dictionary) -> void:
 							safe_t = false
 							break
 					if safe_t:
-						other.taunt_t = 0.65
+						var cpu_dirs := ["up", "side", "down"]
+						other.taunt_dir = str(cpu_dirs[other.kos % 3])
+						other.taunt_t = 0.68
 						_sfx(ctx, "taunt", -8.0, 1.05)
 				break
 	state = "ko"
@@ -2883,6 +2898,7 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 			_crowd(ctx, "cheer")
 
 	_voice(ctx, "hurt", -4.2 if dmg < 12.0 else -2.2)
+	stock_hits_taken += 1
 	percent = minf(999.0, percent + dmg)
 	ledge_grabs = 0
 	if attacker != null:
@@ -2900,7 +2916,10 @@ func apply_hit(attacker: RefCounted, dmg: float, bkb: float, kbg: float, angle_d
 			stocks = maxi(0, stocks - 1)
 			if attacker != null and attacker != self:
 				attacker.kos += 1
+				attacker.streak_kos += 1
+				last_killer_slot = attacker.slot
 				ctx["last_ko_msg"] = "%s KO'd %s!" % [str(attacker.data["name"]).to_upper(), str(data["name"]).to_upper()]
+				_record_ko_hype(attacker, ctx, false)
 			ctx["kill_flash"] = 0.24
 			ctx["shake"] = maxf(float(ctx.get("shake", 0.0)), 22.0)
 			_vfx(ctx, "killspark", pos, 0.46, Color("ff2430"), 95.0)
@@ -3027,11 +3046,112 @@ func _crowd(ctx: Dictionary, kind: String) -> void:
 	_sfx(ctx, "crowd_cheer" if kind == "cheer" else "crowd_gasp", -5.5, randf_range(0.95, 1.06))
 
 
+func trigger_taunt(dir_str: String, ctx: Dictionary) -> void:
+	taunt_dir = dir_str if dir_str in ["up", "side", "down"] else "side"
+	taunt_t = 1.15
+	vel.x *= 0.2
+	if taunt_dir == "up":
+		_sfx(ctx, "taunt", -5.0, 1.18)
+		_voice(ctx, "select", -1.8)
+		_vfx(ctx, "ring", pos + Vector2(0.0, -18.0), 0.40, Color("64e8ff"), 44.0)
+	elif taunt_dir == "down":
+		_sfx(ctx, "taunt", -5.2, 0.88)
+		_voice(ctx, "jump", -2.2)
+		_vfx(ctx, "ring", pos + Vector2(0.0, 12.0), 0.34, Color("ff92d0"), 34.0)
+	else:
+		_sfx(ctx, "taunt", -5.5, randf_range(0.95, 1.12))
+		_voice(ctx, "victory", -2.0)
+		_vfx(ctx, "ring", pos, 0.35, Color("ffe866"), 36.0)
+
+
+func _record_ko_hype(killer: RefCounted, ctx: Dictionary, was_edgeguard: bool) -> void:
+	var now_t: float = float(ctx.get("time", 0.0))
+	var k_nm: String = str(killer.data["name"]).to_upper()
+	var v_nm: String = str(data["name"]).to_upper()
+	var ev: Dictionary = {}
+	if not bool(ctx.get("first_blood_done", false)):
+		ctx["first_blood_done"] = true
+		ev = {"title": "FIRST BLOOD!!", "sub": "%s DRAWS FIRST KO ON %s!" % [k_nm, v_nm], "col": Color("ff4c5c")}
+	elif (now_t - float(killer.last_ko_time)) <= 3.5 and float(killer.last_ko_time) >= 0.0:
+		ev = {"title": "DOUBLE KO!!", "sub": "%s IS TEARING UP THE STAGE!" % k_nm, "col": Color("ffe84a")}
+	elif int(killer.last_killer_slot) == slot:
+		killer.last_killer_slot = -1
+		ev = {"title": "REVENGE KO!!", "sub": "%s SETTLES THE SCORE WITH %s!" % [k_nm, v_nm], "col": Color("ff8c38")}
+	elif int(killer.stock_hits_taken) == 0 and percent >= 65.0:
+		ev = {"title": "0-TO-DEATH!!", "sub": "%s UNTOUCHED FLAWLESS STOCK!" % k_nm, "col": Color("64f4ff")}
+	elif int(killer.streak_kos) >= 3:
+		ev = {"title": "UNSTOPPABLE!!", "sub": "%s — %d KO RAMPAGE!" % [k_nm, int(killer.streak_kos)], "col": Color("d678ff")}
+	elif was_edgeguard:
+		ev = {"title": "EDGEGUARD GOD!!", "sub": "%s DENIED %s'S RECOVERY!" % [k_nm, v_nm], "col": Color("7eff72")}
+	killer.last_ko_time = now_t
+	if not ev.is_empty():
+		ctx["hype_event"] = ev
+
+
+func _proj_style_for(kind: String) -> String:
+	if kind in ["thrown_bat", "thrown_sword", "ray_bolt", "fire_puff", "thunder", "flame_pillar"]:
+		return ""
+	var low: String = str(data.get("name", "")).to_lower()
+	if low.contains("toaster"):
+		return "toast"
+	if low.contains("sanz"):
+		return "gaster" if kind in ["final_beam", "laser", "hadou", "missile"] else "bone"
+	if low.contains("papy") or low.contains("skeleton"):
+		return "bone"
+	if low.contains("goose") or low.contains("honk"):
+		return "bell"
+	if low.contains("garf"):
+		return "lasagna"
+	if low.contains("steve") or low.contains("creeper"):
+		return "pickaxe"
+	if low.contains("piano") or low.contains("turntable") or low.contains("squid") or low.contains("chicken"):
+		return "music_note"
+	if low.contains("apricot") or low.contains("toadstool"):
+		return "turnip"
+	if low.contains("yosho") or low.contains("duck") or low.contains("chocobob"):
+		return "egg"
+	if low.contains("balatro") or low.contains("joker") or low.contains("pik-card"):
+		return "card"
+	if low.contains("v1-") or low.contains("wario"):
+		return "coin"
+	if low.contains("thor"):
+		return "mjolnir"
+	if low.contains("bat-dude"):
+		return "batarang"
+	if low.contains("daft vader") or low.contains("luke"):
+		return "saber_spin"
+	if low.contains("kratos"):
+		return "frost_axe"
+	if low.contains("taco") or low.contains("peppino"):
+		return "taco_pepper"
+	if low.contains("waluig"):
+		return "tennis"
+	if low.contains("diddy") or low.contains("donkey") or low.contains("banana"):
+		return "peanut"
+	if low.contains("spidey"):
+		return "web_ball"
+	if low.contains("barnaby") or low.contains("snoopy") or low.contains("falco") or low.contains("faux"):
+		return "biplane_rocket"
+	if low.contains("greenigio"):
+		return "fireball_green"
+	if low.contains("plumbero"):
+		return "fireball_red"
+	if low.contains("broku") or low.contains("veggie"):
+		return "kame_beam"
+	if low.contains("godzilla") or low.contains("bowsy") or low.contains("charizardo"):
+		return "atomic_fire"
+	if low.contains("lonk"):
+		return "boomerang"
+	if low.contains("nyan"):
+		return "poptart"
+	return ""
+
+
 func _spawn_proj(ctx: Dictionary, kind: String, p_pos: Vector2, p_vel: Vector2, dmg: float, bkb: float, kbg: float, ang: float, rad: float, life: float, col: Color) -> Dictionary:
 	var aura_k := (1.0 + clampf(percent / 160.0, 0.0, 0.45)) if quirk == "aura_rage" else 1.0
 	var turbo_d := 1.20 if turbo_aura_t > 0.0 else 1.0
 	var p := {
-		"owner": slot, "team": team, "kind": kind,
+		"owner": slot, "team": team, "kind": kind, "style": _proj_style_for(kind),
 		"pos": p_pos, "vel": p_vel,
 		"dmg": dmg * dmg_mul * aura_k * turbo_d, "bkb": bkb, "kbg": kbg * kb_mul * lerpf(1.0, aura_k, 0.7),
 		"ang": ang, "rad": rad, "life": life, "col": col,
