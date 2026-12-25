@@ -160,6 +160,21 @@ static func get_passive(id: String) -> Dictionary:
 	return _passive_by_id.get(id, PASSIVES[0])
 
 
+static func passive_short_chip(id: String) -> String:
+	match id:
+		"veg_hat": return "Veg+1"
+		"meat_scarf": return "Meat+1"
+		"running_shoes": return "Move2"
+		"animal_vest": return "Anim+1"
+		"poncho": return "Wth+1"
+		"monocle": return "Reroll"
+		"heart_locket": return "+2Max"
+		"compass_pin": return "Solo+1"
+		"satchel": return "Bag7"
+		"firefly_crown": return "Myst+1"
+	return "Gear"
+
+
 static func deal_two_passives(rng: RandomNumberGenerator, exclude_ids: Array = []) -> Array:
 	var pool: Array = []
 	for pa in PASSIVES:

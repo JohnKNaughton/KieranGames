@@ -596,6 +596,77 @@ func _run() -> void:
 	GAME_CLS.clear_autosave()
 	g2.queue_free()
 	_check(save_ok, "tsi_game v1.2: Dawn Auto-Save, Cabin Resume, & Island Chronicle roundtrip cleanly")
+
+	# 7) Verify v1.3 Features: Passive Short Chips, Ghost / Survivor Jury Mode, & Snappy 1-Step Night Hazards/Boons!
+	var chips_ok := true
+	for pa_v in ITEMS.PASSIVES:
+		var ch := ITEMS.passive_short_chip(str((pa_v as Dictionary)["id"]))
+		if ch == "" or ch == "Gear" or ch.length() > 8:
+			chips_ok = false
+	_check(chips_ok, "tsi_game v1.3: All 10 wearable passives provide crisp short bottom-card chips")
+
+	# Ghost Night Spirit Actions (Guardian Breeze +1 HP, Spooky Haunt -1 Mystery HP & Confused, Whisper 50/50 Hint -> codex_ready)
+	g.start_match(test_roster, hbank2, 1313)
+	for _pi in 4:
+		g._pick_draft_passive(0)
+	g._begin_parachute_drop()
+	for _li in 4:
+		g._land_on_node("coral_reef")
+	g.players[0]["alive"] = false
+	g.players[0]["hp"] = 0
+	g.players[1]["hp"] = 5
+	g.players[1]["max_hp"] = 8
+	g.players[1]["ate_today"] = false
+	g.players[2]["hp"] = 6
+	g.players[2]["passives"] = []
+	g.players[2]["mods"] = {}
+	g.players[3]["codex_ready"] = false
+	g._enc_nodes = ["coral_reef"]
+	g._enc_node_pos = 0
+	g._begin_ghost_turns_or_encounters()
+	var ghost_entered := (g.phase == "ghost_turn" and g._ghost_queue.size() == 1 and int(g._ghost_queue[0]) == 0)
+	# Test all 3 Ghost powers cleanly in a 3-turn queue before Night Encounters fire!
+	g._ghost_queue = [0, 0, 0]
+	g._ghost_pos = 0
+	g._apply_ghost_action(0, "breeze", 1)
+	var breeze_ok := int(g.players[1]["hp"]) == 6 and bool(g.players[1]["ate_today"]) and g.phase == "ghost_turn"
+	g._apply_ghost_action(0, "haunt", 2)
+	var haunt_ok := int(g.players[2]["hp"]) == 5 and (g.players[2]["mods"] as Dictionary).has("confused") and g.phase == "ghost_turn"
+	g._apply_ghost_action(0, "hint", 3)
+	var hint_ok := bool(g.players[3]["codex_ready"]) and g.phase in ["encounter", "encounter_res"]
+	_check(ghost_entered and breeze_ok and haunt_ok and hint_ok, "tsi_game v1.3: Ghost Spirit powers work (Guardian Breeze +1 HP, Spooky Haunt -1 HP & Confused, Whisper 50/50 Hint)")
+
+	# Day 15 Survivor Jury Vote (+2 Rescue Score & Survivor Jury Champion award!)
+	g.day = 15
+	g._jury_done = false
+	g.scenario = ENC.SCENARIOS[0]
+	var pre_score := g.rescue_score(g.players[1])
+	g._trigger_finale(false)
+	var jury_entered := (g.phase == "jury_vote" and g._jury_queue.size() == 1)
+	g._cast_jury_vote(1)
+	var jury_done_ok := (g.phase == "finale" and g.rescue_score(g.players[1]) == pre_score + 2 and int(g.players[1]["jury_votes"]) == 1)
+	_check(jury_entered and jury_done_ok, "tsi_game v1.3: Day 15 Survivor Jury Vote triggers for Ghosts, adds +2 Rescue Score, & completes Finale")
+
+	# Snappy 1-Step Night Hazards & Boons resolve directly into 'encounter_res' in 1 step!
+	var one_step_ok := false
+	for seed_try in range(2000, 2060):
+		g._rng.seed = seed_try
+		g.day = 3
+		g.players[1]["alive"] = true
+		g.players[1]["hp"] = 8
+		g.players[1]["node"] = "coral_reef"
+		g.players[2]["alive"] = false
+		g.players[3]["alive"] = false
+		g._enc_nodes = ["coral_reef"]
+		g._enc_node_pos = 0
+		g._recent_encs.clear()
+		g._next_node_encounter()
+		var k_now := str(g._cur_enc.get("kind", ""))
+		if k_now in ["hazard", "boon"]:
+			one_step_ok = (g.phase == "encounter_res" and not g._enc_res_lines.is_empty())
+			break
+	_check(one_step_ok, "tsi_game v1.3: Night Hazards & Boons resolve immediately in 1 snappy step straight into encounter_res")
+
 	g.queue_free()
 
 	# Clean up temp files

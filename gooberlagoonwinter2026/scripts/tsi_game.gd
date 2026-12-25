@@ -32,11 +32,11 @@ const TSI_AUDIO := preload("res://scripts/tsi_audio.gd")
 const BANK_CLS := preload("res://scripts/tsi_question_bank.gd")
 const UI := preload("res://scripts/ui_kit.gd")
 
-# FULLSCREEN ISLAND LAYOUT — Island fills the whole screen!
-# Only character cards at the bottom (active card pops up & dances!) + fanned hand of item cards
-# directly above the active player + crisp pop-up choice buttons!
-const MAP_RECT := Rect2(0.0, 0.0, 1600.0, 756.0)
-const ROSTER_RECT := Rect2(20.0, 772.0, 1560.0, 114.0)
+# FULLSCREEN ISLAND LAYOUT — Island lifted cleanly above y=600 so ALL 12 nodes stay 100% unobstructed!
+# Bottom cards show active dancing survivor + worn passive chips + glowing Ghost · Jury cards;
+# Move/Parachute tucks item cards neatly behind the active card (popping full-size on hover)!
+const MAP_RECT := Rect2(0.0, 0.0, 1600.0, 680.0)
+const ROSTER_RECT := Rect2(20.0, 770.0, 1560.0, 118.0)
 const QUIT_RECT := Rect2(1468.0, 14.0, 114.0, 38.0)
 const LOG_RECT := Rect2(1346.0, 14.0, 112.0, 38.0)
 const GOAL_RECT := Rect2(1134.0, 14.0, 202.0, 38.0)
@@ -58,8 +58,9 @@ var _pending_forage_t := 0.0       # watch character zoom across the island trai
 
 # Core game state
 # Phases: "draft_passive" | "crash" | "title_card" | "parachute" | "morning" |
-#         "day5_reveal" | "move" | "forage_q" | "forage_res" | "mid_passive" |
-#         "camp" | "weather" | "encounter" | "encounter_q" | "encounter_res" | "finale"
+#         "day5_reveal" | "move" | "move_hop" | "forage_q" | "forage_res" | "mid_passive" |
+#         "supply_drop" | "camp" | "tribal_council" | "weather" | "ghost_turn" |
+#         "encounter" | "encounter_q" | "encounter_res" | "jury_vote" | "finale"
 var phase := "draft_passive"
 var day := 1
 var players: Array = []          # Array of player state Dicts
@@ -108,10 +109,17 @@ var _tribal_votes := {}          # voter_pidx -> target_pidx
 var _tribal_immune := {}         # pidx -> true (played Hidden Immunity Idol!)
 var _tribal_lines: Array = []
 
-# Night / Weather / Encounter state
+# Night / Weather / Ghost Spirits / Encounter state
 var weather: Dictionary = {}
 var _weather_log := ""
-var _enc_nodes: Array = []       # occupied node IDs to resolve tonight
+var _ghost_queue: Array = []       # eliminated player indices acting as Island Ghosts tonight!
+var _ghost_pos := 0
+var _ghost_power := ""             # "" | "breeze" | "haunt" | "hint"
+var _jury_queue: Array = []        # Ghosts voting on Day 15 Survivor Jury!
+var _jury_pos := 0
+var _jury_votes := {}              # ghost_pidx -> target_pidx
+var _jury_done := false
+var _enc_nodes: Array = []         # occupied node IDs to resolve tonight
 var _enc_node_pos := 0
 var _cur_enc: Dictionary = {}
 var _cur_enc_node := ""
@@ -227,6 +235,7 @@ func resume_from_autosave(shared_bank = null) -> bool:
 			pd["betrayals"] = int(pd.get("betrayals", 0))
 			pd["got_poisoned"] = int(pd.get("got_poisoned", 0))
 			pd["min_hp_seen"] = int(pd.get("min_hp_seen", pd["hp"]))
+			pd["jury_votes"] = int(pd.get("jury_votes", 0))
 			pd["mood"] = int(pd.get("mood", CAST.IDLE))
 			players.append(pd)
 	if players.is_empty():
@@ -253,6 +262,13 @@ func resume_from_autosave(shared_bank = null) -> bool:
 	_recent_encs = (d.get("recent_encs", []) as Array).duplicate(true)
 	chronicle = (d.get("chronicle", []) as Array).duplicate(true)
 	_node_flares.clear()
+	_ghost_queue.clear()
+	_ghost_pos = 0
+	_ghost_power = ""
+	_jury_queue.clear()
+	_jury_pos = 0
+	_jury_votes.clear()
+	_jury_done = false
 	_move_anims.clear()
 	_popups.clear()
 	_sparks.clear()
@@ -331,6 +347,13 @@ func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
 	_tribal_votes.clear()
 	_tribal_immune.clear()
 	_tribal_lines.clear()
+	_ghost_queue.clear()
+	_ghost_pos = 0
+	_ghost_power = ""
+	_jury_queue.clear()
+	_jury_pos = 0
+	_jury_votes.clear()
+	_jury_done = false
 	show_goal_modal = false
 	show_log_modal = false
 	confirm_quit = false
@@ -371,6 +394,7 @@ func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
 			"betrayals": 0,
 			"got_poisoned": 0,
 			"min_hp_seen": 8,
+			"jury_votes": 0,
 			"smoke_safe": false,
 			"idol_safe": false,
 			"codex_ready": false,
@@ -470,6 +494,14 @@ func _living_indices() -> Array:
 	return out
 
 
+func _ghost_indices() -> Array:
+	var out: Array = []
+	for i in players.size():
+		if not bool(players[i]["alive"]):
+			out.append(i)
+	return out
+
+
 ## Fair Scrambled Daily Turn Order:
 ##   1) Never places any player in the exact same slot as the previous day (when >= 2 alive).
 ##   2) Samples candidate derangements and chooses the one minimizing positional imbalance
@@ -555,6 +587,10 @@ func _active_pidx() -> int:
 		var alive := _living_indices()
 		if _tribal_voter_pos < alive.size():
 			return int(alive[_tribal_voter_pos])
+	if phase == "ghost_turn" and _ghost_pos < _ghost_queue.size():
+		return int(_ghost_queue[_ghost_pos])
+	if phase == "jury_vote" and _jury_pos < _jury_queue.size():
+		return int(_jury_queue[_jury_pos])
 	if phase in ["encounter", "encounter_q", "encounter_res"] and not _cur_enc_players.is_empty():
 		return int(_cur_enc_players[0])
 	if turn_pos < turn_order.size():
@@ -564,7 +600,7 @@ func _active_pidx() -> int:
 
 
 func rescue_score(p: Dictionary) -> int:
-	return int(p.get("trivia_ok", 0)) * 2 + int(p.get("helped_others", 0))
+	return int(p.get("trivia_ok", 0)) * 2 + int(p.get("helped_others", 0)) + int(p.get("jury_votes", 0)) * 2
 
 
 func _has_passive(p: Dictionary, pid: String) -> bool:
@@ -1408,6 +1444,76 @@ func _begin_night() -> void:
 	_kb_btn = 0
 
 
+func _begin_ghost_turns_or_encounters() -> void:
+	_ghost_queue = _ghost_indices()
+	_ghost_pos = 0
+	_ghost_power = ""
+	if not _ghost_queue.is_empty() and not _living_indices().is_empty():
+		phase = "ghost_turn"
+		_sfx.play("poof", -4.0)
+		_kb_btn = 0
+		return
+	_next_node_encounter()
+
+
+func _apply_ghost_action(ghost_pidx: int, power: String, target_pidx: int) -> String:
+	var gp: Dictionary = players[ghost_pidx]
+	var msg := ""
+	if power != "pass" and target_pidx >= 0 and target_pidx < players.size() and bool(players[target_pidx]["alive"]):
+		var tp: Dictionary = players[target_pidx]
+		var tnode := str(tp["node"])
+		match power:
+			"breeze":
+				var g := _heal_player(tp, 1)
+				tp["ate_today"] = true
+				_spawn_popup(tnode, "GHOST +1 HP!", P.MINT)
+				_spawn_sparks(MAP.map_to_screen(MAP_RECT, MAP.node_pos(tnode)), P.MINT, 14)
+				msg = "Ghost %s sent a Guardian Breeze to %s (+%d HP & Well Fed)!" % [gp["nick"], tp["nick"], g]
+				_log_event("GHOST", msg)
+				_sfx.play("pop", -3.0)
+			"haunt":
+				var r := _damage_player(tp, 1, "mystery", tnode)
+				if bool(tp["alive"]):
+					(tp["mods"] as Dictionary)["confused"] = 1
+				_spawn_popup(tnode, "HAUNTED!", P.LAVENDER)
+				_spawn_sparks(MAP.map_to_screen(MAP_RECT, MAP.node_pos(tnode)), P.LAVENDER, 14)
+				var blk := (" (%s)" % r["blocked"]) if str(r["blocked"]) != "" else ""
+				msg = "Ghost %s haunted %s (-%d Mystery HP%s & Confused)!" % [gp["nick"], tp["nick"], int(r["taken"]), blk]
+				_log_event("GHOST", msg)
+				_sfx.play("sad", -4.0)
+			"hint":
+				tp["codex_ready"] = true
+				_spawn_popup(tnode, "50/50 HINT!", P.BUTTER)
+				_spawn_sparks(MAP.map_to_screen(MAP_RECT, MAP.node_pos(tnode)), P.BUTTER, 14)
+				msg = "Ghost %s whispered a 50/50 Trivia Hint to %s!" % [gp["nick"], tp["nick"]]
+				_log_event("GHOST", msg)
+				_sfx.play("pop", -3.0)
+	_ghost_power = ""
+	_ghost_pos += 1
+	if _ghost_pos >= _ghost_queue.size() or _living_indices().is_empty():
+		_next_node_encounter()
+	else:
+		_kb_btn = 0
+	return msg
+
+
+func _cast_jury_vote(target_pidx: int) -> void:
+	if _jury_pos >= _jury_queue.size():
+		return
+	var gidx := int(_jury_queue[_jury_pos])
+	if target_pidx >= 0 and target_pidx < players.size() and bool(players[target_pidx]["alive"]):
+		_jury_votes[gidx] = target_pidx
+		players[target_pidx]["jury_votes"] = int(players[target_pidx].get("jury_votes", 0)) + 1
+		_log_event("JURY", "Juror %s cast their Survivor Jury Vote for %s (+2 Rescue Score)!" % [players[gidx]["nick"], players[target_pidx]["nick"]])
+		_spawn_sparks(Vector2(800, 360), P.BUTTER, 16)
+		_sfx.play("pop", -2.0)
+	_jury_pos += 1
+	if _jury_pos >= _jury_queue.size():
+		_trigger_finale(true)
+	else:
+		_kb_btn = 0
+
+
 func _next_node_encounter() -> void:
 	while _enc_node_pos < _enc_nodes.size():
 		var nid := str(_enc_nodes[_enc_node_pos])
@@ -1423,6 +1529,12 @@ func _next_node_encounter() -> void:
 			if _recent_encs.size() > 14:
 				_recent_encs.pop_front()
 			_enc_res_lines.clear()
+			# Snappy 1-Step Hazards & Boons: resolve immediately on the spot with flavor + outcome on ONE card!
+			# Trivia Trials & Strategic Dilemmas stay full interactive modals!
+			var kind := str(_cur_enc.get("kind", "hazard"))
+			if kind in ["hazard", "boon"]:
+				_begin_encounter_action()
+				return
 			phase = "encounter"
 			_kb_btn = 0
 			return
@@ -1751,7 +1863,17 @@ func _evaluate_rescue() -> Array:
 	return escaped
 
 
-func _trigger_finale() -> void:
+func _trigger_finale(skip_jury: bool = false) -> void:
+	# Day 15 Survivor Jury Vote! Eliminated Ghosts each cast +2 Rescue Score for their favorite living survivor!
+	if not skip_jury and not _jury_done and not _ghost_indices().is_empty() and _living_indices().size() >= 2:
+		_jury_queue = _ghost_indices()
+		_jury_pos = 0
+		_jury_votes.clear()
+		_jury_done = true
+		phase = "jury_vote"
+		_sfx.play("organ", -3.0)
+		_kb_btn = 0
+		return
 	clear_autosave()
 	_finale_rescued = _evaluate_rescue()
 	var alive := _living_indices()
@@ -1798,6 +1920,13 @@ func _trigger_finale() -> void:
 		_finale_awards.append("Knife's-Edge Miracle: %s (survived after hitting 1 HP!)" % miracle_p["nick"])
 	if int(top_poison.get("got_poisoned", 0)) > 0:
 		_finale_awards.append("Poisoned Tart Victim: %s (fell for the bluff!)" % top_poison["nick"])
+	var top_jury: Dictionary = {}
+	for p in players:
+		if int(p.get("jury_votes", 0)) > int(top_jury.get("jury_votes", 0)):
+			top_jury = p
+	if not top_jury.is_empty() and int(top_jury.get("jury_votes", 0)) > 0:
+		var jv := int(top_jury["jury_votes"])
+		_finale_awards.append("Survivor Jury Champion: %s (%d Jury vote%s!)" % [top_jury["nick"], jv, ("s" if jv != 1 else "")])
 	if _finale_awards.size() < 4:
 		_finale_awards.append("Island Gourmet: %s (%d snacks)" % [top_food["nick"], int(top_food["food_eaten"])])
 	phase = "finale"
@@ -1974,7 +2103,20 @@ func _fire_btn(b: Dictionary) -> void:
 		"tribal_done":
 			_begin_night()
 		"weather_go":
-			_next_node_encounter()
+			_begin_ghost_turns_or_encounters()
+		"ghost_power":
+			var pw := str(arg)
+			if pw == "pass":
+				_apply_ghost_action(int(_ghost_queue[_ghost_pos]), "pass", -1)
+			else:
+				_ghost_power = pw
+				_sfx.play("tick", -4.0)
+		"ghost_back":
+			_ghost_power = ""
+		"ghost_target":
+			_apply_ghost_action(int(_ghost_queue[_ghost_pos]), _ghost_power, int(arg))
+		"jury_vote":
+			_cast_jury_vote(int(arg))
 		"enc_go":
 			_begin_encounter_action()
 		"enc_dilemma":
@@ -2014,9 +2156,9 @@ func _draw_modal_scrim(col: Color) -> void:
 
 
 func _time_phase() -> String:
-	if phase in ["camp", "tribal_council"]:
+	if phase in ["camp", "tribal_council", "jury_vote"]:
 		return "sunset"
-	if phase in ["weather", "encounter", "encounter_q", "encounter_res"]:
+	if phase in ["weather", "ghost_turn", "encounter", "encounter_q", "encounter_res"]:
 		return "night"
 	return "day"
 
@@ -2090,16 +2232,25 @@ func _draw() -> void:
 	# 3) Minimal Corner Top Chips (ZERO bulky header bar!)
 	_draw_top_bar(tp)
 
-	# 4) Bottom Character Cards (active player pops up, glows Gold, & DANCES!)
-	var act_card_center_x := _draw_roster_strip(tp)
+	# 4) Tucked Item Cards during Move/Parachute peek neatly BEHIND the active bottom card (popping full-size on hover!)
+	var modal_blocking := phase in ["draft_passive", "mid_passive", "morning", "day5_reveal", "forage_q", "forage_res", "supply_drop", "tribal_council", "weather", "ghost_turn", "encounter", "encounter_q", "encounter_res", "jury_vote"] or show_goal_modal or show_log_modal or confirm_quit
+	var act_card_center_x := _roster_active_center_x()
+	var tucked_hot := {}
+	if not modal_blocking and not players.is_empty() and phase in ["move", "move_hop", "parachute"]:
+		tucked_hot = _draw_active_card_hand(act_card_center_x, true)
 
-	# 5) Fanned Hand of Illustrated Active Item Cards DIRECTLY ABOVE the Active Dancing Player!
-	var modal_blocking := phase in ["draft_passive", "mid_passive", "morning", "day5_reveal", "forage_q", "forage_res", "supply_drop", "tribal_council", "weather", "encounter", "encounter_q", "encounter_res"] or show_goal_modal or show_log_modal or confirm_quit
+	# 5) Bottom Character Cards (active player pops up, glows Gold, & DANCES! Plus worn passive chips & Ghost · Jury!)
+	act_card_center_x = _draw_roster_strip(tp)
+
+	# 6) Full Sunset Camp Fanned Hand + Clean Action Buttons + Popped Hovered Tucked Card ALWAYS ON TOP!
 	if not modal_blocking and not players.is_empty() and phase in ["move", "move_hop", "camp", "parachute"]:
-		_draw_active_card_hand(act_card_center_x)
+		if phase == "camp":
+			_draw_active_card_hand(act_card_center_x, false)
 		_draw_turn_choices(act_card_center_x)
+		if not tucked_hot.is_empty():
+			ITEMS.draw_item_card(self, _cur_fit, tucked_hot["pos"] as Vector2, tucked_hot["sz"] as Vector2, 0.0, tucked_hot["item"] as Dictionary, true, false, _t)
 
-	# 6) Crisp Biome Loot Specialty Hover Tooltip on Map Nodes (only when no modal covers map!)
+	# 7) Crisp Biome Loot Specialty Hover Tooltip on Map Nodes (only when no modal covers map!)
 	if not modal_blocking and _hover_node != "":
 		var occ: Array = []
 		for pl in players:
@@ -2116,11 +2267,11 @@ func _draw() -> void:
 			P.draw_pill(self, rr, P.BUTTER if is_here else P.MINT, P.INK, 2)
 			P.draw_text_centered(self, P.font_ui(), rr.get_center(), lbl, 13, P.INK)
 
-	# 7) Optional Quick-Inspect Popover when clicking another player's bottom card!
+	# 8) Optional Quick-Inspect Popover when clicking another player's bottom card!
 	if not modal_blocking and inspect_p >= 0 and inspect_p < players.size():
 		_draw_quick_inspect_popover(inspect_p)
 
-	# 8) Contextual Modals (Drafts, Morning, Day 5, Trivia, Supply Drop, Tribal Council, Night!)
+	# 9) Contextual Modals (Drafts, Morning, Day 5, Trivia, Supply Drop, Tribal Council, Ghost Spirits, Night & Jury!)
 	match phase:
 		"draft_passive":
 			_draw_passive_draft_modal(false)
@@ -2140,12 +2291,16 @@ func _draw() -> void:
 			_draw_tribal_council_modal()
 		"weather":
 			_draw_weather_modal()
+		"ghost_turn":
+			_draw_ghost_turn_modal()
 		"encounter":
 			_draw_encounter_modal()
 		"encounter_q":
 			_draw_trivia_modal(true)
 		"encounter_res":
 			_draw_encounter_result_modal()
+		"jury_vote":
+			_draw_jury_vote_modal()
 
 	if show_goal_modal:
 		_draw_goal_details_modal()
@@ -2162,8 +2317,8 @@ func _draw_top_bar(tp: String) -> void:
 		"day5_reveal": "DAY 5 TWIST", "move": "MOVE & FORAGE", "move_hop": "TRAVELING...",
 		"forage_q": "FORAGE TRIVIA", "forage_res": "FORAGE LOOT", "mid_passive": "CRATE!",
 		"supply_drop": "SUPPLY DROP!", "camp": "SUNSET CAMP", "tribal_council": "TRIBAL COUNCIL",
-		"weather": "NIGHT WEATHER", "encounter": "ENCOUNTER", "encounter_q": "TRIVIA TRIAL",
-		"encounter_res": "OUTCOME",
+		"weather": "NIGHT WEATHER", "ghost_turn": "GHOST SPIRITS", "encounter": "ENCOUNTER",
+		"encounter_q": "TRIVIA TRIAL", "encounter_res": "OUTCOME", "jury_vote": "SURVIVOR JURY",
 	}
 	# Top-Left: Ultra-clean minimal Day/Phase pill + tiny Weather chip!
 	var day_r := Rect2(18, 14, 248, 38)
@@ -2273,13 +2428,44 @@ func _draw_fx_layer() -> void:
 		P.draw_text_centered(self, f_u, pr.get_center(), txt, 15, Color(P.INK.r, P.INK.g, P.INK.b, a))
 
 
-## Draws the bottom row of Character Cards! Whoever's turn it is pops upward, glows Mango Gold,
-## AND their character down on the card literally DANCES!! Returns active card's center X.
-func _draw_roster_strip(tp: String) -> float:
-	var order := turn_order if not turn_order.is_empty() else range(players.size())
+func _display_roster_order() -> Array:
+	var out: Array = []
+	var seen := {}
+	var base := turn_order if not turn_order.is_empty() else range(players.size())
+	for v in base:
+		var idx := int(v)
+		if idx >= 0 and idx < players.size() and not seen.has(idx):
+			out.append(idx)
+			seen[idx] = true
+	# Keep eliminated Island Ghosts / Jury members right on the strip so they stay part of the game!
+	for i in players.size():
+		if not seen.has(i):
+			out.append(i)
+			seen[i] = true
+	return out
+
+
+func _roster_active_center_x() -> float:
+	var order := _display_roster_order()
 	var n := maxi(1, order.size())
 	var gap := 10.0
-	var cw := minf(240.0, (ROSTER_RECT.size.x - float(n - 1) * gap) / float(n))
+	var cw := minf(248.0, (ROSTER_RECT.size.x - float(n - 1) * gap) / float(n))
+	var tot_w := cw * float(n) + gap * float(n - 1)
+	var x0 := ROSTER_RECT.position.x + (ROSTER_RECT.size.x - tot_w) * 0.5
+	var act_i := _active_pidx()
+	for slot_i in order.size():
+		if int(order[slot_i]) == act_i:
+			return x0 + float(slot_i) * (cw + gap) + cw * 0.5
+	return 800.0
+
+
+## Draws the bottom row of Character Cards! Active player pops up, glows Mango Gold, & DANCES!
+## Every living card displays color-coded Worn Passive Chips; eliminated players glow as Island Ghosts & Jury!
+func _draw_roster_strip(tp: String) -> float:
+	var order := _display_roster_order()
+	var n := maxi(1, order.size())
+	var gap := 10.0
+	var cw := minf(248.0, (ROSTER_RECT.size.x - float(n - 1) * gap) / float(n))
 	var tot_w := cw * float(n) + gap * float(n - 1)
 	var x0 := ROSTER_RECT.position.x + (ROSTER_RECT.size.x - tot_w) * 0.5
 	var f_u := P.font_ui()
@@ -2292,34 +2478,48 @@ func _draw_roster_strip(tp: String) -> float:
 		var p: Dictionary = players[pidx]
 		var is_act := (pidx == act_i)
 		var alive := bool(p["alive"])
-		var lift := 18.0 if is_act else 0.0
-		var r := Rect2(x0 + float(slot_i) * (cw + gap), ROSTER_RECT.position.y - lift, cw, ROSTER_RECT.size.y + lift * 0.65)
+		var lift := 16.0 if is_act else 0.0
+		var r := Rect2(x0 + float(slot_i) * (cw + gap), ROSTER_RECT.position.y - lift, cw, ROSTER_RECT.size.y + lift * 0.6)
 		if is_act:
 			act_cx = r.get_center().x
-		var bi := _add_btn(r, "inspect", pidx)
-		var bg := P.BUTTER if is_act else (P.PAPER if alive else Color("665d78"))
-		var bd := P.INK
-		# Golden pulsing spotlight ring behind the active dancing player's card!
+		_add_btn(r, "inspect", pidx)
+		var bg := (P.BUTTER if alive else Color("58458a")) if is_act else (P.PAPER if alive else Color("3a2f5c"))
+		var bd := P.INK if alive else Color("8ff0ff")
 		if is_act:
 			var glow := Rect2(r.position - Vector2(4, 4), r.size + Vector2(8, 8))
-			P.draw_card(self, glow, Color(1.0, 0.92, 0.45, 0.55 + 0.25 * sin(_t * 6.0)), P.PAPER, 22, 3, 0.0)
+			var gc := Color(1.0, 0.92, 0.45, 0.55 + 0.25 * sin(_t * 6.0)) if alive else Color(0.56, 0.94, 1.0, 0.55 + 0.25 * sin(_t * 6.0))
+			P.draw_card(self, glow, gc, P.PAPER, 22, 3, 0.0)
 		P.draw_card(self, r, bg, bd, 18, 4 if is_act else 3, 0.26 if is_act else 0.16)
 
-		# "YOUR TURN!" crown pill atop active player's card!
-		if is_act and alive:
-			var tr := Rect2(r.get_center().x - 52, r.position.y - 13, 104, 22)
-			var tlbl := "CAMP TURN!" if tp == "sunset" else "YOUR TURN!"
-			P.draw_pill(self, tr, P.PEACH if tp == "sunset" else P.MINT, P.INK, 2)
+		# Crown pill atop active player's card (living OR active Ghost/Juror!)
+		if is_act:
+			var tr := Rect2(r.get_center().x - 58, r.position.y - 13, 116, 22)
+			var tlbl := "YOUR TURN!"
+			var tbg := P.MINT
+			if not alive:
+				tlbl = "JURY VOTE!" if phase == "jury_vote" else "GHOST TURN!"
+				tbg = Color("8ff0ff")
+			elif tp == "sunset":
+				tlbl = "CAMP TURN!"
+				tbg = P.PEACH
+			P.draw_pill(self, tr, tbg, P.INK, 2)
 			P.draw_text_centered(self, f_u, tr.get_center(), tlbl, 11, P.INK)
 
-		# Character Portrait — DANCING JOYFULLY when it's their turn!!
-		var char_base := Vector2(r.position.x + 42.0, r.get_center().y + 10.0)
-		if is_act and alive:
+		# Character Portrait — DANCING JOYFULLY when active, OR glowing ethereal float when Ghost!
+		var char_base := Vector2(r.position.x + 40.0, r.get_center().y + 10.0)
+		if not alive:
+			var gbob := sin(_t * 3.4 + float(pidx)) * 5.5
+			draw_circle(char_base + Vector2(0, gbob - 2.0), 26.0, Color(0.56, 0.94, 1.0, 0.28 + 0.10 * sin(_t * 4.5)))
+			P.draw_text_centered(self, f_u, char_base + Vector2(-22, gbob - 24), "✦", 12, Color("9ef5ff"))
+			P.draw_text_centered(self, f_u, char_base + Vector2(22, gbob - 18), "✧", 11, P.LAVENDER_SOFT)
+			var gxf := _cur_fit * Transform2D(sin(_t * 2.4 + float(pidx)) * 0.06, Vector2(0.36, 0.36), 0.0, char_base + Vector2(0, gbob))
+			CAST.draw(self, int(p["cast_id"]), gxf, _t, CAST.IDLE, 0.0, p["passives"])
+			draw_set_transform_matrix(_cur_fit)
+		elif is_act:
 			var dance_hop := -absf(sin(_t * 8.5)) * 11.0
 			var dance_rot := sin(_t * 8.5) * 0.15
-			var sx := 0.44 * (1.0 + sin(_t * 17.0) * 0.06)
-			var sy := 0.44 * (1.0 - sin(_t * 17.0) * 0.06)
-			# Little dancing rhythm notes / sparkles bobbing around their shoulders!
+			var sx := 0.43 * (1.0 + sin(_t * 17.0) * 0.06)
+			var sy := 0.43 * (1.0 - sin(_t * 17.0) * 0.06)
 			var note_y := char_base.y - 26.0 + sin(_t * 9.0) * 4.0
 			P.draw_text_centered(self, f_u, Vector2(char_base.x - 24, note_y), "♪", 14, P.PEACH_DEEP)
 			P.draw_text_centered(self, f_u, Vector2(char_base.x + 24, note_y - 4), "✦", 13, P.LAVENDER_DEEP)
@@ -2327,76 +2527,98 @@ func _draw_roster_strip(tp: String) -> float:
 			CAST.draw(self, int(p["cast_id"]), dxf, _t * 1.4, CAST.HAPPY, 0.0, p["passives"])
 			draw_set_transform_matrix(_cur_fit)
 		else:
-			var xf := _cur_fit * Transform2D(0.0, Vector2(0.36, 0.36), 0.0, char_base)
+			var xf := _cur_fit * Transform2D(0.0, Vector2(0.35, 0.35), 0.0, char_base)
 			CAST.draw(self, int(p["cast_id"]), xf, _t, int(p["mood"]), float(p["mood_t"]), p["passives"])
 			draw_set_transform_matrix(_cur_fit)
 
-		# Compact Card Stats (Name, Crisp Hearts, Cards in Hand & Hunger Alert!)
-		var tx := r.position.x + 76.0
+		# Compact Card Stats + VISIBLE WORN PASSIVE CHIPS!
+		var tx := r.position.x + 74.0
 		var name_col := P.INK if alive else P.PAPER
-		P.draw_text(self, f_u, Vector2(tx, r.position.y + 30), "#%d %s" % [slot_i + 1, str(p["nick"])], 16, name_col)
+		var slot_prefix := ("#%d " % (slot_i + 1)) if alive else "✦ "
+		P.draw_text(self, f_u, Vector2(tx, r.position.y + 25), slot_prefix + str(p["nick"]), 15, name_col)
 		if alive:
 			var hp := int(p["hp"])
 			var mhp := int(p["max_hp"])
 			var h_col := P.ROSE_DEEP if hp <= 2 else P.MINT_DEEP
-			var hp_txt := "♥ %d/%d  •  Cards: %d" % [hp, mhp, (p["items"] as Array).size()]
-			P.draw_text(self, f_u, Vector2(tx, r.position.y + 54), hp_txt, 13, h_col if not is_act else P.INK)
+			var hp_txt := "♥ %d/%d • %d Card%s" % [hp, mhp, (p["items"] as Array).size(), ("" if (p["items"] as Array).size() == 1 else "s")]
+			P.draw_text(self, f_u, Vector2(tx, r.position.y + 45), hp_txt, 12, h_col if not is_act else P.INK)
 			# Mini visual heart dots
 			var max_dots := mini(mhp, 10)
 			for hi in max_dots:
-				var hx := tx + float(hi) * 13.0 + 5.0
-				var hy := r.position.y + 70.0
-				draw_circle(Vector2(hx, hy), 4.6, P.ROSE if hi < hp else Color(P.INK.r, P.INK.g, P.INK.b, 0.22))
-			# Location OR Hunger / Passive / Tribe micro-tag
+				var hx := tx + float(hi) * 12.0 + 4.5
+				var hy := r.position.y + 59.0
+				draw_circle(Vector2(hx, hy), 4.2, P.ROSE if hi < hp else Color(P.INK.r, P.INK.g, P.INK.b, 0.22))
+			# Visible Color-Coded Worn Passive Chips (e.g. [Veg+1] [Move2])!
+			var p_arr: Array = p["passives"]
+			var chip_x := tx
+			var chip_y := r.position.y + 70.0
+			for pi in mini(2, p_arr.size()):
+				var pid := str(p_arr[pi])
+				var pa := ITEMS.get_passive(pid)
+				var clbl := ITEMS.passive_short_chip(pid)
+				var ch_w := maxf(44.0, f_u.get_string_size(clbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0)
+				if chip_x + ch_w <= r.end.x - 6.0:
+					var cr := Rect2(chip_x, chip_y, ch_w, 18.0)
+					P.draw_pill(self, cr, Color(str(pa.get("col", "b8e3cc"))), P.INK, 1)
+					P.draw_text_centered(self, f_u, cr.get_center(), clbl, 10, P.INK)
+					chip_x += ch_w + 4.0
+			# Location OR Hunger / Tribe micro-tag cleanly below passive chips
 			var sub_s := MAP.node_name(str(p["node"])) if str(p["node"]) != "" else "Plane"
 			if day >= 6 and not bool(p["ate_today"]) and not (p["mods"] as Dictionary).has("blessed"):
 				sub_s = "HUNGRY! (-1 HP)"
 			elif str(p["tribe"]) != "":
 				sub_s = "%s TRIBE" % str(p["tribe"]).to_upper()
-			if sub_s.length() > 20:
-				sub_s = sub_s.substr(0, 18) + "…"
+			if sub_s.length() > 21:
+				sub_s = sub_s.substr(0, 19) + "…"
 			var sub_c := P.ROSE_DEEP if sub_s.begins_with("HUNGRY") else P.INK_SOFT
-			P.draw_text(self, f_b, Vector2(tx, r.position.y + 94), sub_s, 12, sub_c)
+			P.draw_text(self, f_b, Vector2(tx, r.position.y + 106), sub_s, 11, sub_c)
 		else:
-			P.draw_text(self, f_u, Vector2(tx, r.position.y + 56), "FALLEN", 15, P.ROSE_SOFT)
+			var gpr := Rect2(tx, r.position.y + 38, minf(116.0, r.end.x - tx - 8.0), 22.0)
+			P.draw_pill(self, gpr, Color("8ff0ff"), P.INK, 2)
+			P.draw_text_centered(self, f_u, gpr.get_center(), "GHOST · JURY", 11, P.INK)
+			var gsub := "Haunts & Day 15 Vote"
+			if _jury_votes.has(pidx):
+				gsub = "Voted: %s!" % players[int(_jury_votes[pidx])]["nick"]
+			P.draw_text(self, f_b, Vector2(tx, r.position.y + 82), gsub, 12, Color("d8f8ff"))
 	return act_cx
 
 
-## Fanned Hand of Illustrated Active Item Cards floating RIGHT ABOVE the active dancing player!
-func _draw_active_card_hand(anchor_x: float) -> void:
+## Fanned Hand of Illustrated Active Item Cards!
+## - During Move/Parachute (`tucked=true`): peeks neatly BEHIND the active card (zero island overlap!) and pops full-size on hover!
+## - During Sunset Camp (`tucked=false`): rises into full hero hand above the active dancing character!
+func _draw_active_card_hand(anchor_x: float, tucked: bool = false) -> Dictionary:
 	var pidx := _active_pidx()
 	if pidx < 0 or pidx >= players.size():
-		return
+		return {}
 	var p: Dictionary = players[pidx]
 	if not bool(p["alive"]):
-		return
+		return {}
 	var inv: Array = p["items"]
 	if inv.is_empty():
-		return
-	var is_camp := (phase == "camp" and _camp_target_item_idx < 0)
-	var card_sz := Vector2(128.0, 154.0) if phase == "camp" else Vector2(106.0, 126.0)
+		return {}
+	var is_camp := (not tucked and phase == "camp" and _camp_target_item_idx < 0)
+	var card_sz := Vector2(96.0, 114.0) if tucked else Vector2(118.0, 140.0)
 	var count := inv.size()
-	var spread := minf(card_sz.x * 0.86, 620.0 / float(maxi(1, count)))
+	var spread := minf(card_sz.x * (0.80 if tucked else 0.86), (480.0 if tucked else 580.0) / float(maxi(1, count)))
 	var total_w := spread * float(maxi(0, count - 1)) + card_sz.x
 	var cx := clampf(anchor_x, total_w * 0.5 + 24.0, 1600.0 - total_w * 0.5 - 24.0)
-	var base_y := 648.0 if phase == "camp" else 670.0
+	var base_y := 744.0 if tucked else 660.0
 
-	# First register hitboxes & detect which card in the hand is hovered so it draws ON TOP!
 	var card_infos: Array = []
 	var hot_ii := -1
 	for ii in count:
 		var frac := (float(ii) - float(count - 1) * 0.5) / maxf(1.0, float(count - 1) * 0.5) if count > 1 else 0.0
-		var rot := frac * 0.16
-		var arch_y := absf(frac) * 14.0
+		var rot := frac * (0.11 if tucked else 0.16)
+		var arch_y := absf(frac) * (7.0 if tucked else 14.0)
 		var cpos := Vector2(cx + (float(ii) - float(count - 1) * 0.5) * spread, base_y + arch_y)
-		var hit_r := Rect2(cpos - card_sz * 0.5, card_sz)
+		# When tucked behind bottom cards, restrict hitbox strictly to the peeking top portion so roster clicks never conflict!
+		var hit_r := Rect2(cpos.x - card_sz.x * 0.5, cpos.y - card_sz.y * 0.5, card_sz.x, 66.0) if tucked else Rect2(cpos - card_sz * 0.5, card_sz)
 		var bi := _add_btn(hit_r, "camp_use", ii) if is_camp else _add_btn(hit_r, "noop", ii)
 		var is_hot := _btn_hot(bi)
 		if is_hot:
 			hot_ii = ii
 		card_infos.append({"ii": ii, "pos": cpos, "rot": rot, "hot": is_hot})
 
-	# Draw non-hovered cards left-to-right, then draw hovered card LAST popped upward & straightened!
 	for ci_v in card_infos:
 		var ci: Dictionary = ci_v
 		if int(ci["ii"]) == hot_ii:
@@ -2404,12 +2626,15 @@ func _draw_active_card_hand(anchor_x: float) -> void:
 		ITEMS.draw_item_card(self, _cur_fit, ci["pos"] as Vector2, card_sz, float(ci["rot"]), inv[int(ci["ii"])], false, is_camp, _t)
 	if hot_ii >= 0:
 		var hci: Dictionary = card_infos[hot_ii]
-		var lift_pos := (hci["pos"] as Vector2) + Vector2(0, -34.0)
+		var lift_pos := Vector2((hci["pos"] as Vector2).x, 656.0) if tucked else ((hci["pos"] as Vector2) + Vector2(0, -34.0))
 		var lift_sz := Vector2(138.0, 166.0)
+		if tucked:
+			return {"pos": lift_pos, "sz": lift_sz, "item": inv[hot_ii]}
 		ITEMS.draw_item_card(self, _cur_fit, lift_pos, lift_sz, 0.0, inv[hot_ii], true, is_camp, _t)
+	return {}
 
 
-## Simple, Crystal-Clear Pop-Up Choice Buttons right above the active player when it's their turn!
+## Simple, Crystal-Clear Pop-Up Choice Buttons cleanly BELOW the south coast & ABOVE the bottom cards!
 func _draw_turn_choices(anchor_x: float) -> void:
 	var pidx := _active_pidx()
 	var p: Dictionary = players[pidx]
@@ -2422,31 +2647,30 @@ func _draw_turn_choices(anchor_x: float) -> void:
 		var n := _drop_choices.size()
 		var tw := bw * float(n) + gap * float(maxi(0, n - 1))
 		var bx0 := clampf(anchor_x - tw * 0.5, 24.0, 1576.0 - tw)
-		var by := 686.0
-		var pr := Rect2(bx0 + tw * 0.5 - 165, by - 36, 330, 28)
+		var by := 634.0
+		var pr := Rect2(bx0 + tw * 0.5 - 165, by - 34, 330, 26)
 		P.draw_pill(self, pr, P.PAPER, P.INK, 2)
 		P.draw_text_centered(self, f_u, pr.get_center(), "%s: PICK WHERE TO LAND!" % p["nick"], 13, P.INK)
 		for ci in n:
 			var nid := str(_drop_choices[ci])
-			var br := Rect2(bx0 + float(ci) * (bw + gap), by, bw, 46)
+			var br := Rect2(bx0 + float(ci) * (bw + gap), by, bw, 44)
 			var bi := _add_btn(br, "land", nid)
 			P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.PEACH, P.INK, 3)
 			P.draw_text_centered(self, f_u, br.get_center(), "LAND: " + MAP.node_name(nid), 13, P.INK)
 
 	elif phase == "move":
-		# Crystal-clear "FORAGE HERE" & "MOVE TO [Node] & FORAGE" pop-up buttons!
+		# Always sits cleanly at y=626..672 — ZERO overlap over south coast (<=599) AND clear above tucked cards (>=687)!
 		var cur_n := str(p["node"])
 		var opts: Array = [cur_n]
 		for nid in _reachable:
 			if str(nid) != cur_n:
 				opts.append(str(nid))
-		# Cap visible buttons cleanly at 5 (map nodes are ALWAYS clickable too!)
 		var show_opts := opts.slice(0, mini(5, opts.size()))
 		var bw := minf(260.0, (1480.0 - float(show_opts.size() - 1) * 10.0) / float(show_opts.size()))
 		var gap := 10.0
 		var tw := bw * float(show_opts.size()) + gap * float(maxi(0, show_opts.size() - 1))
 		var bx0 := clampf(anchor_x - tw * 0.5, 24.0, 1576.0 - tw)
-		var by := 550.0 if not inv.is_empty() else 686.0
+		var by := 626.0
 		for oi in show_opts.size():
 			var nid := str(show_opts[oi])
 			var is_stay := (nid == cur_n)
@@ -2460,8 +2684,8 @@ func _draw_turn_choices(anchor_x: float) -> void:
 			P.draw_text_centered(self, f_u, br.get_center(), lbl, 11 if lbl.length() > 24 else 13, P.INK)
 
 	elif phase == "camp":
-		# Individual Sunset Camp turn controls!
-		var bar_y := 518.0 if not inv.is_empty() else 678.0
+		# Individual Sunset Camp turn controls! Keep ALL 12 island nodes 100% unobstructed!
+		var bar_y := 604.0 if not inv.is_empty() else 676.0
 		if _camp_target_item_idx >= 0 and _camp_target_item_idx < inv.size():
 			var it: Dictionary = inv[_camp_target_item_idx]
 			var iid := str(it.get("id", ""))
@@ -2503,14 +2727,28 @@ func _draw_turn_choices(anchor_x: float) -> void:
 				P.draw_pill(self, ar, P.BUTTER if _btn_hot(abi) else a["col"], P.INK, 3)
 				P.draw_text_centered(self, f_u, ar.get_center(), str(a["lbl"]), 13, P.INK)
 		else:
-			# Sleek Camp Feedback Toast + Prominent Individual "END CAMP TURN" Button!
+			# Place Camp Toast + "END CAMP TURN" cleanly in the open ocean BESIDE the fanned card hand (zero island overlap!)
+			var btn_w := 284.0
+			var hand_w := 0.0
+			if not inv.is_empty():
+				var sp_c := minf(118.0 * 0.86, 580.0 / float(maxi(1, inv.size())))
+				hand_w = sp_c * float(maxi(0, inv.size() - 1)) + 118.0
+			var hand_cx := clampf(anchor_x, hand_w * 0.5 + 24.0, 1600.0 - hand_w * 0.5 - 24.0)
+			var panel_cx := anchor_x
+			var panel_y := 664.0
+			if not inv.is_empty():
+				if hand_cx <= 800.0:
+					panel_cx = minf(1380.0, hand_cx + hand_w * 0.5 + 178.0)
+				else:
+					panel_cx = maxf(220.0, hand_cx - hand_w * 0.5 - 178.0)
+				panel_y = 668.0
 			if _camp_log != "":
-				var cl := _camp_log if _camp_log.length() <= 76 else (_camp_log.substr(0, 73) + "...")
-				var lw := maxf(340.0, f_u.get_string_size(cl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 32.0)
-				var lr := Rect2(clampf(anchor_x - lw * 0.5, 24.0, 1576.0 - lw), bar_y - 34, lw, 28)
+				var cl := _camp_log if _camp_log.length() <= 60 else (_camp_log.substr(0, 57) + "...")
+				var lw := clampf(f_u.get_string_size(cl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28.0, 280.0, 520.0)
+				var lr := Rect2(clampf(panel_cx - lw * 0.5, 24.0, 1576.0 - lw), panel_y - 38.0, lw, 28.0)
 				P.draw_pill(self, lr, P.PAPER, P.INK, 2)
-				P.draw_text_centered(self, f_u, lr.get_center(), cl, 13, P.INK)
-			var er := Rect2(clampf(anchor_x - 135.0, 24.0, 1306.0), bar_y, 270.0, 44.0)
+				P.draw_text_centered(self, f_u, lr.get_center(), cl, 12, P.INK)
+			var er := Rect2(clampf(panel_cx - btn_w * 0.5, 24.0, 1576.0 - btn_w), panel_y, btn_w, 46.0)
 			var ebi := _add_btn(er, "camp_end")
 			P.draw_pill(self, er, P.BUTTER if _btn_hot(ebi) else P.MINT, P.INK, 3)
 			P.draw_text_centered(self, f_u, er.get_center(), "END %s'S CAMP TURN →" % p["nick"], 14, P.INK)
@@ -2566,7 +2804,7 @@ func _draw_chronicle_modal() -> void:
 	else:
 		for ev in chronicle.slice(0, 10):
 			var tag := str(ev.get("tag", "INFO"))
-			var col := P.ROSE if tag in ["BETRAYAL", "POISON", "FALLEN"] else (P.BUTTER if tag in ["RESCUE", "TRIBAL"] else P.MINT)
+			var col := P.ROSE if tag in ["BETRAYAL", "POISON", "FALLEN"] else (P.BUTTER if tag in ["RESCUE", "TRIBAL", "JURY"] else (Color("8ff0ff") if tag == "GHOST" else P.MINT))
 			var tr := Rect2(300, y - 14, 134, 26)
 			P.draw_pill(self, tr, col, P.INK, 2)
 			P.draw_text_centered(self, P.font_ui(), tr.get_center(), "D%d · %s" % [int(ev.get("day", 1)), tag], 11, P.INK)
@@ -2749,39 +2987,57 @@ func _draw_day5_modal() -> void:
 
 
 func _draw_trivia_modal(is_encounter: bool) -> void:
-	_draw_modal_scrim(Color(0.18, 0.14, 0.28, 0.48))
-	var r := Rect2(200, 108, 1200, 664)
+	_draw_modal_scrim(Color(0.18, 0.14, 0.28, 0.52))
+	var r := Rect2(200, 82, 1200, 646)
 	P.draw_card(self, r, P.PAPER, P.ROSE_DEEP if is_encounter else P.MINT_DEEP, 28, 3, 0.24)
 	var p: Dictionary = players[_active_pidx()]
 	var hdr := ("ENCOUNTER TRIVIA: " + str(_cur_enc.get("title", ""))) if is_encounter else ("%s's FORAGE TRIVIA  •  Found: %s!" % [p["nick"], str(_forage_first_item.get("name", ""))])
-	var hr := Rect2(240, 132, 1120, 40)
+	var hr := Rect2(240, 104, 1120, 40)
 	P.draw_pill(self, hr, P.ROSE_SOFT if is_encounter else P.MINT_SOFT, P.ROSE_DEEP if is_encounter else P.MINT_DEEP, 2)
 	P.draw_text_centered(self, P.font_ui(), hr.get_center(), hdr, 17, P.INK)
 
-	# Auto-scaled question stem (handles both snappy Jeopardy clues AND long MCAT vignettes!)
+	# Jackbox Character Reaction: active survivor sweating & thinking with animated "?" bubbles!
+	var cpos := Vector2(284.0, 238.0)
+	draw_circle(cpos + Vector2(0, 4), 52.0, P.BUTTER_SOFT if not is_encounter else P.ROSE_SOFT)
+	draw_arc(cpos + Vector2(0, 4), 52.0, 0.0, TAU, 28, P.INK, 3.0, true)
+	var wobble := sin(_t * 4.5) * 0.07
+	CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D(wobble, Vector2(0.62, 0.62), 0.0, cpos + Vector2(0, 6)), _t, CAST.CONFUSED, 0.0, p["passives"])
+	draw_set_transform_matrix(_cur_fit)
+	# Animated cartoon sweat-drop & bobbing "?" thought bubbles!
+	var drop_y := cpos.y - 26.0 + fposmod(_t * 24.0, 18.0)
+	draw_circle(Vector2(cpos.x + 34.0, drop_y), 5.0, Color("56d0ff"))
+	draw_colored_polygon(PackedVector2Array([Vector2(cpos.x + 34.0, drop_y - 10.0), Vector2(cpos.x + 29.0, drop_y - 1.0), Vector2(cpos.x + 39.0, drop_y - 1.0)]), Color("56d0ff"))
+	var q_bob := sin(_t * 6.0) * 5.0
+	P.draw_pill(self, Rect2(cpos.x - 48, cpos.y - 68 + q_bob, 30, 26), P.BUTTER, P.INK, 2)
+	P.draw_text_centered(self, P.font_display(), Vector2(cpos.x - 33, cpos.y - 55 + q_bob), "?", 18, P.INK)
+	P.draw_pill(self, Rect2(cpos.x + 24, cpos.y - 62 - q_bob, 26, 24), P.LAVENDER_SOFT, P.INK, 2)
+	P.draw_text_centered(self, P.font_display(), Vector2(cpos.x + 37, cpos.y - 50 - q_bob), "?", 15, P.INK)
+	P.draw_text_centered(self, P.font_ui(), Vector2(cpos.x, cpos.y + 70), str(p["nick"]), 14, P.INK)
+
+	# Auto-scaled question stem (inset safely to the right of the reacting character!)
 	var q_str := str(_cur_q.get("question", ""))
 	var f_q := P.font_display()
-	var q_fs := 28
-	var ql := P.wrap_text(q_str, f_q, q_fs, 1080.0)
+	var q_fs := 27
+	var ql := P.wrap_text(q_str, f_q, q_fs, 960.0)
 	if ql.size() > 3:
-		q_fs = 23
-		ql = P.wrap_text(q_str, f_q, q_fs, 1080.0)
+		q_fs = 22
+		ql = P.wrap_text(q_str, f_q, q_fs, 960.0)
 	if ql.size() > 5:
-		q_fs = 19
-		ql = P.wrap_text(q_str, f_q, q_fs, 1080.0)
-	var qy := 214.0
+		q_fs = 18
+		ql = P.wrap_text(q_str, f_q, q_fs, 960.0)
+	var qy := 188.0
 	for ln in ql:
-		P.draw_text_centered(self, f_q, Vector2(800, qy), ln, q_fs, P.INK)
+		P.draw_text_centered(self, f_q, Vector2(858, qy), ln, q_fs, P.INK)
 		qy += float(q_fs) * 1.32
 
-	# 4 Crisp Pastel Answer Cards (2x2 grid — also press 1-4!)
+	# 4 Crisp Answer Cards (2x2 grid — also press 1-4!)
 	var choices: Array = _cur_q.get("choices", [])
 	var letters := ["1 • A", "2 • B", "3 • C", "4 • D"]
-	var ay0 := maxf(374.0, qy + 18.0)
+	var ay0 := maxf(352.0, qy + 16.0)
 	for ci in mini(4, choices.size()):
 		var col_i := ci % 2
 		var row_i := ci / 2
-		var cr := Rect2(250.0 + float(col_i) * 560.0, ay0 + float(row_i) * 118.0, 540.0, 100.0)
+		var cr := Rect2(250.0 + float(col_i) * 560.0, ay0 + float(row_i) * 114.0, 540.0, 96.0)
 		var elim := ci in _q_eliminated
 		var bi := _add_btn(cr, "answer_enc" if is_encounter else "answer_forage", ci) if not elim else -1
 		var hot := bi >= 0 and _btn_hot(bi)
@@ -2799,33 +3055,72 @@ func _draw_trivia_modal(is_encounter: bool) -> void:
 
 	# Optional Scholar's Monocle 1/Forage Reroll Button!
 	if not is_encounter and not _q_rerolled and _has_passive(p, "monocle"):
-		var rr := Rect2(620, r.end.y - 56, 360, 42)
+		var rr := Rect2(620, r.end.y - 52, 360, 40)
 		var rbi := _add_btn(rr, "reroll_q")
 		P.draw_pill(self, rr, P.LAVENDER if _btn_hot(rbi) else P.LAVENDER_SOFT, P.LAVENDER_DEEP, 2)
 		P.draw_text_centered(self, P.font_ui(), rr.get_center(), "Scholar's Monocle: Reroll Question (1/1)", 15, P.INK)
 
 
 func _draw_forage_result_modal() -> void:
-	_draw_modal_scrim(Color(0.20, 0.16, 0.28, 0.42))
-	var r := Rect2(310, 210, 980, 450)
+	_draw_modal_scrim(Color(0.20, 0.16, 0.28, 0.48))
+	var r := Rect2(240, 152, 1120, 520)
 	var ok := not _forage_second_item.is_empty()
-	P.draw_card(self, r, P.PAPER, P.MINT_DEEP if ok else P.PEACH_DEEP, 28, 3, 0.20)
-	P.draw_text_centered(self, P.font_display(), Vector2(800, 274), "BONUS LOOT EARNED!" if ok else "FORAGE COMPLETE", 38, P.MINT_DEEP if ok else P.PEACH_DEEP)
-	var nl := P.wrap_text(_forage_note, P.font_ui(), 20, 880.0)
-	var y := 338.0
+	P.draw_card(self, r, P.PAPER, P.MINT_DEEP if ok else P.PEACH_DEEP, 28, 3, 0.22)
+	var p: Dictionary = players[_active_pidx()]
+
+	# Jackbox Victory Leap OR Sad Slump Reaction Character on the left!
+	var cpos := Vector2(382.0, 390.0)
+	draw_circle(cpos, 76.0, P.MINT_SOFT if ok else P.ROSE_SOFT)
+	draw_arc(cpos, 76.0, 0.0, TAU, 32, P.INK, 3.5, true)
+	var hop := (-absf(sin(_t * 8.5)) * 16.0) if ok else (sin(_t * 2.5) * 2.0)
+	var mood_now := CAST.HAPPY if ok else (CAST.SCARED if day >= 6 else CAST.SAD)
+	CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D((sin(_t * 8.5) * 0.12 if ok else 0.0), Vector2(0.84, 0.84), 0.0, cpos + Vector2(0, 12.0 + hop)), _t * (1.35 if ok else 1.0), mood_now, 0.0, p["passives"])
+	draw_set_transform_matrix(_cur_fit)
+	if ok:
+		for si in 5:
+			var ang := float(si) * TAU / 5.0 + _t * 1.8
+			var sp := cpos + Vector2(cos(ang) * 86.0, sin(ang) * 70.0)
+			P.draw_text_centered(self, P.font_ui(), sp, "★", 18, P.BUTTER if si % 2 == 0 else P.MINT_DEEP)
+	else:
+		# Cute comic gloomy raincloud above head!
+		draw_circle(cpos + Vector2(-12, -88), 16.0, Color("8a8aa8"))
+		draw_circle(cpos + Vector2(8, -92), 20.0, Color("767696"))
+		draw_circle(cpos + Vector2(24, -86), 14.0, Color("8a8aa8"))
+		for ri in 3:
+			var ry := cpos.y - 68.0 + fposmod(_t * 36.0 + float(ri) * 7.0, 18.0)
+			draw_line(Vector2(cpos.x - 8 + float(ri) * 14, ry), Vector2(cpos.x - 10 + float(ri) * 14, ry + 7), Color("56b4e9"), 2.4)
+	P.draw_text_centered(self, P.font_ui(), Vector2(cpos.x, cpos.y + 96), "%s (%d/%d HP)" % [p["nick"], int(p["hp"]), int(p["max_hp"])], 15, P.INK)
+
+	# Result Headline, Loot Summary, Illustrated Drawn Item Card(s) & Optional MCAT Study Note!
+	var rx := 906.0
+	P.draw_text_centered(self, P.font_display(), Vector2(rx, 214), "BONUS LOOT EARNED!" if ok else "FORAGE COMPLETE", 38, P.MINT_DEEP if ok else P.PEACH_DEEP)
+	var nl := P.wrap_text(_forage_note, P.font_ui(), 18, 780.0)
+	var y := 268.0
 	for ln in nl:
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, y), ln, 20, P.INK)
-		y += 30.0
+		P.draw_text_centered(self, P.font_ui(), Vector2(rx, y), ln, 18, P.INK)
+		y += 26.0
 	var expl := str(_cur_q.get("explanation", "")).strip_edges()
 	if expl != "":
-		var er := Rect2(360, y + 12, 880, 88)
-		P.draw_card(self, er, P.MINT_SOFT, P.MINT_DEEP, 14, 1, 0.0)
-		var el := P.wrap_text("Study Note: " + expl, P.font_body(), 15, 840.0)
-		var ey := er.position.y + 24.0
-		for eli in mini(3, el.size()):
-			P.draw_text(self, P.font_body(), Vector2(er.position.x + 18, ey), el[eli], 15, P.INK)
-			ey += 22.0
-	var br := Rect2(610, 574, 380, 58)
+		var er := Rect2(520, maxf(y + 12.0, 344.0), 772, 146)
+		P.draw_card(self, er, P.MINT_SOFT, P.MINT_DEEP, 16, 2, 0.0)
+		var el := P.wrap_text("Study Note: " + expl, P.font_body(), 16, 730.0)
+		var ey := er.position.y + 28.0
+		for eli in mini(5, el.size()):
+			P.draw_text(self, P.font_body(), Vector2(er.position.x + 20, ey), el[eli], 16, P.INK)
+			ey += 23.0
+	else:
+		# Showcase the actual illustrated playing card(s) added to the player's hand!
+		var cards_won: Array = []
+		if not _forage_first_item.is_empty():
+			cards_won.append(_forage_first_item)
+		if not _forage_second_item.is_empty():
+			cards_won.append(_forage_second_item)
+		var card_y := maxf(y + 92.0, 446.0)
+		for ci in cards_won.size():
+			var off_x := (float(ci) - float(cards_won.size() - 1) * 0.5) * 168.0
+			var rot := (-0.06 if ci == 0 else 0.06) if cards_won.size() == 2 else 0.0
+			ITEMS.draw_item_card(self, _cur_fit, Vector2(rx + off_x, card_y), Vector2(132.0, 158.0), rot, cards_won[ci], ci == 1, false, _t)
+	var br := Rect2(716, 588, 380, 58)
 	var bi := _add_btn(br, "forage_next")
 	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
 	P.draw_text_centered(self, P.font_display(), br.get_center(), "Next Survivor →", 24, P.INK)
@@ -2948,10 +3243,121 @@ func _draw_weather_modal() -> void:
 	for ln in wl:
 		P.draw_text_centered(self, P.font_body(), Vector2(800, y), ln, 19, P.INK_SOFT)
 		y += 29.0
-	var br := Rect2(590, 572, 420, 60)
+	var br := Rect2(540, 572, 520, 60)
 	var bi := _add_btn(br, "weather_go")
 	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.LAVENDER, P.INK, 3)
-	P.draw_text_centered(self, P.font_display(), br.get_center(), "Resolve Night Encounters (%d) →" % _enc_nodes.size(), 22, P.INK)
+	var gcnt := _ghost_indices().size()
+	var wbtn_lbl := ("Ghost Spirits (%d) & Encounters (%d) →" % [gcnt, _enc_nodes.size()]) if gcnt > 0 else ("Resolve Night Encounters (%d) →" % _enc_nodes.size())
+	P.draw_text_centered(self, P.font_display(), br.get_center(), wbtn_lbl, 21, P.INK)
+
+
+## Ghost / Survivor Jury Night Action Modal — eliminated friends stay playfully involved EVERY night!
+func _draw_ghost_turn_modal() -> void:
+	_draw_modal_scrim(Color(0.08, 0.08, 0.22, 0.62))
+	var r := Rect2(220, 128, 1160, 608)
+	P.draw_card(self, r, P.PAPER, Color("48c9e0"), 30, 4, 0.28)
+	var gidx := int(_ghost_queue[clampi(_ghost_pos, 0, maxi(0, _ghost_queue.size() - 1))])
+	var gp: Dictionary = players[gidx]
+	var badge := Rect2(540, 152, 520, 36)
+	P.draw_pill(self, badge, Color("8ff0ff"), P.INK, 2)
+	P.draw_text_centered(self, P.font_ui(), badge.get_center(), "ISLAND GHOST SPIRIT ACTION  •  NIGHT %d" % day, 15, P.INK)
+
+	# Floating Ghost Portrait beside header
+	var gpos := Vector2(304.0, 232.0)
+	draw_circle(gpos, 48.0, Color(0.56, 0.94, 1.0, 0.35))
+	CAST.draw(self, int(gp["cast_id"]), _cur_fit * Transform2D(sin(_t * 3.0) * 0.08, Vector2(0.56, 0.56), 0.0, gpos + Vector2(0, sin(_t * 4.0) * 5.0)), _t, CAST.IDLE, 0.0, gp["passives"])
+	draw_set_transform_matrix(_cur_fit)
+
+	if _ghost_power == "":
+		P.draw_text_centered(self, P.font_display(), Vector2(830, 234), "GHOST %s'S SPIRIT POWER!" % gp["nick"], 36, P.INK)
+		P.draw_text_centered(self, P.font_body(), Vector2(830, 274), "Fallen castaways haunt & bless from beyond — and vote on the Day 15 Survivor Jury!", 17, P.INK_SOFT)
+		var powers := [
+			{"id": "breeze", "title": "Guardian Breeze", "sub": "Bless a living ally: +1 HP & Well Fed tonight!", "col": P.MINT, "soft": P.MINT_SOFT},
+			{"id": "haunt", "title": "Spooky Haunt", "sub": "Curse a rival: -1 Mystery HP & Confused (1d)!", "col": P.LAVENDER, "soft": P.LAVENDER_SOFT},
+			{"id": "hint", "title": "Whisper 50/50 Hint", "sub": "Help an ally's next Trivia: eliminates 2 wrong options!", "col": P.BUTTER, "soft": P.BUTTER_SOFT},
+		]
+		for pi in powers.size():
+			var pw: Dictionary = powers[pi]
+			var cr := Rect2(268.0 + float(pi) * 362.0, 326.0, 340.0, 268.0)
+			var bi := _add_btn(cr, "ghost_power", pw["id"])
+			var hot := _btn_hot(bi)
+			P.draw_card(self, cr, pw["col"] if hot else pw["soft"], P.INK, 22, 4 if hot else 2, 0.10)
+			P.draw_text_centered(self, P.font_display(), Vector2(cr.get_center().x, cr.position.y + 68), str(pw["title"]), 25, P.INK)
+			var pl := P.wrap_text(str(pw["sub"]), P.font_body(), 17, 290.0)
+			var py := cr.position.y + 132.0
+			for pln in pl:
+				P.draw_text_centered(self, P.font_body(), Vector2(cr.get_center().x, py), pln, 17, P.INK_SOFT)
+				py += 26.0
+			var pill_r := Rect2(cr.position.x + 68, cr.end.y - 58, cr.size.x - 136, 38)
+			P.draw_pill(self, pill_r, P.BUTTER if hot else P.PAPER, P.INK, 2)
+			P.draw_text_centered(self, P.font_ui(), pill_r.get_center(), "Choose Power →", 14, P.INK)
+		var pr := Rect2(670, 646, 260, 44)
+		var pbi := _add_btn(pr, "ghost_power", "pass")
+		P.draw_pill(self, pr, P.ROSE_SOFT if _btn_hot(pbi) else P.PAPER_WARM, P.INK, 2)
+		P.draw_text_centered(self, P.font_ui(), pr.get_center(), "Rest Quietly Tonight", 15, P.INK)
+	else:
+		var pname := "GUARDIAN BREEZE (+1 HP)" if _ghost_power == "breeze" else ("SPOOKY HAUNT (-1 MYSTERY HP)" if _ghost_power == "haunt" else "WHISPER 50/50 TRIVIA HINT")
+		P.draw_text_centered(self, P.font_display(), Vector2(830, 232), "%s: PICK A LIVING SURVIVOR!" % gp["nick"], 34, P.INK)
+		P.draw_text_centered(self, P.font_ui(), Vector2(830, 272), "Using: %s" % pname, 18, P.LAVENDER_DEEP)
+		var alive := _living_indices()
+		var cols := mini(4, maxi(1, alive.size()))
+		var cw := 236.0
+		var ch := 162.0
+		var gap := 18.0
+		for ci in alive.size():
+			var tidx := int(alive[ci])
+			var tp: Dictionary = players[tidx]
+			var row_i := ci / cols
+			var col_i := ci % cols
+			var row_cnt := mini(cols, alive.size() - row_i * cols)
+			var rx0 := 800.0 - (float(row_cnt) * cw + float(row_cnt - 1) * gap) * 0.5
+			var cr := Rect2(rx0 + float(col_i) * (cw + gap), 312.0 + float(row_i) * (ch + 16.0), cw, ch)
+			var cbi := _add_btn(cr, "ghost_target", tidx)
+			var hot := _btn_hot(cbi)
+			P.draw_card(self, cr, (P.LAVENDER if _ghost_power == "haunt" else P.MINT) if hot else P.PAPER_WARM, P.INK, 18, 3 if hot else 2, 0.08)
+			CAST.draw(self, int(tp["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.46, 0.46), 0.0, Vector2(cr.get_center().x, cr.position.y + 56)), _t, (CAST.SCARED if _ghost_power == "haunt" else CAST.HAPPY) if hot else CAST.IDLE, 0.0, tp["passives"])
+			draw_set_transform_matrix(_cur_fit)
+			P.draw_text_centered(self, P.font_ui(), Vector2(cr.get_center().x, cr.position.y + 114), str(tp["nick"]), 18, P.INK)
+			P.draw_text_centered(self, P.font_body(), Vector2(cr.get_center().x, cr.position.y + 138), "%d/%d HP • %s" % [int(tp["hp"]), int(tp["max_hp"]), MAP.node_name(str(tp["node"]))], 12, P.INK_SOFT)
+		var bkr := Rect2(680, 656, 240, 44)
+		var bkbi := _add_btn(bkr, "ghost_back")
+		P.draw_pill(self, bkr, P.BUTTER if _btn_hot(bkbi) else P.PAPER_WARM, P.INK, 2)
+		P.draw_text_centered(self, P.font_ui(), bkr.get_center(), "← Pick Different Power", 14, P.INK)
+
+
+## Day 15 Survivor Jury Vote Modal — every eliminated Ghost awards +2 Rescue Score!
+func _draw_jury_vote_modal() -> void:
+	_draw_modal_scrim(Color(0.14, 0.10, 0.24, 0.64))
+	var r := Rect2(220, 126, 1160, 614)
+	P.draw_card(self, r, P.PAPER, P.BUTTER_DEEP, 30, 4, 0.28)
+	var gidx := int(_jury_queue[clampi(_jury_pos, 0, maxi(0, _jury_queue.size() - 1))])
+	var gp: Dictionary = players[gidx]
+	var badge := Rect2(520, 152, 560, 36)
+	P.draw_pill(self, badge, P.BUTTER, P.INK, 2)
+	P.draw_text_centered(self, P.font_ui(), badge.get_center(), "DAY 15 SURVIVOR JURY VOTE (%d/%d)!" % [_jury_pos + 1, _jury_queue.size()], 16, P.INK)
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 234), "JUROR %s: CAST YOUR WINNING VOTE!" % gp["nick"], 36, P.INK)
+	P.draw_text_centered(self, P.font_body(), Vector2(800, 274), "Who deserves to escape? Your Jury Vote adds +2 Rescue Score & decides tiebreakers!", 18, P.INK_SOFT)
+
+	var alive := _living_indices()
+	var cols := mini(4, maxi(1, alive.size()))
+	var cw := 236.0
+	var ch := 180.0
+	var gap := 18.0
+	for ci in alive.size():
+		var tidx := int(alive[ci])
+		var tp: Dictionary = players[tidx]
+		var row_i := ci / cols
+		var col_i := ci % cols
+		var row_cnt := mini(cols, alive.size() - row_i * cols)
+		var rx0 := 800.0 - (float(row_cnt) * cw + float(row_cnt - 1) * gap) * 0.5
+		var cr := Rect2(rx0 + float(col_i) * (cw + gap), 316.0 + float(row_i) * (ch + 16.0), cw, ch)
+		var cbi := _add_btn(cr, "jury_vote", tidx)
+		var hot := _btn_hot(cbi)
+		P.draw_card(self, cr, P.BUTTER if hot else P.PAPER_WARM, P.INK, 18, 3 if hot else 2, 0.08)
+		CAST.draw(self, int(tp["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.50, 0.50), 0.0, Vector2(cr.get_center().x, cr.position.y + 62)), _t, CAST.HAPPY if hot else CAST.IDLE, 0.0, tp["passives"])
+		draw_set_transform_matrix(_cur_fit)
+		P.draw_text_centered(self, P.font_ui(), Vector2(cr.get_center().x, cr.position.y + 122), str(tp["nick"]), 19, P.INK)
+		P.draw_text_centered(self, P.font_body(), Vector2(cr.get_center().x, cr.position.y + 148), "Score: %d • Trivia: %d • Helped: %d" % [rescue_score(tp), int(tp["trivia_ok"]), int(tp["helped_others"])], 12, P.INK_SOFT)
 
 
 func _draw_encounter_modal() -> void:
@@ -3000,19 +3406,60 @@ func _draw_encounter_modal() -> void:
 
 
 func _draw_encounter_result_modal() -> void:
-	_draw_modal_scrim(Color(0.10, 0.10, 0.22, 0.54))
-	var r := Rect2(290, 190, 1020, 490)
-	P.draw_card(self, r, P.PAPER, P.LAVENDER_DEEP, 28, 3, 0.24)
-	P.draw_text_centered(self, P.font_display(), Vector2(800, 250), str(_cur_enc.get("title", "Outcome")), 34, P.INK)
-	var y := 314.0
-	for ln in _enc_res_lines.slice(0, 8):
-		P.draw_text_centered(self, P.font_body(), Vector2(800, y), str(ln), 19, P.INK)
-		y += 32.0
-	var br := Rect2(590, 594, 420, 60)
-	var bi := _add_btn(br, "enc_next")
-	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
-	var next_s := "Next Node Encounter →" if _enc_node_pos + 1 < _enc_nodes.size() else ("Wake Up on Day %d →" % (day + 1))
-	P.draw_text_centered(self, P.font_display(), br.get_center(), next_s, 22, P.INK)
+	_draw_modal_scrim(Color(0.10, 0.10, 0.22, 0.56))
+	var kind := str(_cur_enc.get("kind", "hazard"))
+	var is_one_step := kind in ["hazard", "boon"]
+	var r := Rect2(240, 134, 1120, 594) if is_one_step else Rect2(290, 190, 1020, 490)
+	var bd := P.MINT_DEEP if kind == "boon" else (P.ROSE_DEEP if kind == "hazard" else P.LAVENDER_DEEP)
+	P.draw_card(self, r, P.PAPER, bd, 28, 4 if is_one_step else 3, 0.25)
+
+	if is_one_step:
+		# Snappy 1-Step Hazard / Boon Card: header + animated survivors + flavor + instant resolved outcome!
+		var pnames: Array = []
+		for pidx in _cur_enc_players:
+			pnames.append(str(players[int(pidx)]["nick"]))
+		var hr := Rect2(280, 160, 1040, 38)
+		var tag_s := "ISLAND BOON" if kind == "boon" else "NIGHT HAZARD"
+		P.draw_pill(self, hr, P.MINT_SOFT if kind == "boon" else P.ROSE_SOFT, bd, 2)
+		P.draw_text_centered(self, P.font_ui(), hr.get_center(), "%s AT %s  •  Survivors: %s" % [tag_s, MAP.node_name(_cur_enc_node).to_upper(), ", ".join(pnames)], 16, P.INK)
+		P.draw_text_centered(self, P.font_display(), Vector2(800, 238), str(_cur_enc.get("title", "Outcome")), 38, P.INK)
+		var n_p := _cur_enc_players.size()
+		for k in mini(6, n_p):
+			var p: Dictionary = players[int(_cur_enc_players[k])]
+			var cx := 800.0 + (float(k) - float(mini(6, n_p) - 1) * 0.5) * 108.0
+			var md := CAST.HAPPY if kind == "boon" else (CAST.SAD if not bool(p["alive"]) else CAST.SCARED)
+			CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.54, 0.54), 0.0, Vector2(cx, 314.0)), _t, md, 0.0, p["passives"])
+			draw_set_transform_matrix(_cur_fit)
+		var fl := P.wrap_text(str(_cur_enc.get("flavor", "")), P.font_body(), 18, 980.0)
+		var fy := 394.0
+		for ln in fl.slice(0, 3):
+			P.draw_text_centered(self, P.font_body(), Vector2(800, fy), ln, 18, P.INK_SOFT)
+			fy += 26.0
+		var show_lines := _enc_res_lines.slice(0, 4)
+		var box_h := clampf(float(maxi(1, show_lines.size())) * 34.0 + 48.0, 92.0, 178.0)
+		var box_y := minf(maxf(fy + 16.0, 456.0), 634.0 - box_h)
+		var box_r := Rect2(310, box_y, 980, box_h)
+		P.draw_card(self, box_r, P.MINT_SOFT if kind == "boon" else P.ROSE_SOFT, bd, 18, 2, 0.04)
+		var y := box_r.get_center().y - float(maxi(0, show_lines.size() - 1)) * 15.0
+		for ln in show_lines:
+			P.draw_text_centered(self, P.font_ui(), Vector2(800, y), str(ln), 20, P.INK)
+			y += 30.0
+		var br := Rect2(590, 648, 420, 60)
+		var bi := _add_btn(br, "enc_next")
+		P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
+		var next_s := "Next Node Encounter →" if _enc_node_pos + 1 < _enc_nodes.size() else ("Wake Up on Day %d →" % (day + 1))
+		P.draw_text_centered(self, P.font_display(), br.get_center(), next_s, 22, P.INK)
+	else:
+		P.draw_text_centered(self, P.font_display(), Vector2(800, 250), str(_cur_enc.get("title", "Outcome")), 34, P.INK)
+		var y := 314.0
+		for ln in _enc_res_lines.slice(0, 8):
+			P.draw_text_centered(self, P.font_body(), Vector2(800, y), str(ln), 19, P.INK)
+			y += 32.0
+		var br := Rect2(590, 594, 420, 60)
+		var bi := _add_btn(br, "enc_next")
+		P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
+		var next_s := "Next Node Encounter →" if _enc_node_pos + 1 < _enc_nodes.size() else ("Wake Up on Day %d →" % (day + 1))
+		P.draw_text_centered(self, P.font_display(), br.get_center(), next_s, 22, P.INK)
 
 
 func _draw_goal_details_modal() -> void:
