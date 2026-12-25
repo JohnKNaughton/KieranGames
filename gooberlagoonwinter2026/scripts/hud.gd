@@ -2660,9 +2660,9 @@ const TITLE_GAME_INFO := {
 	},
 	"johnbox": {
 		"title": "JOHNBOX & TRIVIA SURVIVAL ISLAND",
-		"meta": "1–12 Players (Party & Trivia)",
-		"desc": "Pastel-styled Trivia Survival Island with Classic Trivia (3,010 Jeopardy!-audited Qs) AND MCAT MODE (1,430 blind-audited California 515–528 AAMC MCAT Qs with study notes), navigable 2D & 3D unsupervised NLP topic spaces for BOTH banks, airplane cabin lobby & 16-character winter cast, plus JohnBox mini-games.",
-		"version": "v0.7",
+		"meta": "1–12 Players (Party & Survival Trivia)",
+		"desc": "NOW FULL PLAYABLE GAME! Pastel 12-node tropical survival board game (15+ days, wearable passives, 60 foods + tactical items, 16 weathers, 68 conditional encounters, & 6 Day-5 House-on-the-Hill rescue scenarios!) powered by Classic Trivia (3,010 Qs) AND MCAT Mode (1,430 CA-rigor Qs) + 2D & 3D Unsupervised NLP Atlases!",
+		"version": "v1.0",
 		"updated": "Dec 24, 2026",
 		"clips": ["res://assets/launcher_previews/johnbox_1.webp", "res://assets/launcher_previews/johnbox_2.webp"],
 	},

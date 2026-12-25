@@ -1,0 +1,308 @@
+extends RefCounted
+## TRIVIA SURVIVAL ISLAND — Wearable Passive Items & Weighted Active Item Pools!
+##   - 10 Cute Wearable Passives (including all 7 requested powers + 3 balanced extras)
+##     drawn directly on characters in tmp0_cast.gd!
+##   - Exact Active Item Distribution:
+##       40% Tier-1 Food (10 Vegetarian +1 HP, 10 Meat +1 HP)
+##       20% Tier-2 Food (10 Vegetarian +2 HP, 10 Meat +2 HP)
+##       20% Tier-3 Food (10 Vegetarian +3 HP, 10 Meat +3 HP)
+##       20% Fun Tactical / Game-Theory Active Items (Martyr's Vial, Heartwood Sacrifice,
+##           Fixed-Location Teleport Talismans, Immunity Idol, Signal Flare, Campfire Pot, etc.!)
+
+const P := preload("res://scripts/tsi_pastel_theme.gd")
+
+## 10 Permanent Wearable Passives — chosen in Cabin Draft (1 of 2) & Days 4-8 Forage Crate (1 of 2)!
+const PASSIVES := [
+	{
+		"id": "veg_hat", "name": "Sprout Sunhat", "tag": "VEGGIE +1", "col": "a8e4b8",
+		"desc": "Gain +1 extra HP whenever you eat vegetarian food.",
+	},
+	{
+		"id": "meat_scarf", "name": "Hunter's Bandana", "tag": "MEAT +1", "col": "fbc1b1",
+		"desc": "Gain +1 extra HP whenever you eat meat food.",
+	},
+	{
+		"id": "running_shoes", "name": "Running Shoes", "tag": "MOVE 2", "col": "9be8dc",
+		"desc": "Travel up to 2 connected nodes per day instead of 1!",
+	},
+	{
+		"id": "animal_vest", "name": "Bramble Vest", "tag": "BEAST +1 DEF", "col": "d9c49e",
+		"desc": "+1 Defense against all animal & beast attacks at night.",
+	},
+	{
+		"id": "poncho", "name": "Pastel Poncho", "tag": "WEATHER +1 DEF", "col": "fce49e",
+		"desc": "+1 Defense against storms, cyclones, heatwaves & weather hazards.",
+	},
+	{
+		"id": "monocle", "name": "Scholar's Monocle", "tag": "REROLL 1 Q", "col": "d5c4f4",
+		"desc": "Once per Forage session, reroll your trivia question for a fresh one!",
+	},
+	{
+		"id": "heart_locket", "name": "Heartwood Locket", "tag": "+2 MAX HP", "col": "f6b2c4",
+		"desc": "Permanently increases your Max Health by +2 (from 8 to 10) & heals +2!",
+	},
+	{
+		"id": "compass_pin", "name": "Scout's Beret", "tag": "SOLO LUCK", "col": "b9dcf7",
+		"desc": "When you Forage on a node alone, gain +1 bonus HP if you answer correctly!",
+	},
+	{
+		"id": "satchel", "name": "Forager's Satchel", "tag": "+2 BAG SLOTS", "col": "e8cca4",
+		"desc": "Carry up to 7 active items instead of 5 (never drop good loot!).",
+	},
+	{
+		"id": "firefly_crown", "name": "Firefly Headband", "tag": "MYSTERY +1 DEF", "col": "d4f4a3",
+		"desc": "+1 Defense against supernatural, ruins & bunker mystery hazards.",
+	},
+]
+
+# ---- 60 Distinct Foods: 10 Veg + 10 Meat for EACH of +1 HP, +2 HP, and +3 HP! ----
+const VEG_1 := [
+	"Wild Sea Grapes", "Crisp Bamboo Shoot", "Sweet Taro Root", "Coconut Water", "Starfruit Slice",
+	"Hibiscus Petals", "Guava Berry", "Sun-Dried Fig", "Fern Fiddlehead", "Toasted Seaweed",
+]
+const MEAT_1 := [
+	"Toasted Palm Grub", "Tidepool Periwinkle", "Salted Anchovy", "Mini Hermit Crab", "Beetle Skewer",
+	"Grilled Sand Shrimp", "Lagoon Clam", "Crispy Cricket", "Barnacle Morsel", "Tiny Tree Snail",
+]
+const VEG_2 := [
+	"Roasted Breadfruit", "Honey Mango", "Sweet Plantain", "Stuffed Papaya", "Coconut Cream Bowl",
+	"Spiced Jackfruit", "Avocado Half", "Passionfruit Tart", "Lychee Cluster", "Heart of Palm",
+]
+const MEAT_2 := [
+	"Charred Octopus", "Spit-Roasted Lizard", "Coconut Crab Claw", "Smoked Snapper", "Skewered Prawns",
+	"Baked Mud Crab", "Island Quail Leg", "Sea Urchin Uni", "Wild Boar Jerky", "Grilled Flying Fish",
+]
+const VEG_3 := [
+	"Golden Pineapple", "Truffle Stew", "Royal Durian Platter", "Volcano Yam Roast", "Sacred Banyan Fruit",
+	"Honey Dragonfruit", "Coconut Curry Pot", "Orchid Nectar", "Banyan Nut Torte", "Ambrosia Melon",
+]
+const MEAT_3 := [
+	"King Lobster Tail", "Seared Mahi-Mahi", "Roast Jungle Boar", "Giant Clam Chowder", "Volcano-Seared Tuna",
+	"Island Feast Skewer", "Golden Eel Bowl", "Crab-Stuffed Coconut", "Fire-Baked Sea Bass", "Royal Reef Sashimi",
+]
+
+# ---- 12 Fun Tactical & Game-Theory Active Items (20% of draw pool!) ----
+const SPECIALS := [
+	{
+		"id": "martyr_vial", "name": "Martyr's Vial", "kind": "special", "col": "f6b2c4",
+		"needs_ally": true, "reusable": false,
+		"desc": "Lose 1 HP yourself to heal another player at your node by +3 HP!",
+	},
+	{
+		"id": "heartwood_sac", "name": "Heartwood Sacrifice", "kind": "special", "col": "e49f8b",
+		"needs_ally": true, "reusable": false,
+		"desc": "Lose 1 MAX HP permanently -> Give +1 MAX HP (+1 HP) permanently to EVERYONE else at your node!",
+	},
+	{
+		"id": "talisman_falls", "name": "Talisman: Emerald Falls", "kind": "special", "col": "9be8dc",
+		"needs_ally": false, "reusable": true, "tp_node": "misty_falls",
+		"desc": "REUSABLE! Teleport yourself directly to Emerald Falls during any Camp phase!",
+	},
+	{
+		"id": "talisman_bluffs", "name": "Talisman: Signal Bluffs", "kind": "special", "col": "fbc1b1",
+		"needs_ally": false, "reusable": true, "tp_node": "signal_cliff",
+		"desc": "REUSABLE! Teleport yourself directly to Signal Bluffs during any Camp phase!",
+	},
+	{
+		"id": "talisman_bunker", "name": "Talisman: Hatch Bunker", "kind": "special", "col": "d5c4f4",
+		"needs_ally": false, "reusable": true, "tp_node": "dharma_bunker",
+		"desc": "REUSABLE! Teleport yourself directly to The Hatch Bunker during any Camp phase!",
+	},
+	{
+		"id": "signal_flare", "name": "Signal Flare", "kind": "special", "col": "fce49e",
+		"needs_ally": false, "reusable": false,
+		"desc": "Light up your node tonight! Grants +2 Defense to EVERYONE at your node (and boosts rescue beacons!).",
+	},
+	{
+		"id": "smoke_bomb", "name": "Coconut Smoke Bomb", "kind": "special", "col": "c9c7e6",
+		"needs_ally": false, "reusable": false,
+		"desc": "Vanish into pastel mist — take 0 damage from tonight's encounter!",
+	},
+	{
+		"id": "miracle_poultice", "name": "Miracle Poultice", "kind": "special", "col": "a3e4cf",
+		"needs_ally": false, "reusable": false,
+		"desc": "Cure all negative status effects (Poisoned/Cursed/Confused) on yourself or an ally at your node & heal +1 HP!",
+	},
+	{
+		"id": "immunity_idol", "name": "Hidden Immunity Idol", "kind": "special", "col": "ffd875",
+		"needs_ally": false, "reusable": false,
+		"desc": "Survivor classic! Completely blocks tonight's encounter damage AND blocks item steals!",
+	},
+	{
+		"id": "scavenger_hook", "name": "Scavenger's Hook", "kind": "special", "col": "f4a6b8",
+		"needs_ally": true, "reusable": false,
+		"desc": "Cutthroat move! Steal 1 random active item from another player at your node!",
+	},
+	{
+		"id": "campfire_pot", "name": "Sunset Campfire Pot", "kind": "special", "col": "fbc59f",
+		"needs_ally": false, "reusable": false,
+		"desc": "Cook a warm communal stew! Heals EVERYONE at your node (including you) by +2 HP!",
+	},
+	{
+		"id": "trivia_codex", "name": "Soggy Encyclopedia", "kind": "special", "col": "b9dcf7",
+		"needs_ally": false, "reusable": false,
+		"desc": "Grants 'Encyclopedia Ready': eliminates 2 wrong answers on your next Trivia question!",
+	},
+]
+
+static var _passive_by_id: Dictionary = {}
+
+
+static func get_passive(id: String) -> Dictionary:
+	if _passive_by_id.is_empty():
+		for pa in PASSIVES:
+			_passive_by_id[str(pa["id"])] = pa
+	return _passive_by_id.get(id, PASSIVES[0])
+
+
+static func deal_two_passives(rng: RandomNumberGenerator, exclude_ids: Array = []) -> Array:
+	var pool: Array = []
+	for pa in PASSIVES:
+		if not (str(pa["id"]) in exclude_ids):
+			pool.append(pa)
+	if pool.size() < 2:
+		pool = PASSIVES.duplicate()
+	pool.shuffle()
+	var i0 := rng.randi() % pool.size()
+	var i1 := (i0 + 1 + (rng.randi() % maxi(1, pool.size() - 1))) % pool.size()
+	return [pool[i0], pool[i1]]
+
+
+## Exact weighted active-item draw matching the user's specification:
+##   40% Food +1 HP (20% Veg, 20% Meat)
+##   20% Food +2 HP (10% Veg, 10% Meat)
+##   20% Food +3 HP (10% Veg, 10% Meat)
+##   20% Fun Tactical / Game-Theory Active Items!
+static func draw_active_item(rng: RandomNumberGenerator) -> Dictionary:
+	var r := rng.randf()
+	if r < 0.20:
+		return _make_food(VEG_1[rng.randi() % VEG_1.size()], "veg", 1)
+	elif r < 0.40:
+		return _make_food(MEAT_1[rng.randi() % MEAT_1.size()], "meat", 1)
+	elif r < 0.50:
+		return _make_food(VEG_2[rng.randi() % VEG_2.size()], "veg", 2)
+	elif r < 0.60:
+		return _make_food(MEAT_2[rng.randi() % MEAT_2.size()], "meat", 2)
+	elif r < 0.70:
+		return _make_food(VEG_3[rng.randi() % VEG_3.size()], "veg", 3)
+	elif r < 0.80:
+		return _make_food(MEAT_3[rng.randi() % MEAT_3.size()], "meat", 3)
+	else:
+		return (SPECIALS[rng.randi() % SPECIALS.size()] as Dictionary).duplicate(true)
+
+
+static func _make_food(nm: String, diet: String, hp: int) -> Dictionary:
+	var is_veg := diet == "veg"
+	var col := ("a8e4b8" if hp == 1 else ("8edbc0" if hp == 2 else "fce49e")) if is_veg else ("fbc1b1" if hp == 1 else ("f4a6a6" if hp == 2 else "f6b2c4"))
+	return {
+		"id": "food_%s_%d_%s" % [diet, hp, nm.to_lower().replace(" ", "_")],
+		"name": nm,
+		"kind": "food",
+		"diet": diet,
+		"heal": hp,
+		"col": col,
+		"reusable": false,
+		"needs_ally": false,
+		"desc": "%s food — restores +%d HP (+1 extra with %s!). Eat or share at Camp." % [
+			"Vegetarian" if is_veg else "Meat", hp,
+			"Sprout Sunhat" if is_veg else "Hunter's Bandana",
+		],
+	}
+
+
+static func item_badge(it: Dictionary) -> String:
+	if str(it.get("kind", "")) == "food":
+		var d := "VEG" if str(it.get("diet", "")) == "veg" else "MEAT"
+		return "%s +%d HP" % [d, int(it.get("heal", 1))]
+	if bool(it.get("reusable", false)):
+		return "TELEPORT ∞"
+	return "SPECIAL"
+
+
+# =================================================================== Cute Wearable Passive Rendering on Characters!
+
+## Draws every passive item in `passive_ids` directly onto the character inside `CAST.draw()`'s
+## body transform space (origin = center of character, head ~ y=-52, shoulders ~ y=8, feet ~ y=60)!
+static func draw_worn_passives(ci: CanvasItem, passive_ids: Array, t: float) -> void:
+	var ink := P.INK
+	for pid_v in passive_ids:
+		var pid := str(pid_v)
+		match pid:
+			"veg_hat":
+				# Cute pastel woven straw sunhat with a wiggling green leaf sprout!
+				var sway := sin(t * 3.0) * 3.0
+				ci.draw_colored_polygon(_oval_pts(Vector2(0, -54), 38.0, 9.5, 20), Color("fce49e"))
+				ci.draw_polyline(_oval_pts(Vector2(0, -54), 38.0, 9.5, 20, true), ink, 2.5, true)
+				ci.draw_colored_polygon(_oval_pts(Vector2(0, -61), 22.0, 12.0, 18), Color("f7d586"))
+				ci.draw_polyline(_oval_pts(Vector2(0, -61), 22.0, 12.0, 18, true), ink, 2.5, true)
+				ci.draw_line(Vector2(0, -70), Vector2(sway, -84), Color("3c8f58"), 3.2, true)
+				ci.draw_circle(Vector2(sway - 6, -83), 6.0, Color("86d99a"))
+				ci.draw_circle(Vector2(sway + 6, -85), 5.5, Color("a3e4cf"))
+			"meat_scarf":
+				# Coral-terracotta hunter's neck bandana with tiny white bone clasp!
+				var tri := PackedVector2Array([Vector2(-24, 14), Vector2(24, 14), Vector2(0, 34)])
+				ci.draw_colored_polygon(tri, Color("ef8b7c"))
+				ci.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), ink, 2.4, true)
+				ci.draw_circle(Vector2(-6, 20), 4.0, P.PAPER)
+				ci.draw_circle(Vector2(6, 20), 4.0, P.PAPER)
+				ci.draw_line(Vector2(-5, 20), Vector2(5, 20), P.PAPER, 4.0)
+			"running_shoes":
+				# Bright mint & coral winged sneakers on feet!
+				for sx in [-18.0, 18.0]:
+					ci.draw_colored_polygon(_oval_pts(Vector2(sx, 58), 14.0, 7.5, 14), Color("6ad8c4"))
+					ci.draw_polyline(_oval_pts(Vector2(sx, 58), 14.0, 7.5, 14, true), ink, 2.4, true)
+					ci.draw_line(Vector2(sx - 8, 62), Vector2(sx + 8, 62), P.PAPER, 3.0)
+					# Tiny white speed wings!
+					var wg := PackedVector2Array([Vector2(sx + (10 if sx > 0 else -10), 56), Vector2(sx + (22 if sx > 0 else -22), 48), Vector2(sx + (18 if sx > 0 else -18), 58)])
+					ci.draw_colored_polygon(wg, P.PAPER)
+			"animal_vest":
+				# Woven botanical armor straps across torso
+				ci.draw_line(Vector2(-24, 10), Vector2(22, 42), Color("9a7446"), 7.0, true)
+				ci.draw_line(Vector2(24, 10), Vector2(-22, 42), Color("9a7446"), 7.0, true)
+				ci.draw_circle(Vector2(0, 26), 7.5, Color("77bd7e"))
+				ci.draw_arc(Vector2(0, 26), 7.5, 0.0, TAU, 14, ink, 2.0, true)
+			"poncho":
+				# Cozy buttercream translucent pastel rain poncho draped over shoulders!
+				var po := PackedVector2Array([Vector2(-32, 6), Vector2(32, 6), Vector2(40, 44), Vector2(0, 50), Vector2(-40, 44)])
+				ci.draw_colored_polygon(po, Color(0.99, 0.90, 0.58, 0.62))
+				ci.draw_polyline(PackedVector2Array([po[0], po[1], po[2], po[3], po[4], po[0]]), Color("b88b26"), 2.4, true)
+			"monocle":
+				# Sparkling brass scholar's monocle over right eye!
+				ci.draw_circle(Vector2(15, -14), 10.5, Color(0.75, 0.93, 1.0, 0.42))
+				ci.draw_arc(Vector2(15, -14), 10.5, 0.0, TAU, 18, Color("d4a12a"), 2.8, true)
+				ci.draw_line(Vector2(25, -10), Vector2(30, 12), Color("d4a12a"), 1.8, true)
+			"heart_locket":
+				# Gleaming rose-gold heart pendant glowing on chest!
+				var hc := Vector2(0, 22)
+				ci.draw_line(Vector2(-16, 4), hc, Color("d89e48"), 2.0)
+				ci.draw_line(Vector2(16, 4), hc, Color("d89e48"), 2.0)
+				ci.draw_circle(hc + Vector2(-4, -2), 5.0, Color("f26f90"))
+				ci.draw_circle(hc + Vector2(4, -2), 5.0, Color("f26f90"))
+				ci.draw_colored_polygon(PackedVector2Array([hc + Vector2(-9, 0), hc + Vector2(9, 0), hc + Vector2(0, 10)]), Color("f26f90"))
+			"compass_pin":
+				# Periwinkle scout beret tilted playfully!
+				ci.draw_colored_polygon(_oval_pts(Vector2(-6, -58), 26.0, 10.5, 18), Color("8cbfe8"))
+				ci.draw_polyline(_oval_pts(Vector2(-6, -58), 26.0, 10.5, 18, true), ink, 2.4, true)
+				ci.draw_circle(Vector2(-6, -68), 4.0, P.BUTTER)
+			"satchel":
+				# Cute woven crossbody forager's pouch at hip!
+				ci.draw_line(Vector2(-24, 6), Vector2(26, 38), Color("8c5d36"), 4.2, true)
+				ci.draw_rect(Rect2(16, 28, 22, 18), Color("d9a96c"))
+				ci.draw_rect(Rect2(16, 28, 22, 18), ink, false, 2.2)
+			"firefly_crown":
+				# Glowing twin firefly antennae bobbing atop head!
+				for sx in [-12.0, 12.0]:
+					var tip := Vector2(sx * 1.4 + sin(t * 4.0 + sx) * 3.0, -78.0)
+					ci.draw_line(Vector2(sx, -56), tip, ink, 2.2, true)
+					ci.draw_circle(tip, 7.5, Color(0.95, 1.0, 0.55, 0.45))
+					ci.draw_circle(tip, 4.5, Color("fff37a"))
+
+
+static func _oval_pts(c: Vector2, rx: float, ry: float, n: int = 18, closed: bool = false) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n:
+		var a := float(i) * TAU / float(n)
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	if closed:
+		pts.append(pts[0])
+	return pts

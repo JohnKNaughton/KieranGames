@@ -82,7 +82,7 @@ static func anim_name(mood: int) -> String:
 
 ## Draws character `id` around (0, 0), roughly 130 x 145 units, feet at y = 60.
 ## Leaves canvas transform set to `base`.
-static func draw(ci: CanvasItem, id: int, base: Transform2D, t: float, mood: int = IDLE, mood_t: float = 0.0) -> void:
+static func draw(ci: CanvasItem, id: int, base: Transform2D, t: float, mood: int = IDLE, mood_t: float = 0.0, passives: Array = []) -> void:
 	id = posmod(id, CAST.size())
 	var ph := float(id) * 1.37
 	var fly: bool = bool(CAST[id]["fly"])
@@ -206,6 +206,9 @@ static func draw(ci: CanvasItem, id: int, base: Transform2D, t: float, mood: int
 		14: _pine_tree(ci, t, mood, ph)
 		_: _reindeer(ci, t, mood, ph)
 
+	# Draw any permanent worn passive clothing/accessories right on the character!
+	if not passives.is_empty():
+		preload("res://scripts/tsi_items.gd").draw_worn_passives(ci, passives, t)
 	# Expressive animated action overlays (Fight gloves, Climb hands, Sleep Zzz, Poison bubbles, Confused ?, Love hearts, Sad raincloud!)
 	_draw_action_overlay(ci, t, mood, ph)
 	ci.draw_set_transform_matrix(base)

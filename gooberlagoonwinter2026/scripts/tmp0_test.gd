@@ -152,30 +152,15 @@ static func run(t, h) -> void:
 	await t.press("nav_down")
 	await t.press("nav_up")
 	t.check("tmp0 max: up from Start returns to the grid (not past the last player)", lb.sel <= 11, str(lb.sel))
-	# ---- Start: the host greets everyone, then the gag, then back with everyone kept
+	# ---- Start launches the real playable Trivia Survival Island match!
 	var keep: Array = lb.roster()
 	lb.sel = lb.START
 	await t.press("confirm")
-	t.check("tmp0 start: Start opens the host's greeting", lb.mode == "greet" and lb.greet_i == 0, lb.mode)
-	var g: Array = lb._greet
-	var per_player := g.size() > keep.size()
-	for i in (keep.size() if per_player else 0):
-		var line: String = str(g[i + 1]["text"])
-		per_player = per_player and line.contains(str(keep[i]["nick"])) and line.contains(lb.CAST.cast_name(int(keep[i]["cast_id"])))
-	t.check("tmp0 start: a greeting line per player, by nickname and character", per_player and g.size() == keep.size() + 2 + lb.HOST.lines("greet_gag").size(), str(g.size()))
-	var gag_seen := false
-	for n in 80:
-		if lb.mode != "greet":
-			break
-		if lb.greet_i < g.size() and int(g[lb.greet_i]["cast"]) == -2:
-			gag_seen = true
-		await t.press("confirm")
-	t.check("tmp0 start: the 'not built yet' gag plays", gag_seen)
-	t.check("tmp0 start: back to the lobby with the players kept", lb.mode == "lobby" and lb.players == keep and jb.in_lobby(), lb.mode + " " + str(lb.players.size()))
-	await t.press("confirm")
-	t.check("tmp0 start: Start again", lb.mode == "greet")
-	await t.press("cancel")
-	t.check("tmp0 start: cancel skips the greeting, players kept", lb.mode == "lobby" and lb.players == keep, lb.mode)
+	t.check("tmp0 start: Start launches the live game into Cabin Passive Draft", lb.in_game() and lb.game_ui != null and lb.game_ui.phase == "draft_passive" and lb.game_ui.players.size() == keep.size(), str(lb.in_game()))
+	if lb.in_game():
+		lb.game_ui._exit_game()
+		await t.phys(2)
+	t.check("tmp0 start: exiting game returns to the lobby with players kept", not lb.in_game() and lb.mode == "lobby" and lb.players == keep and jb.in_lobby(), lb.mode + " " + str(lb.players.size()))
 	# ---- Back asks first
 	lb.sel = lb.BACK
 	await t.press("confirm")

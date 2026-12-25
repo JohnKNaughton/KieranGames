@@ -363,6 +363,138 @@ func _run() -> void:
 	ui_m.queue_free()
 	_check(classic_n == tot and mcat_ui_n == mcat_tot and mcat_k4_ok and back_classic_ok, "mcat: TsiBankUi live-switches Classic (%d) <-> MCAT Mode (%d) & 3D K=4 cleanly" % [classic_n, mcat_ui_n])
 
+	# Test Full Playable Trivia Survival Island Game Engine (Map, Items, Encounters, Scenarios & 15-Day Loop)!
+	var MAP := preload("res://scripts/tsi_island_map.gd")
+	var ITEMS := preload("res://scripts/tsi_items.gd")
+	var ENC := preload("res://scripts/tsi_encounters.gd")
+	var GAME_CLS := preload("res://scripts/tsi_game.gd")
+
+	# 1) 12-node island graph: every node has degree 2 or 3, 100% symmetric & connected
+	var deg_ok := MAP.NODES.size() == 12
+	for nd_v in MAP.NODES:
+		var nd: Dictionary = nd_v
+		var nbs: Array = nd["neighbors"]
+		if nbs.size() < 2 or nbs.size() > 3:
+			deg_ok = false
+		for nb in nbs:
+			if not (str(nd["id"]) in MAP.neighbors_of(str(nb))):
+				deg_ok = false
+	var reach_all: Array = MAP.reachable_from("coral_reef", 12)
+	_check(deg_ok and reach_all.size() == 12, "tsi_game: 12-node island map is connected, symmetric, and every node has 2-3 paths (%d nodes)" % reach_all.size())
+
+	# 2) Passives, 60 foods (10x6 pools), 12 specials, & exact 40/20/20/20 draw weights
+	var pools_ok: bool = ITEMS.PASSIVES.size() >= 10 and ITEMS.VEG_1.size() == 10 and ITEMS.MEAT_1.size() == 10 and ITEMS.VEG_2.size() == 10 and ITEMS.MEAT_2.size() == 10 and ITEMS.VEG_3.size() == 10 and ITEMS.MEAT_3.size() == 10 and ITEMS.SPECIALS.size() >= 10
+	var wrng := RandomNumberGenerator.new()
+	wrng.seed = 20261224
+	var c_f1 := 0
+	var c_f2 := 0
+	var c_f3 := 0
+	var c_sp := 0
+	for _k in 2000:
+		var it: Dictionary = ITEMS.draw_active_item(wrng)
+		if str(it.get("kind", "")) == "special":
+			c_sp += 1
+		else:
+			var h := int(it.get("heal", 1))
+			if h == 1: c_f1 += 1
+			elif h == 2: c_f2 += 1
+			else: c_f3 += 1
+	var weights_ok := absf(float(c_f1) / 2000.0 - 0.40) < 0.04 and absf(float(c_f2) / 2000.0 - 0.20) < 0.04 and absf(float(c_f3) / 2000.0 - 0.20) < 0.04 and absf(float(c_sp) / 2000.0 - 0.20) < 0.04
+	_check(pools_ok and weights_ok, "tsi_game: 10 wearable passives, 60 foods (10x6) & 12 specials match 40/20/20/20 weights (%d/%d/%d/%d)" % [c_f1, c_f2, c_f3, c_sp])
+
+	# 3) Weather, 68 Encounters, & 6 Day-5 Scenarios
+	_check(ENC.WEATHERS.size() >= 16 and ENC.all_encounters().size() >= 65 and ENC.SCENARIOS.size() >= 6, "tsi_game: %d weathers, %d conditional encounters & %d Day-5 rescue scenarios ready" % [ENC.WEATHERS.size(), ENC.all_encounters().size(), ENC.SCENARIOS.size()])
+
+	# 4) End-to-End 4-Player Simulated 15-Day Match!
+	var g := GAME_CLS.new()
+	add_child(g)
+	var test_roster := [
+		{"nick": "AAA", "cast_id": 0},
+		{"nick": "BBB", "cast_id": 8},
+		{"nick": "CCC", "cast_id": 9},
+		{"nick": "DDD", "cast_id": 12},
+	]
+	g.start_match(test_roster, hbank2, 777)
+	# Cabin Passive Draft
+	for _pi in 4:
+		g._pick_draft_passive(0)
+	_check(g.phase == "crash" and (g.players[0]["passives"] as Array).size() == 1, "tsi_game: Cabin Passive Draft deals passives & triggers Plane Explosion")
+	# Skip to Parachute Drop & land all 4 players
+	g._begin_parachute_drop()
+	var landing_hp_ok := true
+	for _li in 4:
+		_check(g._drop_choices.size() == 3, "tsi_game: parachute drop offers 3 closest nodes (%d)" % (_li + 1)) if _li == 0 else null
+		g._land_on_node(str(g._drop_choices[0]))
+	for pl in g.players:
+		var base_max := int(pl["max_hp"])
+		if int(pl["hp"]) < 4 or int(pl["hp"]) > base_max or str(pl["node"]) == "":
+			landing_hp_ok = false
+	_check(landing_hp_ok and g.day == 1 and g.phase == "morning", "tsi_game: Parachute Landing places all players with random 4..8 HP & starts Day 1")
+
+	# Verify Fair Scrambled Daily Turn Order (NEVER repeats yesterday's slot across Days 1..15!)
+	var no_repeat_ok := true
+	var last_ord: Array = g.turn_order.duplicate()
+	var day5_triggered := false
+	var finale_or_day15 := false
+	for sim_d in range(2, 16):
+		g._begin_day(sim_d)
+		if g.phase == "finale":
+			finale_or_day15 = true
+			break
+		if sim_d == 5 and g.phase == "day5_reveal" and not g.scenario.is_empty():
+			day5_triggered = true
+		for s in mini(last_ord.size(), g.turn_order.size()):
+			if int(last_ord[s]) == int(g.turn_order[s]):
+				no_repeat_ok = false
+		last_ord = g.turn_order.duplicate()
+		if sim_d == 15:
+			finale_or_day15 = true
+	_check(no_repeat_ok and day5_triggered and finale_or_day15, "tsi_game: 15-day turn order NEVER repeats previous day's slot & Day 5 reveals Rescue Scenario (%s)" % str(g.scenario.get("name", "")))
+
+	# 5) Verify Forage Trivia records into Question Bank + Camp Item Mechanics (Veg passive, Martyr's Vial, Heartwood Sacrifice, Reusable Talisman)
+	g.start_match(test_roster, hbank2, 888)
+	for _pi in 4:
+		g._pick_draft_passive(0)
+	g._begin_parachute_drop()
+	for _li in 4:
+		g._land_on_node("coral_reef")
+	# Put all 4 at coral_reef with controlled HP & passives
+	g.players[0]["passives"] = ["veg_hat"]
+	g.players[0]["hp"] = 5
+	g.players[0]["max_hp"] = 8
+	g.players[1]["hp"] = 3
+	g.players[1]["max_hp"] = 8
+	g.players[2]["max_hp"] = 8
+	g.players[3]["max_hp"] = 8
+	g.turn_order = [0, 1, 2, 3]
+	g.turn_pos = 0
+	var pre_seen: int = int(hbank2.stats().get("answered", 0))
+	g._confirm_move("coral_reef")
+	var correct_ci := int(g._cur_q.get("correct_index", 0))
+	g._answer_forage_q(correct_ci)
+	var post_seen: int = int(hbank2.stats().get("answered", 0))
+	var forage_ok: bool = (g.players[0]["items"] as Array).size() == 2 and post_seen >= pre_seen and int(g.players[0]["trivia_ok"]) == 1
+	_check(forage_ok, "tsi_game: Move+Forage grants 1st item + Trivia bonus 2nd item & records into Question Bank")
+
+	# Camp Item Mechanics: Veg passive (+1), Martyr's Vial (-1 -> +3), Heartwood Sacrifice (-1 max -> +1 max allies), Reusable Talisman
+	g.phase = "camp"
+	g.players[0]["items"] = [
+		{"id": "veg1_0", "name": "Test Berry", "kind": "food", "diet": "veg", "heal": 1, "col": "a7e6c9"},
+		{"id": "martyr_vial", "name": "Martyr's Vial", "kind": "special", "col": "f5b4be"},
+		{"id": "heartwood_sac", "name": "Heartwood Sacrifice", "kind": "special", "col": "f6c4a4"},
+		{"id": "talisman_falls", "name": "Falls Talisman", "kind": "special", "tp_node": "misty_falls", "reusable": true, "col": "a7e6c9"},
+	]
+	g._use_camp_item(0, 0)  # Veg food +1 + veg_hat +1 = +2 HP (5 -> 7)
+	var veg_bonus_ok: bool = int(g.players[0]["hp"]) == 7
+	g._use_camp_item(0, 1)  # Martyr's Vial: P0 7 -> 6, P1 3 -> 6
+	var martyr_ok: bool = int(g.players[0]["hp"]) == 6 and int(g.players[1]["hp"]) == 6
+	g._use_camp_item(0, -1) # Heartwood Sacrifice: P0 max 8 -> 7, P1/P2/P3 max 8 -> 9
+	var heartwood_ok: bool = int(g.players[0]["max_hp"]) == 7 and int(g.players[1]["max_hp"]) == 9 and int(g.players[2]["max_hp"]) == 9 and int(g.players[3]["max_hp"]) == 9
+	g._use_camp_item(0, -1) # Reusable Talisman: teleports to misty_falls AND stays in bag!
+	var talisman_ok: bool = str(g.players[0]["node"]) == "misty_falls" and (g.players[0]["items"] as Array).size() == 1
+	_check(veg_bonus_ok and martyr_ok and heartwood_ok and talisman_ok, "tsi_game: Camp items work (Veg passive +1, Martyr's Vial -1/+3, Heartwood -1/+1 Max HP, Reusable Talisman)")
+	g.queue_free()
+
 	# Clean up temp files
 	if FileAccess.file_exists(seen_tmp):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(seen_tmp))

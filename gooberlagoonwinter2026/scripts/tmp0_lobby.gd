@@ -15,6 +15,7 @@ const HOST := preload("res://scripts/tmp0_host.gd")
 const SFX := preload("res://scripts/tmp0_sfx.gd")
 const BANK_CLS := preload("res://scripts/tsi_question_bank.gd")
 const BANK_UI_CLS := preload("res://scripts/tsi_bank_ui.gd")
+const GAME_UI_CLS := preload("res://scripts/tsi_game.gd")
 
 const TITLE := "Trivia Survival Island"
 const MIN_PLAYERS := 1
@@ -57,6 +58,7 @@ var _wrap_lines := PackedStringArray()
 var _sfx = SFX.new()
 var shared_bank = null
 var bank_ui: Control = null
+var game_ui: Control = null
 var _bank_stats: Dictionary = {}
 var _preview_mood: int = -1     # -1 = auto (hop on select), or explicit CAST animation id
 var _preview_t: float = 0.0
@@ -86,11 +88,17 @@ func in_bank() -> bool:
 	return bank_ui != null and bank_ui.visible
 
 
+func in_game() -> bool:
+	return game_ui != null and game_ui.visible
+
+
 func open() -> void:
 	_refresh_bank_stats()
 	visible = true
 	if bank_ui != null:
 		bank_ui.visible = false
+	if game_ui != null:
+		game_ui.visible = false
 	_set_mode("lobby")
 	sel = players.size() if players.size() < MAX_PLAYERS else START
 	_talk(HOST.line("back" if not players.is_empty() else "hello"))
@@ -140,7 +148,29 @@ func roster() -> Array:
 	return players.duplicate(true)
 
 
+func _open_game() -> void:
+	_refresh_bank_stats()
+	UI.play_ui("confirm")
+	if game_ui == null:
+		game_ui = GAME_UI_CLS.new()
+		game_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(game_ui)
+		game_ui.closed.connect(func() -> void:
+			_refresh_bank_stats()
+			sel = START
+			_set_mode("lobby")
+			_talk(HOST.line("back"))
+			hints_changed.emit()
+			queue_redraw())
+		game_ui.hints_changed.connect(func() -> void: hints_changed.emit())
+	game_ui.start_match(roster(), shared_bank)
+	hints_changed.emit()
+	queue_redraw()
+
+
 func hints() -> Array:
+	if in_game():
+		return game_ui.hints()
 	if in_bank():
 		return bank_ui.hints()
 	match mode:
@@ -192,6 +222,9 @@ func _mood(id: int) -> Array:
 # ------------------------------------------------------------------ input
 
 func nav(a: String) -> void:
+	if in_game():
+		game_ui.nav(a)
+		return
 	if in_bank():
 		bank_ui.nav(a)
 		return
@@ -313,6 +346,9 @@ func _spin(i: int, d: int) -> void:
 
 
 func choose() -> void:
+	if in_game():
+		game_ui.choose()
+		return
 	if in_bank():
 		bank_ui.choose()
 		return
@@ -329,7 +365,7 @@ func choose() -> void:
 				_begin_name(-1)
 			elif sel == START:
 				if players.size() >= MIN_PLAYERS:
-					_begin_greet()
+					_open_game()
 				else:
 					_sfx.play("nope", -4.0)
 					_talk(HOST.line("need_one"))
@@ -371,6 +407,9 @@ func choose() -> void:
 
 ## Back / cancel, one step at a time.
 func cancel() -> void:
+	if in_game():
+		game_ui.cancel()
+		return
 	if in_bank():
 		bank_ui.cancel()
 		return
@@ -404,7 +443,7 @@ func cancel() -> void:
 
 ## Keyboard typing for the name: A-Z fills the current slot and moves on.
 func _input(e: InputEvent) -> void:
-	if in_bank():
+	if in_bank() or in_game():
 		return
 	if mode != "name" or not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed:
 		return
@@ -611,7 +650,7 @@ func _finish_talk() -> void:
 
 
 func _process(_d: float) -> void:
-	if not visible or in_bank():
+	if not visible or in_bank() or in_game():
 		return
 	var now: float = Game.now()
 	var want := mini(int((now - _say_t0) * CPS), _say.length())
@@ -721,7 +760,7 @@ func _hit(q: Vector2) -> int:
 
 
 func _gui_input(e: InputEvent) -> void:
-	if in_bank():
+	if in_bank() or in_game():
 		return
 	if e is InputEventMouseMotion:
 		var q := _design(e.position)
@@ -799,7 +838,7 @@ func _gui_input(e: InputEvent) -> void:
 # ------------------------------------------------------------------ drawing
 
 func _draw() -> void:
-	if in_bank():
+	if in_bank() or in_game():
 		return
 	var t: float = Game.now()
 	var fit := _fit()
