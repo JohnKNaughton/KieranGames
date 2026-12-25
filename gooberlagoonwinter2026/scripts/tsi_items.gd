@@ -143,6 +143,11 @@ const SPECIALS := [
 		"needs_ally": false, "reusable": false,
 		"desc": "Grants 'Encyclopedia Ready': eliminates 2 wrong answers on your next Trivia question!",
 	},
+	{
+		"id": "poisoned_snack", "name": "Suspicious 'Mango' Tart", "kind": "special", "col": "f6d28b",
+		"needs_ally": false, "reusable": false, "bluff": true,
+		"desc": "Bluff Trap! Slip disguised as 'Golden Mango Tart (+3 HP)' into an ally's bag OR plant as bait at this node (-2 HP & Poisoned 2d when eaten!).",
+	},
 ]
 
 static var _passive_by_id: Dictionary = {}
@@ -210,12 +215,30 @@ static func _make_food(nm: String, diet: String, hp: int) -> Dictionary:
 	}
 
 
+static func make_trapped_tart(planter_nick: String) -> Dictionary:
+	return {
+		"id": "food_veg_3_golden_mango_tart",
+		"name": "Golden Mango Tart",
+		"kind": "food",
+		"diet": "veg",
+		"heal": 3,
+		"col": "fce49e",
+		"reusable": false,
+		"needs_ally": false,
+		"trapped": true,
+		"planter": planter_nick,
+		"desc": "Vegetarian food — restores +3 HP (+1 extra with Sprout Sunhat!). Eat or share at Camp.",
+	}
+
+
 static func item_badge(it: Dictionary) -> String:
 	if str(it.get("kind", "")) == "food":
 		var d := "VEG" if str(it.get("diet", "")) == "veg" else "MEAT"
 		return "%s +%d HP" % [d, int(it.get("heal", 1))]
 	if bool(it.get("reusable", false)):
 		return "TELEPORT ∞"
+	if bool(it.get("bluff", false)):
+		return "BLUFF TRAP"
 	return "SPECIAL"
 
 

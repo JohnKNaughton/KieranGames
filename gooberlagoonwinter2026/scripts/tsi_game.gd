@@ -28,6 +28,7 @@ const MAP := preload("res://scripts/tsi_island_map.gd")
 const ITEMS := preload("res://scripts/tsi_items.gd")
 const ENC := preload("res://scripts/tsi_encounters.gd")
 const SFX := preload("res://scripts/tmp0_sfx.gd")
+const AUDIO_CLS := preload("res://scripts/tsi_audio.gd")
 const BANK_CLS := preload("res://scripts/tsi_question_bank.gd")
 const UI := preload("res://scripts/ui_kit.gd")
 
@@ -39,10 +40,10 @@ const GOAL_RECT := Rect2(760.0, 18.0, 662.0, 44.0)
 
 var bank = null
 var _sfx = SFX.new()
+var _audio: Node = null
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _cur_fit := Transform2D.IDENTITY
-var _peek_saboteur := false
 
 # Core game state
 # Phases: "draft_passive" | "crash" | "title_card" | "parachute" | "morning" |
@@ -82,10 +83,19 @@ var _forage_note := ""
 var _mid_passive_pair: Array = []
 var _mid_passive_pidx := -1
 
-# Camp state
-var _camp_target_item_idx := -1  # when choosing a teammate target for food/vial/hook
+# Camp & Survivor Event state
+var _camp_target_item_idx := -1  # when choosing use/feed/gift/bait target at Sunset Camp
 var _camp_log := ""
 var _node_flares := {}           # node_id -> true (lit tonight!)
+var _node_bait := {}             # node_id -> planter_nick (planted Poisoned Mango Tart!)
+var supply_drop_node := ""       # Day 7 Golden Supply Drop location!
+var _supply_drop_pidx := -1
+var _tribal_done := false        # Day 10 Survivor Tribal Council!
+var _tribal_step := ""           # "idols" | "vote" | "result"
+var _tribal_voter_pos := 0
+var _tribal_votes := {}          # voter_pidx -> target_pidx
+var _tribal_immune := {}         # pidx -> true (played Hidden Immunity Idol!)
+var _tribal_lines: Array = []
 
 # Night / Weather / Encounter state
 var weather: Dictionary = {}
@@ -98,13 +108,12 @@ var _cur_enc_players: Array = [] # living player indices at this node
 var _enc_res_lines: Array = []
 var _recent_encs: Array = []
 
-# Day-5 Rescue / Haunt Scenario state
+# Day-5 Rescue / Haunt Scenario state (100% open information on shared screen!)
 var scenario: Dictionary = {}    # empty until Day 5!
 var scenario_progress := 0
 var lit_beacons := {}            # node_id -> true
 var scorched_nodes := {}         # node_id -> true (Volcano Sinking Island!)
 var tribe_stars := {"coral": 0, "mint": 0}
-var saboteur_idx := -1
 var _finale_rescued: Array = []
 var _finale_title := ""
 var _finale_sub := ""
@@ -119,6 +128,16 @@ var _kb_btn := 0
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
+
+
+func _ready() -> void:
+	_audio = AUDIO_CLS.new()
+	add_child(_audio)
+
+
+func _exit_tree() -> void:
+	if _audio != null:
+		_audio.stop_audio()
 
 
 func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
@@ -137,13 +156,19 @@ func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
 	lit_beacons.clear()
 	scorched_nodes.clear()
 	tribe_stars = {"coral": 0, "mint": 0}
-	saboteur_idx = -1
 	_recent_encs.clear()
 	_node_flares.clear()
+	_node_bait.clear()
+	supply_drop_node = ""
+	_supply_drop_pidx = -1
+	_tribal_done = false
+	_tribal_step = ""
+	_tribal_votes.clear()
+	_tribal_immune.clear()
+	_tribal_lines.clear()
 	show_goal_modal = false
 	confirm_quit = false
 	inspect_p = -1
-	_peek_saboteur = false
 	weather = ENC.WEATHERS[0]
 
 	for i in roster.size():
@@ -166,6 +191,8 @@ func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
 			"has_idol_relic": false, # Golden Idols scenario
 			"trivia_ok": 0,
 			"trivia_total": 0,
+			"trivia_streak": 0,
+			"ate_today": false,
 			"food_eaten": 0,
 			"helped_others": 0,
 			"steals": 0,
@@ -184,6 +211,8 @@ func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
 	phase = "draft_passive"
 	_kb_btn = 0
 	visible = true
+	if _audio != null:
+		_audio.start_audio("day", str(weather.get("id", "")))
 	hints_changed.emit()
 	queue_redraw()
 
@@ -207,6 +236,8 @@ func _process(delta: float) -> void:
 		if _crash_t >= 4.2:
 			phase = "title_card"
 			_sfx.play("organ", -3.0)
+	if _audio != null:
+		_audio.update_state(_time_phase(), str(weather.get("id", "")))
 	queue_redraw()
 
 
@@ -314,12 +345,22 @@ func _active_pidx() -> int:
 			return int(_drop_order[_drop_pos])
 	if phase == "mid_passive" and _mid_passive_pidx >= 0:
 		return _mid_passive_pidx
+	if phase == "supply_drop" and _supply_drop_pidx >= 0:
+		return _supply_drop_pidx
+	if phase == "tribal_council" and _tribal_step == "vote":
+		var alive := _living_indices()
+		if _tribal_voter_pos < alive.size():
+			return int(alive[_tribal_voter_pos])
 	if phase in ["encounter", "encounter_q", "encounter_res"] and not _cur_enc_players.is_empty():
 		return int(_cur_enc_players[0])
 	if turn_pos < turn_order.size():
 		return int(turn_order[turn_pos])
-	var alive := _living_indices()
-	return int(alive[0]) if not alive.is_empty() else 0
+	var alive2 := _living_indices()
+	return int(alive2[0]) if not alive2.is_empty() else 0
+
+
+func rescue_score(p: Dictionary) -> int:
+	return int(p.get("trivia_ok", 0)) * 2 + int(p.get("helped_others", 0))
 
 
 func _has_passive(p: Dictionary, pid: String) -> bool:
@@ -474,6 +515,7 @@ func _begin_day(d: int) -> void:
 	for p in players:
 		p["smoke_safe"] = false
 		p["idol_safe"] = false
+		p["ate_today"] = false
 	if _living_indices().is_empty():
 		_trigger_finale()
 		return
@@ -481,9 +523,13 @@ func _begin_day(d: int) -> void:
 	# Check Day 15+ Rescue Escape Conditions first!
 	if day >= 15 and not scenario.is_empty():
 		var esc := _evaluate_rescue()
-		if not esc.is_empty() or day >= 20 or str(scenario["id"]) in ["divided_tribes", "radio_sabotage"]:
+		if not esc.is_empty() or day >= 20 or str(scenario["id"]) in ["divided_tribes", "limited_chopper"]:
 			_trigger_finale()
 			return
+
+	# Day 7 Golden Survivor Supply Drop lands at Emerald Falls!
+	if day == 7:
+		supply_drop_node = "misty_falls"
 
 	# Volcano Eruption Scenario: every 2 days starting Day 6, an outer node floods with lava!
 	if not scenario.is_empty() and str(scenario["id"]) == "volcano_eruption" and day >= 6 and day % 2 == 0:
@@ -514,10 +560,6 @@ func _setup_scenario_roles() -> void:
 		var alive := _living_indices()
 		for i in alive.size():
 			players[int(alive[i])]["tribe"] = "coral" if i % 2 == 0 else "mint"
-	elif sid == "radio_sabotage":
-		var alive := _living_indices()
-		if alive.size() >= 3:
-			saboteur_idx = int(alive[_rng.randi() % alive.size()])
 
 
 func _begin_move_for_turn() -> void:
@@ -542,8 +584,12 @@ func _confirm_move(node_id: String) -> void:
 	p["mood"] = CAST.WALK
 	p["mood_t"] = 0.0
 	_sfx.play("tick", -4.0)
-	# Immediately start FORAGE: 1 guaranteed active item + 1 Trivia Question for 2nd item!
-	_forage_first_item = ITEMS.draw_active_item(_rng)
+	# Immediately start FORAGE: 1 guaranteed active item (or planted Bluff Tart!) + 1 Trivia Question for 2nd item!
+	if _node_bait.has(node_id):
+		_forage_first_item = ITEMS.make_trapped_tart(str(_node_bait[node_id]))
+		_node_bait.erase(node_id)
+	else:
+		_forage_first_item = ITEMS.draw_active_item(_rng)
 	_give_item(p, _forage_first_item)
 	_forage_second_item = {}
 	_forage_note = ""
@@ -587,12 +633,15 @@ func _answer_forage_q(ci: int) -> void:
 	p["trivia_total"] = int(p["trivia_total"]) + 1
 	if correct:
 		p["trivia_ok"] = int(p["trivia_ok"]) + 1
+		p["trivia_streak"] = int(p["trivia_streak"]) + 1
 		_forage_second_item = ITEMS.draw_active_item(_rng)
 		_give_item(p, _forage_second_item)
 		p["mood"] = CAST.HAPPY
 		p["mood_t"] = 0.0
 		_sfx.play("pop", -2.0)
 		var extras: Array = []
+		if int(p["trivia_streak"]) >= 3:
+			extras.append("Hot Streak x%d!" % int(p["trivia_streak"]))
 		# Scout's Beret solo bonus!
 		if _has_passive(p, "compass_pin") and _allies_at_node(pidx).is_empty():
 			if _heal_player(p, 1) > 0:
@@ -603,11 +652,18 @@ func _answer_forage_q(ci: int) -> void:
 			extras.append(sc_msg)
 		_forage_note = "CORRECT! Bonus item: %s!%s" % [str(_forage_second_item["name"]), ("  •  " + " ".join(extras)) if not extras.is_empty() else ""]
 	else:
+		p["trivia_streak"] = 0
 		p["mood"] = CAST.SAD
 		p["mood_t"] = 0.0
 		_sfx.play("sad", -4.0)
 		var ans_s := str(choices[cidx]) if cidx >= 0 and cidx < choices.size() else str(_cur_q.get("answer", ""))
-		_forage_note = "Missed! Correct answer: %s. You still keep %s!" % [ans_s, str(_forage_first_item["name"])]
+		if day >= 6 and bool(p["alive"]):
+			var miss_dmg := 2 if day >= 11 else 1
+			var scrape := _damage_player(p, miss_dmg, "none", "")
+			var sc_s := " %s foraging mishap cost -%d HP!" % [("FINAL STRETCH" if day >= 11 else "Deep-island"), int(scrape["taken"])] if int(scrape["taken"]) > 0 else ""
+			_forage_note = "Missed! Correct answer: %s.%s You still keep %s!" % [ans_s, sc_s, str(_forage_first_item["name"])]
+		else:
+			_forage_note = "Missed! Correct answer: %s. You still keep %s!" % [ans_s, str(_forage_first_item["name"])]
 	phase = "forage_res"
 	_kb_btn = 0
 
@@ -641,17 +697,25 @@ func _apply_scenario_trivia_progress(pidx: int) -> String:
 				lit_beacons[nid] = true
 				scenario_progress += 1
 				return "CLAIMED ANCIENT GOLDEN IDOL!"
-		"radio_sabotage":
-			if pidx != saboteur_idx and nid in (scenario["target_nodes"] as Array):
+		"limited_chopper":
+			if nid in (scenario["target_nodes"] as Array):
 				scenario_progress += 1
 				lit_beacons[nid] = true
-				return "RADIO PART REPAIRED (%d/%d)!" % [scenario_progress, int(scenario["goal_count"])]
+				return "CHOPPER FUEL CELL LOADED (%d/%d)!" % [scenario_progress, int(scenario["goal_count"])]
 	return ""
 
 
 func _finish_forage_step() -> void:
 	var pidx := int(turn_order[turn_pos])
 	var p: Dictionary = players[pidx]
+	# Check Day 7 Golden Survivor Supply Drop!
+	if supply_drop_node != "" and str(p["node"]) == supply_drop_node:
+		supply_drop_node = ""
+		_supply_drop_pidx = pidx
+		phase = "supply_drop"
+		_sfx.play("organ", -4.0)
+		_kb_btn = 0
+		return
 	# Check secret Mid-Game 2nd Passive Discovery (independently between Day 4 and Day 8!)
 	if not bool(p["mid_passive_done"]) and day >= int(p["mid_passive_day"]) and (p["passives"] as Array).size() < 2:
 		p["mid_passive_done"] = true
@@ -659,6 +723,37 @@ func _finish_forage_step() -> void:
 		_mid_passive_pair = ITEMS.deal_two_passives(_rng, p["passives"])
 		phase = "mid_passive"
 		_sfx.play("organ", -5.0)
+		_kb_btn = 0
+		return
+	turn_pos += 1
+	_begin_move_for_turn()
+
+
+func _resolve_supply_drop(share_all: bool) -> void:
+	var p: Dictionary = players[_supply_drop_pidx]
+	if share_all:
+		for pl in players:
+			if bool(pl["alive"]):
+				_heal_player(pl, 1)
+				pl["ate_today"] = true
+				_give_item(pl, ITEMS.draw_active_item(_rng))
+		p["helped_others"] = int(p["helped_others"]) + 3
+		_sfx.play("pop", -2.0)
+	else:
+		_heal_player(p, 3)
+		p["ate_today"] = true
+		for sp in ITEMS.SPECIALS:
+			if str(sp["id"]) == "immunity_idol":
+				_give_item(p, (sp as Dictionary).duplicate(true))
+				break
+		_sfx.play("organ", -4.0)
+	_supply_drop_pidx = -1
+	# Still check mid-game passive crate for this player!
+	if not bool(p["mid_passive_done"]) and day >= int(p["mid_passive_day"]) and (p["passives"] as Array).size() < 2:
+		p["mid_passive_done"] = true
+		_mid_passive_pidx = int(turn_order[turn_pos])
+		_mid_passive_pair = ITEMS.deal_two_passives(_rng, p["passives"])
+		phase = "mid_passive"
 		_kb_btn = 0
 		return
 	turn_pos += 1
@@ -680,6 +775,10 @@ func _begin_camp_for_turn() -> void:
 	while turn_pos < turn_order.size() and not bool(players[int(turn_order[turn_pos])]["alive"]):
 		turn_pos += 1
 	if turn_pos >= turn_order.size():
+		# Day 10 SURVIVOR TRIBAL COUNCIL (when >= 3 living players)!
+		if day == 10 and not _tribal_done and _living_indices().size() >= 3:
+			_begin_tribal_council()
+			return
 		_begin_night()
 		return
 	_camp_target_item_idx = -1
@@ -687,6 +786,52 @@ func _begin_camp_for_turn() -> void:
 	inspect_p = -1
 	phase = "camp"
 	_kb_btn = 0
+
+
+func _gift_camp_item(inv_idx: int, target_pidx: int) -> void:
+	var pidx := int(turn_order[turn_pos])
+	var p: Dictionary = players[pidx]
+	var inv: Array = p["items"]
+	if inv_idx < 0 or inv_idx >= inv.size() or target_pidx < 0 or target_pidx >= players.size():
+		return
+	var tp: Dictionary = players[target_pidx]
+	if (tp["items"] as Array).size() >= _max_bag(tp):
+		_camp_log = "%s's bag is full (%d/%d)!" % [tp["nick"], (tp["items"] as Array).size(), _max_bag(tp)]
+		_camp_target_item_idx = -1
+		return
+	var it: Dictionary = inv.pop_at(inv_idx)
+	(tp["items"] as Array).append(it)
+	p["helped_others"] = int(p["helped_others"]) + 1
+	tp["mood"] = CAST.HAPPY
+	tp["mood_t"] = 0.0
+	_camp_log = "%s gifted %s straight into %s's bag!" % [p["nick"], it["name"], tp["nick"]]
+	_sfx.play("pop", -3.0)
+	_camp_target_item_idx = -1
+
+
+func _use_bluff_tart(inv_idx: int, target_pidx: int) -> void:
+	var pidx := int(turn_order[turn_pos])
+	var p: Dictionary = players[pidx]
+	var inv: Array = p["items"]
+	if inv_idx < 0 or inv_idx >= inv.size():
+		return
+	var tart := ITEMS.make_trapped_tart(str(p["nick"]))
+	if target_pidx < 0:
+		inv.remove_at(inv_idx)
+		_node_bait[str(p["node"])] = str(p["nick"])
+		_camp_log = "%s left a suspiciously delicious 'Golden Mango Tart' as bait at %s..." % [p["nick"], MAP.node_name(str(p["node"]))]
+		_sfx.play("poof", -4.0)
+	else:
+		var tp: Dictionary = players[target_pidx]
+		if (tp["items"] as Array).size() >= _max_bag(tp):
+			_camp_log = "%s's bag is full — couldn't slip the tart!" % tp["nick"]
+			_camp_target_item_idx = -1
+			return
+		inv.remove_at(inv_idx)
+		(tp["items"] as Array).append(tart)
+		_camp_log = "%s generously handed %s a 'Golden Mango Tart (+3 HP)'!" % [p["nick"], tp["nick"]]
+		_sfx.play("pop", -3.0)
+	_camp_target_item_idx = -1
 
 
 func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
@@ -700,20 +845,32 @@ func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
 	var iid := str(it.get("id", ""))
 	var allies := _allies_at_node(pidx)
 
-	# Food: eat self OR share with ally at same node!
+	# Food: eat self OR share with ally at same node (watch out for disguised Poisoned Mango Tarts!)
 	if kind == "food":
 		var tp: Dictionary = players[target_pidx] if target_pidx >= 0 else p
+		inv.remove_at(inv_idx)
+		if bool(it.get("trapped", false)):
+			var pr := _damage_player(tp, 2, "none", "")
+			if bool(tp["alive"]):
+				(tp["mods"] as Dictionary)["poisoned"] = 2
+				tp["mood"] = CAST.POISONED
+				tp["mood_t"] = 0.0
+			var who := str(it.get("planter", "someone"))
+			_camp_log = "BLUFF SPRUNG!! %s's Golden Mango Tart was POISONED! %s took -%d HP & Poisoned!" % [who, tp["nick"], int(pr["taken"])]
+			_sfx.play("sad", -3.0)
+			_camp_target_item_idx = -1
+			return
 		var base_h := int(it.get("heal", 1))
 		var diet := str(it.get("diet", "veg"))
 		var bonus := 1 if ((diet == "veg" and _has_passive(tp, "veg_hat")) or (diet == "meat" and _has_passive(tp, "meat_scarf"))) else 0
 		var gained := _heal_player(tp, base_h + bonus)
-		inv.remove_at(inv_idx)
+		tp["ate_today"] = true
 		p["food_eaten"] = int(p["food_eaten"]) + 1
 		if target_pidx >= 0 and target_pidx != pidx:
 			p["helped_others"] = int(p["helped_others"]) + 1
-			_camp_log = "%s shared %s with %s (+%d HP%s)!" % [p["nick"], it["name"], tp["nick"], gained, (" incl. passive!" if bonus > 0 else "")]
+			_camp_log = "%s fed %s to %s (+%d HP%s — Well Fed!)" % [p["nick"], it["name"], tp["nick"], gained, (" incl. passive!" if bonus > 0 else "")]
 		else:
-			_camp_log = "%s ate %s (+%d HP%s)!" % [p["nick"], it["name"], gained, (" incl. passive!" if bonus > 0 else "")]
+			_camp_log = "%s ate %s (+%d HP%s — Well Fed!)" % [p["nick"], it["name"], gained, (" incl. passive!" if bonus > 0 else "")]
 		_sfx.play("pop", -3.0)
 		_camp_target_item_idx = -1
 		return
@@ -805,12 +962,17 @@ func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
 		"campfire_pot":
 			var cnt := 1
 			_heal_player(p, 2)
+			p["ate_today"] = true
 			for aid in allies:
 				_heal_player(players[int(aid)], 2)
+				players[int(aid)]["ate_today"] = true
 				cnt += 1
 			inv.remove_at(inv_idx)
 			p["helped_others"] = int(p["helped_others"]) + allies.size()
-			_camp_log = "%s simmered Sunset Campfire Pot — healed %d survivor(s) by +2 HP!" % [p["nick"], cnt]
+			_camp_log = "%s simmered Sunset Campfire Pot — healed & fed %d survivor(s) (+2 HP)!" % [p["nick"], cnt]
+		"poisoned_snack":
+			_use_bluff_tart(inv_idx, target_pidx)
+			return
 		"trivia_codex":
 			p["codex_ready"] = true
 			inv.remove_at(inv_idx)
@@ -819,13 +981,105 @@ func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
 	_camp_target_item_idx = -1
 
 
+# =================================================================== Day 10 Survivor Tribal Council!
+
+func _begin_tribal_council() -> void:
+	_tribal_done = true
+	_tribal_votes.clear()
+	_tribal_immune.clear()
+	_tribal_lines.clear()
+	_tribal_voter_pos = 0
+	var has_idol_holder := false
+	for pidx in _living_indices():
+		for it in (players[int(pidx)]["items"] as Array):
+			if str((it as Dictionary).get("id", "")) == "immunity_idol":
+				has_idol_holder = true
+				break
+	_tribal_step = "idols" if has_idol_holder else "vote"
+	phase = "tribal_council"
+	_sfx.play("organ", -3.0)
+	_kb_btn = 0
+
+
+func _play_tribal_idol(pidx: int) -> void:
+	var inv: Array = players[pidx]["items"]
+	for i in inv.size():
+		if str((inv[i] as Dictionary).get("id", "")) == "immunity_idol":
+			inv.remove_at(i)
+			_tribal_immune[pidx] = true
+			players[pidx]["idol_safe"] = true
+			players[pidx]["mood"] = CAST.HAPPY
+			players[pidx]["mood_t"] = 0.0
+			_sfx.play("pop", -2.0)
+			return
+
+
+func _cast_tribal_vote(target_pidx: int) -> void:
+	var alive := _living_indices()
+	if _tribal_voter_pos >= alive.size():
+		return
+	var voter := int(alive[_tribal_voter_pos])
+	_tribal_votes[voter] = target_pidx
+	_sfx.play("tick", -3.0)
+	_tribal_voter_pos += 1
+	if _tribal_voter_pos >= alive.size():
+		_tally_tribal_votes()
+
+
+func _tally_tribal_votes() -> void:
+	var raw_counts := {}
+	var valid_counts := {}
+	for voter in _tribal_votes:
+		var tgt := int(_tribal_votes[voter])
+		raw_counts[tgt] = int(raw_counts.get(tgt, 0)) + 1
+		if not bool(_tribal_immune.get(tgt, false)):
+			valid_counts[tgt] = int(valid_counts.get(tgt, 0)) + 1
+
+	for pidx in _tribal_immune:
+		var blk := int(raw_counts.get(pidx, 0))
+		if blk > 0:
+			_tribal_lines.append("HIDDEN IMMUNITY IDOL!! %d vote(s) for %s — DOES NOT COUNT!!" % [blk, players[int(pidx)]["nick"]])
+		else:
+			_tribal_lines.append("%s played a Hidden Immunity Idol (0 votes negated, immune tonight!)." % players[int(pidx)]["nick"])
+
+	var exiled := -1
+	var top_v := -1
+	for tgt in valid_counts:
+		var c := int(valid_counts[tgt])
+		if c > top_v or (c == top_v and exiled >= 0 and int(players[int(tgt)]["trivia_ok"]) < int(players[exiled]["trivia_ok"])):
+			top_v = c
+			exiled = int(tgt)
+
+	if exiled >= 0:
+		var ep: Dictionary = players[exiled]
+		ep["node"] = "volcano_rim"
+		ep["hp"] = maxi(1, int(ep["hp"]) - 2)
+		ep["mood"] = CAST.SCARED
+		ep["mood_t"] = 0.0
+		_tribal_lines.append("THE TRIBE HAS SPOKEN: %s (%d vote%s) is EXILED to Ember Caldera (-2 HP)!" % [ep["nick"], top_v, ("s" if top_v != 1 else "")])
+		for pidx in _living_indices():
+			if int(pidx) != exiled:
+				var fp: Dictionary = players[int(pidx)]
+				_heal_player(fp, 2)
+				fp["ate_today"] = true
+		_tribal_lines.append("Everyone else enjoys the Tribal Feast (+2 HP & Well Fed)!")
+	else:
+		_tribal_lines.append("EVERY vote was blocked by Immunity Idols! Nobody is exiled — everyone gets +1 HP!")
+		for pidx in _living_indices():
+			_heal_player(players[int(pidx)], 1)
+			players[int(pidx)]["ate_today"] = true
+	_tribal_step = "result"
+	_sfx.play("organ", -3.0)
+	_kb_btn = 0
+
+
 # =================================================================== Night Phase: Weather + Node Encounters
 
 func _begin_night() -> void:
 	weather = ENC.roll_weather(day, _rng, str(weather.get("id", "")))
 	var w_lines: Array = [str(weather["desc"])]
 
-	# Apply island-wide Weather & start-of-night status ticks!
+	# Apply island-wide Weather, Second-Half Island Hunger (Days 6+), & start-of-night status ticks!
 	var w_dmg := int(weather.get("dmg", 0))
 	var w_biomes: Array = weather.get("biomes", [])
 	for p in players:
@@ -855,6 +1109,16 @@ func _begin_night() -> void:
 					w_lines.append("%s took -%d Weather HP" % [p["nick"], int(res["taken"])])
 				elif str(res["blocked"]) != "":
 					w_lines.append("%s stayed dry (%s)!" % [p["nick"], res["blocked"]])
+		# Second-Half Island Hunger (Days 6+): unfed survivors lose 1 HP overnight unless Blessed!
+		if day >= 6 and bool(p["alive"]) and not bool(p["ate_today"]) and not (p["mods"] as Dictionary).has("blessed"):
+			var hr := _damage_player(p, 1, "none", "")
+			if int(hr["taken"]) > 0:
+				w_lines.append("%s went hungry (-1 HP)" % p["nick"])
+		# Final Stretch Exposure (Days 11+): relentless tropical fatigue (-1 Weather HP unless Poncho/Blessed/Idol)!
+		if day >= 11 and bool(p["alive"]) and not (p["mods"] as Dictionary).has("blessed"):
+			var ex := _damage_player(p, 1, "weather", nid)
+			if int(ex["taken"]) > 0:
+				w_lines.append("%s felt Final Stretch exposure (-1 HP)" % p["nick"])
 		# Multi-day status modifier ticks
 		var mods: Dictionary = p["mods"]
 		for mk in mods.keys().duplicate():
@@ -918,7 +1182,7 @@ func _begin_encounter_action() -> void:
 		_kb_btn = 0
 		return
 	elif kind == "hazard":
-		var dmg := int(_cur_enc.get("dmg", 1))
+		var dmg := int(_cur_enc.get("dmg", 1)) + (1 if day >= 11 else 0)
 		var atk := str(_cur_enc.get("attack_type", "none"))
 		var mod := str(_cur_enc.get("mod", ""))
 		for pidx in _cur_enc_players:
@@ -1038,6 +1302,42 @@ func _resolve_dilemma_choice(ci: int) -> void:
 			"weather_hit":
 				var r := _damage_player(p, int(ch.get("dmg", 1)), "weather", _cur_enc_node)
 				_enc_res_lines.append("%s braved the storm (-%d HP)." % [p["nick"], int(r["taken"])])
+			"group_check_loot":
+				if _cur_enc_players.size() >= int(ch.get("need", 2)):
+					var it := ITEMS.draw_active_item(_rng)
+					_give_item(p, it)
+					_enc_res_lines.append("%s teamed up on the human chain & grabbed %s!" % [p["nick"], it["name"]])
+				else:
+					var r := _damage_player(p, int(ch.get("fail_dmg", 2)), "weather", _cur_enc_node)
+					_enc_res_lines.append("%s had no backup in the surf! (-%d HP)" % [p["nick"], int(r["taken"])])
+			"sacrifice_for_others":
+				var leader := int(_cur_enc_players[0])
+				if int(pidx) == leader:
+					var r := _damage_player(p, 1, "none", "")
+					p["helped_others"] = int(p["helped_others"]) + 3
+					_enc_res_lines.append("%s stepped up to protect camp (-%d HP, +3 Help Score)!" % [p["nick"], int(r["taken"])])
+				else:
+					var g := _heal_player(p, 2)
+					var it := ITEMS.draw_active_item(_rng)
+					_give_item(p, it)
+					_enc_res_lines.append("%s stayed safe thanks to %s (+%d HP & %s)!" % [p["nick"], players[leader]["nick"], g, it["name"]])
+			"selfish_betray":
+				var leader := int(_cur_enc_players[0])
+				if int(pidx) == leader:
+					var parts: Array = []
+					var sh := int(ch.get("heal", 0))
+					if sh > 0:
+						parts.append("+%d HP" % _heal_player(p, sh))
+					for _k in int(ch.get("items", 0)):
+						var it := ITEMS.draw_active_item(_rng)
+						_give_item(p, it)
+						parts.append(str(it["name"]))
+					_enc_res_lines.append("%s made a cutthroat Survivor play (%s)!" % [p["nick"], ", ".join(parts)])
+				else:
+					var r := _damage_player(p, 1, "none", "")
+					p["mood"] = CAST.FIGHT
+					p["mood_t"] = 0.0
+					_enc_res_lines.append("%s was left out in the cold by %s (-%d HP)!" % [p["nick"], players[leader]["nick"], int(r["taken"])])
 	_sfx.play("pop", -3.0)
 	phase = "encounter_res"
 	_kb_btn = 0
@@ -1072,17 +1372,24 @@ func _answer_encounter_q(ci: int) -> void:
 			if mod in ["blessed", "adrenaline"]:
 				(p["mods"] as Dictionary)[mod] = 2
 				bits.append(mod.capitalize())
+			elif mod == "idol_prize":
+				for sp in ITEMS.SPECIALS:
+					if str(sp["id"]) == "immunity_idol":
+						_give_item(p, (sp as Dictionary).duplicate(true))
+						bits.append("Hidden Immunity Idol")
+						break
 			_enc_res_lines.append("%s won: %s!" % [p["nick"], ", ".join(bits)])
 	else:
 		_sfx.play("sad", -3.0)
 		var ans_s := str(choices[cidx]) if cidx >= 0 and cidx < choices.size() else ""
 		_enc_res_lines.append("TRIVIA FAILED! Correct answer: %s" % ans_s)
-		var dmg := int(_cur_enc.get("dmg", 2))
+		var dmg := int(_cur_enc.get("dmg", 2)) + (2 if day >= 11 else (1 if day >= 6 else 0))
 		var atk := str(_cur_enc.get("attack_type", "none"))
 		var mod := str(_cur_enc.get("mod", ""))
 		for pidx in _cur_enc_players:
 			var p: Dictionary = players[int(pidx)]
 			p["trivia_total"] = int(p["trivia_total"]) + 1
+			p["trivia_streak"] = 0
 			var r := _damage_player(p, dmg, atk, _cur_enc_node)
 			if int(r["taken"]) > 0 and mod in ["poisoned", "confused", "cursed"] and bool(p["alive"]):
 				(p["mods"] as Dictionary)[mod] = 2
@@ -1130,13 +1437,22 @@ func _evaluate_rescue() -> Array:
 				if extra_seats > 0 and bool(players[i]["alive"]) and str(players[i]["node"]) == rnode and not (i in escaped):
 					escaped.append(i)
 					extra_seats -= 1
-		"radio_sabotage":
+		"limited_chopper":
+			var at_pad: Array = []
+			for i in players.size():
+				if bool(players[i]["alive"]) and str(players[i]["node"]) == rnode:
+					at_pad.append(i)
 			if scenario_progress >= int(scenario["goal_count"]):
-				for i in players.size():
-					if i != saboteur_idx and bool(players[i]["alive"]) and str(players[i]["node"]) == rnode:
-						escaped.append(i)
-			elif saboteur_idx >= 0 and bool(players[saboteur_idx]["alive"]):
-				escaped.append(saboteur_idx)
+				escaped = at_pad
+			else:
+				var seats := maxi(1, int(ceili(float(maxi(1, _living_indices().size())) * 0.5)))
+				at_pad.sort_custom(func(a, b):
+					var sa := rescue_score(players[int(a)])
+					var sb := rescue_score(players[int(b)])
+					if sa != sb:
+						return sa > sb
+					return int(players[int(a)]["hp"]) > int(players[int(b)]["hp"]))
+				escaped = at_pad.slice(0, mini(seats, at_pad.size()))
 	return escaped
 
 
@@ -1149,9 +1465,6 @@ func _trigger_finale() -> void:
 	elif _finale_rescued.is_empty():
 		_finale_title = "RESCUE MISSED ON DAY %d!" % day
 		_finale_sub = "The rescue vessel sailed past the horizon. Better pack more snacks next run!"
-	elif str(scenario.get("id", "")) == "radio_sabotage" and _finale_rescued.size() == 1 and int(_finale_rescued[0]) == saboteur_idx:
-		_finale_title = "THE SABOTEUR WINS!"
-		_finale_sub = "%s kept the radio broken until Day %d and rules Trivia Survival Island!" % [players[saboteur_idx]["nick"], day]
 	else:
 		_finale_title = "RESCUED ON DAY %d!!" % day
 		var names: Array = []
@@ -1278,9 +1591,6 @@ func _fire_btn(b: Dictionary) -> void:
 		"quit_yes": _exit_game()
 		"goal_toggle":
 			show_goal_modal = not show_goal_modal
-			_peek_saboteur = false
-		"peek_saboteur":
-			_peek_saboteur = not _peek_saboteur
 		"inspect": inspect_p = -1 if inspect_p == int(arg) else int(arg)
 		"draft": _pick_draft_passive(int(arg))
 		"crash_skip":
@@ -1292,7 +1602,6 @@ func _fire_btn(b: Dictionary) -> void:
 			turn_pos = 0
 			_begin_move_for_turn()
 		"day5_go":
-			_peek_saboteur = false
 			phase = "morning"
 		"move": _confirm_move(str(arg))
 		"answer_forage": _answer_forage_q(int(arg))
@@ -1302,6 +1611,7 @@ func _fire_btn(b: Dictionary) -> void:
 			_load_fresh_question(p)
 			_sfx.play("tick", -4.0)
 		"forage_next": _finish_forage_step()
+		"supply_drop": _resolve_supply_drop(bool(arg))
 		"mid_passive": _pick_mid_passive(int(arg))
 		"camp_use":
 			var inv_i := int(arg)
@@ -1309,18 +1619,31 @@ func _fire_btn(b: Dictionary) -> void:
 			var p: Dictionary = players[pidx]
 			var it: Dictionary = (p["items"] as Array)[inv_i]
 			var allies := _allies_at_node(pidx)
-			# If item can target an ally AND allies are present, open crisp target selector!
-			if (str(it.get("kind", "")) == "food" or str(it.get("id", "")) in ["martyr_vial", "miracle_poultice", "scavenger_hook"]) and not allies.is_empty():
+			# Always open picker for Poisoned Mango Tart OR whenever allies are at your node (Use/Feed/Gift!)
+			if str(it.get("id", "")) == "poisoned_snack" or not allies.is_empty():
 				_camp_target_item_idx = inv_i
 			else:
 				_use_camp_item(inv_i, -1)
 		"camp_target":
 			_use_camp_item(_camp_target_item_idx, int(arg))
+		"camp_gift":
+			_gift_camp_item(_camp_target_item_idx, int(arg))
+		"camp_bluff":
+			_use_bluff_tart(_camp_target_item_idx, int(arg))
 		"camp_cancel_target":
 			_camp_target_item_idx = -1
 		"camp_end":
 			turn_pos += 1
 			_begin_camp_for_turn()
+		"tribal_idol":
+			_play_tribal_idol(int(arg))
+		"tribal_to_vote":
+			_tribal_step = "vote"
+			_tribal_voter_pos = 0
+		"tribal_vote":
+			_cast_tribal_vote(int(arg))
+		"tribal_done":
+			_begin_night()
 		"weather_go":
 			_next_node_encounter()
 		"enc_go":
@@ -1338,6 +1661,8 @@ func _fire_btn(b: Dictionary) -> void:
 
 
 func _exit_game() -> void:
+	if _audio != null:
+		_audio.stop_audio()
 	visible = false
 	closed.emit()
 
@@ -1361,7 +1686,7 @@ func _draw_modal_scrim(col: Color) -> void:
 
 
 func _time_phase() -> String:
-	if phase == "camp":
+	if phase in ["camp", "tribal_council"]:
 		return "sunset"
 	if phase in ["weather", "encounter", "encounter_q", "encounter_res"]:
 		return "night"
@@ -1403,6 +1728,8 @@ func _draw() -> void:
 
 	# Left/Center Huge Pastel 12-Node Island Map + Character Tokens!
 	var highlights := {}
+	if supply_drop_node != "":
+		highlights[supply_drop_node] = P.BUTTER_DEEP
 	if phase == "parachute":
 		for nid in _drop_choices:
 			highlights[nid] = P.PEACH_DEEP
@@ -1435,6 +1762,10 @@ func _draw() -> void:
 			_draw_trivia_modal(false)
 		"forage_res":
 			_draw_forage_result_modal()
+		"supply_drop":
+			_draw_supply_drop_modal()
+		"tribal_council":
+			_draw_tribal_council_modal()
 		"weather":
 			_draw_weather_modal()
 		"encounter":
@@ -1460,7 +1791,8 @@ func _draw_top_bar(tp: String) -> void:
 	var ph_map := {
 		"draft_passive": "CABIN GEAR DRAFT", "parachute": "PARACHUTE DROP", "morning": "MORNING",
 		"day5_reveal": "DAY 5 RESCUE TWIST", "move": "MOVE", "forage_q": "FORAGE TRIVIA",
-		"forage_res": "FORAGE LOOT", "mid_passive": "SUPPLY CRATE!", "camp": "SUNSET CAMP",
+		"forage_res": "FORAGE LOOT", "mid_passive": "SUPPLY CRATE!", "supply_drop": "SURVIVOR DROP!",
+		"camp": "SUNSET CAMP", "tribal_council": "TRIBAL COUNCIL",
 		"weather": "NIGHT WEATHER", "encounter": "NIGHT ENCOUNTER", "encounter_q": "ENCOUNTER TRIVIA",
 		"encounter_res": "ENCOUNTER OUTCOME",
 	}
@@ -1576,11 +1908,21 @@ func _draw_right_dock(tp: String) -> void:
 		draw_circle(Vector2(hx - 4, hy - 2), 5.5, hc)
 		draw_circle(Vector2(hx + 4, hy - 2), 5.5, hc)
 		draw_colored_polygon(PackedVector2Array([Vector2(hx - 9.5, hy), Vector2(hx + 9.5, hy), Vector2(hx, hy + 10)]), hc)
-	P.draw_text(self, f_u, Vector2(tx, y + 108), "%d / %d HP   •   Trivia: %d/%d" % [hp, mhp, int(p["trivia_ok"]), int(p["trivia_total"])], 15, P.ROSE_DEEP if hp <= 2 else P.MINT_DEEP)
+	var stat_s := "%d / %d HP   •   Trivia: %d/%d" % [hp, mhp, int(p["trivia_ok"]), int(p["trivia_total"])]
+	if str(scenario.get("id", "")) == "limited_chopper":
+		stat_s += "   •   Score: %d" % rescue_score(p)
+	P.draw_text(self, f_u, Vector2(tx, y + 108), stat_s, 14, P.ROSE_DEEP if hp <= 2 else P.MINT_DEEP)
 
-	# Active Status Modifiers, Tribe & Permanent Cosmetics pills
+	# Active Status Modifiers, Hunger (Day 6+), Streak, Tribe & Permanent Cosmetics pills
 	var tag_y := y + 134.0
 	var tags: Array = []
+	if day >= 6 and bool(p["alive"]):
+		if bool(p["ate_today"]) or (p["mods"] as Dictionary).has("blessed"):
+			tags.append(["WELL FED ✓", P.MINT])
+		else:
+			tags.append(["HUNGRY (-1 HP tonight!)", P.ROSE])
+	if int(p.get("trivia_streak", 0)) >= 2:
+		tags.append(["★ %d STREAK" % int(p["trivia_streak"]), P.BUTTER])
 	if str(p["tribe"]) != "":
 		tags.append(["%s TRIBE" % str(p["tribe"]).to_upper(), P.PEACH if str(p["tribe"]) == "coral" else P.MINT])
 	if bool(p["has_idol_relic"]):
@@ -1675,25 +2017,49 @@ func _draw_right_dock(tp: String) -> void:
 		P.draw_text_centered(self, f_u, stay_r.get_center(), "Stay at %s & Forage →" % MAP.node_name(str(p["node"])), 15, P.INK)
 	elif phase == "camp" and is_mine:
 		P.draw_card(self, fr, P.PEACH_SOFT, P.PEACH_DEEP, 16, 2, 0.06)
-		if _camp_target_item_idx >= 0:
+		if _camp_target_item_idx >= 0 and _camp_target_item_idx < inv.size():
 			var it: Dictionary = inv[_camp_target_item_idx]
-			P.draw_text(self, f_u, Vector2(x + 12, fy + 22), "Use %s on who?" % str(it["name"]), 14, P.PEACH_DEEP)
-			var targets: Array = []
-			if not bool(it.get("needs_ally", false)):
-				targets.append(pidx)
-			for aid in _allies_at_node(pidx):
-				targets.append(int(aid))
-			var tw := (w - 28.0) / float(maxi(1, targets.size() + 1))
-			for ti in targets.size():
-				var tid := int(targets[ti])
-				var tr := Rect2(x + 12 + float(ti) * tw, fy + 36, tw - 6, 46)
-				var tbi := _add_btn(tr, "camp_target", tid)
-				P.draw_pill(self, tr, P.MINT if _btn_hot(tbi) else P.PAPER, P.INK, 2)
-				P.draw_text_centered(self, f_u, tr.get_center(), "Self" if tid == pidx else str(players[tid]["nick"]), 14, P.INK)
-			var cr := Rect2(x + 12 + float(targets.size()) * tw, fy + 36, tw - 6, 46)
-			var cbi := _add_btn(cr, "camp_cancel_target")
-			P.draw_pill(self, cr, P.ROSE if _btn_hot(cbi) else P.PAPER, P.ROSE_DEEP, 2)
-			P.draw_text_centered(self, f_u, cr.get_center(), "Cancel", 14, P.INK)
+			var iid := str(it.get("id", ""))
+			var allies := _allies_at_node(pidx)
+			var actions: Array = []  # [{lbl, act, arg, col}]
+			if iid == "poisoned_snack":
+				P.draw_text(self, f_u, Vector2(x + 12, fy + 22), "BLUFF TRAP: Plant at %s or Slip to Ally?" % MAP.node_name(str(p["node"])), 13, P.PEACH_DEEP)
+				actions.append({"lbl": "Plant Bait", "act": "camp_bluff", "arg": -1, "col": P.BUTTER})
+				for aid in allies.slice(0, 2):
+					actions.append({"lbl": "Slip→%s" % str(players[int(aid)]["nick"]), "act": "camp_bluff", "arg": int(aid), "col": P.PEACH})
+			elif str(it.get("kind", "")) == "food":
+				P.draw_text(self, f_u, Vector2(x + 12, fy + 22), "%s: Eat, Feed, or Gift to Bag?" % str(it["name"]), 13, P.PEACH_DEEP)
+				actions.append({"lbl": "Eat Self", "act": "camp_target", "arg": pidx, "col": P.MINT})
+				for aid in allies.slice(0, 2):
+					actions.append({"lbl": "Feed %s" % str(players[int(aid)]["nick"]), "act": "camp_target", "arg": int(aid), "col": P.MINT_SOFT})
+					if allies.size() == 1:
+						actions.append({"lbl": "Gift→%s" % str(players[int(aid)]["nick"]), "act": "camp_gift", "arg": int(aid), "col": P.LAVENDER})
+			elif iid in ["martyr_vial", "scavenger_hook"]:
+				P.draw_text(self, f_u, Vector2(x + 12, fy + 22), "%s: Target Ally or Gift?" % str(it["name"]), 13, P.PEACH_DEEP)
+				for aid in allies.slice(0, 2):
+					actions.append({"lbl": ("Heal %s" if iid == "martyr_vial" else "Steal %s") % str(players[int(aid)]["nick"]), "act": "camp_target", "arg": int(aid), "col": P.BUTTER})
+				if allies.size() >= 1:
+					actions.append({"lbl": "Gift→%s" % str(players[int(allies[0])]["nick"]), "act": "camp_gift", "arg": int(allies[0]), "col": P.LAVENDER})
+			elif iid == "miracle_poultice":
+				P.draw_text(self, f_u, Vector2(x + 12, fy + 22), "Miracle Poultice: Cure Self/Ally or Gift?", 13, P.PEACH_DEEP)
+				actions.append({"lbl": "Cure Self", "act": "camp_target", "arg": pidx, "col": P.MINT})
+				for aid in allies.slice(0, 2):
+					actions.append({"lbl": "Cure %s" % str(players[int(aid)]["nick"]), "act": "camp_target", "arg": int(aid), "col": P.MINT_SOFT})
+				if allies.size() == 1:
+					actions.append({"lbl": "Gift→%s" % str(players[int(allies[0])]["nick"]), "act": "camp_gift", "arg": int(allies[0]), "col": P.LAVENDER})
+			else:
+				P.draw_text(self, f_u, Vector2(x + 12, fy + 22), "%s: Use Now or Gift to Ally?" % str(it["name"]), 13, P.PEACH_DEEP)
+				actions.append({"lbl": "Use Now", "act": "camp_target", "arg": -1, "col": P.MINT})
+				for aid in allies.slice(0, 2):
+					actions.append({"lbl": "Gift→%s" % str(players[int(aid)]["nick"]), "act": "camp_gift", "arg": int(aid), "col": P.LAVENDER})
+			actions.append({"lbl": "Cancel", "act": "camp_cancel_target", "arg": null, "col": P.ROSE_SOFT})
+			var tw := (w - 24.0) / float(maxi(1, actions.size()))
+			for ti in actions.size():
+				var a: Dictionary = actions[ti]
+				var tr := Rect2(x + 12 + float(ti) * tw, fy + 36, tw - 5, 46)
+				var tbi := _add_btn(tr, str(a["act"]), a["arg"])
+				P.draw_pill(self, tr, P.BUTTER if _btn_hot(tbi) else a["col"], P.INK, 2)
+				P.draw_text_centered(self, f_u, tr.get_center(), str(a["lbl"]), 12 if actions.size() >= 4 else 14, P.INK)
 		else:
 			var cl := _camp_log if _camp_log.length() <= 68 else (_camp_log.substr(0, 65) + "...")
 			P.draw_text(self, f_b, Vector2(x + 12, fy + 24), cl, 13, P.INK)
@@ -1859,6 +2225,14 @@ func _draw_morning_modal() -> void:
 	P.draw_text_centered(self, P.font_body(), Vector2(800, 456), "Active Weather: %s — %s" % [weather["name"], weather["desc"]], 16, P.PERIWINKLE_DEEP)
 	if day == 4:
 		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "Heads up: Rescue Parameters reveal TOMORROW (Day 5) — & hidden Passive Crates start appearing!", 15, P.PEACH_DEEP)
+	elif day == 6:
+		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "THE SQUEEZE BEGINS! Eat food at Camp to avoid -1 Hunger HP — & a Golden Supply Drop lands TOMORROW at Emerald Falls!", 14, P.ROSE_DEEP)
+	elif day == 7 and supply_drop_node != "":
+		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "GOLDEN SUPPLY DROP LANDED AT EMERALD FALLS! First survivor there chooses: Solo Feast + Idol, or Share with All!", 15, P.BUTTER_DEEP)
+	elif day == 10 and _living_indices().size() >= 3:
+		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "TONIGHT AFTER CAMP: SURVIVOR TRIBAL COUNCIL! Vote 1 survivor to Exile (Hidden Immunity Idols can block votes!)", 15, P.ROSE_DEEP)
+	elif day == 11:
+		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "FINAL STRETCH (DAYS 11–15)! Night exposure (-1 Weather HP), harsher storms, & missed Forage costs -2 HP!", 14, P.ROSE_DEEP)
 	elif day >= 13 and not scenario.is_empty():
 		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "RESCUE COUNTDOWN: Reach %s by Day 15!" % MAP.node_name(str(scenario["rescue_node"])), 17, P.ROSE_DEEP)
 	var br := Rect2(610, 566, 380, 62)
@@ -1881,9 +2255,13 @@ func _draw_day5_modal() -> void:
 	for ln in lines:
 		P.draw_text_centered(self, P.font_body(), Vector2(800, y), ln, 20, P.INK)
 		y += 32.0
-	var tw_r := Rect2(300, y + 18, 1000, 66)
+	var tw_r := Rect2(290, y + 14, 1020, 72)
 	P.draw_card(self, tw_r, P.LAVENDER_SOFT, P.LAVENDER_DEEP, 16, 2, 0.04)
-	P.draw_text_centered(self, P.font_ui(), tw_r.get_center(), "TWIST: " + str(scenario.get("twist", "")), 17, P.LAVENDER_DEEP)
+	var tw_lines := P.wrap_text("TWIST: " + str(scenario.get("twist", "")), P.font_ui(), 16, tw_r.size.x - 44.0)
+	var tw_y := tw_r.get_center().y - float(tw_lines.size() - 1) * 12.0
+	for tw_ln in tw_lines:
+		P.draw_text_centered(self, P.font_ui(), Vector2(800, tw_y), tw_ln, 16, P.LAVENDER_DEEP)
+		tw_y += 24.0
 	if str(scenario.get("id", "")) == "divided_tribes":
 		var c_n: Array = []
 		var m_n: Array = []
@@ -1891,12 +2269,9 @@ func _draw_day5_modal() -> void:
 			if str(p["tribe"]) == "coral": c_n.append(str(p["nick"]))
 			elif str(p["tribe"]) == "mint": m_n.append(str(p["nick"]))
 		P.draw_text_centered(self, P.font_ui(), Vector2(800, tw_r.end.y + 34), "CORAL TRIBE: %s   vs.   MINT TRIBE: %s" % [", ".join(c_n), ", ".join(m_n)], 18, P.PEACH_DEEP)
-	elif str(scenario.get("id", "")) == "radio_sabotage" and saboteur_idx >= 0:
-		var pr := Rect2(540, tw_r.end.y + 20, 520, 44)
-		var pbi := _add_btn(pr, "peek_saboteur")
-		var plbl := ("SECRET SABOTEUR: %s  (Click to Hide)" % str(players[saboteur_idx]["nick"])) if _peek_saboteur else "Private Peek: Click to Reveal Secret Saboteur"
-		P.draw_pill(self, pr, P.ROSE if _peek_saboteur else (P.BUTTER if _btn_hot(pbi) else P.ROSE_SOFT), P.ROSE_DEEP, 2)
-		P.draw_text_centered(self, P.font_ui(), pr.get_center(), plbl, 16, P.INK)
+	elif str(scenario.get("id", "")) == "limited_chopper":
+		var seats := maxi(1, int(ceili(float(maxi(1, _living_indices().size())) * 0.5)))
+		P.draw_text_centered(self, P.font_ui(), Vector2(800, tw_r.end.y + 34), "BASE SEATS: %d / %d survivors  •  FUEL 6 CELLS = UNLIMITED SEATS FOR EVERYONE AT SIGNAL BLUFFS!" % [seats, _living_indices().size()], 16, P.MINT_DEEP)
 	var br := Rect2(600, 668, 400, 60)
 	var bi := _add_btn(br, "day5_go")
 	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
@@ -1984,6 +2359,112 @@ func _draw_forage_result_modal() -> void:
 	var bi := _add_btn(br, "forage_next")
 	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
 	P.draw_text_centered(self, P.font_display(), br.get_center(), "Next Survivor →", 24, P.INK)
+
+
+func _draw_supply_drop_modal() -> void:
+	_draw_modal_scrim(Color(0.20, 0.16, 0.28, 0.54))
+	var r := Rect2(260, 170, 1080, 540)
+	P.draw_card(self, r, P.PAPER, P.BUTTER_DEEP, 30, 4, 0.25)
+	var p: Dictionary = players[_supply_drop_pidx]
+	var badge := Rect2(580, 198, 440, 36)
+	P.draw_pill(self, badge, P.BUTTER, P.BUTTER_DEEP, 2)
+	P.draw_text_centered(self, P.font_ui(), badge.get_center(), "DAY 7 GOLDEN SURVIVOR SUPPLY DROP!", 15, P.INK)
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 282), "%s REACHED THE PARACHUTE CRATE FIRST!" % p["nick"], 34, P.INK)
+	CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.72, 0.72), 0.0, Vector2(800, 366)), _t, CAST.HAPPY, 0.0, p["passives"])
+	draw_set_transform_matrix(_cur_fit)
+	P.draw_text_centered(self, P.font_body(), Vector2(800, 456), "Will you look out for yourself — or lift the entire island?", 20, P.INK_SOFT)
+	var b1 := Rect2(310, 514, 460, 146)
+	var b2 := Rect2(830, 514, 460, 146)
+	var i1 := _add_btn(b1, "supply_drop", false)
+	var i2 := _add_btn(b2, "supply_drop", true)
+	P.draw_card(self, b1, P.PEACH if _btn_hot(i1) else P.PEACH_SOFT, P.PEACH_DEEP, 20, 3 if _btn_hot(i1) else 2, 0.08)
+	P.draw_text_centered(self, P.font_display(), Vector2(b1.get_center().x, b1.position.y + 44), "Claim Solo Feast!", 24, P.INK)
+	P.draw_text_centered(self, P.font_body(), Vector2(b1.get_center().x, b1.position.y + 84), "+3 HP, Well Fed tonight,", 16, P.INK_SOFT)
+	P.draw_text_centered(self, P.font_ui(), Vector2(b1.get_center().x, b1.position.y + 112), "+ FREE Hidden Immunity Idol!", 16, P.PEACH_DEEP)
+	P.draw_card(self, b2, P.MINT if _btn_hot(i2) else P.MINT_SOFT, P.MINT_DEEP, 20, 3 if _btn_hot(i2) else 2, 0.08)
+	P.draw_text_centered(self, P.font_display(), Vector2(b2.get_center().x, b2.position.y + 44), "Airdrop to Everyone!", 24, P.INK)
+	P.draw_text_centered(self, P.font_body(), Vector2(b2.get_center().x, b2.position.y + 84), "ALL living players gain +1 HP,", 16, P.INK_SOFT)
+	P.draw_text_centered(self, P.font_ui(), Vector2(b2.get_center().x, b2.position.y + 112), "Well Fed + 1 Item (+3 Rescue Score!)", 16, P.MINT_DEEP)
+
+
+func _draw_tribal_council_modal() -> void:
+	_draw_modal_scrim(Color(0.14, 0.10, 0.22, 0.62))
+	var r := Rect2(220, 126, 1160, 628)
+	P.draw_card(self, r, P.PAPER, P.ROSE_DEEP, 30, 4, 0.26)
+	var badge := Rect2(560, 152, 480, 36)
+	P.draw_pill(self, badge, P.ROSE, P.ROSE_DEEP, 2)
+	P.draw_text_centered(self, P.font_ui(), badge.get_center(), "DAY 10 SURVIVOR TRIBAL COUNCIL!", 16, P.INK)
+	var alive := _living_indices()
+
+	if _tribal_step == "idols":
+		P.draw_text_centered(self, P.font_display(), Vector2(800, 238), "ANY HIDDEN IMMUNITY IDOLS?", 38, P.INK)
+		P.draw_text_centered(self, P.font_body(), Vector2(800, 286), "Playing an Idol before votes are cast negates ALL votes against you and deflects Exile to the runner-up!", 18, P.INK_SOFT)
+		var holders: Array = []
+		for pidx in alive:
+			for it in (players[int(pidx)]["items"] as Array):
+				if str((it as Dictionary).get("id", "")) == "immunity_idol":
+					holders.append(int(pidx))
+					break
+		var y := 346.0
+		for hidx in holders:
+			var hp: Dictionary = players[hidx]
+			var played := bool(_tribal_immune.get(hidx, false))
+			var hr := Rect2(470, y, 660, 56)
+			if played:
+				P.draw_pill(self, hr, P.BUTTER, P.BUTTER_DEEP, 2)
+				P.draw_text_centered(self, P.font_ui(), hr.get_center(), "%s PLAYED A HIDDEN IMMUNITY IDOL! (IMMUNE!)" % hp["nick"], 17, P.INK)
+			else:
+				var hbi := _add_btn(hr, "tribal_idol", hidx)
+				P.draw_pill(self, hr, P.BUTTER if _btn_hot(hbi) else P.BUTTER_SOFT, P.INK, 2)
+				P.draw_text_centered(self, P.font_ui(), hr.get_center(), "%s: Play Hidden Immunity Idol Now!" % hp["nick"], 18, P.INK)
+			y += 72.0
+		var br := Rect2(580, 660, 440, 60)
+		var bi := _add_btn(br, "tribal_to_vote")
+		P.draw_pill(self, br, P.MINT if _btn_hot(bi) else P.PEACH, P.INK, 3)
+		P.draw_text_centered(self, P.font_display(), br.get_center(), "Proceed to Open Votes →", 23, P.INK)
+	elif _tribal_step == "vote":
+		var vidx := int(alive[clampi(_tribal_voter_pos, 0, alive.size() - 1)])
+		var vp: Dictionary = players[vidx]
+		P.draw_text_centered(self, P.font_display(), Vector2(800, 232), "%s'S VOTE: EXILE TO EMBER CALDERA" % vp["nick"], 34, P.INK)
+		P.draw_text_centered(self, P.font_body(), Vector2(800, 274), "The exiled player moves to Ember Caldera (-2 HP); everyone else shares a Tribal Feast (+2 HP & Well Fed)!", 17, P.INK_SOFT)
+		var cands: Array = []
+		for pidx in alive:
+			if int(pidx) != vidx:
+				cands.append(int(pidx))
+		var cols := mini(4, maxi(1, cands.size()))
+		var cw := 230.0
+		var ch := 162.0
+		var gap := 18.0
+		for ci in cands.size():
+			var tidx := int(cands[ci])
+			var tp: Dictionary = players[tidx]
+			var row_i := ci / cols
+			var col_i := ci % cols
+			var row_cnt := mini(cols, cands.size() - row_i * cols)
+			var rx0 := 800.0 - (float(row_cnt) * cw + float(row_cnt - 1) * gap) * 0.5
+			var cr := Rect2(rx0 + float(col_i) * (cw + gap), 314.0 + float(row_i) * (ch + 16.0), cw, ch)
+			var cbi := _add_btn(cr, "tribal_vote", tidx)
+			P.draw_card(self, cr, P.ROSE if _btn_hot(cbi) else P.PAPER_WARM, P.INK if _btn_hot(cbi) else P.ROSE_DEEP, 18, 3 if _btn_hot(cbi) else 2, 0.08)
+			CAST.draw(self, int(tp["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.46, 0.46), 0.0, Vector2(cr.get_center().x, cr.position.y + 56)), _t, CAST.SCARED if _btn_hot(cbi) else CAST.IDLE, 0.0, tp["passives"])
+			draw_set_transform_matrix(_cur_fit)
+			P.draw_text_centered(self, P.font_ui(), Vector2(cr.get_center().x, cr.position.y + 114), str(tp["nick"]), 18, P.INK)
+			var info_s := "%d/%d HP • %d Trivia" % [int(tp["hp"]), int(tp["max_hp"]), int(tp["trivia_ok"])]
+			if bool(_tribal_immune.get(tidx, false)):
+				info_s = "★ IDOL IMMUNE ★"
+			P.draw_text_centered(self, P.font_body(), Vector2(cr.get_center().x, cr.position.y + 138), info_s, 13, P.BUTTER_DEEP if bool(_tribal_immune.get(tidx, false)) else P.INK_SOFT)
+	else:
+		P.draw_text_centered(self, P.font_display(), Vector2(800, 240), "THE TRIBE HAS SPOKEN!", 40, P.INK)
+		var y := 316.0
+		for ln in _tribal_lines:
+			var wl := P.wrap_text(str(ln), P.font_ui(), 20, 1020.0)
+			for wln in wl:
+				P.draw_text_centered(self, P.font_ui(), Vector2(800, y), wln, 20, P.ROSE_DEEP if str(ln).contains("IDOL") else P.INK)
+				y += 32.0
+			y += 10.0
+		var br := Rect2(580, 660, 440, 60)
+		var bi := _add_btn(br, "tribal_done")
+		P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.LAVENDER, P.INK, 3)
+		P.draw_text_centered(self, P.font_display(), br.get_center(), "Enter Night 10 →", 23, P.INK)
 
 
 func _draw_weather_modal() -> void:
@@ -2089,13 +2570,11 @@ func _draw_goal_details_modal() -> void:
 		for ln in sl:
 			P.draw_text_centered(self, P.font_body(), Vector2(800, y), ln, 19, P.INK)
 			y += 30.0
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, 512), "TWIST: " + str(scenario["twist"]), 17, P.LAVENDER_DEEP)
-		if str(scenario.get("id", "")) == "radio_sabotage" and saboteur_idx >= 0:
-			var pr := Rect2(540, 544, 520, 42)
-			var pbi := _add_btn(pr, "peek_saboteur")
-			var plbl := ("SECRET SABOTEUR: %s  (Click to Hide)" % str(players[saboteur_idx]["nick"])) if _peek_saboteur else "Private Peek: Click to Reveal Secret Saboteur"
-			P.draw_pill(self, pr, P.ROSE if _peek_saboteur else (P.BUTTER if _btn_hot(pbi) else P.ROSE_SOFT), P.ROSE_DEEP, 2)
-			P.draw_text_centered(self, P.font_ui(), pr.get_center(), plbl, 15, P.INK)
+		var gtw := P.wrap_text("TWIST: " + str(scenario["twist"]), P.font_ui(), 16, 920.0)
+		var gty := 512.0
+		for gln in gtw:
+			P.draw_text_centered(self, P.font_ui(), Vector2(800, gty), gln, 16, P.LAVENDER_DEEP)
+			gty += 24.0
 	var br := Rect2(680, 608, 240, 52)
 	var bi := _add_btn(br, "goal_toggle")
 	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 2)

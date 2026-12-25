@@ -493,6 +493,64 @@ func _run() -> void:
 	g._use_camp_item(0, -1) # Reusable Talisman: teleports to misty_falls AND stays in bag!
 	var talisman_ok: bool = str(g.players[0]["node"]) == "misty_falls" and (g.players[0]["items"] as Array).size() == 1
 	_check(veg_bonus_ok and martyr_ok and heartwood_ok and talisman_ok, "tsi_game: Camp items work (Veg passive +1, Martyr's Vial -1/+3, Heartwood -1/+1 Max HP, Reusable Talisman)")
+
+	# 6) Verify v1.1 Features: Camp Gifting, Poisoned Mango Tart Bluff + Bait, Day 7 Supply Drop, Day 10 Tribal Council + Idol Deflection, Open-Info Scenarios & Dynamic Audio!
+	g.start_match(test_roster, hbank2, 999)
+	for _pi in 4:
+		g._pick_draft_passive(0)
+	g._begin_parachute_drop()
+	for _li in 4:
+		g._land_on_node("coral_reef")
+	g.turn_order = [0, 1, 2, 3]
+	g.turn_pos = 0
+	g.phase = "camp"
+	g.players[0]["hp"] = 8
+	g.players[1]["hp"] = 7
+	g.players[0]["items"] = [
+		{"id": "signal_flare", "name": "Signal Flare", "kind": "special", "col": "fbc59f"},
+		{"id": "poisoned_snack", "name": "Suspicious 'Mango' Tart", "kind": "special", "col": "f6d28b", "bluff": true},
+	]
+	g.players[1]["items"] = []
+	# Gift Signal Flare to P1
+	g._gift_camp_item(0, 1)
+	var gift_ok: bool = (g.players[1]["items"] as Array).size() == 1 and str((g.players[1]["items"] as Array)[0]["id"]) == "signal_flare"
+	# Slip Poisoned Mango Tart to P1 -> disguised as Golden Mango Tart (+3 HP), springs trap when P1 eats it!
+	g._use_bluff_tart(0, 1)
+	var disguised_ok: bool = (g.players[1]["items"] as Array).size() == 2 and str((g.players[1]["items"] as Array)[1]["name"]) == "Golden Mango Tart" and bool((g.players[1]["items"] as Array)[1].get("trapped", false))
+	g.turn_pos = 1
+	g._use_camp_item(1, 1)
+	var trap_sprung_ok: bool = int(g.players[1]["hp"]) == 5 and (g.players[1]["mods"] as Dictionary).has("poisoned")
+	_check(gift_ok and disguised_ok and trap_sprung_ok, "tsi_game v1.1: Camp Gifting + Disguised Poisoned Mango Tart bluff springs -2 HP & Poisoned!")
+
+	# Day 10 Survivor Tribal Council + Hidden Immunity Idol deflection!
+	g.players[0]["items"] = [{"id": "immunity_idol", "name": "Hidden Immunity Idol", "kind": "special", "col": "ffd875"}]
+	g.players[0]["hp"] = 7
+	g.players[1]["hp"] = 7
+	g.players[2]["hp"] = 7
+	g.players[3]["hp"] = 7
+	g.day = 10
+	g._tribal_done = false
+	g._begin_tribal_council()
+	var tc_idol_step := (g.phase == "tribal_council" and g._tribal_step == "idols")
+	g._play_tribal_idol(0)
+	g._tribal_step = "vote"
+	g._tribal_voter_pos = 0
+	# P0 votes P2, P1/P2/P3 all vote P0 (who played Idol!) -> votes for P0 negated, P2 gets Exiled to Ember Caldera!
+	g._cast_tribal_vote(2)
+	g._cast_tribal_vote(0)
+	g._cast_tribal_vote(0)
+	g._cast_tribal_vote(0)
+	var tc_deflect_ok: bool = g._tribal_step == "result" and str(g.players[2]["node"]) == "volcano_rim" and int(g.players[2]["hp"]) == 5 and str(g.players[0]["node"]) == "coral_reef"
+	_check(tc_idol_step and tc_deflect_ok, "tsi_game v1.1: Day 10 Tribal Council Hidden Immunity Idol negates 3 votes & deflects Exile to runner-up!")
+
+	# Verify ALL 6 Day-5 Scenarios are 100% open-info (zero hidden traitor/saboteur!) & TsiAudio builds 3 songs + 3 ambience beds
+	var open_info_ok := true
+	for sc_v in ENC.SCENARIOS:
+		if str((sc_v as Dictionary).get("id", "")) == "radio_sabotage":
+			open_info_ok = false
+	var AUDIO_CLS := preload("res://scripts/tsi_audio.gd")
+	var audio_ok: bool = AUDIO_CLS._song_tsi_day().has("parts") and AUDIO_CLS._song_tsi_sunset().has("parts") and AUDIO_CLS._song_tsi_night().has("parts") and AUDIO_CLS._amb_streams.size() == 3
+	_check(open_info_ok and ENC.all_encounters().size() >= 75 and audio_ok, "tsi_game v1.1: 100%% open-info scenarios, %d encounters, & 3 dynamic pastel songs + 3 weather ambience beds ready" % ENC.all_encounters().size())
 	g.queue_free()
 
 	# Clean up temp files

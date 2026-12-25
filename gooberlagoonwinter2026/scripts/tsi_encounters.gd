@@ -87,12 +87,12 @@ const SCENARIOS := [
 		"twist": "Players with an Idol automatically rescue 1 extra teammate standing beside them at Coral Lagoon!",
 	},
 	{
-		"id": "radio_sabotage", "name": "THE CASTAWAY SABOTEUR", "min_players": 3,
-		"subtitle": "Hidden Traitor Twist • Repair 5 Radio Parts Before Day 15!",
-		"rescue_node": "signal_cliff", "target_nodes": ["signal_cliff", "dharma_bunker", "wreckage_beach"],
-		"goal_count": 5,
-		"summary": "One survivor has secretly fallen in love with island life and wants to STAY FOREVER (Secret Saboteur)! Regular Survivors must repair 5 Radio Parts by answering Trivia at Signal Bluffs, Wreckage Beach, or The Hatch Bunker, then reach Signal Bluffs by Day 15+. If Radio Parts stay below 5 by Day 15, the Saboteur wins alone!",
-		"twist": "Every camp turn is a mind game: who is actually helping repair the radio, and who is hoarding items?",
+		"id": "limited_chopper", "name": "THE LAST HELICOPTER", "min_players": 2,
+		"subtitle": "Open-Info Game Theory • Fuel All 6 Cells Together, or Race for Limited Seats!",
+		"rescue_node": "signal_cliff", "target_nodes": ["signal_cliff", "dharma_bunker", "volcano_rim"],
+		"goal_count": 6,
+		"summary": "A rescue chopper lands at Signal Bluffs on Day 15 — with ONLY enough seats for HALF the group (rounded up)! Your public Rescue Score (Trivia ×2 + Helpful Camp Acts) sets seat priority — UNLESS the group cooperates to fuel all 6 Mega-Chopper Cells (correct Forage answers at Signal Bluffs, The Hatch, or Ember Caldera), unlocking seats for EVERYONE alive at Signal Bluffs!",
+		"twist": "100% open info on the shared screen! Cooperate to unlock seats for all — or fight for a top Rescue Score if fuel runs short!",
 	},
 ]
 
@@ -303,6 +303,51 @@ static func all_encounters() -> Array:
 			"Vibrant pastel ochre clay empowers your spirit! +1 HP, +1 item, Adrenaline tomorrow & permanent 'Sun-Painted' cosmetic!"),
 		_boon("firefly_choir", "Campfire Harmony", [], 3, 99, "group", 2, 1, "blessed", "Camp Legend",
 			"Sharing laughs under the stars lifts every weary survivor! Everyone heals +2 HP, gains +1 item & Blessed!"),
+
+		# ==================== 8 SURVIVOR-SHOW SAVE-OR-BETRAY DILEMMAS & TRIALS ====================
+		_dilemma("surv_blanket", "One Dry Blanket in the Squall", [], 4, 99, "group", "",
+			"Cold midnight drizzle soaks your lean-to and there is only ONE dry wool blanket left! Who gets kept warm tonight?",
+			[
+				{"label": "Sacrifice for Campmates (-1 HP to you, +2 HP & +1 item to allies here!)", "kind": "sacrifice_for_others"},
+				{"label": "Keep the Blanket Yourself (+2 HP to you, -1 HP to allies here!)", "kind": "selfish_betray", "heal": 2, "items": 0},
+				{"label": "Huddle Together (0 HP lost if 2+ survivors here!)", "kind": "group_check", "need": 2, "fail_dmg": 2},
+			]),
+		_dilemma("surv_mutiny", "The Survivor Mutiny Offer!", [], 5, 99, "group", "",
+			"A weathered crate washes ashore labeled 'TAKE ALL & BETRAY' or 'SPLIT WITH CAMP'! Everyone on the couch is watching...",
+			[
+				{"label": "Split Fairly with Camp (+1 item each, nobody hurt)", "kind": "share_items"},
+				{"label": "MUTINY! Grab 2 Items & Leave Allies in the Cold (-1 HP to allies here!)", "kind": "selfish_betray", "heal": 0, "items": 2},
+			]),
+		_triv("surv_firemaking", "Jeff's Fire-Making Tiebreaker!", ["beach", "cliff", "volcano"], 5, 99, "any", "", "none", 2, 2, 1, "blessed",
+			"Sparks fly from flint and coconut husk! Answer this Trivia Trial to ignite a roaring blaze (+2 items, +1 HP & Blessed), or fail and lose 2 HP in the dark!"),
+		_dilemma("surv_auction", "The Island Auction Covered Platter", ["beach", "ruins", "bunker"], 4, 99, "any", "",
+			"Two silver cloches sit on a driftwood table — one smells like warm garlic lobster, the other rattles with mysterious survival gear!",
+			[
+				{"label": "Bid 1 HP for the Gear Platter (+2 random items!)", "kind": "trade_hp_item", "dmg": 1, "items": 2},
+				{"label": "Gamble on the Feast Platter (60%: +3 HP & cure Poison | 40%: -1 HP & Poisoned!)", "kind": "gamble_heal", "val": 3, "fail_dmg": 1, "fail_mod": "poisoned"},
+				{"label": "Pass on the Auction (Stay safe)", "kind": "safe"},
+			]),
+		_dilemma("surv_last_coconut", "The Last Golden Coconut", ["jungle", "beach", "coast"], 3, 99, "group", "",
+			"High in the palm hangs one glowing oversized coconut — enough for a gentle sip each, or a huge feast for whoever snatches it first!",
+			[
+				{"label": "Climb & Share Evenly (+1 HP to everyone here)", "kind": "blessing", "heal": 1},
+				{"label": "Snatch & Hoard It (+3 HP to you, -1 HP to allies here!)", "kind": "selfish_betray", "heal": 3, "items": 0},
+			]),
+		_dilemma("surv_night_watch", "Who Takes Midnight Watch?", [], 6, 99, "group", "",
+			"Glowing yellow eyes prowl just beyond the firelight! Someone needs to stay awake feeding the embers until dawn...",
+			[
+				{"label": "Volunteer for Watch (-1 HP to you, +2 HP & +1 item to all allies here!)", "kind": "sacrifice_for_others"},
+				{"label": "Everyone Sleep & Hope for the Best (58%: +1 item | 42%: -2 Animal HP!)", "kind": "gamble_loot", "val": 1, "fail_dmg": 2, "atk": "animal"},
+			]),
+		_dilemma("surv_marooning", "Reef Supply Crate at High Tide", ["coast", "beach", "waterfall"], 3, 99, "any", "",
+			"A floating airline cargo chest bobs just beyond the breaking pastel surf — waves are rising fast!",
+			[
+				{"label": "Form a Human Chain (Need 2+ here: +1 item each, safe!)", "kind": "group_check_loot", "need": 2, "fail_dmg": 2},
+				{"label": "Dive Solo for the Big Haul (58%: +2 items | 42%: -2 Weather HP!)", "kind": "gamble_loot", "val": 2, "fail_dmg": 2, "atk": "weather"},
+				{"label": "Let the Tide Take It (Stay dry)", "kind": "safe"},
+			]),
+		_triv("surv_idol_clue", "Tree Mail: Hidden Idol Riddle!", ["jungle", "ruins", "bunker", "waterfall"], 4, 99, "any", "", "mystery", 2, 0, 0, "idol_prize",
+			"A rolled parchment tied to a hibiscus branch whispers of a buried Hidden Immunity Idol! Answer correctly to unearth a REAL Hidden Immunity Idol — miss and trigger a 2-HP snare!"),
 	]
 	return _encounters_cache
 
@@ -347,18 +392,27 @@ static func _boon(id: String, title: String, biomes: Array, min_d: int, max_d: i
 	}
 
 
-## Roll a Weather card for tonight -> tomorrow! (Early days favor gentler weathers.)
+## Roll a Weather card for tonight -> tomorrow!
+## Knife's-Edge Progression:
+##   Days 1-5  (Early Island): mostly calm/cosmetic & gentle breezes (~22% storm rate)
+##   Days 6-10 (The Squeeze):  storms ramp up (~50% storm rate — Poncho shines!)
+##   Days 11+  (Final Stretch): fierce tropical squalls (~68% storm rate!)
 static func roll_weather(day: int, rng: RandomNumberGenerator, prev_id: String = "") -> Dictionary:
 	var pool: Array = []
 	for w in WEATHERS:
 		var wid := str(w["id"])
 		if wid == prev_id:
 			continue
-		# Days 1-2 keep cyclones off so nobody gets nuked on Night 1!
 		if day <= 2 and wid == "cyclone":
 			continue
-		# Weight mild/cosmetic cards slightly higher so storms feel dramatic!
-		var reps := 2 if bool(w.get("cosmetic", false)) else 1
+		var is_calm := bool(w.get("cosmetic", false)) or int(w.get("dmg", 0)) == 0
+		var reps := 1
+		if day <= 5:
+			reps = 3 if is_calm else 1
+		elif day <= 10:
+			reps = 1 if is_calm else 2
+		else:
+			reps = 1 if is_calm else 4
 		for _k in reps:
 			pool.append(w)
 	return pool[rng.randi() % pool.size()]
@@ -386,14 +440,22 @@ static func pick_encounter(biome: String, day: int, group_n: int, weather_id: St
 		var eb: Array = e["biomes"]
 		if not eb.is_empty() and not (biome in eb):
 			continue
-		# Strongly prefer biome-specific & weather-specific cards so every location feels unique!
+		# Strongly prefer biome-specific, weather-specific, & high-stakes Trivia Trials in Days 6+!
 		var w := 1
 		if not eb.is_empty():
 			w += 3
 		if ew != "":
 			w += 4
-		if str(e["kind"]) == "trivia":
-			w += 2
+		var k := str(e["kind"])
+		if k == "trivia":
+			w += 8 if day >= 6 else 2
+		elif k == "hazard" and day >= 8:
+			w += 3
+		elif k == "boon":
+			if day >= 10:
+				continue
+			if day >= 7:
+				w = 1
 		for _k in w:
 			weighted.append(e)
 	if weighted.is_empty():
