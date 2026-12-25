@@ -28,22 +28,33 @@ const MAP := preload("res://scripts/tsi_island_map.gd")
 const ITEMS := preload("res://scripts/tsi_items.gd")
 const ENC := preload("res://scripts/tsi_encounters.gd")
 const SFX := preload("res://scripts/tmp0_sfx.gd")
-const AUDIO_CLS := preload("res://scripts/tsi_audio.gd")
+const TSI_AUDIO := preload("res://scripts/tsi_audio.gd")
 const BANK_CLS := preload("res://scripts/tsi_question_bank.gd")
 const UI := preload("res://scripts/ui_kit.gd")
 
-const MAP_RECT := Rect2(24.0, 80.0, 1020.0, 692.0)
-const DOCK_RECT := Rect2(1064.0, 80.0, 512.0, 692.0)
-const ROSTER_RECT := Rect2(24.0, 784.0, 1552.0, 96.0)
-const QUIT_RECT := Rect2(1438.0, 18.0, 138.0, 44.0)
-const GOAL_RECT := Rect2(760.0, 18.0, 662.0, 44.0)
+# FULLSCREEN ISLAND LAYOUT — Island fills the whole screen!
+# Only character cards at the bottom (active card pops up & dances!) + fanned hand of item cards
+# directly above the active player + crisp pop-up choice buttons!
+const MAP_RECT := Rect2(0.0, 0.0, 1600.0, 756.0)
+const ROSTER_RECT := Rect2(20.0, 772.0, 1560.0, 114.0)
+const QUIT_RECT := Rect2(1468.0, 14.0, 114.0, 38.0)
+const LOG_RECT := Rect2(1346.0, 14.0, 112.0, 38.0)
+const GOAL_RECT := Rect2(1134.0, 14.0, 202.0, 38.0)
+const AUTOSAVE_PATH := "user://tsi_autosave.json"
 
 var bank = null
 var _sfx = SFX.new()
-var _audio: Node = null
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _cur_fit := Transform2D.IDENTITY
+var _shake_t := 0.0
+var _shake_amp := 0.0
+var show_log_modal := false
+var chronicle: Array = []          # [{day, tag, text}] newest first
+var _move_anims: Array = []        # [{pidx, pts:[Vector2], t, dur}] zoom-on-foot trail runners!
+var _popups: Array = []            # [{pos, text, col, t, dur}] floating HP/status popups!
+var _sparks: Array = []            # [{pos, vel, col, r, t, dur}] confetti & dust puff bursts!
+var _pending_forage_t := 0.0       # watch character zoom across the island trail before Forage opens!
 
 # Core game state
 # Phases: "draft_passive" | "crash" | "title_card" | "parachute" | "morning" |
@@ -130,14 +141,168 @@ func _init() -> void:
 	visible = false
 
 
-func _ready() -> void:
-	_audio = AUDIO_CLS.new()
-	add_child(_audio)
+# =================================================================== Dawn Auto-Save & Resume
+
+static func has_autosave() -> bool:
+	return FileAccess.file_exists(AUTOSAVE_PATH)
 
 
-func _exit_tree() -> void:
-	if _audio != null:
-		_audio.stop_audio()
+static func autosave_summary() -> Dictionary:
+	if not FileAccess.file_exists(AUTOSAVE_PATH):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(AUTOSAVE_PATH))
+	if not (parsed is Dictionary):
+		return {}
+	var d: Dictionary = parsed as Dictionary
+	var pls: Array = d.get("players", [])
+	return {"day": int(d.get("day", 1)), "count": pls.size(), "mode": str(d.get("mode", "classic"))}
+
+
+static func clear_autosave() -> void:
+	if FileAccess.file_exists(AUTOSAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(AUTOSAVE_PATH))
+
+
+func save_autosave() -> void:
+	if players.is_empty() or phase == "finale":
+		return
+	var data := {
+		"v": 1,
+		"day": day,
+		"phase": "day5_reveal" if phase == "day5_reveal" else "morning",
+		"mode": "mcat" if (bank != null and bank.is_mcat()) else "classic",
+		"players": players,
+		"turn_order": turn_order,
+		"prev_slot": prev_slot,
+		"slot_sum": slot_sum,
+		"weather": weather,
+		"scenario": scenario,
+		"scenario_progress": scenario_progress,
+		"lit_beacons": lit_beacons,
+		"scorched_nodes": scorched_nodes,
+		"tribe_stars": tribe_stars,
+		"node_bait": _node_bait,
+		"supply_drop_node": supply_drop_node,
+		"tribal_done": _tribal_done,
+		"recent_encs": _recent_encs,
+		"chronicle": chronicle,
+	}
+	var f := FileAccess.open(AUTOSAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+
+func resume_from_autosave(shared_bank = null) -> bool:
+	if not FileAccess.file_exists(AUTOSAVE_PATH):
+		return false
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(AUTOSAVE_PATH))
+	if not (parsed is Dictionary):
+		return false
+	var d: Dictionary = parsed as Dictionary
+	_rng = RandomNumberGenerator.new()
+	_rng.randomize()
+	var saved_mode := str(d.get("mode", "classic"))
+	if shared_bank != null and ((saved_mode == "mcat") == bool(shared_bank.is_mcat())):
+		bank = shared_bank
+	else:
+		bank = BANK_CLS.new("", saved_mode)
+	day = int(d.get("day", 1))
+	phase = str(d.get("phase", "morning"))
+	players = []
+	for pv in (d.get("players", []) as Array):
+		if pv is Dictionary:
+			var pd: Dictionary = (pv as Dictionary).duplicate(true)
+			pd["idx"] = int(pd.get("idx", players.size()))
+			pd["cast_id"] = int(pd.get("cast_id", 0))
+			pd["hp"] = int(pd.get("hp", 8))
+			pd["max_hp"] = int(pd.get("max_hp", 8))
+			pd["mid_passive_day"] = int(pd.get("mid_passive_day", 6))
+			pd["trivia_ok"] = int(pd.get("trivia_ok", 0))
+			pd["trivia_total"] = int(pd.get("trivia_total", 0))
+			pd["trivia_streak"] = int(pd.get("trivia_streak", 0))
+			pd["food_eaten"] = int(pd.get("food_eaten", 0))
+			pd["helped_others"] = int(pd.get("helped_others", 0))
+			pd["steals"] = int(pd.get("steals", 0))
+			pd["betrayals"] = int(pd.get("betrayals", 0))
+			pd["got_poisoned"] = int(pd.get("got_poisoned", 0))
+			pd["min_hp_seen"] = int(pd.get("min_hp_seen", pd["hp"]))
+			pd["mood"] = int(pd.get("mood", CAST.IDLE))
+			players.append(pd)
+	if players.is_empty():
+		return false
+	turn_order = []
+	for tv in (d.get("turn_order", []) as Array):
+		turn_order.append(int(tv))
+	turn_pos = 0
+	prev_slot = {}
+	for pk in (d.get("prev_slot", {}) as Dictionary):
+		prev_slot[int(pk)] = int((d["prev_slot"] as Dictionary)[pk])
+	slot_sum = {}
+	for sk in (d.get("slot_sum", {}) as Dictionary):
+		slot_sum[int(sk)] = int((d["slot_sum"] as Dictionary)[sk])
+	weather = (d.get("weather", ENC.WEATHERS[0]) as Dictionary).duplicate(true)
+	scenario = (d.get("scenario", {}) as Dictionary).duplicate(true)
+	scenario_progress = int(d.get("scenario_progress", 0))
+	lit_beacons = (d.get("lit_beacons", {}) as Dictionary).duplicate(true)
+	scorched_nodes = (d.get("scorched_nodes", {}) as Dictionary).duplicate(true)
+	tribe_stars = {"coral": int((d.get("tribe_stars", {}) as Dictionary).get("coral", 0)), "mint": int((d.get("tribe_stars", {}) as Dictionary).get("mint", 0))}
+	_node_bait = (d.get("node_bait", {}) as Dictionary).duplicate(true)
+	supply_drop_node = str(d.get("supply_drop_node", ""))
+	_tribal_done = bool(d.get("tribal_done", false))
+	_recent_encs = (d.get("recent_encs", []) as Array).duplicate(true)
+	chronicle = (d.get("chronicle", []) as Array).duplicate(true)
+	_node_flares.clear()
+	_move_anims.clear()
+	_popups.clear()
+	_sparks.clear()
+	_pending_forage_t = 0.0
+	show_goal_modal = false
+	show_log_modal = false
+	confirm_quit = false
+	inspect_p = -1
+	_kb_btn = 0
+	visible = true
+	TSI_AUDIO.enter_mode(_time_phase(), str(weather.get("id", "")))
+	hints_changed.emit()
+	queue_redraw()
+	return true
+
+
+func _log_event(tag: String, text: String) -> void:
+	chronicle.push_front({"day": day, "tag": tag, "text": text})
+	if chronicle.size() > 40:
+		chronicle.pop_back()
+
+
+func _spawn_popup(node_id: String, text: String, col: Color) -> void:
+	var pos := MAP.map_to_screen(MAP_RECT, MAP.node_pos(node_id)) if node_id != "" else Vector2(800, 400)
+	pos += Vector2(_rng.randf_range(-24.0, 24.0), -36.0)
+	_popups.append({"pos": pos, "text": text, "col": col, "t": 0.0, "dur": 1.7})
+
+
+func _spawn_sparks(pos: Vector2, col: Color, count: int = 14) -> void:
+	for _i in count:
+		var ang := _rng.randf_range(0.0, TAU)
+		var spd := _rng.randf_range(55.0, 195.0)
+		_sparks.append({
+			"pos": pos, "vel": Vector2(cos(ang), sin(ang)) * spd + Vector2(0, -45.0),
+			"col": col if _rng.randf() < 0.6 else P.BUTTER,
+			"r": _rng.randf_range(4.0, 8.5), "t": 0.0, "dur": _rng.randf_range(0.55, 1.05),
+		})
+
+
+func _start_hop_anim(pidx: int, from_node: String, to_node: String) -> void:
+	if from_node == "" or to_node == "" or from_node == to_node:
+		return
+	var node_path := MAP.shortest_path(from_node, to_node)
+	var pts: Array = []
+	for nid in node_path:
+		pts.append(MAP.map_to_screen(MAP_RECT, MAP.node_pos(str(nid))))
+	for i in range(_move_anims.size() - 1, -1, -1):
+		if int(_move_anims[i]["pidx"]) == pidx:
+			_move_anims.remove_at(i)
+	_move_anims.append({"pidx": pidx, "pts": pts, "t": 0.0, "dur": 0.62 if pts.size() <= 2 else 0.84, "dust_acc": 0.0})
 
 
 func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
@@ -167,8 +332,15 @@ func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
 	_tribal_immune.clear()
 	_tribal_lines.clear()
 	show_goal_modal = false
+	show_log_modal = false
 	confirm_quit = false
 	inspect_p = -1
+	chronicle.clear()
+	_move_anims.clear()
+	_popups.clear()
+	_sparks.clear()
+	_pending_forage_t = 0.0
+	_shake_t = 0.0
 	weather = ENC.WEATHERS[0]
 
 	for i in roster.size():
@@ -196,6 +368,9 @@ func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
 			"food_eaten": 0,
 			"helped_others": 0,
 			"steals": 0,
+			"betrayals": 0,
+			"got_poisoned": 0,
+			"min_hp_seen": 8,
 			"smoke_safe": false,
 			"idol_safe": false,
 			"codex_ready": false,
@@ -211,8 +386,7 @@ func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
 	phase = "draft_passive"
 	_kb_btn = 0
 	visible = true
-	if _audio != null:
-		_audio.start_audio("day", str(weather.get("id", "")))
+	TSI_AUDIO.enter_mode("day", str(weather.get("id", "")))
 	hints_changed.emit()
 	queue_redraw()
 
@@ -233,11 +407,41 @@ func _process(delta: float) -> void:
 			p["mood"] = _default_mood(p)
 	if phase == "crash":
 		_crash_t += delta
+		if _crash_t >= 1.3 and _crash_t - delta < 1.3:
+			_shake_t = 0.45
+			_shake_amp = 14.0
 		if _crash_t >= 4.2:
 			phase = "title_card"
 			_sfx.play("organ", -3.0)
-	if _audio != null:
-		_audio.update_state(_time_phase(), str(weather.get("id", "")))
+	if _pending_forage_t > 0.0:
+		_pending_forage_t -= delta
+		if _pending_forage_t <= 0.0 and phase == "move_hop":
+			phase = "forage_q"
+			_kb_btn = 0
+	if _shake_t > 0.0:
+		_shake_t = maxf(0.0, _shake_t - delta)
+	for i in range(_move_anims.size() - 1, -1, -1):
+		var anim: Dictionary = _move_anims[i]
+		anim["t"] = float(anim["t"]) + delta
+		anim["dust_acc"] = float(anim.get("dust_acc", 0.0)) + delta
+		if float(anim["dust_acc"]) >= 0.075:
+			anim["dust_acc"] = 0.0
+			var pos_now := _eval_hop_pos(anim)
+			_sparks.append({"pos": pos_now + Vector2(0, 14), "vel": Vector2(_rng.randf_range(-28, 28), _rng.randf_range(-24, -4)), "col": P.PAPER_WARM, "r": _rng.randf_range(5.0, 8.0), "t": 0.0, "dur": 0.38})
+		if float(anim["t"]) >= float(anim["dur"]):
+			_move_anims.remove_at(i)
+	for i in range(_popups.size() - 1, -1, -1):
+		_popups[i]["t"] = float(_popups[i]["t"]) + delta
+		_popups[i]["pos"] = (_popups[i]["pos"] as Vector2) + Vector2(0.0, -34.0 * delta)
+		if float(_popups[i]["t"]) >= float(_popups[i]["dur"]):
+			_popups.remove_at(i)
+	for i in range(_sparks.size() - 1, -1, -1):
+		_sparks[i]["t"] = float(_sparks[i]["t"]) + delta
+		_sparks[i]["vel"] = (_sparks[i]["vel"] as Vector2) + Vector2(0.0, 190.0 * delta)
+		_sparks[i]["pos"] = (_sparks[i]["pos"] as Vector2) + (_sparks[i]["vel"] as Vector2) * delta
+		if float(_sparks[i]["t"]) >= float(_sparks[i]["dur"]):
+			_sparks.remove_at(i)
+	TSI_AUDIO.enter_mode(_time_phase(), str(weather.get("id", "")))
 	queue_redraw()
 
 
@@ -403,6 +607,7 @@ func _heal_player(p: Dictionary, amt: int) -> int:
 	if int(p["hp"]) > old_hp:
 		p["mood"] = CAST.HAPPY
 		p["mood_t"] = 0.0
+		_spawn_popup(str(p.get("node", "")), "+%d HP!" % (int(p["hp"]) - old_hp), P.MINT)
 	return int(p["hp"]) - old_hp
 
 
@@ -429,13 +634,20 @@ func _damage_player(p: Dictionary, base_dmg: int, atk_type: String = "none", nod
 		reasons.append("Signal Flare -2")
 	var taken := maxi(0, base_dmg - def)
 	p["hp"] = maxi(0, int(p["hp"]) - taken)
+	if int(p["hp"]) > 0:
+		p["min_hp_seen"] = mini(int(p.get("min_hp_seen", 8)), int(p["hp"]))
 	if int(p["hp"]) <= 0:
 		p["alive"] = false
 		p["mood"] = CAST.SAD
 		p["mood_t"] = 0.0
+		_spawn_popup(str(p.get("node", "")), "FALLEN!", P.ROSE)
+		_log_event("FALLEN", "%s succumbed to the island at %s." % [p["nick"], MAP.node_name(str(p.get("node", "")))])
+		_shake_t = 0.25
+		_shake_amp = 9.0
 	elif taken > 0:
 		p["mood"] = CAST.SCARED
 		p["mood_t"] = 0.0
+		_spawn_popup(str(p.get("node", "")), "-%d HP" % taken, P.ROSE)
 	return {"taken": taken, "blocked": ", ".join(reasons)}
 
 
@@ -496,6 +708,8 @@ func _land_on_node(node_id: String) -> void:
 	var base_start := _rng.randi_range(4, 8)
 	var bonus_max := int(p["max_hp"]) - 8
 	p["hp"] = clampi(base_start + bonus_max, 4, int(p["max_hp"]))
+	p["min_hp_seen"] = int(p["hp"])
+	_spawn_sparks(MAP.map_to_screen(MAP_RECT, MAP.node_pos(node_id)), P.BUTTER, 12)
 	p["mood"] = CAST.HAPPY if base_start >= 7 else CAST.SCARED
 	p["mood_t"] = 0.0
 	_sfx.play("pop", -3.0)
@@ -546,11 +760,14 @@ func _begin_day(d: int) -> void:
 		scenario = ENC.pick_scenario(_living_indices().size(), _rng)
 		_setup_scenario_roles()
 		phase = "day5_reveal"
+		_log_event("RESCUE", "Day 5 Twist Revealed: %s!" % str(scenario["name"]))
+		save_autosave()
 		_sfx.play("organ", -3.0)
 		_kb_btn = 0
 		return
 
 	phase = "morning"
+	save_autosave()
 	_kb_btn = 0
 
 
@@ -578,24 +795,33 @@ func _begin_move_for_turn() -> void:
 	_kb_btn = 0
 
 
-func _confirm_move(node_id: String) -> void:
-	var p: Dictionary = players[int(turn_order[turn_pos])]
+func _confirm_move(node_id: String, instant_forage: bool = false) -> void:
+	var pidx := int(turn_order[turn_pos])
+	var p: Dictionary = players[pidx]
+	var prev_node := str(p["node"])
 	p["node"] = node_id
 	p["mood"] = CAST.WALK
 	p["mood_t"] = 0.0
 	_sfx.play("tick", -4.0)
-	# Immediately start FORAGE: 1 guaranteed active item (or planted Bluff Tart!) + 1 Trivia Question for 2nd item!
+	var moved := prev_node != "" and prev_node != node_id
+	if moved:
+		_start_hop_anim(pidx, prev_node, node_id)
+	# Immediately draw FORAGE loot using this node's Biome Loot Specialty (or planted Bluff Tart!)
 	if _node_bait.has(node_id):
 		_forage_first_item = ITEMS.make_trapped_tart(str(_node_bait[node_id]))
 		_node_bait.erase(node_id)
 	else:
-		_forage_first_item = ITEMS.draw_active_item(_rng)
+		_forage_first_item = ITEMS.draw_active_item_for_biome(_rng, MAP.node_biome(node_id))
 	_give_item(p, _forage_first_item)
 	_forage_second_item = {}
 	_forage_note = ""
 	_q_rerolled = false
 	_load_fresh_question(p)
-	phase = "forage_q"
+	if not instant_forage and moved and DisplayServer.get_name() != "headless":
+		phase = "move_hop"
+		_pending_forage_t = 0.68
+	else:
+		phase = "forage_q"
 	_kb_btn = 0
 
 
@@ -634,8 +860,9 @@ func _answer_forage_q(ci: int) -> void:
 	if correct:
 		p["trivia_ok"] = int(p["trivia_ok"]) + 1
 		p["trivia_streak"] = int(p["trivia_streak"]) + 1
-		_forage_second_item = ITEMS.draw_active_item(_rng)
+		_forage_second_item = ITEMS.draw_active_item_for_biome(_rng, MAP.node_biome(str(p["node"])))
 		_give_item(p, _forage_second_item)
+		_spawn_sparks(MAP.map_to_screen(MAP_RECT, MAP.node_pos(str(p["node"]))), P.MINT, 18)
 		p["mood"] = CAST.HAPPY
 		p["mood_t"] = 0.0
 		_sfx.play("pop", -2.0)
@@ -738,14 +965,19 @@ func _resolve_supply_drop(share_all: bool) -> void:
 				pl["ate_today"] = true
 				_give_item(pl, ITEMS.draw_active_item(_rng))
 		p["helped_others"] = int(p["helped_others"]) + 3
+		_log_event("HERO", "%s shared the Day 7 Supply Drop with the entire island!" % p["nick"])
+		_spawn_sparks(Vector2(800, 420), P.MINT, 24)
 		_sfx.play("pop", -2.0)
 	else:
 		_heal_player(p, 3)
 		p["ate_today"] = true
+		p["betrayals"] = int(p.get("betrayals", 0)) + 1
 		for sp in ITEMS.SPECIALS:
 			if str(sp["id"]) == "immunity_idol":
 				_give_item(p, (sp as Dictionary).duplicate(true))
 				break
+		_log_event("BETRAYAL", "%s hoarded the Day 7 Supply Drop (+3 HP & Hidden Immunity Idol)!" % p["nick"])
+		_spawn_sparks(MAP.map_to_screen(MAP_RECT, MAP.node_pos(str(p["node"]))), P.BUTTER, 22)
 		_sfx.play("organ", -4.0)
 	_supply_drop_pidx = -1
 	# Still check mid-game passive crate for this player!
@@ -782,7 +1014,7 @@ func _begin_camp_for_turn() -> void:
 		_begin_night()
 		return
 	_camp_target_item_idx = -1
-	_camp_log = "Sunset Camp! Click any item above to use/share, or End Turn."
+	_camp_log = "Click a card in your hand below to play, or End Turn."
 	inspect_p = -1
 	phase = "camp"
 	_kb_btn = 0
@@ -805,6 +1037,8 @@ func _gift_camp_item(inv_idx: int, target_pidx: int) -> void:
 	tp["mood"] = CAST.HAPPY
 	tp["mood_t"] = 0.0
 	_camp_log = "%s gifted %s straight into %s's bag!" % [p["nick"], it["name"], tp["nick"]]
+	_log_event("HERO", "%s gifted %s to %s at %s." % [p["nick"], it["name"], tp["nick"], MAP.node_name(str(p["node"]))])
+	_spawn_popup(str(p["node"]), "GIFTED!", P.LAVENDER)
 	_sfx.play("pop", -3.0)
 	_camp_target_item_idx = -1
 
@@ -851,12 +1085,20 @@ func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
 		inv.remove_at(inv_idx)
 		if bool(it.get("trapped", false)):
 			var pr := _damage_player(tp, 2, "none", "")
+			tp["got_poisoned"] = int(tp.get("got_poisoned", 0)) + 1
 			if bool(tp["alive"]):
 				(tp["mods"] as Dictionary)["poisoned"] = 2
 				tp["mood"] = CAST.POISONED
 				tp["mood_t"] = 0.0
 			var who := str(it.get("planter", "someone"))
+			for pl in players:
+				if str(pl["nick"]) == who:
+					pl["betrayals"] = int(pl.get("betrayals", 0)) + 2
 			_camp_log = "BLUFF SPRUNG!! %s's Golden Mango Tart was POISONED! %s took -%d HP & Poisoned!" % [who, tp["nick"], int(pr["taken"])]
+			_log_event("POISON", "%s bit into %s's disguised Poisoned Mango Tart (-%d HP)!" % [tp["nick"], who, int(pr["taken"])])
+			_spawn_popup(str(tp["node"]), "POISONED!", P.ROSE)
+			_shake_t = 0.30
+			_shake_amp = 10.0
 			_sfx.play("sad", -3.0)
 			_camp_target_item_idx = -1
 			return
@@ -891,6 +1133,7 @@ func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
 			inv.remove_at(inv_idx)
 			p["helped_others"] = int(p["helped_others"]) + 2
 			_camp_log = "%s sacrificed 1 HP to heal %s by +%d HP!" % [p["nick"], tp["nick"], g]
+			_log_event("HERO", "%s used Martyr's Vial (-1 HP) to heal %s (+%d HP)!" % [p["nick"], tp["nick"], g])
 		"heartwood_sac":
 			if allies.is_empty():
 				_camp_log = "Nobody else is at your node for Heartwood Sacrifice!"
@@ -906,11 +1149,15 @@ func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
 			inv.remove_at(inv_idx)
 			p["helped_others"] = int(p["helped_others"]) + allies.size() * 2
 			_camp_log = "%s gave 1 MAX HP permanently so ALL %d allies gained +1 MAX HP!" % [p["nick"], allies.size()]
+			_log_event("HERO", "%s made a Heartwood Sacrifice (-1 Max HP) to boost %d allies!" % [p["nick"], allies.size()])
 		"talisman_falls", "talisman_bluffs", "talisman_bunker":
 			var dest := str(it.get("tp_node", "misty_falls"))
+			var old_n := str(p["node"])
 			p["node"] = dest
 			p["mood"] = CAST.HAPPY
 			p["mood_t"] = 0.0
+			_start_hop_anim(pidx, old_n, dest)
+			_spawn_sparks(MAP.map_to_screen(MAP_RECT, MAP.node_pos(dest)), P.MINT, 16)
 			_camp_log = "%s shimmered through the reusable Talisman straight to %s!" % [p["nick"], MAP.node_name(dest)]
 		"signal_flare":
 			var nid := str(p["node"])
@@ -956,9 +1203,12 @@ func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
 				inv.remove_at(inv_idx)
 				_give_item(p, stolen)
 				p["steals"] = int(p["steals"]) + 1
+				p["betrayals"] = int(p.get("betrayals", 0)) + 1
 				tp["mood"] = CAST.FIGHT
 				tp["mood_t"] = 0.0
 				_camp_log = "%s swiped %s right out of %s's bag!" % [p["nick"], stolen["name"], tp["nick"]]
+				_log_event("BETRAYAL", "%s stole %s from %s with a Scavenger's Hook!" % [p["nick"], stolen["name"], tp["nick"]])
+				_spawn_popup(str(p["node"]), "STOLEN!", P.PEACH)
 		"campfire_pot":
 			var cnt := 1
 			_heal_player(p, 2)
@@ -1052,10 +1302,17 @@ func _tally_tribal_votes() -> void:
 
 	if exiled >= 0:
 		var ep: Dictionary = players[exiled]
+		var old_n := str(ep["node"])
 		ep["node"] = "volcano_rim"
 		ep["hp"] = maxi(1, int(ep["hp"]) - 2)
+		ep["min_hp_seen"] = mini(int(ep.get("min_hp_seen", 8)), int(ep["hp"]))
 		ep["mood"] = CAST.SCARED
 		ep["mood_t"] = 0.0
+		_start_hop_anim(exiled, old_n, "volcano_rim")
+		_spawn_popup("volcano_rim", "EXILED!", P.ROSE)
+		_shake_t = 0.30
+		_shake_amp = 10.0
+		_log_event("TRIBAL", "Day 10 Tribal Council: %s was EXILED to Ember Caldera (%d vote%s)!" % [ep["nick"], top_v, ("s" if top_v != 1 else "")])
 		_tribal_lines.append("THE TRIBE HAS SPOKEN: %s (%d vote%s) is EXILED to Ember Caldera (-2 HP)!" % [ep["nick"], top_v, ("s" if top_v != 1 else "")])
 		for pidx in _living_indices():
 			if int(pidx) != exiled:
@@ -1284,7 +1541,7 @@ func _resolve_dilemma_choice(ci: int) -> void:
 					(p["items"] as Array).pop_back()
 				_enc_res_lines.append("%s bolted safely to %s!" % [p["nick"], MAP.node_name(str(p["node"]))])
 			"trade_hp_item":
-				var r := _damage_player(p, int(ch.get("dmg", 1)), "none", "")
+				var r := _damage_player(p, int(ch.get("dmg", 1)), str(ch.get("atk", "none")), _cur_enc_node)
 				var names: Array = []
 				for _k in int(ch.get("items", 1)):
 					var it := ITEMS.draw_active_item(_rng)
@@ -1293,6 +1550,42 @@ func _resolve_dilemma_choice(ci: int) -> void:
 				if str(ch.get("mod", "")) != "":
 					(p["mods"] as Dictionary)[str(ch["mod"])] = 2
 				_enc_res_lines.append("%s traded -%d HP for %s!" % [p["nick"], int(r["taken"]), ", ".join(names)])
+			"trade_item_heal":
+				var inv_p: Array = p["items"]
+				if inv_p.is_empty():
+					_enc_res_lines.append("%s had no item to trade (stayed safe)." % p["nick"])
+				else:
+					var paid: Dictionary = inv_p.pop_back()
+					var g := _heal_player(p, int(ch.get("heal", 3)))
+					p["ate_today"] = true
+					for bad in ["poisoned", "cursed"]:
+						(p["mods"] as Dictionary).erase(bad)
+					if str(ch.get("mod", "")) != "":
+						(p["mods"] as Dictionary)[str(ch["mod"])] = 2
+					_enc_res_lines.append("%s traded %s for +%d HP (Well Fed & cured)!" % [p["nick"], paid["name"], g])
+			"heal_with_mod":
+				var g := _heal_player(p, int(ch.get("heal", 3)))
+				var md := str(ch.get("mod", "poisoned"))
+				(p["mods"] as Dictionary)[md] = 2
+				_enc_res_lines.append("%s gained +%d HP — but is %s for 2 nights!" % [p["nick"], g, md.capitalize()])
+			"cleanse_with_mod":
+				for bad in ["poisoned", "cursed"]:
+					(p["mods"] as Dictionary).erase(bad)
+				var g := _heal_player(p, int(ch.get("heal", 2)))
+				var md := str(ch.get("mod", "confused"))
+				(p["mods"] as Dictionary)[md] = 2
+				_enc_res_lines.append("%s cleansed Poison/Curse & healed +%d HP (%s 2d)!" % [p["nick"], g, md.capitalize()])
+			"cleanse_with_dmg":
+				var r := _damage_player(p, int(ch.get("dmg", 1)), "none", "")
+				for bad in ["poisoned", "cursed", "confused"]:
+					(p["mods"] as Dictionary).erase(bad)
+				var g := _heal_player(p, int(ch.get("heal", 3)))
+				_enc_res_lines.append("%s smashed the glass (-%d HP), cured all ailments & healed +%d HP!" % [p["nick"], int(r["taken"]), g])
+			"cleanse_free":
+				for bad in ["poisoned", "cursed", "confused"]:
+					(p["mods"] as Dictionary).erase(bad)
+				var g := _heal_player(p, int(ch.get("heal", 1)))
+				_enc_res_lines.append("%s chewed bitter root: cured ailments & +%d HP!" % [p["nick"], g])
 			"curse_loot":
 				_heal_player(p, 1)
 				for _k in int(ch.get("items", 2)):
@@ -1333,6 +1626,8 @@ func _resolve_dilemma_choice(ci: int) -> void:
 						_give_item(p, it)
 						parts.append(str(it["name"]))
 					_enc_res_lines.append("%s made a cutthroat Survivor play (%s)!" % [p["nick"], ", ".join(parts)])
+					p["betrayals"] = int(p.get("betrayals", 0)) + 1
+					_log_event("BETRAYAL", "%s made a selfish Survivor play at %s!" % [p["nick"], MAP.node_name(_cur_enc_node)])
 				else:
 					var r := _damage_player(p, 1, "none", "")
 					p["mood"] = CAST.FIGHT
@@ -1457,6 +1752,7 @@ func _evaluate_rescue() -> Array:
 
 
 func _trigger_finale() -> void:
+	clear_autosave()
 	_finale_rescued = _evaluate_rescue()
 	var alive := _living_indices()
 	if alive.is_empty():
@@ -1472,11 +1768,14 @@ func _trigger_finale() -> void:
 			names.append(str(players[int(i)]["nick"]))
 		_finale_sub = "Escaped safely: %s! (%d / %d survivors made it home!)" % [", ".join(names), _finale_rescued.size(), players.size()]
 
-	# Compute fun Jackbox-style Superlatives!
+	# Compute hilarious Jackbox-style Finale Superlative Awards!
 	_finale_awards.clear()
 	var top_triv: Dictionary = players[0]
 	var top_help: Dictionary = players[0]
 	var top_food: Dictionary = players[0]
+	var top_betray: Dictionary = players[0]
+	var top_poison: Dictionary = players[0]
+	var miracle_p: Dictionary = {}
 	for p in players:
 		if int(p["trivia_ok"]) > int(top_triv["trivia_ok"]):
 			top_triv = p
@@ -1484,11 +1783,25 @@ func _trigger_finale() -> void:
 			top_help = p
 		if int(p["food_eaten"]) > int(top_food["food_eaten"]):
 			top_food = p
+		if int(p.get("betrayals", 0)) > int(top_betray.get("betrayals", 0)):
+			top_betray = p
+		if int(p.get("got_poisoned", 0)) > int(top_poison.get("got_poisoned", 0)):
+			top_poison = p
+		if bool(p["alive"]) and int(p.get("min_hp_seen", 8)) <= 1 and miracle_p.is_empty():
+			miracle_p = p
 	_finale_awards.append("Trivia Brainiac: %s (%d correct)" % [top_triv["nick"], int(top_triv["trivia_ok"])])
-	_finale_awards.append("Island Gourmet: %s (%d snacks)" % [top_food["nick"], int(top_food["food_eaten"])])
 	if int(top_help["helped_others"]) > 0:
 		_finale_awards.append("Camp Angel: %s (helped %d times)" % [top_help["nick"], int(top_help["helped_others"])])
+	if int(top_betray.get("betrayals", 0)) > 0:
+		_finale_awards.append("Most Ruthless Betrayer: %s (%d cutthroat moves!)" % [top_betray["nick"], int(top_betray["betrayals"])])
+	if not miracle_p.is_empty():
+		_finale_awards.append("Knife's-Edge Miracle: %s (survived after hitting 1 HP!)" % miracle_p["nick"])
+	if int(top_poison.get("got_poisoned", 0)) > 0:
+		_finale_awards.append("Poisoned Tart Victim: %s (fell for the bluff!)" % top_poison["nick"])
+	if _finale_awards.size() < 4:
+		_finale_awards.append("Island Gourmet: %s (%d snacks)" % [top_food["nick"], int(top_food["food_eaten"])])
 	phase = "finale"
+	_spawn_sparks(Vector2(800, 320), P.BUTTER, 32)
 	_sfx.play("organ", -2.0)
 	_kb_btn = 0
 
@@ -1520,8 +1833,14 @@ func choose() -> void:
 
 
 func cancel() -> void:
+	if show_log_modal:
+		show_log_modal = false
+		return
 	if show_goal_modal:
 		show_goal_modal = false
+		return
+	if inspect_p >= 0:
+		inspect_p = -1
 		return
 	if _camp_target_item_idx >= 0:
 		_camp_target_item_idx = -1
@@ -1540,23 +1859,26 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		var q := _to_design(event.position)
-		_hover_node = MAP.hit_test_node(MAP_RECT, q) if MAP_RECT.has_point(q) else ""
 		_hover_btn = -1
 		for i in range(_btns.size() - 1, -1, -1):
 			if (_btns[i]["rect"] as Rect2).has_point(q):
 				_hover_btn = i
 				break
+		_hover_node = MAP.hit_test_node(MAP_RECT, q) if (_hover_btn < 0 and MAP_RECT.has_point(q)) else ""
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var q := _to_design(event.position)
-		# Check modal/UI buttons top-down first!
+		# Check modal/UI buttons top-down first (including fanned hand cards!)
 		for i in range(_btns.size() - 1, -1, -1):
 			if (_btns[i]["rect"] as Rect2).has_point(q):
 				_fire_btn(_btns[i])
 				accept_event()
 				return
+		# Clicking open map dismisses any quick-inspect popover
+		if inspect_p >= 0:
+			inspect_p = -1
 		# Direct island node click during Parachute Drop OR Move!
-		if MAP_RECT.has_point(q) and not show_goal_modal and not confirm_quit:
-			var nid := MAP.hit_test_node(MAP_RECT, q, 42.0)
+		if MAP_RECT.has_point(q) and not show_goal_modal and not show_log_modal and not confirm_quit:
+			var nid := MAP.hit_test_node(MAP_RECT, q, 46.0)
 			if nid != "":
 				if phase == "parachute" and nid in _drop_choices:
 					_land_on_node(nid)
@@ -1591,7 +1913,15 @@ func _fire_btn(b: Dictionary) -> void:
 		"quit_yes": _exit_game()
 		"goal_toggle":
 			show_goal_modal = not show_goal_modal
-		"inspect": inspect_p = -1 if inspect_p == int(arg) else int(arg)
+			show_log_modal = false
+		"log_toggle":
+			show_log_modal = not show_log_modal
+			show_goal_modal = false
+		"inspect":
+			var target_i := int(arg)
+			inspect_p = -1 if inspect_p == target_i else target_i
+		"inspect_close":
+			inspect_p = -1
 		"draft": _pick_draft_passive(int(arg))
 		"crash_skip":
 			phase = "title_card"
@@ -1619,7 +1949,6 @@ func _fire_btn(b: Dictionary) -> void:
 			var p: Dictionary = players[pidx]
 			var it: Dictionary = (p["items"] as Array)[inv_i]
 			var allies := _allies_at_node(pidx)
-			# Always open picker for Poisoned Mango Tart OR whenever allies are at your node (Use/Feed/Gift!)
 			if str(it.get("id", "")) == "poisoned_snack" or not allies.is_empty():
 				_camp_target_item_idx = inv_i
 			else:
@@ -1661,13 +1990,12 @@ func _fire_btn(b: Dictionary) -> void:
 
 
 func _exit_game() -> void:
-	if _audio != null:
-		_audio.stop_audio()
+	TSI_AUDIO.enter_mode("cabin", "")
 	visible = false
 	closed.emit()
 
 
-# =================================================================== Full Pastel Rendering
+# =================================================================== Fullscreen Bold Tropical-Jackbox Rendering
 
 func _add_btn(r: Rect2, action: String, arg = null) -> int:
 	var idx := _btns.size()
@@ -1693,27 +2021,44 @@ func _time_phase() -> String:
 	return "day"
 
 
+func _eval_hop_pos(anim: Dictionary) -> Vector2:
+	var pts: Array = anim["pts"]
+	if pts.size() < 2:
+		return pts[0] as Vector2 if not pts.is_empty() else Vector2(800, 400)
+	var u := clampf(float(anim["t"]) / maxf(0.01, float(anim["dur"])), 0.0, 1.0)
+	var segs := pts.size() - 1
+	var scaled := u * float(segs)
+	var si := mini(segs - 1, int(floor(scaled)))
+	var su := scaled - float(si)
+	var p0: Vector2 = pts[si]
+	var p1: Vector2 = pts[si + 1]
+	# Crisp bouncy on-foot sprint arc along the trail!
+	var pos := p0.lerp(p1, su)
+	pos.y -= absf(sin(su * PI * 3.0)) * 16.0
+	return pos
+
+
 func _draw() -> void:
 	if not visible:
 		return
 	_btns.clear()
 	var fit := _fit()
+	if _shake_t > 0.0:
+		var shk := Vector2(sin(_t * 70.0), cos(_t * 83.0)) * (_shake_amp * clampf(_shake_t * 3.0, 0.0, 1.0))
+		fit = Transform2D(0.0, fit.get_scale(), 0.0, fit.origin + shk)
 	_cur_fit = fit
 	var tp := _time_phase()
-	# Dynamic full-screen pastel sky wash matching Day / Glorious Sunset / Twilight Night!
+
+	# Fullscreen edge-to-edge tropical ocean fill (zero boxes, zero letterbox bars!)
+	var oc := MAP.ocean_colors(tp)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	if tp == "sunset":
-		draw_rect(Rect2(Vector2.ZERO, size), Color("f7d4c0"))
-		draw_rect(Rect2(0, 0, size.x, size.y * 0.45), Color("e9b8d4", 0.55))
-	elif tp == "night":
-		draw_rect(Rect2(Vector2.ZERO, size), Color("292642"))
-		draw_rect(Rect2(0, 0, size.x, size.y * 0.5), Color("3c3460", 0.5))
-	else:
-		P.draw_pastel_backdrop(self, size, fit, _t, true)
+	draw_rect(Rect2(Vector2.ZERO, size), oc["sea_deep"])
 	draw_set_transform_matrix(fit)
 
-	# Fullscreen Intro Cutscenes (Plane Crash & Title Card!)
+	# Fullscreen Intro & Finale Cutscenes
 	if phase == "crash":
+		P.draw_pastel_backdrop(self, size, fit, _t, false)
+		draw_set_transform_matrix(fit)
 		_draw_crash_cutscene()
 		return
 	if phase == "title_card":
@@ -1723,32 +2068,59 @@ func _draw() -> void:
 		_draw_finale_screen()
 		return
 
-	# Top Bar (Day/Phase, Weather, Rescue Scenario Goal, Quit)
-	_draw_top_bar(tp)
-
-	# Left/Center Huge Pastel 12-Node Island Map + Character Tokens!
+	# 1) FULLSCREEN BOLD TROPICAL ISLAND (fills the entire screen edge-to-edge!)
 	var highlights := {}
 	if supply_drop_node != "":
-		highlights[supply_drop_node] = P.BUTTER_DEEP
+		highlights[supply_drop_node] = P.BUTTER
 	if phase == "parachute":
 		for nid in _drop_choices:
-			highlights[nid] = P.PEACH_DEEP
+			highlights[nid] = P.PEACH
 	elif phase == "move":
 		var ap: Dictionary = players[_active_pidx()]
 		for nid in _reachable:
-			highlights[nid] = P.BUTTER_DEEP if nid == str(ap["node"]) else P.MINT_DEEP
+			highlights[nid] = P.BUTTER if nid == str(ap["node"]) else P.MINT
 	var sel_node := str(players[_active_pidx()]["node"]) if not players.is_empty() else ""
 	MAP.draw_island(self, MAP_RECT, _t, tp, str(weather.get("id", "")),
-		highlights, sel_node, _hover_node, scorched_nodes, lit_beacons, _drop_pt)
+		highlights, sel_node, _hover_node, scorched_nodes, lit_beacons, _drop_pt, true)
+
+	# 2) Character Tokens (including live Zoom-on-Foot trail runners!) + Floating Popups & Sparkles
 	_draw_map_tokens(tp)
+	_draw_fx_layer()
 
-	# Right Dock: Character Card & Active Turn Panel!
-	_draw_right_dock(tp)
+	# 3) Minimal Corner Top Chips (ZERO bulky header bar!)
+	_draw_top_bar(tp)
 
-	# Bottom Bar: Fair Scrambled Daily Turn-Order Roster Strip!
-	_draw_roster_strip(tp)
+	# 4) Bottom Character Cards (active player pops up, glows Gold, & DANCES!)
+	var act_card_center_x := _draw_roster_strip(tp)
 
-	# Contextual Pastel Stationery Overlays (Drafts, Morning, Trivia, Weather, Encounters!)
+	# 5) Fanned Hand of Illustrated Active Item Cards DIRECTLY ABOVE the Active Dancing Player!
+	var modal_blocking := phase in ["draft_passive", "mid_passive", "morning", "day5_reveal", "forage_q", "forage_res", "supply_drop", "tribal_council", "weather", "encounter", "encounter_q", "encounter_res"] or show_goal_modal or show_log_modal or confirm_quit
+	if not modal_blocking and not players.is_empty() and phase in ["move", "move_hop", "camp", "parachute"]:
+		_draw_active_card_hand(act_card_center_x)
+		_draw_turn_choices(act_card_center_x)
+
+	# 6) Crisp Biome Loot Specialty Hover Tooltip on Map Nodes (only when no modal covers map!)
+	if not modal_blocking and _hover_node != "":
+		var occ: Array = []
+		for pl in players:
+			if bool(pl["alive"]) and str(pl["node"]) == _hover_node:
+				occ.append(str(pl["nick"]))
+		MAP.draw_node_tooltip(self, MAP_RECT, _hover_node, bool(scorched_nodes.get(_hover_node, false)),
+			bool(lit_beacons.get(_hover_node, false)), supply_drop_node == _hover_node, occ)
+		# Clear action ribbon right above hovered reachable node during Move!
+		if phase == "move" and _hover_node in _reachable:
+			var np := MAP.map_to_screen(MAP_RECT, MAP.node_pos(_hover_node))
+			var is_here := _hover_node == str(players[_active_pidx()]["node"])
+			var lbl := "FORAGE HERE" if is_here else "MOVE HERE & FORAGE"
+			var rr := Rect2(np.x - 92, np.y - 68, 184, 28)
+			P.draw_pill(self, rr, P.BUTTER if is_here else P.MINT, P.INK, 2)
+			P.draw_text_centered(self, P.font_ui(), rr.get_center(), lbl, 13, P.INK)
+
+	# 7) Optional Quick-Inspect Popover when clicking another player's bottom card!
+	if not modal_blocking and inspect_p >= 0 and inspect_p < players.size():
+		_draw_quick_inspect_popover(inspect_p)
+
+	# 8) Contextual Modals (Drafts, Morning, Day 5, Trivia, Supply Drop, Tribal Council, Night!)
 	match phase:
 		"draft_passive":
 			_draw_passive_draft_modal(false)
@@ -1777,62 +2149,66 @@ func _draw() -> void:
 
 	if show_goal_modal:
 		_draw_goal_details_modal()
+	if show_log_modal:
+		_draw_chronicle_modal()
 	if confirm_quit:
 		_draw_quit_modal()
 
 
 func _draw_top_bar(tp: String) -> void:
 	var f_ui := P.font_ui()
-	var dark := tp == "night"
-	var pill_bg := Color(0.20, 0.18, 0.34, 0.94) if dark else P.PAPER
-	var tx_col := P.PAPER if dark else P.INK
-
-	# Day + Phase Pill
 	var ph_map := {
-		"draft_passive": "CABIN GEAR DRAFT", "parachute": "PARACHUTE DROP", "morning": "MORNING",
-		"day5_reveal": "DAY 5 RESCUE TWIST", "move": "MOVE", "forage_q": "FORAGE TRIVIA",
-		"forage_res": "FORAGE LOOT", "mid_passive": "SUPPLY CRATE!", "supply_drop": "SURVIVOR DROP!",
-		"camp": "SUNSET CAMP", "tribal_council": "TRIBAL COUNCIL",
-		"weather": "NIGHT WEATHER", "encounter": "NIGHT ENCOUNTER", "encounter_q": "ENCOUNTER TRIVIA",
-		"encounter_res": "ENCOUNTER OUTCOME",
+		"draft_passive": "GEAR DRAFT", "parachute": "LANDING", "morning": "DAWN",
+		"day5_reveal": "DAY 5 TWIST", "move": "MOVE & FORAGE", "move_hop": "TRAVELING...",
+		"forage_q": "FORAGE TRIVIA", "forage_res": "FORAGE LOOT", "mid_passive": "CRATE!",
+		"supply_drop": "SUPPLY DROP!", "camp": "SUNSET CAMP", "tribal_council": "TRIBAL COUNCIL",
+		"weather": "NIGHT WEATHER", "encounter": "ENCOUNTER", "encounter_q": "TRIVIA TRIAL",
+		"encounter_res": "OUTCOME",
 	}
-	var day_r := Rect2(24, 18, 344, 44)
-	var day_bg := P.PEACH if tp == "sunset" else (P.LAVENDER_DEEP if dark else P.MINT)
-	P.draw_pill(self, day_r, day_bg, P.INK if not dark else P.LAVENDER, 2)
-	P.draw_text_centered(self, f_ui, day_r.get_center(), "DAY %d / 15+  •  %s" % [day, str(ph_map.get(phase, phase))], 16, P.PAPER if dark else P.INK)
+	# Top-Left: Ultra-clean minimal Day/Phase pill + tiny Weather chip!
+	var day_r := Rect2(18, 14, 248, 38)
+	var day_bg := P.PEACH if tp == "sunset" else (P.LAVENDER if tp == "night" else P.BUTTER)
+	P.draw_pill(self, day_r, day_bg, P.INK, 3)
+	P.draw_text_centered(self, f_ui, day_r.get_center(), "DAY %d · %s" % [day, str(ph_map.get(phase, phase))], 15, P.PAPER if tp == "night" else P.INK)
 
-	# Weather Pill
-	var w_r := Rect2(380, 18, 366, 44)
-	P.draw_pill(self, w_r, pill_bg, P.PERIWINKLE_DEEP, 2)
-	P.draw_text_centered(self, f_ui, w_r.get_center(), "Weather: %s (%s)" % [str(weather.get("name", "Calm")), str(weather.get("tag", "Calm"))], 15, tx_col)
+	var w_str := "%s" % str(weather.get("name", "Calm"))
+	var w_w := maxf(152.0, f_ui.get_string_size(w_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28.0)
+	var w_r := Rect2(276, 14, w_w, 38)
+	P.draw_pill(self, w_r, P.PAPER, P.INK, 2)
+	P.draw_text_centered(self, f_ui, w_r.get_center(), w_str, 13, P.INK)
 
-	# Rescue Scenario Objective Pill (clickable!)
+	# Top-Right: 3 crisp compact floating pills (Goal, Chronicle Log, Lobby)
 	var g_idx := _add_btn(GOAL_RECT, "goal_toggle")
-	var g_bg := P.BUTTER if (_btn_hot(g_idx) or not scenario.is_empty()) else pill_bg
-	var g_tx := P.INK if (g_bg == P.BUTTER or not dark) else P.PAPER
-	P.draw_pill(self, GOAL_RECT, g_bg, P.BUTTER_DEEP if not scenario.is_empty() else P.BORDER_SOFT, 2)
-	var g_str := "Rescue Parameters reveal on Day 5... (Click for Rules)"
+	var g_lbl := "Day 5 Goal · Rules"
 	if not scenario.is_empty():
-		var sid := str(scenario["id"])
-		if sid == "divided_tribes":
-			g_str = "GOAL: CORAL %d★ vs MINT %d★ • Day 15 @ Wreckage Beach • Info" % [int(tribe_stars["coral"]), int(tribe_stars["mint"])]
+		if str(scenario["id"]) == "divided_tribes":
+			g_lbl = "CORAL %d★ vs MINT %d★" % [int(tribe_stars["coral"]), int(tribe_stars["mint"])]
 		else:
-			g_str = "GOAL: %s (%d/%d) • %s • Info" % [str(scenario["name"]), scenario_progress, int(scenario["goal_count"]), MAP.node_name(str(scenario["rescue_node"]))]
-	P.draw_text_centered(self, f_ui, GOAL_RECT.get_center(), g_str, 14, g_tx)
+			g_lbl = "Goal %d/%d · Info" % [scenario_progress, int(scenario["goal_count"])]
+	P.draw_pill(self, GOAL_RECT, P.BUTTER if (_btn_hot(g_idx) or not scenario.is_empty()) else P.PAPER, P.INK, 3)
+	P.draw_text_centered(self, f_ui, GOAL_RECT.get_center(), g_lbl, 13, P.INK)
 
-	# Quit Pill
+	var l_idx := _add_btn(LOG_RECT, "log_toggle")
+	var l_lbl := "Log (%d)" % chronicle.size() if not chronicle.is_empty() else "Log"
+	P.draw_pill(self, LOG_RECT, P.LAVENDER_SOFT if _btn_hot(l_idx) else P.PAPER, P.INK, 2)
+	P.draw_text_centered(self, f_ui, LOG_RECT.get_center(), l_lbl, 13, P.INK)
+
 	var q_idx := _add_btn(QUIT_RECT, "quit_ask")
-	P.draw_pill(self, QUIT_RECT, P.ROSE if _btn_hot(q_idx) else pill_bg, P.ROSE_DEEP if _btn_hot(q_idx) else P.BORDER_SOFT, 2)
-	P.draw_text_centered(self, f_ui, QUIT_RECT.get_center(), "← Lobby", 16, P.INK if _btn_hot(q_idx) else tx_col)
+	P.draw_pill(self, QUIT_RECT, P.ROSE if _btn_hot(q_idx) else P.PAPER, P.INK, 2)
+	P.draw_text_centered(self, f_ui, QUIT_RECT.get_center(), "← Lobby", 14, P.PAPER if _btn_hot(q_idx) else P.INK)
 
 
 func _draw_map_tokens(tp: String) -> void:
-	# Group living players by node so multiple survivors cluster cleanly around their node!
+	# Track who is currently zooming on foot along a trail!
+	var moving_map := {}
+	for anim in _move_anims:
+		moving_map[int(anim["pidx"])] = anim
+
 	var by_node := {}
 	for i in players.size():
 		var p: Dictionary = players[i]
 		var nid := str(p["node"])
-		if nid == "" or not bool(p["alive"]):
+		if nid == "" or not bool(p["alive"]) or moving_map.has(i):
 			continue
 		if not by_node.has(nid):
 			by_node[nid] = []
@@ -1843,272 +2219,366 @@ func _draw_map_tokens(tp: String) -> void:
 	for nid in by_node:
 		var arr: Array = by_node[nid]
 		var center := MAP.map_to_screen(MAP_RECT, MAP.node_pos(str(nid)))
-		# Warm flickering sunset campfire glow at every occupied node during CAMP!
 		if tp == "sunset" or bool(_node_flares.get(str(nid), false)):
-			var fr := 28.0 + sin(_t * 9.0 + center.x) * 4.0
-			draw_circle(center, fr, Color(1.0, 0.72, 0.35, 0.30))
+			var fr := 36.0 + sin(_t * 9.0 + center.x) * 5.0
+			draw_circle(center, fr, Color(1.0, 0.72, 0.28, 0.34))
 		for k in arr.size():
 			var pidx: int = int(arr[k])
 			var p: Dictionary = players[pidx]
 			var ang := -PI * 0.5 + float(k) * (TAU / float(maxi(1, arr.size())))
-			var off := Vector2.ZERO if arr.size() == 1 else Vector2(cos(ang) * 26.0, sin(ang) * 18.0 - 6.0)
-			var pos := center + off + Vector2(0, -14.0)
+			var off := Vector2.ZERO if arr.size() == 1 else Vector2(cos(ang) * 32.0, sin(ang) * 22.0 - 6.0)
+			var pos := center + off + Vector2(0, -18.0)
 			if pidx == act_i:
-				draw_circle(pos + Vector2(0, 6), 24.0, Color(P.BUTTER.r, P.BUTTER.g, P.BUTTER.b, 0.78))
-				draw_arc(pos + Vector2(0, 6), 24.0, 0.0, TAU, 24, P.BUTTER_DEEP, 3.0, true)
-			var xf := _cur_fit * Transform2D(0.0, Vector2(0.28, 0.28), 0.0, pos)
+				draw_circle(pos + Vector2(0, 8), 28.0, Color(P.BUTTER.r, P.BUTTER.g, P.BUTTER.b, 0.85))
+				draw_arc(pos + Vector2(0, 8), 28.0, 0.0, TAU, 24, P.INK, 3.5, true)
+			var xf := _cur_fit * Transform2D(0.0, Vector2(0.35, 0.35), 0.0, pos)
 			CAST.draw(self, int(p["cast_id"]), xf, _t, int(p["mood"]), float(p["mood_t"]), p["passives"])
 			draw_set_transform_matrix(_cur_fit)
-			# Tiny crisp nickname badge above character token
-			var nbg := P.PEACH if str(p["tribe"]) == "coral" else (P.MINT if str(p["tribe"]) == "mint" else P.PAPER)
-			var nr := Rect2(pos.x - 21, pos.y - 29, 42, 14)
-			P.draw_pill(self, nr, nbg, P.INK, 1)
-			P.draw_text_centered(self, f_ui, nr.get_center(), str(p["nick"]), 10, P.INK)
+			var nbg := P.PEACH if str(p["tribe"]) == "coral" else (P.MINT if str(p["tribe"]) == "mint" else (P.BUTTER if pidx == act_i else P.PAPER))
+			var nr := Rect2(pos.x - 24, pos.y - 36, 48, 16)
+			P.draw_pill(self, nr, nbg, P.INK, 2)
+			P.draw_text_centered(self, f_ui, nr.get_center(), str(p["nick"]), 11, P.INK)
+
+	# Draw anyone actively zooming on foot along the dashed island trail!
+	for pidx_k in moving_map:
+		var pidx: int = int(pidx_k)
+		var p: Dictionary = players[pidx]
+		var anim: Dictionary = moving_map[pidx]
+		var pos := _eval_hop_pos(anim) + Vector2(0, -18.0)
+		# Crisp speed trail & ground shadow!
+		draw_circle(pos + Vector2(0, 22), 18.0, Color(P.INK.r, P.INK.g, P.INK.b, 0.32))
+		var lean := 0.14 * sin(_t * 28.0)
+		var xf := _cur_fit * Transform2D(lean, Vector2(0.40, 0.40), 0.0, pos)
+		CAST.draw(self, int(p["cast_id"]), xf, _t * 2.2, CAST.WALK, 0.0, p["passives"])
+		draw_set_transform_matrix(_cur_fit)
+		var nr := Rect2(pos.x - 26, pos.y - 40, 52, 18)
+		P.draw_pill(self, nr, P.BUTTER, P.INK, 2)
+		P.draw_text_centered(self, f_ui, nr.get_center(), str(p["nick"]), 11, P.INK)
 
 
-func _draw_right_dock(tp: String) -> void:
-	if players.is_empty():
-		return
-	var pidx := inspect_p if (inspect_p >= 0 and inspect_p < players.size()) else _active_pidx()
-	var p: Dictionary = players[pidx]
-	var is_mine := (pidx == _active_pidx())
-	var card_bg := P.PAPER if tp != "night" else Color("f8f2fc")
-	P.draw_card(self, DOCK_RECT, card_bg, P.PEACH_DEEP if tp == "sunset" else P.LAVENDER, 24, 2, 0.14)
-
-	var x := DOCK_RECT.position.x + 22.0
-	var y := DOCK_RECT.position.y + 20.0
-	var w := DOCK_RECT.size.x - 44.0
-	var f_d := P.font_display()
+func _draw_fx_layer() -> void:
+	for sp in _sparks:
+		var a := clampf(1.0 - float(sp["t"]) / maxf(0.01, float(sp["dur"])), 0.0, 1.0)
+		var c: Color = sp["col"]
+		draw_circle(sp["pos"] as Vector2, float(sp["r"]) * a, Color(c.r, c.g, c.b, a))
 	var f_u := P.font_ui()
-	var f_b := P.font_body()
-
-	# Character Portrait Medallion (wearing all passives!)
-	var port_r := Rect2(x, y, 118, 122)
-	P.draw_card(self, port_r, CAST.col(int(p["cast_id"])).lightened(0.35), P.INK, 18, 2, 0.06)
-	var pxf := _cur_fit * Transform2D(0.0, Vector2(0.60, 0.60), 0.0, port_r.get_center() + Vector2(0, 14))
-	CAST.draw(self, int(p["cast_id"]), pxf, _t, int(p["mood"]), float(p["mood_t"]), p["passives"])
-	draw_set_transform_matrix(_cur_fit)
-
-	# Name, Character, Location, Tribe & Status
-	var tx := x + 134.0
-	var title_s := "%s — %s" % [str(p["nick"]), CAST.cast_name(int(p["cast_id"]))]
-	P.draw_text(self, f_d, Vector2(tx, y + 26), title_s, 21, P.INK)
-	var loc_s := MAP.node_name(str(p["node"])) if str(p["node"]) != "" else "Aboard Flight TSI-26"
-	var sub_s := "Location: %s%s" % [loc_s, ("  •  Viewing" if not is_mine else "")]
-	P.draw_text(self, f_b, Vector2(tx, y + 50), sub_s, 15, P.INK_SOFT)
-
-	# Visual Health Hearts Bar (up to 10 hearts!)
-	var hp := int(p["hp"])
-	var mhp := int(p["max_hp"])
-	for hi in mhp:
-		var hx := tx + float(hi) * 26.0 + 10.0
-		var hy := y + 74.0
-		var full := hi < hp
-		var hc := P.ROSE_DEEP if full else Color(P.BORDER_SOFT.r, P.BORDER_SOFT.g, P.BORDER_SOFT.b, 0.7)
-		draw_circle(Vector2(hx - 4, hy - 2), 5.5, hc)
-		draw_circle(Vector2(hx + 4, hy - 2), 5.5, hc)
-		draw_colored_polygon(PackedVector2Array([Vector2(hx - 9.5, hy), Vector2(hx + 9.5, hy), Vector2(hx, hy + 10)]), hc)
-	var stat_s := "%d / %d HP   •   Trivia: %d/%d" % [hp, mhp, int(p["trivia_ok"]), int(p["trivia_total"])]
-	if str(scenario.get("id", "")) == "limited_chopper":
-		stat_s += "   •   Score: %d" % rescue_score(p)
-	P.draw_text(self, f_u, Vector2(tx, y + 108), stat_s, 14, P.ROSE_DEEP if hp <= 2 else P.MINT_DEEP)
-
-	# Active Status Modifiers, Hunger (Day 6+), Streak, Tribe & Permanent Cosmetics pills
-	var tag_y := y + 134.0
-	var tags: Array = []
-	if day >= 6 and bool(p["alive"]):
-		if bool(p["ate_today"]) or (p["mods"] as Dictionary).has("blessed"):
-			tags.append(["WELL FED ✓", P.MINT])
-		else:
-			tags.append(["HUNGRY (-1 HP tonight!)", P.ROSE])
-	if int(p.get("trivia_streak", 0)) >= 2:
-		tags.append(["★ %d STREAK" % int(p["trivia_streak"]), P.BUTTER])
-	if str(p["tribe"]) != "":
-		tags.append(["%s TRIBE" % str(p["tribe"]).to_upper(), P.PEACH if str(p["tribe"]) == "coral" else P.MINT])
-	if bool(p["has_idol_relic"]):
-		tags.append(["★ GOLDEN IDOL", P.BUTTER])
-	if bool(p["idol_safe"]):
-		tags.append(["IMMUNITY IDOL", P.BUTTER])
-	if bool(p["smoke_safe"]):
-		tags.append(["SMOKE SAFE", P.LAVENDER])
-	if bool(p["codex_ready"]):
-		tags.append(["ENCYCLOPEDIA READY", P.PERIWINKLE])
-	for mk in (p["mods"] as Dictionary):
-		var col := P.MINT if mk in ["blessed", "adrenaline", "in_love"] else P.ROSE
-		tags.append(["%s (%dd)" % [str(mk).capitalize(), int((p["mods"] as Dictionary)[mk])], col])
-	for csm in (p["cosmetics"] as Array):
-		tags.append(["✦ " + str(csm), P.BUTTER_SOFT])
-	var tag_x := x
-	for tg in tags.slice(0, 5):
-		var tw := f_u.get_string_size(str(tg[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16.0
-		if tag_x + tw > x + w:
-			break
-		var tr := Rect2(tag_x, tag_y, tw, 22)
-		P.draw_pill(self, tr, tg[1], P.BORDER_SOFT, 1)
-		P.draw_text_centered(self, f_u, tr.get_center(), str(tg[0]), 12, P.INK)
-		tag_x += tw + 6.0
-
-	# PERMANENT WEARABLE PASSIVES (2 slots)
-	var py := tag_y + (32.0 if not tags.is_empty() else 6.0)
-	P.draw_text(self, f_u, Vector2(x, py + 12), "WORN PASSIVE ITEMS (%d / 2)" % (p["passives"] as Array).size(), 13, P.INK_FAINT)
-	py += 20.0
-	for si in 2:
-		var pr := Rect2(x + float(si) * (w * 0.5 + 4.0), py, w * 0.5 - 4.0, 52.0)
-		if si < (p["passives"] as Array).size():
-			var pa := ITEMS.get_passive(str((p["passives"] as Array)[si]))
-			P.draw_card(self, pr, Color(str(pa["col"])).lightened(0.32), P.INK_SOFT, 14, 1, 0.04)
-			P.draw_text(self, f_u, Vector2(pr.position.x + 12, pr.position.y + 22), str(pa["name"]), 14, P.INK)
-			P.draw_text(self, f_b, Vector2(pr.position.x + 12, pr.position.y + 40), str(pa["tag"]), 12, P.INK_SOFT)
-		else:
-			P.draw_card(self, pr, P.PAPER_ALT, P.BORDER_SOFT, 14, 1, 0.0)
-			P.draw_text_centered(self, f_b, pr.get_center(), "Unlocks Day 4–8" if si == 1 else "Empty Slot", 13, P.INK_FAINT)
-
-	# ACTIVE INVENTORY CARDS (clickable during Sunset Camp!)
-	var iy := py + 64.0
-	var inv: Array = p["items"]
-	P.draw_text(self, f_u, Vector2(x, iy + 12), "ACTIVE ITEMS (%d / %d)%s" % [inv.size(), _max_bag(p), ("  — CLICK TO USE!" if (phase == "camp" and is_mine) else "")], 13, P.PEACH_DEEP if (phase == "camp" and is_mine) else P.INK_FAINT)
-	iy += 20.0
-	if inv.is_empty():
-		var er := Rect2(x, iy, w, 54.0)
-		P.draw_card(self, er, P.PAPER_ALT, P.BORDER_SOFT, 14, 1, 0.0)
-		P.draw_text_centered(self, f_b, er.get_center(), "No items yet — Forage each day to find snacks & gear!", 14, P.INK_FAINT)
-	else:
-		var ih := clampf((DOCK_RECT.end.y - 126.0 - iy) / float(maxi(inv.size(), 1)) - 6.0, 42.0, 56.0)
-		for ii in inv.size():
-			var it: Dictionary = inv[ii]
-			var ir := Rect2(x, iy + float(ii) * (ih + 6.0), w, ih)
-			var can_click := (phase == "camp" and is_mine and _camp_target_item_idx < 0)
-			var bi := _add_btn(ir, "camp_use", ii) if can_click else -1
-			var hot := bi >= 0 and _btn_hot(bi)
-			var bg := P.BUTTER_SOFT if hot else Color(str(it.get("col", "fffaf4"))).lightened(0.36)
-			P.draw_card(self, ir, bg, P.INK if hot else P.BORDER_SOFT, 12, 2 if hot else 1, 0.04)
-			P.draw_text(self, f_u, Vector2(ir.position.x + 12, ir.position.y + 20), str(it["name"]), 15, P.INK)
-			var badge := ITEMS.item_badge(it)
-			var bw := f_u.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 14.0
-			var br := Rect2(ir.end.x - bw - 8, ir.position.y + 6, bw, 20)
-			P.draw_pill(self, br, P.PAPER, P.BORDER_SOFT, 1)
-			P.draw_text_centered(self, f_u, br.get_center(), badge, 12, P.INK)
-			if ih >= 46.0:
-				var ds := str(it.get("desc", ""))
-				if ds.length() > 62:
-					ds = ds.substr(0, 59) + "..."
-				P.draw_text(self, f_b, Vector2(ir.position.x + 12, ir.position.y + 39), ds, 12, P.INK_SOFT)
-
-	# Bottom Contextual Action Footer inside Right Dock!
-	var fy := DOCK_RECT.end.y - 114.0
-	var fr := Rect2(x, fy, w, 96.0)
-	if phase == "parachute" and is_mine:
-		P.draw_card(self, fr, P.PEACH_SOFT, P.PEACH_DEEP, 16, 2, 0.06)
-		P.draw_text(self, f_u, Vector2(x + 14, fy + 24), "%s: CHOOSE YOUR LANDING NODE!" % p["nick"], 15, P.PEACH_DEEP)
-		var bw := (w - 36.0) / 3.0
-		for ci in _drop_choices.size():
-			var nid := str(_drop_choices[ci])
-			var br := Rect2(x + 12.0 + float(ci) * (bw + 6.0), fy + 38.0, bw, 46.0)
-			var bi := _add_btn(br, "land", nid)
-			P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.PAPER, P.INK if _btn_hot(bi) else P.PEACH_DEEP, 2)
-			P.draw_text_centered(self, f_u, br.get_center(), MAP.node_name(nid), 13, P.INK)
-	elif phase == "move" and is_mine:
-		P.draw_card(self, fr, P.MINT_SOFT, P.MINT_DEEP, 16, 2, 0.06)
-		var rng_s := "2 spaces (Running Shoes!)" if (_has_passive(p, "running_shoes") or (p["mods"] as Dictionary).has("adrenaline")) else "1 space or stay"
-		P.draw_text(self, f_u, Vector2(x + 14, fy + 26), "%s: CLICK A GLOWING NODE ON MAP (%s)" % [p["nick"], rng_s], 14, P.MINT_DEEP)
-		var stay_r := Rect2(x + 14, fy + 40, w - 28, 44)
-		var sbi := _add_btn(stay_r, "move", str(p["node"]))
-		P.draw_pill(self, stay_r, P.BUTTER if _btn_hot(sbi) else P.PAPER, P.INK if _btn_hot(sbi) else P.MINT_DEEP, 2)
-		P.draw_text_centered(self, f_u, stay_r.get_center(), "Stay at %s & Forage →" % MAP.node_name(str(p["node"])), 15, P.INK)
-	elif phase == "camp" and is_mine:
-		P.draw_card(self, fr, P.PEACH_SOFT, P.PEACH_DEEP, 16, 2, 0.06)
-		if _camp_target_item_idx >= 0 and _camp_target_item_idx < inv.size():
-			var it: Dictionary = inv[_camp_target_item_idx]
-			var iid := str(it.get("id", ""))
-			var allies := _allies_at_node(pidx)
-			var actions: Array = []  # [{lbl, act, arg, col}]
-			if iid == "poisoned_snack":
-				P.draw_text(self, f_u, Vector2(x + 12, fy + 22), "BLUFF TRAP: Plant at %s or Slip to Ally?" % MAP.node_name(str(p["node"])), 13, P.PEACH_DEEP)
-				actions.append({"lbl": "Plant Bait", "act": "camp_bluff", "arg": -1, "col": P.BUTTER})
-				for aid in allies.slice(0, 2):
-					actions.append({"lbl": "Slip→%s" % str(players[int(aid)]["nick"]), "act": "camp_bluff", "arg": int(aid), "col": P.PEACH})
-			elif str(it.get("kind", "")) == "food":
-				P.draw_text(self, f_u, Vector2(x + 12, fy + 22), "%s: Eat, Feed, or Gift to Bag?" % str(it["name"]), 13, P.PEACH_DEEP)
-				actions.append({"lbl": "Eat Self", "act": "camp_target", "arg": pidx, "col": P.MINT})
-				for aid in allies.slice(0, 2):
-					actions.append({"lbl": "Feed %s" % str(players[int(aid)]["nick"]), "act": "camp_target", "arg": int(aid), "col": P.MINT_SOFT})
-					if allies.size() == 1:
-						actions.append({"lbl": "Gift→%s" % str(players[int(aid)]["nick"]), "act": "camp_gift", "arg": int(aid), "col": P.LAVENDER})
-			elif iid in ["martyr_vial", "scavenger_hook"]:
-				P.draw_text(self, f_u, Vector2(x + 12, fy + 22), "%s: Target Ally or Gift?" % str(it["name"]), 13, P.PEACH_DEEP)
-				for aid in allies.slice(0, 2):
-					actions.append({"lbl": ("Heal %s" if iid == "martyr_vial" else "Steal %s") % str(players[int(aid)]["nick"]), "act": "camp_target", "arg": int(aid), "col": P.BUTTER})
-				if allies.size() >= 1:
-					actions.append({"lbl": "Gift→%s" % str(players[int(allies[0])]["nick"]), "act": "camp_gift", "arg": int(allies[0]), "col": P.LAVENDER})
-			elif iid == "miracle_poultice":
-				P.draw_text(self, f_u, Vector2(x + 12, fy + 22), "Miracle Poultice: Cure Self/Ally or Gift?", 13, P.PEACH_DEEP)
-				actions.append({"lbl": "Cure Self", "act": "camp_target", "arg": pidx, "col": P.MINT})
-				for aid in allies.slice(0, 2):
-					actions.append({"lbl": "Cure %s" % str(players[int(aid)]["nick"]), "act": "camp_target", "arg": int(aid), "col": P.MINT_SOFT})
-				if allies.size() == 1:
-					actions.append({"lbl": "Gift→%s" % str(players[int(allies[0])]["nick"]), "act": "camp_gift", "arg": int(allies[0]), "col": P.LAVENDER})
-			else:
-				P.draw_text(self, f_u, Vector2(x + 12, fy + 22), "%s: Use Now or Gift to Ally?" % str(it["name"]), 13, P.PEACH_DEEP)
-				actions.append({"lbl": "Use Now", "act": "camp_target", "arg": -1, "col": P.MINT})
-				for aid in allies.slice(0, 2):
-					actions.append({"lbl": "Gift→%s" % str(players[int(aid)]["nick"]), "act": "camp_gift", "arg": int(aid), "col": P.LAVENDER})
-			actions.append({"lbl": "Cancel", "act": "camp_cancel_target", "arg": null, "col": P.ROSE_SOFT})
-			var tw := (w - 24.0) / float(maxi(1, actions.size()))
-			for ti in actions.size():
-				var a: Dictionary = actions[ti]
-				var tr := Rect2(x + 12 + float(ti) * tw, fy + 36, tw - 5, 46)
-				var tbi := _add_btn(tr, str(a["act"]), a["arg"])
-				P.draw_pill(self, tr, P.BUTTER if _btn_hot(tbi) else a["col"], P.INK, 2)
-				P.draw_text_centered(self, f_u, tr.get_center(), str(a["lbl"]), 12 if actions.size() >= 4 else 14, P.INK)
-		else:
-			var cl := _camp_log if _camp_log.length() <= 68 else (_camp_log.substr(0, 65) + "...")
-			P.draw_text(self, f_b, Vector2(x + 12, fy + 24), cl, 13, P.INK)
-			var er := Rect2(x + 12, fy + 38, w - 24, 46)
-			var ebi := _add_btn(er, "camp_end")
-			P.draw_pill(self, er, P.BUTTER if _btn_hot(ebi) else P.MINT, P.INK if _btn_hot(ebi) else P.MINT_DEEP, 2)
-			P.draw_text_centered(self, f_u, er.get_center(), "End %s's Camp Turn →" % p["nick"], 16, P.INK)
-	else:
-		P.draw_card(self, fr, P.PAPER_ALT, P.BORDER_SOFT, 16, 1, 0.0)
-		var tip := "Click any player card below to inspect their items & passives."
-		P.draw_text_centered(self, f_b, fr.get_center(), tip, 14, P.INK_SOFT)
+	for pop in _popups:
+		var a := clampf(1.0 - float(pop["t"]) / maxf(0.01, float(pop["dur"])), 0.0, 1.0)
+		var pos: Vector2 = pop["pos"]
+		var txt := str(pop["text"])
+		var col: Color = pop["col"]
+		var pw := f_u.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 22.0
+		var pr := Rect2(pos.x - pw * 0.5, pos.y - 14.0, pw, 28.0)
+		P.draw_pill(self, pr, Color(col.r, col.g, col.b, a), Color(P.INK.r, P.INK.g, P.INK.b, a), 2)
+		P.draw_text_centered(self, f_u, pr.get_center(), txt, 15, Color(P.INK.r, P.INK.g, P.INK.b, a))
 
 
-func _draw_roster_strip(tp: String) -> void:
+## Draws the bottom row of Character Cards! Whoever's turn it is pops upward, glows Mango Gold,
+## AND their character down on the card literally DANCES!! Returns active card's center X.
+func _draw_roster_strip(tp: String) -> float:
 	var order := turn_order if not turn_order.is_empty() else range(players.size())
 	var n := maxi(1, order.size())
-	var gap := 8.0
-	var cw := minf(210.0, (ROSTER_RECT.size.x - float(n - 1) * gap) / float(n))
+	var gap := 10.0
+	var cw := minf(240.0, (ROSTER_RECT.size.x - float(n - 1) * gap) / float(n))
 	var tot_w := cw * float(n) + gap * float(n - 1)
 	var x0 := ROSTER_RECT.position.x + (ROSTER_RECT.size.x - tot_w) * 0.5
 	var f_u := P.font_ui()
 	var f_b := P.font_body()
 	var act_i := _active_pidx()
+	var act_cx := 800.0
 
 	for slot_i in order.size():
 		var pidx := int(order[slot_i])
 		var p: Dictionary = players[pidx]
-		var r := Rect2(x0 + float(slot_i) * (cw + gap), ROSTER_RECT.position.y, cw, ROSTER_RECT.size.y)
-		var bi := _add_btn(r, "inspect", pidx)
 		var is_act := (pidx == act_i)
 		var alive := bool(p["alive"])
-		var bg := P.BUTTER_SOFT if is_act else (P.PAPER if alive else Color("dcd4e2"))
-		var bd := P.BUTTER_DEEP if is_act else (P.INK if _btn_hot(bi) else P.BORDER_SOFT)
-		P.draw_card(self, r, bg, bd, 16, 3 if is_act else 1, 0.08)
+		var lift := 18.0 if is_act else 0.0
+		var r := Rect2(x0 + float(slot_i) * (cw + gap), ROSTER_RECT.position.y - lift, cw, ROSTER_RECT.size.y + lift * 0.65)
+		if is_act:
+			act_cx = r.get_center().x
+		var bi := _add_btn(r, "inspect", pidx)
+		var bg := P.BUTTER if is_act else (P.PAPER if alive else Color("665d78"))
+		var bd := P.INK
+		# Golden pulsing spotlight ring behind the active dancing player's card!
+		if is_act:
+			var glow := Rect2(r.position - Vector2(4, 4), r.size + Vector2(8, 8))
+			P.draw_card(self, glow, Color(1.0, 0.92, 0.45, 0.55 + 0.25 * sin(_t * 6.0)), P.PAPER, 22, 3, 0.0)
+		P.draw_card(self, r, bg, bd, 18, 4 if is_act else 3, 0.26 if is_act else 0.16)
 
-		var xf := _cur_fit * Transform2D(0.0, Vector2(0.32, 0.32), 0.0, Vector2(r.position.x + 28, r.get_center().y + 4))
-		CAST.draw(self, int(p["cast_id"]), xf, _t, int(p["mood"]), float(p["mood_t"]), p["passives"])
-		draw_set_transform_matrix(_cur_fit)
-		var tx := r.position.x + 54.0
-		P.draw_text(self, f_u, Vector2(tx, r.position.y + 24), "#%d %s" % [slot_i + 1, str(p["nick"])], 15, P.INK if alive else P.INK_FAINT)
-		var hp_s := ("%d/%d HP" % [int(p["hp"]), int(p["max_hp"])]) if alive else "OUT"
-		P.draw_text(self, f_u, Vector2(tx, r.position.y + 46), hp_s, 13, P.MINT_DEEP if (alive and int(p["hp"]) > 3) else P.ROSE_DEEP)
-		if cw >= 135.0:
-			var ln := MAP.node_name(str(p["node"])) if str(p["node"]) != "" else "Plane"
-			if ln.length() > 14:
-				ln = ln.substr(0, 13) + "…"
-			P.draw_text(self, f_b, Vector2(tx, r.position.y + 68), ln, 12, P.INK_SOFT)
-		if tp == "sunset" and is_act:
-			P.draw_text(self, f_u, Vector2(r.end.x - 44, r.position.y + 20), "CAMP", 10, P.PEACH_DEEP)
+		# "YOUR TURN!" crown pill atop active player's card!
+		if is_act and alive:
+			var tr := Rect2(r.get_center().x - 52, r.position.y - 13, 104, 22)
+			var tlbl := "CAMP TURN!" if tp == "sunset" else "YOUR TURN!"
+			P.draw_pill(self, tr, P.PEACH if tp == "sunset" else P.MINT, P.INK, 2)
+			P.draw_text_centered(self, f_u, tr.get_center(), tlbl, 11, P.INK)
+
+		# Character Portrait — DANCING JOYFULLY when it's their turn!!
+		var char_base := Vector2(r.position.x + 42.0, r.get_center().y + 10.0)
+		if is_act and alive:
+			var dance_hop := -absf(sin(_t * 8.5)) * 11.0
+			var dance_rot := sin(_t * 8.5) * 0.15
+			var sx := 0.44 * (1.0 + sin(_t * 17.0) * 0.06)
+			var sy := 0.44 * (1.0 - sin(_t * 17.0) * 0.06)
+			# Little dancing rhythm notes / sparkles bobbing around their shoulders!
+			var note_y := char_base.y - 26.0 + sin(_t * 9.0) * 4.0
+			P.draw_text_centered(self, f_u, Vector2(char_base.x - 24, note_y), "♪", 14, P.PEACH_DEEP)
+			P.draw_text_centered(self, f_u, Vector2(char_base.x + 24, note_y - 4), "✦", 13, P.LAVENDER_DEEP)
+			var dxf := _cur_fit * Transform2D(dance_rot, Vector2(sx, sy), 0.0, char_base + Vector2(0, dance_hop))
+			CAST.draw(self, int(p["cast_id"]), dxf, _t * 1.4, CAST.HAPPY, 0.0, p["passives"])
+			draw_set_transform_matrix(_cur_fit)
+		else:
+			var xf := _cur_fit * Transform2D(0.0, Vector2(0.36, 0.36), 0.0, char_base)
+			CAST.draw(self, int(p["cast_id"]), xf, _t, int(p["mood"]), float(p["mood_t"]), p["passives"])
+			draw_set_transform_matrix(_cur_fit)
+
+		# Compact Card Stats (Name, Crisp Hearts, Cards in Hand & Hunger Alert!)
+		var tx := r.position.x + 76.0
+		var name_col := P.INK if alive else P.PAPER
+		P.draw_text(self, f_u, Vector2(tx, r.position.y + 30), "#%d %s" % [slot_i + 1, str(p["nick"])], 16, name_col)
+		if alive:
+			var hp := int(p["hp"])
+			var mhp := int(p["max_hp"])
+			var h_col := P.ROSE_DEEP if hp <= 2 else P.MINT_DEEP
+			var hp_txt := "♥ %d/%d  •  Cards: %d" % [hp, mhp, (p["items"] as Array).size()]
+			P.draw_text(self, f_u, Vector2(tx, r.position.y + 54), hp_txt, 13, h_col if not is_act else P.INK)
+			# Mini visual heart dots
+			var max_dots := mini(mhp, 10)
+			for hi in max_dots:
+				var hx := tx + float(hi) * 13.0 + 5.0
+				var hy := r.position.y + 70.0
+				draw_circle(Vector2(hx, hy), 4.6, P.ROSE if hi < hp else Color(P.INK.r, P.INK.g, P.INK.b, 0.22))
+			# Location OR Hunger / Passive / Tribe micro-tag
+			var sub_s := MAP.node_name(str(p["node"])) if str(p["node"]) != "" else "Plane"
+			if day >= 6 and not bool(p["ate_today"]) and not (p["mods"] as Dictionary).has("blessed"):
+				sub_s = "HUNGRY! (-1 HP)"
+			elif str(p["tribe"]) != "":
+				sub_s = "%s TRIBE" % str(p["tribe"]).to_upper()
+			if sub_s.length() > 20:
+				sub_s = sub_s.substr(0, 18) + "…"
+			var sub_c := P.ROSE_DEEP if sub_s.begins_with("HUNGRY") else P.INK_SOFT
+			P.draw_text(self, f_b, Vector2(tx, r.position.y + 94), sub_s, 12, sub_c)
+		else:
+			P.draw_text(self, f_u, Vector2(tx, r.position.y + 56), "FALLEN", 15, P.ROSE_SOFT)
+	return act_cx
+
+
+## Fanned Hand of Illustrated Active Item Cards floating RIGHT ABOVE the active dancing player!
+func _draw_active_card_hand(anchor_x: float) -> void:
+	var pidx := _active_pidx()
+	if pidx < 0 or pidx >= players.size():
+		return
+	var p: Dictionary = players[pidx]
+	if not bool(p["alive"]):
+		return
+	var inv: Array = p["items"]
+	if inv.is_empty():
+		return
+	var is_camp := (phase == "camp" and _camp_target_item_idx < 0)
+	var card_sz := Vector2(128.0, 154.0) if phase == "camp" else Vector2(106.0, 126.0)
+	var count := inv.size()
+	var spread := minf(card_sz.x * 0.86, 620.0 / float(maxi(1, count)))
+	var total_w := spread * float(maxi(0, count - 1)) + card_sz.x
+	var cx := clampf(anchor_x, total_w * 0.5 + 24.0, 1600.0 - total_w * 0.5 - 24.0)
+	var base_y := 648.0 if phase == "camp" else 670.0
+
+	# First register hitboxes & detect which card in the hand is hovered so it draws ON TOP!
+	var card_infos: Array = []
+	var hot_ii := -1
+	for ii in count:
+		var frac := (float(ii) - float(count - 1) * 0.5) / maxf(1.0, float(count - 1) * 0.5) if count > 1 else 0.0
+		var rot := frac * 0.16
+		var arch_y := absf(frac) * 14.0
+		var cpos := Vector2(cx + (float(ii) - float(count - 1) * 0.5) * spread, base_y + arch_y)
+		var hit_r := Rect2(cpos - card_sz * 0.5, card_sz)
+		var bi := _add_btn(hit_r, "camp_use", ii) if is_camp else _add_btn(hit_r, "noop", ii)
+		var is_hot := _btn_hot(bi)
+		if is_hot:
+			hot_ii = ii
+		card_infos.append({"ii": ii, "pos": cpos, "rot": rot, "hot": is_hot})
+
+	# Draw non-hovered cards left-to-right, then draw hovered card LAST popped upward & straightened!
+	for ci_v in card_infos:
+		var ci: Dictionary = ci_v
+		if int(ci["ii"]) == hot_ii:
+			continue
+		ITEMS.draw_item_card(self, _cur_fit, ci["pos"] as Vector2, card_sz, float(ci["rot"]), inv[int(ci["ii"])], false, is_camp, _t)
+	if hot_ii >= 0:
+		var hci: Dictionary = card_infos[hot_ii]
+		var lift_pos := (hci["pos"] as Vector2) + Vector2(0, -34.0)
+		var lift_sz := Vector2(138.0, 166.0)
+		ITEMS.draw_item_card(self, _cur_fit, lift_pos, lift_sz, 0.0, inv[hot_ii], true, is_camp, _t)
+
+
+## Simple, Crystal-Clear Pop-Up Choice Buttons right above the active player when it's their turn!
+func _draw_turn_choices(anchor_x: float) -> void:
+	var pidx := _active_pidx()
+	var p: Dictionary = players[pidx]
+	var f_u := P.font_ui()
+	var inv: Array = p["items"]
+
+	if phase == "parachute":
+		var bw := 215.0
+		var gap := 12.0
+		var n := _drop_choices.size()
+		var tw := bw * float(n) + gap * float(maxi(0, n - 1))
+		var bx0 := clampf(anchor_x - tw * 0.5, 24.0, 1576.0 - tw)
+		var by := 686.0
+		var pr := Rect2(bx0 + tw * 0.5 - 165, by - 36, 330, 28)
+		P.draw_pill(self, pr, P.PAPER, P.INK, 2)
+		P.draw_text_centered(self, f_u, pr.get_center(), "%s: PICK WHERE TO LAND!" % p["nick"], 13, P.INK)
+		for ci in n:
+			var nid := str(_drop_choices[ci])
+			var br := Rect2(bx0 + float(ci) * (bw + gap), by, bw, 46)
+			var bi := _add_btn(br, "land", nid)
+			P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.PEACH, P.INK, 3)
+			P.draw_text_centered(self, f_u, br.get_center(), "LAND: " + MAP.node_name(nid), 13, P.INK)
+
+	elif phase == "move":
+		# Crystal-clear "FORAGE HERE" & "MOVE TO [Node] & FORAGE" pop-up buttons!
+		var cur_n := str(p["node"])
+		var opts: Array = [cur_n]
+		for nid in _reachable:
+			if str(nid) != cur_n:
+				opts.append(str(nid))
+		# Cap visible buttons cleanly at 5 (map nodes are ALWAYS clickable too!)
+		var show_opts := opts.slice(0, mini(5, opts.size()))
+		var bw := minf(260.0, (1480.0 - float(show_opts.size() - 1) * 10.0) / float(show_opts.size()))
+		var gap := 10.0
+		var tw := bw * float(show_opts.size()) + gap * float(maxi(0, show_opts.size() - 1))
+		var bx0 := clampf(anchor_x - tw * 0.5, 24.0, 1576.0 - tw)
+		var by := 550.0 if not inv.is_empty() else 686.0
+		for oi in show_opts.size():
+			var nid := str(show_opts[oi])
+			var is_stay := (nid == cur_n)
+			var br := Rect2(bx0 + float(oi) * (bw + gap), by, bw, 46)
+			var bi := _add_btn(br, "move", nid)
+			var lbl := "FORAGE HERE" if is_stay else ("MOVE & FORAGE: " + MAP.node_name(nid))
+			if lbl.length() > 30:
+				lbl = "MOVE & FORAGE: " + MAP.node_name(nid).substr(0, 13) + "…"
+			var bg := P.BUTTER if _btn_hot(bi) else (P.BUTTER_SOFT if is_stay else P.MINT)
+			P.draw_pill(self, br, bg, P.INK, 3)
+			P.draw_text_centered(self, f_u, br.get_center(), lbl, 11 if lbl.length() > 24 else 13, P.INK)
+
+	elif phase == "camp":
+		# Individual Sunset Camp turn controls!
+		var bar_y := 518.0 if not inv.is_empty() else 678.0
+		if _camp_target_item_idx >= 0 and _camp_target_item_idx < inv.size():
+			var it: Dictionary = inv[_camp_target_item_idx]
+			var iid := str(it.get("id", ""))
+			var allies := _allies_at_node(pidx)
+			var actions: Array = []
+			if iid == "poisoned_snack":
+				actions.append({"lbl": "Plant Bait Here", "act": "camp_bluff", "arg": -1, "col": P.BUTTER})
+				for aid in allies.slice(0, 3):
+					actions.append({"lbl": "Slip -> %s" % str(players[int(aid)]["nick"]), "act": "camp_bluff", "arg": int(aid), "col": P.PEACH})
+			elif str(it.get("kind", "")) == "food":
+				actions.append({"lbl": "Eat Self", "act": "camp_target", "arg": pidx, "col": P.MINT})
+				for aid in allies.slice(0, 2):
+					actions.append({"lbl": "Feed %s" % str(players[int(aid)]["nick"]), "act": "camp_target", "arg": int(aid), "col": P.MINT_SOFT})
+					actions.append({"lbl": "Gift -> %s" % str(players[int(aid)]["nick"]), "act": "camp_gift", "arg": int(aid), "col": P.LAVENDER_SOFT})
+			elif iid in ["martyr_vial", "scavenger_hook"]:
+				for aid in allies.slice(0, 2):
+					actions.append({"lbl": ("Heal %s" if iid == "martyr_vial" else "Steal %s") % str(players[int(aid)]["nick"]), "act": "camp_target", "arg": int(aid), "col": P.BUTTER})
+				if allies.size() >= 1:
+					actions.append({"lbl": "Gift -> %s" % str(players[int(allies[0])]["nick"]), "act": "camp_gift", "arg": int(allies[0]), "col": P.LAVENDER_SOFT})
+			elif iid == "miracle_poultice":
+				actions.append({"lbl": "Cure Self", "act": "camp_target", "arg": pidx, "col": P.MINT})
+				for aid in allies.slice(0, 2):
+					actions.append({"lbl": "Cure %s" % str(players[int(aid)]["nick"]), "act": "camp_target", "arg": int(aid), "col": P.MINT_SOFT})
+			else:
+				actions.append({"lbl": "Play Card Now", "act": "camp_target", "arg": -1, "col": P.MINT})
+				for aid in allies.slice(0, 2):
+					actions.append({"lbl": "Gift -> %s" % str(players[int(aid)]["nick"]), "act": "camp_gift", "arg": int(aid), "col": P.LAVENDER_SOFT})
+			actions.append({"lbl": "Cancel", "act": "camp_cancel_target", "arg": null, "col": P.ROSE_SOFT})
+			var bw := minf(165.0, (1240.0 - float(actions.size() - 1) * 8.0) / float(maxi(1, actions.size())))
+			var tw := bw * float(actions.size()) + 8.0 * float(maxi(0, actions.size() - 1))
+			var bx0 := clampf(anchor_x - tw * 0.5, 24.0, 1576.0 - tw)
+			var hdr_r := Rect2(bx0 + tw * 0.5 - 190, bar_y - 36, 380, 28)
+			P.draw_pill(self, hdr_r, P.PAPER, P.INK, 2)
+			P.draw_text_centered(self, f_u, hdr_r.get_center(), "PLAYING: %s" % str(it["name"]).to_upper(), 13, P.INK)
+			for ai in actions.size():
+				var a: Dictionary = actions[ai]
+				var ar := Rect2(bx0 + float(ai) * (bw + 8.0), bar_y, bw, 44)
+				var abi := _add_btn(ar, str(a["act"]), a["arg"])
+				P.draw_pill(self, ar, P.BUTTER if _btn_hot(abi) else a["col"], P.INK, 3)
+				P.draw_text_centered(self, f_u, ar.get_center(), str(a["lbl"]), 13, P.INK)
+		else:
+			# Sleek Camp Feedback Toast + Prominent Individual "END CAMP TURN" Button!
+			if _camp_log != "":
+				var cl := _camp_log if _camp_log.length() <= 76 else (_camp_log.substr(0, 73) + "...")
+				var lw := maxf(340.0, f_u.get_string_size(cl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 32.0)
+				var lr := Rect2(clampf(anchor_x - lw * 0.5, 24.0, 1576.0 - lw), bar_y - 34, lw, 28)
+				P.draw_pill(self, lr, P.PAPER, P.INK, 2)
+				P.draw_text_centered(self, f_u, lr.get_center(), cl, 13, P.INK)
+			var er := Rect2(clampf(anchor_x - 135.0, 24.0, 1306.0), bar_y, 270.0, 44.0)
+			var ebi := _add_btn(er, "camp_end")
+			P.draw_pill(self, er, P.BUTTER if _btn_hot(ebi) else P.MINT, P.INK, 3)
+			P.draw_text_centered(self, f_u, er.get_center(), "END %s'S CAMP TURN →" % p["nick"], 14, P.INK)
+
+
+## Compact Quick-Inspect Popover when clicking any player's bottom card!
+func _draw_quick_inspect_popover(pidx: int) -> void:
+	var p: Dictionary = players[pidx]
+	var r := Rect2(560, 110, 480, 350)
+	P.draw_card(self, r, P.PAPER, P.INK, 22, 3, 0.28)
+	var x := r.position.x + 20.0
+	var y := r.position.y + 18.0
+	var pxf := _cur_fit * Transform2D(0.0, Vector2(0.55, 0.55), 0.0, Vector2(x + 48, y + 54))
+	CAST.draw(self, int(p["cast_id"]), pxf, _t, int(p["mood"]), float(p["mood_t"]), p["passives"])
+	draw_set_transform_matrix(_cur_fit)
+	P.draw_text(self, P.font_display(), Vector2(x + 104, y + 32), "%s — %s" % [p["nick"], CAST.cast_name(int(p["cast_id"]))], 22, P.INK)
+	P.draw_text(self, P.font_ui(), Vector2(x + 104, y + 58), "HP: %d/%d • Trivia: %d/%d • Score: %d" % [int(p["hp"]), int(p["max_hp"]), int(p["trivia_ok"]), int(p["trivia_total"]), rescue_score(p)], 14, P.MINT_DEEP)
+	P.draw_text(self, P.font_body(), Vector2(x + 104, y + 82), "Location: %s" % MAP.node_name(str(p["node"])), 14, P.INK_SOFT)
+	var py := y + 114.0
+	P.draw_text(self, P.font_ui(), Vector2(x, py), "WORN PASSIVES:", 13, P.INK_FAINT)
+	py += 22.0
+	var pnames: Array = []
+	for pid in (p["passives"] as Array):
+		var pa := ITEMS.get_passive(str(pid))
+		pnames.append("%s (%s)" % [pa["name"], pa["tag"]])
+	P.draw_text(self, P.font_body(), Vector2(x, py), ", ".join(pnames) if not pnames.is_empty() else "None yet", 14, P.INK)
+	py += 34.0
+	P.draw_text(self, P.font_ui(), Vector2(x, py), "CARDS IN HAND (%d/%d):" % [(p["items"] as Array).size(), _max_bag(p)], 13, P.INK_FAINT)
+	py += 22.0
+	var inames: Array = []
+	for it in (p["items"] as Array):
+		inames.append(str((it as Dictionary).get("name", "Card")))
+	var il := P.wrap_text(", ".join(inames) if not inames.is_empty() else "Empty hand", P.font_body(), 14, 440.0)
+	for ln in il.slice(0, 3):
+		P.draw_text(self, P.font_body(), Vector2(x, py), ln, 14, P.INK)
+		py += 22.0
+	var cr := Rect2(r.end.x - 104, r.end.y - 46, 86, 32)
+	var cbi := _add_btn(cr, "inspect_close")
+	P.draw_pill(self, cr, P.BUTTER if _btn_hot(cbi) else P.MINT, P.INK, 2)
+	P.draw_text_centered(self, P.font_ui(), cr.get_center(), "Close", 13, P.INK)
+
+
+## Island Chronicle Betrayal & Alliance Log Modal!
+func _draw_chronicle_modal() -> void:
+	_draw_modal_scrim(Color(0.10, 0.08, 0.18, 0.62))
+	var r := Rect2(260, 120, 1080, 640)
+	P.draw_card(self, r, P.PAPER, P.INK, 26, 4, 0.30)
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 174), "ISLAND CHRONICLE", 34, P.INK)
+	P.draw_text_centered(self, P.font_body(), Vector2(800, 208), "Every alliance, betrayal, poison bluff, idol play & rescue twist so far!", 16, P.INK_SOFT)
+	var y := 248.0
+	if chronicle.is_empty():
+		P.draw_text_centered(self, P.font_body(), Vector2(800, 410), "No major island drama recorded yet — survive a few days!", 18, P.INK_FAINT)
+	else:
+		for ev in chronicle.slice(0, 10):
+			var tag := str(ev.get("tag", "INFO"))
+			var col := P.ROSE if tag in ["BETRAYAL", "POISON", "FALLEN"] else (P.BUTTER if tag in ["RESCUE", "TRIBAL"] else P.MINT)
+			var tr := Rect2(300, y - 14, 134, 26)
+			P.draw_pill(self, tr, col, P.INK, 2)
+			P.draw_text_centered(self, P.font_ui(), tr.get_center(), "D%d · %s" % [int(ev.get("day", 1)), tag], 11, P.INK)
+			var txt := str(ev.get("text", ""))
+			if txt.length() > 78:
+				txt = txt.substr(0, 75) + "..."
+			P.draw_text(self, P.font_body(), Vector2(448, y + 4), txt, 15, P.INK)
+			y += 40.0
+	var br := Rect2(680, 692, 240, 48)
+	var bi := _add_btn(br, "log_toggle")
+	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
+	P.draw_text_centered(self, P.font_ui(), br.get_center(), "Close Chronicle", 16, P.INK)
 
 
 # =================================================================== Modals & Cutscenes

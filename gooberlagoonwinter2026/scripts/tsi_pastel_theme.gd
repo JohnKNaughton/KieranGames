@@ -1,119 +1,119 @@
 extends RefCounted
-## TRIVIA SURVIVAL ISLAND — Bespoke Pastel Botanical / Sunlit Postcard Art & UI Kit!
-## Completely distinct from every other game in Goober Lagoon:
-## Soft watercolor washes, warm paper stationery cards, delicate cocoa-plum ink,
-## sunlit tropical silhouettes, seafoam/blush/lavender/buttercream palette,
-## and refined editorial serif + clean rounded sans typography.
+## TRIVIA SURVIVAL ISLAND — Bold Tropical-Jackbox Art & UI Kit!
+## Distinct hybrid visual identity between Mid-Century Tropical Postcard & Jackbox Party Pack:
+## Rich saturated ocean/jungle/sunset colors, warm cream cardstock, bold comic ink outlines,
+## crisp solid hard-offset Jackbox drop shadows, retro sunburst studio backdrops, and punchy display type!
 
-# ---- Signature Pastel Palette ----
-const INK := Color("3b2f47")          # Warm cocoa-plum ink (never harsh pure black!)
-const INK_SOFT := Color("6e5f7e")     # Muted lavender-taupe for captions & metadata
-const INK_FAINT := Color("9e90ae")    # Subtle placeholder / hint ink
+# ---- Signature Tropical-Jackbox Palette (high contrast, bold & unmistakable!) ----
+const INK := Color("191528")          # Deep crisp Jackbox comic ink
+const INK_SOFT := Color("433a5e")     # Rich twilight plum for subtitles & metadata
+const INK_FAINT := Color("6e648c")    # Subtle secondary caption ink
 
-const PAPER := Color("fffaf4")        # Sunlit warm cotton paper
-const PAPER_WARM := Color("fdf2e7")   # Cream postcard tint
-const PAPER_ALT := Color("f7eff8")    # Soft lilac-white card tint
-const BORDER_SOFT := Color("e5d7e8")  # Delicate stationery hairline
+const PAPER := Color("fff8eb")        # Warm vintage cream cardstock
+const PAPER_WARM := Color("ffedd0")   # Sun-baked warm parchment tint
+const PAPER_ALT := Color("f3e5cc")    # Secondary warm tan cardstock
+const BORDER_SOFT := Color("2b2342")  # Crisp dark plum-ink card border
 
-const SKY_TOP := Color("f7e4ee")      # Soft rosewater dawn sky
-const SKY_MID := Color("fdf1e2")      # Warm apricot cream horizon
-const SKY_LOW := Color("dff2ee")      # Powdery seafoam lagoon haze
+const SKY_TOP := Color("152447")      # Deep midnight-studio teal-indigo
+const SKY_MID := Color("1b5273")      # Rich tropical cerulean mid-tone
+const SKY_LOW := Color("19828a")      # Vibrant lagoon turquoise base
 
-const MINT := Color("a3e4cf")         # Seafoam mint (Start / Success / Island)
-const MINT_SOFT := Color("ddf7ee")
-const MINT_DEEP := Color("2e7c6a")
+const MINT := Color("2ec4b6")         # Electric Tiki Teal (Primary / Success)
+const MINT_SOFT := Color("cef4ee")
+const MINT_DEEP := Color("0a6159")
 
-const PEACH := Color("fbc1b1")        # Warm coral-blush (Question Bank / Highlight)
-const PEACH_SOFT := Color("fee7df")
-const PEACH_DEEP := Color("b85449")
+const PEACH := Color("ff784f")        # Bold Sunset Coral (Highlights / Actions)
+const PEACH_SOFT := Color("ffe1d4")
+const PEACH_DEEP := Color("a83014")
 
-const BUTTER := Color("fce49e")       # Sunlit buttercream marigold (Focus / Gold)
-const BUTTER_SOFT := Color("fff6d6")
-const BUTTER_DEEP := Color("9a6f1c")
+const BUTTER := Color("ffb703")       # Electric Game-Show Mango Gold (Active Turn / Focus!)
+const BUTTER_SOFT := Color("fff0bf")
+const BUTTER_DEEP := Color("8a5300")
 
-const LAVENDER := Color("d5c4f4")     # Wisteria pastel (Tags / Secondary)
-const LAVENDER_SOFT := Color("efe8fc")
-const LAVENDER_DEEP := Color("654c98")
+const LAVENDER := Color("9b5de5")     # Punchy Jackbox Purple (Tags / Twists)
+const LAVENDER_SOFT := Color("eadcff")
+const LAVENDER_DEEP := Color("4a1c8c")
 
-const PERIWINKLE := Color("b9dcf7")   # Powder sky blue (Unanswered / Info)
-const PERIWINKLE_SOFT := Color("e4f2fd")
-const PERIWINKLE_DEEP := Color("3e6f9e")
+const PERIWINKLE := Color("3a86ff")   # Vivid Tropical Azure (Info / Weather)
+const PERIWINKLE_SOFT := Color("d9e9ff")
+const PERIWINKLE_DEEP := Color("15499e")
 
-const ROSE := Color("f6b2c4")         # Dusty rose (Incorrect / Warning)
-const ROSE_SOFT := Color("fde6ec")
-const ROSE_DEEP := Color("aa415d")
+const ROSE := Color("ff4d6d")         # Hot Hibiscus Crimson (Danger / Alerts)
+const ROSE_SOFT := Color("ffdae2")
+const ROSE_DEEP := Color("9e1432")
 
-const SAGE := Color("b8dfc0")         # Botanical palm & foliage sage
-const TERRACOTTA := Color("e49f8b")   # Sun-baked pastel island roof
+const SAGE := Color("2d9d61")         # Saturated Jungle Leaf Green
+const TERRACOTTA := Color("e0563c")   # Vintage Tropical Terracotta
 
 static var _f_display: SystemFont
 static var _f_ui: SystemFont
 static var _f_body: SystemFont
 
 
-## Editorial serif display font — immediately gives Trivia Survival Island its own refined identity!
+## Punchy Jackbox-meets-vintage-poster heavy display font!
 static func font_display() -> Font:
 	if _f_display == null:
 		_f_display = SystemFont.new()
-		_f_display.font_names = PackedStringArray(["Georgia", "Palatino Linotype", "Cambria", "Times New Roman"])
-		_f_display.font_weight = 700
+		_f_display.font_names = PackedStringArray(["Trebuchet MS", "Arial Black", "Impact", "Georgia"])
+		_f_display.font_weight = 900
 	return _f_display
 
 
-## Clean rounded-feel semibold sans for tabs, pills, and buttons.
+## Crisp bold geometric UI font for buttons, pills, and badges.
 static func font_ui() -> Font:
 	if _f_ui == null:
 		_f_ui = SystemFont.new()
-		_f_ui.font_names = PackedStringArray(["Segoe UI", "Calibri", "Arial"])
-		_f_ui.font_weight = 700
+		_f_ui.font_names = PackedStringArray(["Segoe UI", "Trebuchet MS", "Arial"])
+		_f_ui.font_weight = 800
 	return _f_ui
 
 
-## Airy readable body font for long trivia questions & answers.
+## Clean high-legibility body font for trivia stems, answers, and descriptions.
 static func font_body() -> Font:
 	if _f_body == null:
 		_f_body = SystemFont.new()
 		_f_body.font_names = PackedStringArray(["Segoe UI", "Calibri", "Arial"])
-		_f_body.font_weight = 500
+		_f_body.font_weight = 600
 	return _f_body
 
 
-## Soft editorial paper card with subtle warm drop shadow and optional top highlight strip.
-static func card_style(bg: Color = PAPER, border: Color = BORDER_SOFT, radius: int = 24, bw: int = 2, shadow_a: float = 0.11) -> StyleBoxFlat:
+## Bold Jackbox cardstock panel with crisp dark ink border & solid hard-offset drop shadow!
+static func card_style(bg: Color = PAPER, border: Color = INK, radius: int = 20, bw: int = 3, shadow_a: float = 0.22) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.set_border_width_all(bw)
+	sb.set_border_width_all(maxi(bw, 2) if border.a > 0.01 else 0)
 	sb.set_corner_radius_all(radius)
-	sb.shadow_color = Color(INK.r, INK.g, INK.b, shadow_a)
-	sb.shadow_size = 12
-	sb.shadow_offset = Vector2(0, 5)
+	if shadow_a > 0.01:
+		sb.shadow_color = Color(INK.r, INK.g, INK.b, minf(0.88, shadow_a * 3.4))
+		sb.shadow_size = 1
+		sb.shadow_offset = Vector2(5, 6)
 	sb.anti_aliasing = true
 	return sb
 
 
-static func draw_card(ci: CanvasItem, r: Rect2, bg: Color = PAPER, border: Color = BORDER_SOFT, radius: int = 24, bw: int = 2, shadow_a: float = 0.11) -> void:
+static func draw_card(ci: CanvasItem, r: Rect2, bg: Color = PAPER, border: Color = INK, radius: int = 20, bw: int = 3, shadow_a: float = 0.22) -> void:
 	ci.draw_style_box(card_style(bg, border, radius, bw, shadow_a), r)
 
 
-static func draw_pill(ci: CanvasItem, r: Rect2, bg: Color, border: Color = Color(0, 0, 0, 0), bw: int = 2) -> void:
+static func draw_pill(ci: CanvasItem, r: Rect2, bg: Color, border: Color = INK, bw: int = 3) -> void:
 	var rad := int(minf(r.size.x, r.size.y) * 0.5)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(bw if border.a > 0.01 else 0)
+	sb.border_color = border if border.a > 0.01 else INK
+	sb.set_border_width_all(maxi(bw, 2) if border.a > 0.01 else 0)
 	sb.set_corner_radius_all(rad)
-	sb.shadow_color = Color(INK.r, INK.g, INK.b, 0.08)
-	sb.shadow_size = 6
-	sb.shadow_offset = Vector2(0, 3)
+	sb.shadow_color = Color(INK.r, INK.g, INK.b, 0.72)
+	sb.shadow_size = 0
+	sb.shadow_offset = Vector2(3, 4)
 	sb.anti_aliasing = true
 	ci.draw_style_box(sb, r)
 
 
-## Crisp editorial text (zero heavy black comic outlines — uses subtle warm lift or paper shadow!).
+## Bold readable typography with crisp Jackbox hard-shadow option!
 static func draw_text(ci: CanvasItem, f: Font, pos: Vector2, text: String, fs: int, col: Color = INK, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0, soft_shadow: bool = false) -> void:
 	if soft_shadow:
-		ci.draw_string(f, pos + Vector2(0, 2), text, align, width, fs, Color(INK.r, INK.g, INK.b, 0.14 * col.a))
+		ci.draw_string(f, pos + Vector2(3, 3), text, align, width, fs, Color(INK.r, INK.g, INK.b, 0.65 * col.a))
 	ci.draw_string(f, pos, text, align, width, fs, col)
 
 
@@ -154,87 +154,98 @@ static func wrap_text(s: String, f: Font, fs: int, max_w: float) -> PackedString
 	return out
 
 
-## Full-screen sunlit pastel island panorama canvas (designed at 1600x900, fills any aspect ratio!).
+## Full-screen Tropical-Jackbox Studio Sunburst Backdrop (used in Menu, Lobby, Question Bank & Cutscenes!).
 static func draw_pastel_backdrop(ci: CanvasItem, vp: Vector2, fit: Transform2D, t: float, soft_mode: bool = false) -> void:
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-	# 3-stop smooth watercolor sky wash (rosewater -> warm cream -> powdery seafoam)
+	# Rich 3-stop tropical twilight studio gradient (deep navy -> cerulean -> tiki teal)
 	var bands := 14
 	for i in bands:
 		var k0 := float(i) / float(bands)
 		var col := SKY_TOP.lerp(SKY_MID, k0 * 2.0) if k0 < 0.5 else SKY_MID.lerp(SKY_LOW, (k0 - 0.5) * 2.0)
 		ci.draw_rect(Rect2(0.0, k0 * vp.y, vp.x, vp.y / float(bands) + 2.0), col, true)
 
-	# Switch into 1600x900 design coordinates for delicate scenic art
+	# Switch into 1600x900 design coordinates for bold retro Jackbox sunburst & tropical silhouettes
 	ci.draw_set_transform_matrix(fit)
-	var alpha_k := 0.55 if soft_mode else 1.0
+	var alpha_k := 0.50 if soft_mode else 1.0
 
-	# Sunlit watercolor sun & subtle risograph concentric rings (upper-right sky)
-	var sun_c := Vector2(1380.0, 155.0)
-	ci.draw_circle(sun_c, 165.0, Color(BUTTER.r, BUTTER.g, BUTTER.b, 0.22 * alpha_k))
-	ci.draw_circle(sun_c, 108.0, Color(BUTTER.r, BUTTER.g, BUTTER.b, 0.36 * alpha_k))
-	ci.draw_circle(sun_c, 64.0, Color(PAPER.r, PAPER.g, PAPER.b, 0.72 * alpha_k))
-	ci.draw_arc(sun_c, 136.0 + sin(t * 0.7) * 4.0, 0.0, TAU, 48, Color(PEACH.r, PEACH.g, PEACH.b, 0.30 * alpha_k), 2.0, true)
+	# Slow-rotating retro game-show sunburst rays emanating from behind the center horizon!
+	var ray_c := Vector2(800.0, 440.0)
+	var rays := 16
+	for ri in rays:
+		var a0 := float(ri) * TAU / float(rays) + t * 0.045
+		var a1 := a0 + (TAU / float(rays)) * 0.45
+		var tri := PackedVector2Array([
+			ray_c,
+			ray_c + Vector2(cos(a0), sin(a0)) * 1300.0,
+			ray_c + Vector2(cos(a1), sin(a1)) * 1300.0,
+		])
+		ci.draw_colored_polygon(tri, Color(BUTTER.r, BUTTER.g, BUTTER.b, 0.075 * alpha_k))
 
-	# Gentle puffy watercolor clouds drifting slowly across the sky
+	# Bold vintage poster sun & crisp graphic ring in upper-right sky
+	var sun_c := Vector2(1410.0, 145.0)
+	ci.draw_circle(sun_c, 132.0, Color(PEACH.r, PEACH.g, PEACH.b, 0.20 * alpha_k))
+	ci.draw_circle(sun_c, 84.0, Color(BUTTER.r, BUTTER.g, BUTTER.b, 0.85 * alpha_k))
+	ci.draw_arc(sun_c, 84.0, 0.0, TAU, 36, Color(INK.r, INK.g, INK.b, 0.55 * alpha_k), 3.0, true)
+
+	# Bold graphic mid-century clouds
 	for ci_k in 4:
-		var cx := fposmod(float(ci_k) * 460.0 + t * (8.0 + float(ci_k) * 2.2), 1920.0) - 160.0
-		var cy := 95.0 + float(ci_k % 2) * 72.0 + sin(t * 0.5 + float(ci_k)) * 6.0
-		var c_col := Color(PAPER.r, PAPER.g, PAPER.b, 0.62 * alpha_k)
-		ci.draw_colored_polygon(_ell(Vector2(cx, cy), 108.0, 26.0, 20), c_col)
-		ci.draw_colored_polygon(_ell(Vector2(cx - 42.0, cy - 12.0), 54.0, 24.0, 16), c_col)
-		ci.draw_colored_polygon(_ell(Vector2(cx + 38.0, cy - 15.0), 62.0, 26.0, 16), c_col)
+		var cx := fposmod(float(ci_k) * 460.0 + t * (9.0 + float(ci_k) * 2.0), 1920.0) - 160.0
+		var cy := 96.0 + float(ci_k % 2) * 70.0 + sin(t * 0.6 + float(ci_k)) * 5.0
+		var c_col := Color(PAPER.r, PAPER.g, PAPER.b, 0.24 * alpha_k)
+		ci.draw_colored_polygon(_ell(Vector2(cx, cy), 104.0, 22.0, 18), c_col)
+		ci.draw_colored_polygon(_ell(Vector2(cx - 38.0, cy - 11.0), 50.0, 22.0, 14), c_col)
+		ci.draw_colored_polygon(_ell(Vector2(cx + 36.0, cy - 13.0), 58.0, 24.0, 14), c_col)
 
-	# Distant lavender mountain silhouette (left horizon)
+	# Deep plum volcanic ridge silhouette (left horizon)
 	var mtn_l := PackedVector2Array([
-		Vector2(-120.0, 810.0), Vector2(60.0, 685.0), Vector2(215.0, 720.0),
-		Vector2(380.0, 650.0), Vector2(560.0, 755.0), Vector2(680.0, 810.0),
+		Vector2(-120.0, 825.0), Vector2(60.0, 680.0), Vector2(215.0, 725.0),
+		Vector2(390.0, 645.0), Vector2(575.0, 760.0), Vector2(700.0, 825.0),
 	])
-	ci.draw_colored_polygon(mtn_l, Color(LAVENDER.r, LAVENDER.g, LAVENDER.b, 0.42 * alpha_k))
+	ci.draw_colored_polygon(mtn_l, Color(INK.r, INK.g, INK.b, 0.34 * alpha_k))
 
-	# Distant sunlit sage-mint tropical island (right horizon) with tiny pastel cabana & palms!
+	# Saturated tropical headland & tiki silhouette (right horizon)
 	var isl_r := PackedVector2Array([
-		Vector2(980.0, 810.0), Vector2(1135.0, 718.0), Vector2(1290.0, 690.0),
-		Vector2(1465.0, 712.0), Vector2(1720.0, 810.0),
+		Vector2(970.0, 825.0), Vector2(1135.0, 718.0), Vector2(1295.0, 688.0),
+		Vector2(1470.0, 712.0), Vector2(1740.0, 825.0),
 	])
-	ci.draw_colored_polygon(isl_r, Color(SAGE.r, SAGE.g, SAGE.b, 0.48 * alpha_k))
-	# Tiny pastel terracotta gazebo / lighthouse on the far island
+	ci.draw_colored_polygon(isl_r, Color(MINT_DEEP.r, MINT_DEEP.g, MINT_DEEP.b, 0.55 * alpha_k))
 	if not soft_mode:
 		var lx := 1315.0
-		var ly := 694.0
-		ci.draw_rect(Rect2(lx - 10.0, ly - 34.0, 20.0, 36.0), Color(PAPER.r, PAPER.g, PAPER.b, 0.85), true)
+		var ly := 692.0
+		ci.draw_rect(Rect2(lx - 11.0, ly - 36.0, 22.0, 38.0), Color(PAPER.r, PAPER.g, PAPER.b, 0.90), true)
 		ci.draw_colored_polygon(PackedVector2Array([
-			Vector2(lx - 15.0, ly - 32.0), Vector2(lx, ly - 52.0), Vector2(lx + 15.0, ly - 32.0),
-		]), Color(TERRACOTTA.r, TERRACOTTA.g, TERRACOTTA.b, 0.85))
-		# Soft swaying palm silhouette beside it
-		var p_sway := sin(t * 1.4) * 5.0
-		ci.draw_line(Vector2(lx + 42.0, ly + 2.0), Vector2(lx + 54.0 + p_sway * 0.5, ly - 46.0), Color(MINT_DEEP.r, MINT_DEEP.g, MINT_DEEP.b, 0.36), 5.0, true)
+			Vector2(lx - 17.0, ly - 34.0), Vector2(lx, ly - 56.0), Vector2(lx + 17.0, ly - 34.0),
+		]), Color(PEACH.r, PEACH.g, PEACH.b, 0.95))
+		var p_sway := sin(t * 1.5) * 6.0
+		ci.draw_line(Vector2(lx + 42.0, ly + 2.0), Vector2(lx + 54.0 + p_sway * 0.5, ly - 50.0), Color(INK.r, INK.g, INK.b, 0.55), 5.5, true)
 		for a_frond in [-2.6, -1.9, -1.1, -0.35]:
-			var fd := Vector2.from_angle(float(a_frond)) * 28.0
-			ci.draw_line(Vector2(lx + 54.0 + p_sway * 0.5, ly - 46.0), Vector2(lx + 54.0 + p_sway, ly - 46.0) + fd, Color(MINT_DEEP.r, MINT_DEEP.g, MINT_DEEP.b, 0.36), 4.0, true)
+			var fd := Vector2.from_angle(float(a_frond)) * 30.0
+			ci.draw_line(Vector2(lx + 54.0 + p_sway * 0.5, ly - 50.0), Vector2(lx + 54.0 + p_sway, ly - 50.0) + fd, Color(INK.r, INK.g, INK.b, 0.55), 4.5, true)
 
-	# Shimmering pastel lagoon waves rolling gently along the bottom!
+	# Bold rolling turquoise ocean waves along bottom!
 	for wi in 3:
-		var wy := 788.0 + float(wi) * 42.0
-		var wcol := Color(PERIWINKLE.r, PERIWINKLE.g, PERIWINKLE.b, (0.36 + float(wi) * 0.14) * alpha_k)
-		if wi == 1:
-			wcol = Color(MINT.r, MINT.g, MINT.b, 0.42 * alpha_k)
+		var wy := 788.0 + float(wi) * 40.0
+		var wcol := Color(MINT.r, MINT.g, MINT.b, (0.28 + float(wi) * 0.14) * alpha_k)
+		if wi == 2:
+			wcol = Color(INK.r, INK.g, INK.b, 0.36 * alpha_k)
 		var pts := PackedVector2Array()
 		pts.append(Vector2(-120.0, 960.0))
 		for xi in 22:
 			var x := -120.0 + float(xi) * 88.0
-			var y := wy + sin(x * 0.008 + t * (1.1 - float(wi) * 0.22) + float(wi) * 1.7) * (11.0 - float(wi) * 2.0)
+			var y := wy + sin(x * 0.008 + t * (1.2 - float(wi) * 0.25) + float(wi) * 1.7) * (10.0 - float(wi) * 2.0)
 			pts.append(Vector2(x, y))
 		pts.append(Vector2(1740.0, 960.0))
 		ci.draw_colored_polygon(pts, wcol)
 
-	# Floating delicate pastel petals & soft sparkles drifting diagonally
-	var petal_cols := [PEACH, BUTTER, LAVENDER, MINT, PERIWINKLE]
+	# Punchy floating game-show confetti diamonds
+	var conf_cols := [BUTTER, PEACH, MINT, ROSE, LAVENDER]
 	for pi in 14:
-		var px := fposmod(float(pi * 173) + t * (16.0 + float(pi % 4) * 5.0), 1720.0) - 60.0
-		var py := fposmod(float(pi * 97) + t * (10.0 + float(pi % 3) * 4.0) + sin(t * 1.5 + float(pi)) * 18.0, 920.0) - 20.0
-		var pc: Color = petal_cols[pi % petal_cols.size()]
-		var pr := 4.5 + float(pi % 3) * 2.2
-		ci.draw_colored_polygon(_ell(Vector2(px, py), pr * 1.35, pr * 0.72, 10), Color(pc.r, pc.g, pc.b, 0.45 * alpha_k))
+		var px := fposmod(float(pi * 173) + t * (18.0 + float(pi % 4) * 6.0), 1720.0) - 60.0
+		var py := fposmod(float(pi * 97) + t * (12.0 + float(pi % 3) * 4.0) + sin(t * 1.5 + float(pi)) * 16.0, 920.0) - 20.0
+		var pc: Color = conf_cols[pi % conf_cols.size()]
+		var pr := 5.0 + float(pi % 3) * 2.2
+		var dm := PackedVector2Array([Vector2(px, py - pr), Vector2(px + pr, py), Vector2(px, py + pr), Vector2(px - pr, py)])
+		ci.draw_colored_polygon(dm, Color(pc.r, pc.g, pc.b, 0.42 * alpha_k))
 
 
 static func _ell(c: Vector2, rx: float, ry: float, n: int = 24) -> PackedVector2Array:

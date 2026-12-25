@@ -10,6 +10,7 @@ signal hints_changed   # the footer's button hints changed; read hints()
 
 const UI := preload("res://scripts/ui_kit.gd")
 const P := preload("res://scripts/tsi_pastel_theme.gd")
+const TSI_AUDIO := preload("res://scripts/tsi_audio.gd")
 const BANK_CLS := preload("res://scripts/tsi_question_bank.gd")
 const BANK_UI_CLS := preload("res://scripts/tsi_bank_ui.gd")
 const BACK := 4          # sel value of the Back button
@@ -106,7 +107,17 @@ func open() -> void:
 		bank_ui.visible = false
 	if page != null:
 		page.visible = false
+	TSI_AUDIO.enter_mode("cabin", "")
 	hints_changed.emit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
+		TSI_AUDIO.leave_tsi()
+
+
+func _exit_tree() -> void:
+	TSI_AUDIO.leave_tsi()
 
 
 func in_lobby() -> bool:

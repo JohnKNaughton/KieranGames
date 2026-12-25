@@ -196,6 +196,32 @@ static func draw_active_item(rng: RandomNumberGenerator) -> Dictionary:
 		return (SPECIALS[rng.randi() % SPECIALS.size()] as Dictionary).duplicate(true)
 
 
+## Biome-specialized Forage draw! Keeps core pool balance while rewarding smart island routes!
+static func draw_active_item_for_biome(rng: RandomNumberGenerator, biome: String = "") -> Dictionary:
+	if biome == "":
+		return draw_active_item(rng)
+	var MAP := preload("res://scripts/tsi_island_map.gd")
+	var spec: Dictionary = MAP.biome_specialty(biome)
+	var sp_chance := clampf(0.20 * float(spec.get("special_mult", 1.0)), 0.14, 0.38)
+	if rng.randf() < sp_chance:
+		return (SPECIALS[rng.randi() % SPECIALS.size()] as Dictionary).duplicate(true)
+	var bias := str(spec.get("diet_bias", "balanced"))
+	var veg_prob := 0.72 if bias == "veg" else (0.28 if bias == "meat" else 0.50)
+	var is_veg := rng.randf() < veg_prob
+	var tier_r := rng.randf()
+	var hp := 1
+	if bias == "high_tier":
+		hp = 1 if tier_r < 0.30 else (2 if tier_r < 0.65 else 3)
+	else:
+		hp = 1 if tier_r < 0.50 else (2 if tier_r < 0.75 else 3)
+	if is_veg:
+		var pool := VEG_1 if hp == 1 else (VEG_2 if hp == 2 else VEG_3)
+		return _make_food(pool[rng.randi() % pool.size()], "veg", hp)
+	else:
+		var pool := MEAT_1 if hp == 1 else (MEAT_2 if hp == 2 else MEAT_3)
+		return _make_food(pool[rng.randi() % pool.size()], "meat", hp)
+
+
 static func _make_food(nm: String, diet: String, hp: int) -> Dictionary:
 	var is_veg := diet == "veg"
 	var col := ("a8e4b8" if hp == 1 else ("8edbc0" if hp == 2 else "fce49e")) if is_veg else ("fbc1b1" if hp == 1 else ("f4a6a6" if hp == 2 else "f6b2c4"))
@@ -329,3 +355,143 @@ static func _oval_pts(c: Vector2, rx: float, ry: float, n: int = 18, closed: boo
 	if closed:
 		pts.append(pts[0])
 	return pts
+
+
+# =================================================================== Illustrated Playing Card Art (Hand of Cards!)
+
+## Draws an active item as a crisp, bold Jackbox board-game playing card centered at `center`,
+## rotated by `rot` radians (for fanned-hand tilt!), restoring `base_xf` right afterward!
+static func draw_item_card(ci: CanvasItem, base_xf: Transform2D, center: Vector2, card_sz: Vector2,
+		rot: float, it: Dictionary, hot: bool, clickable: bool, t: float) -> void:
+	var xf := base_xf * Transform2D(rot, Vector2.ONE, 0.0, center)
+	ci.draw_set_transform_matrix(xf)
+	var r := Rect2(-card_sz * 0.5, card_sz)
+	var kind := str(it.get("kind", "food"))
+	var iid := str(it.get("id", ""))
+	var accent := P.SAGE if (kind == "food" and str(it.get("diet", "veg")) == "veg") else (
+		P.PEACH if kind == "food" else (
+		P.MINT if bool(it.get("reusable", false)) else (
+		P.BUTTER if iid in ["immunity_idol", "poisoned_snack"] else P.LAVENDER)))
+
+	# Bold card base with Mango Gold lift glow when hovered!
+	var bg := P.BUTTER_SOFT if hot else P.PAPER
+	var bd := P.BUTTER if hot else P.INK
+	P.draw_card(ci, r, bg, bd, 14, 4 if hot else 3, 0.28 if hot else 0.20)
+
+	# Colored top banner strip with card type badge!
+	var hdr_h := 22.0 if card_sz.y < 140.0 else 24.0
+	var hdr := Rect2(r.position.x + 5, r.position.y + 5, r.size.x - 10, hdr_h)
+	P.draw_pill(ci, hdr, accent, P.INK, 2)
+	var badge := item_badge(it)
+	var htx := P.PAPER if accent in [P.LAVENDER, P.SAGE, P.PEACH] else P.INK
+	P.draw_text_centered(ci, P.font_ui(), hdr.get_center(), badge, 10 if card_sz.y < 140.0 else 11, htx)
+
+	# Crisp custom vector card artwork scaled cleanly to card height!
+	var art_h := clampf(card_sz.y * 0.34, 34.0, 54.0)
+	var art_r := Rect2(r.position.x + 9, hdr.end.y + 5, r.size.x - 18, art_h)
+	P.draw_card(ci, art_r, accent.lightened(0.68), P.INK, 10, 2, 0.0)
+	_draw_item_art(ci, art_r.get_center(), it, accent, t)
+
+	# Bold wrapped Card Name (zero overlap at any card size!)
+	var nm := str(it.get("name", "Item"))
+	var nfs := 11 if card_sz.y < 140.0 else 12
+	var n_lines := P.wrap_text(nm, P.font_ui(), nfs, r.size.x - 14.0)
+	var ny := art_r.end.y + 15.0
+	for li in mini(2, n_lines.size()):
+		P.draw_text_centered(ci, P.font_ui(), Vector2(0, ny), n_lines[li], nfs, P.INK)
+		ny += float(nfs) + 3.0
+
+	if card_sz.y >= 140.0:
+		var foot := "CLICK TO PLAY" if (hot and clickable) else _short_card_hint(it)
+		var fcol := P.MINT_DEEP if (hot and clickable) else P.INK_SOFT
+		P.draw_text_centered(ci, P.font_body(), Vector2(0, r.end.y - 12.0), foot, 10, fcol)
+	ci.draw_set_transform_matrix(base_xf)
+
+
+static func _short_card_hint(it: Dictionary) -> String:
+	var kind := str(it.get("kind", "food"))
+	if kind == "food":
+		return "Eat, Feed, or Gift"
+	match str(it.get("id", "")):
+		"martyr_vial": return "-1 HP -> +3 Ally"
+		"heartwood_sac": return "-1 Max -> +1 All"
+		"talisman_falls": return "TP -> Emerald Falls"
+		"talisman_bluffs": return "TP -> Signal Bluffs"
+		"talisman_bunker": return "TP -> Hatch Bunker"
+		"signal_flare": return "+2 Node Def Tonight"
+		"smoke_bomb": return "0 Encounter Dmg"
+		"immunity_idol": return "Total Protection!"
+		"miracle_poultice": return "Cure + 1 HP"
+		"scavenger_hook": return "Steal Ally Item!"
+		"campfire_pot": return "+2 HP Everyone Here"
+		"trivia_codex": return "Cut 2 Wrong Answers"
+		"poisoned_snack": return "Plant or Slip Bluff!"
+	return "Tactical Item"
+
+
+static func _draw_item_art(ci: CanvasItem, c: Vector2, it: Dictionary, accent: Color, t: float) -> void:
+	var kind := str(it.get("kind", "food"))
+	var iid := str(it.get("id", ""))
+	if kind == "food":
+		if str(it.get("diet", "veg")) == "veg":
+			# Plump botanical tropical berry / leaf cluster!
+			var h := int(it.get("heal", 1))
+			ci.draw_circle(c + Vector2(0, 4), 13.0, P.INK)
+			ci.draw_circle(c + Vector2(0, 4), 10.5, P.BUTTER if h >= 3 else (P.MINT if h == 2 else P.SAGE))
+			ci.draw_line(c + Vector2(0, -6), c + Vector2(3, -15), P.INK, 3.0, true)
+			ci.draw_circle(c + Vector2(8, -13), 5.5, P.SAGE)
+			ci.draw_circle(c + Vector2(-6, -12), 4.5, P.MINT)
+		else:
+			# Savory sizzling island meat/seafood drumstick!
+			ci.draw_line(c + Vector2(-14, 7), c + Vector2(8, -7), P.INK, 7.0, true)
+			ci.draw_line(c + Vector2(-14, 7), c + Vector2(8, -7), P.PAPER, 3.5, true)
+			ci.draw_circle(c + Vector2(-15, 8), 4.0, P.PAPER)
+			ci.draw_circle(c + Vector2(5, -4), 12.5, P.INK)
+			ci.draw_circle(c + Vector2(5, -4), 10.0, P.PEACH if int(it.get("heal", 1)) < 3 else P.ROSE)
+			ci.draw_circle(c + Vector2(8, -7), 3.0, P.BUTTER_SOFT)
+		return
+	match iid:
+		"immunity_idol":
+			var pts := PackedVector2Array([c + Vector2(-12, 14), c + Vector2(-15, -8), c + Vector2(-6, 0), c + Vector2(0, -16), c + Vector2(6, 0), c + Vector2(15, -8), c + Vector2(12, 14)])
+			ci.draw_colored_polygon(pts, P.BUTTER)
+			pts.append(pts[0])
+			ci.draw_polyline(pts, P.INK, 2.5, true)
+			ci.draw_circle(c + Vector2(0, 4), 4.0, P.ROSE)
+		"talisman_falls", "talisman_bluffs", "talisman_bunker":
+			var r1 := 14.0 + sin(t * 4.0) * 1.5
+			ci.draw_circle(c, r1, P.MINT)
+			ci.draw_arc(c, r1, 0.0, TAU, 20, P.INK, 2.5, true)
+			ci.draw_arc(c, r1 * 0.55, t * 2.0, t * 2.0 + PI * 1.4, 16, P.PAPER, 3.0, true)
+			ci.draw_circle(c, 3.5, P.BUTTER)
+		"martyr_vial", "heartwood_sac":
+			ci.draw_circle(c + Vector2(-5, -2), 7.5, P.ROSE)
+			ci.draw_circle(c + Vector2(5, -2), 7.5, P.ROSE)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-12, 0), c + Vector2(12, 0), c + Vector2(0, 14)]), P.ROSE)
+			ci.draw_circle(c, 3.5, P.PAPER)
+		"signal_flare":
+			ci.draw_line(c + Vector2(-12, 12), c + Vector2(6, -6), P.INK, 7.0, true)
+			ci.draw_line(c + Vector2(-12, 12), c + Vector2(6, -6), P.PEACH, 4.0, true)
+			ci.draw_circle(c + Vector2(10, -10), 7.0 + sin(t * 8.0) * 1.5, P.BUTTER)
+		"smoke_bomb":
+			ci.draw_circle(c + Vector2(-7, 3), 9.0, P.LAVENDER)
+			ci.draw_circle(c + Vector2(7, 4), 8.5, P.LAVENDER_SOFT)
+			ci.draw_circle(c + Vector2(0, -4), 10.0, P.PAPER)
+			ci.draw_arc(c + Vector2(0, -4), 10.0, 0.0, TAU, 16, P.INK, 2.0, true)
+		"scavenger_hook":
+			ci.draw_arc(c + Vector2(2, 2), 11.0, -PI * 0.2, PI * 1.25, 18, P.INK, 4.5, true)
+			ci.draw_line(c + Vector2(-10, -12), c + Vector2(-6, 0), P.INK, 4.0, true)
+		"campfire_pot":
+			ci.draw_circle(c + Vector2(0, 4), 12.0, P.INK)
+			ci.draw_circle(c + Vector2(0, 2), 9.0, P.PEACH)
+			ci.draw_line(c + Vector2(-5, -10), c + Vector2(-3, -16), P.BUTTER, 2.5, true)
+			ci.draw_line(c + Vector2(4, -10), c + Vector2(6, -16), P.BUTTER, 2.5, true)
+		"poisoned_snack":
+			ci.draw_circle(c + Vector2(0, 3), 13.0, P.INK)
+			ci.draw_circle(c + Vector2(0, 3), 10.5, P.BUTTER)
+			ci.draw_circle(c + Vector2(-4, 1), 2.5, P.LAVENDER_DEEP)
+			ci.draw_circle(c + Vector2(4, 1), 2.5, P.LAVENDER_DEEP)
+			ci.draw_arc(c + Vector2(0, 6), 5.0, 0.1, PI - 0.1, 10, P.LAVENDER_DEEP, 2.2, true)
+		_:
+			ci.draw_rect(Rect2(c - Vector2(12, 11), Vector2(24, 22)), accent)
+			ci.draw_rect(Rect2(c - Vector2(12, 11), Vector2(24, 22)), P.INK, false, 2.5)
+			ci.draw_line(c + Vector2(0, -11), c + Vector2(0, 11), P.INK, 2.0)

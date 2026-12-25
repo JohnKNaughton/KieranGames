@@ -66,6 +66,7 @@ var _extra_songs := {}          # name -> song Dictionary (register_theme)
 var _kind_theme := {}           # island kind -> [theme, radius, at_night]
 var _quitting := false
 var force_track := ""
+var external_mute := false      # set true while a self-scored subgame (e.g. Trivia Survival Island) owns Music!
 
 var _t_sine := PackedFloat32Array()
 var _t_saw := PackedFloat32Array()
@@ -182,6 +183,21 @@ func set_boss_phase(n: int) -> void:
 	boss_phase = clampi(n, 1, 3)
 
 
+func set_external_mute(on: bool) -> void:
+	external_mute = on
+	if on:
+		for i in 2:
+			if i < _players.size():
+				_players[i].stop()
+				_players[i].volume_db = -80.0
+				_fade[i] = 0.0
+		if _sting != null and _sting.playing:
+			_sting.stop()
+		track = ""
+		_want_last = ""
+		_poll = 0.0
+
+
 func is_ready(name: String) -> bool:
 	return _streams.has(name)
 
@@ -212,6 +228,13 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_collect()
+	if external_mute:
+		for i in 2:
+			if i < _players.size() and _players[i].playing:
+				_players[i].stop()
+				_players[i].volume_db = -80.0
+				_fade[i] = 0.0
+		return
 	var mg := int(Game.get("max_gems"))
 	if mg > _seen_gems and _seen_gems >= 0:
 		_gems_up_ms = Time.get_ticks_msec()

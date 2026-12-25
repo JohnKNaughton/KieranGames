@@ -369,8 +369,10 @@ func _run() -> void:
 	var ENC := preload("res://scripts/tsi_encounters.gd")
 	var GAME_CLS := preload("res://scripts/tsi_game.gd")
 
-	# 1) 12-node island graph: every node has degree 2 or 3, 100% symmetric & connected
+	# 1) 12-node island graph: degree 2-3, symmetric, connected, & ZERO route-overlap / node grazing!
 	var deg_ok := MAP.NODES.size() == 12
+	var route_clear_ok := true
+	var edges: Array = []
 	for nd_v in MAP.NODES:
 		var nd: Dictionary = nd_v
 		var nbs: Array = nd["neighbors"]
@@ -379,8 +381,23 @@ func _run() -> void:
 		for nb in nbs:
 			if not (str(nd["id"]) in MAP.neighbors_of(str(nb))):
 				deg_ok = false
+			if str(nd["id"]) < str(nb):
+				edges.append([str(nd["id"]), str(nb)])
+	for e in edges:
+		var pa: Vector2 = MAP.node_pos(str(e[0]))
+		var pb: Vector2 = MAP.node_pos(str(e[1]))
+		for nd_v in MAP.NODES:
+			var nid := str((nd_v as Dictionary)["id"])
+			if nid == str(e[0]) or nid == str(e[1]):
+				continue
+			var pt: Vector2 = MAP.node_pos(nid)
+			var ab := pb - pa
+			var u := clampf((pt - pa).dot(ab) / maxf(1.0, ab.length_squared()), 0.0, 1.0)
+			var dist := pt.distance_to(pa + ab * u)
+			if dist < 55.0:
+				route_clear_ok = false
 	var reach_all: Array = MAP.reachable_from("coral_reef", 12)
-	_check(deg_ok and reach_all.size() == 12, "tsi_game: 12-node island map is connected, symmetric, and every node has 2-3 paths (%d nodes)" % reach_all.size())
+	_check(deg_ok and route_clear_ok and reach_all.size() == 12, "tsi_game: 12-node island map is connected, symmetric, 2-3 paths, & ZERO route overlap (Sunstone Ruins clear!)")
 
 	# 2) Passives, 60 foods (10x6 pools), 12 specials, & exact 40/20/20/20 draw weights
 	var pools_ok: bool = ITEMS.PASSIVES.size() >= 10 and ITEMS.VEG_1.size() == 10 and ITEMS.MEAT_1.size() == 10 and ITEMS.VEG_2.size() == 10 and ITEMS.MEAT_2.size() == 10 and ITEMS.VEG_3.size() == 10 and ITEMS.MEAT_3.size() == 10 and ITEMS.SPECIALS.size() >= 10
@@ -543,14 +560,42 @@ func _run() -> void:
 	var tc_deflect_ok: bool = g._tribal_step == "result" and str(g.players[2]["node"]) == "volcano_rim" and int(g.players[2]["hp"]) == 5 and str(g.players[0]["node"]) == "coral_reef"
 	_check(tc_idol_step and tc_deflect_ok, "tsi_game v1.1: Day 10 Tribal Council Hidden Immunity Idol negates 3 votes & deflects Exile to runner-up!")
 
-	# Verify ALL 6 Day-5 Scenarios are 100% open-info (zero hidden traitor/saboteur!) & TsiAudio builds 3 songs + 3 ambience beds
+	# Verify ALL 6 Day-5 Scenarios are 100% open-info, 110+ ZERO-RNG encounters, unique TSI_AUDIO tracks, Biome Specialties & Dawn Auto-Save/Resume!
 	var open_info_ok := true
 	for sc_v in ENC.SCENARIOS:
 		if str((sc_v as Dictionary).get("id", "")) == "radio_sabotage":
 			open_info_ok = false
+	var zero_rng_enc := true
+	for enc_v in ENC.all_encounters():
+		for ch_v in ((enc_v as Dictionary).get("choices", []) as Array):
+			if str((ch_v as Dictionary).get("kind", "")) in ["gamble_loot", "gamble_heal"]:
+				zero_rng_enc = false
 	var AUDIO_CLS := preload("res://scripts/tsi_audio.gd")
-	var audio_ok: bool = AUDIO_CLS._song_tsi_day().has("parts") and AUDIO_CLS._song_tsi_sunset().has("parts") and AUDIO_CLS._song_tsi_night().has("parts") and AUDIO_CLS._amb_streams.size() == 3
-	_check(open_info_ok and ENC.all_encounters().size() >= 75 and audio_ok, "tsi_game v1.1: 100%% open-info scenarios, %d encounters, & 3 dynamic pastel songs + 3 weather ambience beds ready" % ENC.all_encounters().size())
+	var audio_ok: bool = AUDIO_CLS._get_track("cabin") != null and AUDIO_CLS._get_track("day") != null and AUDIO_CLS._get_track("sunset") != null and AUDIO_CLS._get_track("night") != null
+	_check(open_info_ok and zero_rng_enc and ENC.all_encounters().size() >= 105 and audio_ok, "tsi_game v1.2: 100%% open-info scenarios, %d ZERO-RNG encounters, & 4 instant unique TSI stereo soundtracks ready" % ENC.all_encounters().size())
+
+	# Biome Loot Specialties (Bunker gives more Specials than Jungle; Jungle favors Veg vs Coast Meat!)
+	var brng := RandomNumberGenerator.new(); brng.seed = 4242
+	var bnk_sp := 0; var jng_veg := 0; var cst_meat := 0
+	for _k in 400:
+		if str(ITEMS.draw_active_item_for_biome(brng, "bunker").get("kind", "")) == "special": bnk_sp += 1
+		var ji := ITEMS.draw_active_item_for_biome(brng, "jungle")
+		if str(ji.get("kind", "")) == "food" and str(ji.get("diet", "")) == "veg": jng_veg += 1
+		var ci := ITEMS.draw_active_item_for_biome(brng, "coast")
+		if str(ci.get("kind", "")) == "food" and str(ci.get("diet", "")) == "meat": cst_meat += 1
+	_check(bnk_sp >= 110 and jng_veg >= 180 and cst_meat >= 180, "tsi_game v1.2: Biome Loot Specialties work (Bunker specials=%d/400, Jungle veg=%d/400, Coast meat=%d/400)" % [bnk_sp, jng_veg, cst_meat])
+
+	# Dawn Auto-Save & Resume roundtrip + Island Chronicle persistence!
+	g.day = 7
+	g._log_event("HERO", "AAA shared the Day 7 Supply Drop!")
+	g.save_autosave()
+	var g2 := GAME_CLS.new()
+	add_child(g2)
+	var resumed := g2.resume_from_autosave(hbank2)
+	var save_ok := resumed and g2.day == 7 and g2.players.size() == 4 and not g2.chronicle.is_empty()
+	GAME_CLS.clear_autosave()
+	g2.queue_free()
+	_check(save_ok, "tsi_game v1.2: Dawn Auto-Save, Cabin Resume, & Island Chronicle roundtrip cleanly")
 	g.queue_free()
 
 	# Clean up temp files

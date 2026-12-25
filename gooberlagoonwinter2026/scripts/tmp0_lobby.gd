@@ -30,6 +30,7 @@ const CPS := 40.0      # host typing speed, characters per second
 const AUTO_NEXT := 4.0 # greeting: seconds a finished line stays before moving on
 const PLAYER_ROWS := ["Change name", "Change character", "Remove", "Done"]
 const MODE_PILL_RECT := Rect2(1004.0, 38.0, 308.0, 44.0)
+const RESUME_PILL_RECT := Rect2(44.0, 694.0, 310.0, 48.0)
 
 var players: Array = []
 var mode := "lobby"    # lobby | name | pick | player | leave | greet
@@ -64,6 +65,7 @@ var _preview_mood: int = -1     # -1 = auto (hop on select), or explicit CAST an
 var _preview_t: float = 0.0
 var _hover_anim: int = -1
 var _hover_mode_pill: bool = false
+var _hover_resume_pill: bool = false
 
 
 func _init() -> void:
@@ -166,6 +168,26 @@ func _open_game() -> void:
 	game_ui.start_match(roster(), shared_bank)
 	hints_changed.emit()
 	queue_redraw()
+
+
+func _resume_saved_game() -> void:
+	_refresh_bank_stats()
+	UI.play_ui("confirm")
+	if game_ui == null:
+		game_ui = GAME_UI_CLS.new()
+		game_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(game_ui)
+		game_ui.closed.connect(func() -> void:
+			_refresh_bank_stats()
+			sel = START
+			_set_mode("lobby")
+			_talk(HOST.line("back"))
+			hints_changed.emit()
+			queue_redraw())
+		game_ui.hints_changed.connect(func() -> void: hints_changed.emit())
+	if game_ui.resume_from_autosave(shared_bank):
+		hints_changed.emit()
+		queue_redraw()
 
 
 func hints() -> Array:
@@ -772,6 +794,7 @@ func _gui_input(e: InputEvent) -> void:
 					break
 			_hover_anim = ha
 		_hover_mode_pill = (mode == "lobby" and MODE_PILL_RECT.has_point(q))
+		_hover_resume_pill = (mode == "lobby" and GAME_UI_CLS.has_autosave() and RESUME_PILL_RECT.has_point(q))
 		var i := _hit(q)
 		if i < 0:
 			return
@@ -799,6 +822,9 @@ func _gui_input(e: InputEvent) -> void:
 			return
 		if mode == "lobby" and MODE_PILL_RECT.has_point(q):
 			_toggle_lobby_mode()
+			return
+		if mode == "lobby" and GAME_UI_CLS.has_autosave() and RESUME_PILL_RECT.has_point(q):
+			_resume_saved_game()
 			return
 		if mode == "pick":
 			for k in CAST.ANIM_PREVIEW.size():
@@ -859,6 +885,11 @@ func _draw() -> void:
 		_draw_tile(sel, t, fit)
 	draw_set_transform_matrix(fit)
 	_draw_buttons()
+	if mode == "lobby" and GAME_UI_CLS.has_autosave():
+		var info: Dictionary = GAME_UI_CLS.autosave_summary()
+		var rlbl := "RESUME DAY %d (%dP) →" % [int(info.get("day", 1)), int(info.get("count", 1))]
+		P.draw_pill(self, RESUME_PILL_RECT, P.BUTTER if _hover_resume_pill else P.MINT, P.INK, 3)
+		P.draw_text_centered(self, P.font_ui(), RESUME_PILL_RECT.get_center(), rlbl, 16, P.INK)
 	match mode:
 		"name":
 			_dim(0.55)
