@@ -60,6 +60,8 @@ func _ready() -> void:
 	preload("res://scripts/waterpack.gd").build(self, Vector3(30, G, -30), -45.0)
 	# Barnaby's WW1 Airstrip & Biplane (unused SE shore & pier): optional 3D flight!
 	load("res://scripts/sky_biplane.gd").build_gullhaven_airstrip(self)
+	# Mackerel Express Ghibli Seaplane & Chef Toro's Cove (SW shore pier): ocean takeoff, sushi & Hellfire missiles!
+	load("res://scripts/ghibli_seaplane.gd").build_gullhaven_cove(self)
 	for p in [Vector3(-48, 1.4, -14), Vector3(-51, 1.4, 4), Vector3(-46, 1.4, 22)]:
 		Enemies.crab(self, p)
 	_restore()
@@ -171,6 +173,8 @@ func _terrain() -> void:
 			continue   # keep the dock clear (east)
 		if absf(wrapf(a - deg_to_rad(48.0), -PI, PI)) < 0.38:
 			continue   # keep Barnaby's SE airstrip clear!
+		if absf(wrapf(a - deg_to_rad(142.0), -PI, PI)) < 0.34:
+			continue   # keep Chef Toro's SW Seaplane Cove clear!
 		var r := randf_range(52.0, 56.5)
 		if i % 3 == 0:
 			Toon.palm(self, Vector3(cos(a) * r, 1.0, sin(a) * r), randf_range(5.0, 7.5), randf_range(5, 20))

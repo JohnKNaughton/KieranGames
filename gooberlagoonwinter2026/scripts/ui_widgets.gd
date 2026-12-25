@@ -628,7 +628,11 @@ class MapView extends Control:
 
 	const PAN_SPEED := 6.0             # squares per second at full stick
 	const MAX_ZOOM := 230.0
+	const CHART_ALL_EXPLORED := true   # entire archipelago starts revealed & readable
 	const NORTH_ICS := [Color("2fa3a0"), Color("ff8ad8"), Color("7a3fa0")]   # the secret row B0..D0
+
+	func _cell_seen(c: Vector2i) -> bool:
+		return CHART_ALL_EXPLORED or Game.visited.has(c)
 
 	func _init() -> void:
 		pane = MapPane.new()
@@ -718,13 +722,12 @@ class MapView extends Control:
 	static func chart_code(c: Vector2i) -> String:
 		return "%s%d" % [String.chr(65 + c.x) if c.x >= 0 else "?", c.y + 1]
 
-	## What the hover label says about a square: its chart code and the names
-	## of its main islands, under the chart's own reveal rules (unvisited
-	## squares stay "???" unless the chart always names them).
+	## What the hover label says about a square: its chart code, the names of
+	## its main islands, and what activities live there.
 	func cell_info(c: Vector2i) -> Dictionary:
 		var names := PackedStringArray()
 		var kind: String = Game.island_kinds.get(c, "small")
-		var seen: bool = Game.visited.has(c)
+		var seen: bool = _cell_seen(c)
 		if not Game.island_names.has(c):
 			names.append("Open sea" if seen else "???")
 		elif seen or kind in CUSTOM_KINDS:
@@ -740,7 +743,16 @@ class MapView extends Control:
 		for m in chart_markers():
 			if Game.cell_of(m["pos"]) == c and str(m.get("label", "")) != "":
 				extra.append(str(m["label"]))
-		return {"code": chart_code(c), "names": names, "marks": extra}
+		var acts := PackedStringArray()
+		if seen:
+			var Act = load("res://scripts/activities.gd")
+			for nm in names:
+				for row in Act.of(nm):
+					if acts.size() < 4:
+						var k := str(row[1])
+						var mark := "✓ " if (k != "" and Act.done(k)) else "• "
+						acts.append(mark + str(row[0]))
+		return {"code": chart_code(c), "names": names, "marks": extra, "acts": acts}
 
 	## Every marker from the "chart_marker" group (see MARKER HOOK above).
 	func chart_markers() -> Array:
@@ -770,10 +782,10 @@ class MapView extends Control:
 
 	func min_zoom() -> float:
 		var e := extent()
-		return minf(MAX_ZOOM, minf(win.size.x / (e.size.x + 0.7), win.size.y / (e.size.y + 0.7)))
+		return minf(MAX_ZOOM, minf(win.size.x / (e.size.x + 0.55), win.size.y / (e.size.y + 0.55)))
 
 	func default_zoom() -> float:
-		return clampf(clampf(win.size.y / 5.0, 80.0, 150.0), min_zoom(), MAX_ZOOM)
+		return min_zoom()
 
 	func _clamp_view(v: Vector2, z: float) -> Vector2:
 		var half := win.size / (2.0 * z)
@@ -795,7 +807,8 @@ class MapView extends Control:
 	func cell_in_view(c: Vector2i) -> bool:
 		return view_rect().grow(0.001).encloses(Rect2(Vector2(c), Vector2.ONE))
 
-	## Open on the player's square, at the default zoom.
+	## Open zoomed out to show the entire archipelago at once, with the pointer
+	## resting on the player's current square.
 	func open_here() -> void:
 		_need_open = false
 		_layout()
@@ -806,7 +819,9 @@ class MapView extends Control:
 			c = Game.cell_of(p.global_position)
 		cursor = nearest_cell(c)
 		zoom = default_zoom()
-		view = _clamp_view(Vector2(cursor) + Vector2(0.5, 0.5), zoom)
+		var e := extent()
+		var full_center := Vector2(e.position) + Vector2(e.size) * 0.5
+		view = _clamp_view(full_center, zoom)
 		view_goal = view
 		_cur = Vector2(cursor) + Vector2(0.5, 0.5)
 		_drawn = Vector3.INF
@@ -1086,8 +1101,24 @@ class MapView extends Control:
 				ci.draw_circle(at, 9.0, navy)
 				ci.draw_circle(at, 6.5, m.get("color", Color("ff9a3c")))
 
+	func _gui_input(event: InputEvent) -> void:
+		if not is_visible_in_tree():
+			return
+		if event is InputEventMouseMotion:
+			var lp: Vector2 = event.position - win.position
+			if Rect2(Vector2.ZERO, win.size).has_point(lp):
+				var sq := Vector2i(floori((lp.x - origin().x) / zoom), floori((lp.y - origin().y) / zoom))
+				if _cells.has(sq) and sq != cursor:
+					cursor = sq
+					top.queue_redraw()
+		elif event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				zoom_by(1.16)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				zoom_by(1.0 / 1.16)
+
 	func _draw_cell(ci: Control, key: Vector2i, rect: Rect2, cell: float) -> void:
-		var seen: bool = Game.visited.has(key)
+		var seen: bool = _cell_seen(key)
 		var kind: String = Game.island_kinds.get(key, "small")
 		var empty: bool = not Game.island_names.has(key)   # open sea
 		ci.draw_rect(rect.grow(-2), Color("5aa9e6") if seen else Color("8fb8d6"))
@@ -1131,6 +1162,21 @@ class MapView extends Control:
 			"falldudes":
 				ic = Color("ff9f1c")
 				rad = cell * 0.2
+			"cats":
+				ic = Color("f4a261")
+				rad = cell * 0.2
+			"skater":
+				ic = Color("36d8ff")
+				rad = cell * 0.22
+			"mirrors":
+				ic = Color("ff2a3c")
+				rad = cell * 0.22
+			"katamari":
+				ic = Color("ff66cc")
+				rad = cell * 0.22
+			"crazycab":
+				ic = Color("ffe600")
+				rad = cell * 0.22
 		if key.y < 0 and key.x >= 1 and key.x <= 3:   # the secret row keeps its own colours
 			ic = NORTH_ICS[key.x - 1]
 			rad = cell * 0.18
@@ -1191,10 +1237,10 @@ class MapView extends Control:
 			if not (wp is Vector3) or not on_sheet(wp):
 				continue
 			var mp := _w2m(wp, o, cell)
-			var seen: bool = Game.visited.has(Game.cell_of(wp))
+			var seen: bool = _cell_seen(Game.cell_of(wp))
 			ci.draw_circle(mp, 6.0, Color("1d2540"))
 			ci.draw_circle(mp, 4.0, Color("e9d9ae") if seen else Color(1, 1, 1, 0.5))
-			if seen:
+			if seen and cell >= 106.0:
 				ci.draw_string(font, mp + Vector2(-60, -9), str(row[0]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color("1d2540"))
 		# hand-placed islets that live inside another island's square
 		for ex in EXTRA_MARKS:
@@ -1202,12 +1248,13 @@ class MapView extends Control:
 			if n == null or not on_sheet(n.global_position):
 				continue
 			var ep := _w2m(n.global_position, o, cell)
-			var eseen: bool = Game.visited.has(Game.cell_of(n.global_position))
+			var eseen: bool = _cell_seen(Game.cell_of(n.global_position))
 			ci.draw_circle(ep, 6.0, Color("1d2540"))
 			ci.draw_circle(ep, 4.0, Color("e9d9ae") if eseen else Color(1, 1, 1, 0.5))
-			ci.draw_string(font, ep + Vector2(-60, 19), str(ex[0]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color("1d2540"))   # below the dot: the square's own name sits just above
+			if cell >= 106.0:
+				ci.draw_string(font, ep + Vector2(-60, 19), str(ex[0]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color("1d2540"))   # below the dot: the square's own name sits just above
 
-	const CUSTOM_KINDS := ["veggie", "beegee", "volley", "horse", "monkey", "siege", "monkeysphere", "pikpik", "falldudes"]
+	const CUSTOM_KINDS := ["veggie", "beegee", "volley", "horse", "monkey", "siege", "monkeysphere", "pikpik", "falldudes", "cats", "skater", "mirrors", "katamari", "crazycab"]
 
 	## [chart name, node name somewhere under the main scene]
 	const EXTRA_MARKS := [["Spearington Isle", "AsparagusIslet"]]
@@ -1269,7 +1316,7 @@ class MapView extends Control:
 		var screen := Rect2(Vector2.ZERO, win.size).grow(cell * 0.3)
 		for k in _live_cells:
 			var kc: Vector2i = k
-			if not Game.visited.has(kc):
+			if not _cell_seen(kc):
 				continue
 			var bc := o + (Vector2(kc) + Vector2(0.5, 0.5)) * cell
 			if not screen.has_point(bc):
@@ -1361,20 +1408,25 @@ class MapView extends Control:
 		ci.draw_rect(r.grow(-3.0), Color(1.0, 1.0, 0.85, 0.14 + 0.08 * sin(t * 5.0)))
 		ci.draw_rect(r.grow(1.0), navy, false, 9.0)
 		ci.draw_rect(r.grow(1.0), Color("ffd23f"), false, 5.0)
-		# the label: chart code + the square's main islands
+		# the label: chart code + the square's main islands + what's here (activities)
 		var info: Dictionary = cell_info(cursor)
 		var names: PackedStringArray = info["names"]
 		var marks: PackedStringArray = info["marks"]
-		var fs_code := 30 if not embedded else 26
-		var fs_name := 28 if not embedded else 23
+		var acts: PackedStringArray = info.get("acts", PackedStringArray())
+		var fs_code := 28 if not embedded else 24
+		var fs_name := 25 if not embedded else 21
+		var fs_act := 17 if not embedded else 15
 		var tf := UI.font_title()
 		var lw := tf.get_string_size(str(info["code"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs_code).x
 		for nm in names:
 			lw = maxf(lw, font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_name).x)
 		for nm in marks:
 			lw = maxf(lw, font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_name).x)
+		for ac in acts:
+			lw = maxf(lw, font.get_string_size(ac, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_act).x)
 		lw += 36.0
-		var lh := 18.0 + fs_code + 6.0 + (names.size() + marks.size()) * (fs_name + 8.0) + 6.0
+		var act_h := (8.0 + acts.size() * (fs_act + 5.0)) if not acts.is_empty() else 0.0
+		var lh := 18.0 + fs_code + 6.0 + (names.size() + marks.size()) * (fs_name + 7.0) + act_h + 8.0
 		var sx := 1.0
 		var lx := r.end.x + 44.0
 		if lx + lw > win.size.x - 8.0:
@@ -1400,13 +1452,19 @@ class MapView extends Control:
 		UI.draw_rr(ci, lr, UI.NAVY_SOLID, 13.0)
 		var y := ly + 12.0 + fs_code * 0.8
 		UI.draw_text(ci, tf, Vector2(lx + 18.0, y), str(info["code"]), fs_code, UI.GOLD, 0)
-		y += 8.0
+		y += 6.0
 		for nm in names:
-			y += fs_name + 8.0
+			y += fs_name + 7.0
 			ci.draw_string(font, Vector2(lx + 18.0, y - 6.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_name, UI.CREAM if nm != "???" else Color(UI.CREAM, 0.7))
 		for nm in marks:   # MARKER HOOK labels
-			y += fs_name + 8.0
+			y += fs_name + 7.0
 			ci.draw_string(font, Vector2(lx + 18.0, y - 6.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_name, Color("ffb35c"))
+		if not acts.is_empty():
+			y += 6.0
+			for ac in acts:
+				y += fs_act + 5.0
+				var acol := Color("7dff7a") if ac.begins_with("✓") else Color("a8e4ff")
+				ci.draw_string(font, Vector2(lx + 18.0, y - 4.0), ac, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_act, acol)
 
 
 ## MapView's chart window: the squares and the static marks, clipped to it.

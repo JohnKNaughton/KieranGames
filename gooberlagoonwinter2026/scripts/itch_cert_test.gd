@@ -172,6 +172,18 @@ func _run() -> void:
 	_ok(v_ok == 4, "pck: Shard of Eternity spoken .mp3 voice clips load cleanly (%d/4)" % v_ok)
 	sa.queue_free()
 
+	# 8. Goober Lagoon v1.6: Ghibli Seaplane, 4 new knockoff islands + music, and pre-explored full-archipelago Sea Chart
+	var sea_sc = load("res://scripts/ghibli_seaplane.gd")
+	_ok(sea_sc != null and sea_sc.has_method("build_gullhaven_cove"), "goober v1.6: Ghibli Seaplane (Mackerel Express + Chef Toro) loads cleanly")
+	var k_ok := 0
+	for ks in ["res://scripts/skater_island.gd", "res://scripts/mirrors_island.gd", "res://scripts/katamari_island.gd", "res://scripts/crazycab_island.gd"]:
+		var sc = load(ks)
+		if sc != null and sc.has_method("song") and not (sc.call("song") as Dictionary).is_empty():
+			k_ok += 1
+	_ok(k_ok == 4, "goober v1.6: all 4 knockoff islands (THPS2, Mirror's Edge, Katamari, Crazy Taxi) + music load cleanly (%d/4)" % k_ok)
+	var mv_cls = load("res://scripts/ui_widgets.gd").MapView
+	_ok(bool(mv_cls.CHART_ALL_EXPLORED) and "skater" in mv_cls.CUSTOM_KINDS and "mirrors" in mv_cls.CUSTOM_KINDS and "katamari" in mv_cls.CUSTOM_KINDS and "crazycab" in mv_cls.CUSTOM_KINDS, "goober v1.6: Sea Chart starts all-explored & zoomed out to full archipelago")
+
 	await get_tree().process_frame
 	STAGES.clear_cache()
 	SLOP_AUDIO.clear_shared_cache()

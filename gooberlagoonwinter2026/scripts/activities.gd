@@ -70,6 +70,24 @@ const ISLANDS := {
 	"Fall Dudes": [Vector2i(0, 6), [
 		["Climb to the top", "fd_top", ""],
 	]],
+	"Hawk's Bay Skatepark": [Vector2i(2, 5), [
+		["Spell S-K-A-T-E", "thps_skate", "Tony Squawk"],
+		["Find the Secret Tape", "thps_tape", ""],
+		["Score 50,000+ pts", "thps_50k", ""],
+	]],
+	"Prism Run City": [Vector2i(3, 5), [
+		["Reach the Sky Spire", "me_spire", "Faithful Echo"],
+		["Sub-45s Time Trial", "me_gold", ""],
+		["Collect 5 Runner Bags", "me_bags", ""],
+	]],
+	"Roll-a-Mari Atoll": [Vector2i(4, 5), [
+		["Roll a 6m Katamari", "km_6m", "King of All Goobers"],
+		["Cosmic 10m Superstar", "km_10m", ""],
+	]],
+	"Crazy Cabby Isle": [Vector2i(2, 6), [
+		["Deliver 3 Crazy Fares", "ct_3fares", "B.D. Goober"],
+		["Crazy License ($2,500)", "ct_license", ""],
+	]],
 	"Pikpik Island": [Vector2i(0, 5), [
 		["Wake the Soggies", "pik_pod_soggy", ""],
 		["Wake the Zippies", "pik_pod_zippy", ""],
@@ -167,9 +185,9 @@ static func seen(island: String) -> bool:
 	if not ISLANDS.has(island):
 		return false
 	var c: Vector2i = ISLANDS[island][0]
-	if c == Vector2i(-9, -9):
-		return true
-	return Game.visited.has(c)
+	if c.y < 0 and not Game.flag("north_front_open"):
+		return false
+	return true
 
 
 ## "Talk: Coach Honk" hosts an activity that's not done yet: the NPC shows a ★.
@@ -213,14 +231,14 @@ static func journal_text() -> String:
 	return t
 
 
-## Sea Chart: a little "★ 2/4" tag on every visited island cell that has activities.
+## Sea Chart: a little "★ 2/4" tag on every visible island cell that has activities.
 static func draw_chart(cv: Control, o: Vector2, cell: float) -> void:
 	var per := {}
 	for isl in ISLANDS:
 		var c: Vector2i = ISLANDS[isl][0]
 		if c.y < 0 and not Game.flag("north_front_open"):
 			continue
-		if c == Vector2i(-9, -9) or not Game.visited.has(c):
+		if c == Vector2i(-9, -9):
 			continue
 		if cv.has_method("on_sheet") and not cv.call("on_sheet", Game.cell_center(c.x, c.y)):
 			continue   # the other sheet of the chart (MapView)

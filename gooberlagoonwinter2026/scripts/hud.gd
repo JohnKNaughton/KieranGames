@@ -2653,8 +2653,8 @@ const TITLE_GAME_INFO := {
 	"goober": {
 		"title": "GOOBER LAGOON",
 		"meta": "Made by Kieran's friends & family   •   1–2 Players (Local Co-op)",
-		"desc": "An explorable archipelago of vibe coded islands conjured by Kieran's friends and family — complete with WW1 biplane, sky citadel zipline, solar system spaceship & 120-cat Cat Island! Text Kieran a paragraph describing your dream island in detail and I will add it!",
-		"version": "v1.5",
+		"desc": "An explorable archipelago of vibe coded islands conjured by Kieran's friends and family — now with pre-explored full-archipelago Sea Chart, Mackerel Express Ghibli Seaplane (orange cat sushi steward + Hellfire missiles!), Hawk's Bay Skatepark (THPS2), Prism Run City (1st-person Mirror's Edge), Roll-a-Mari Atoll (Katamari), Crazy Cabby Isle, WW1 biplane, X-Wing solar system & 120-cat Cat Island! Text Kieran a paragraph describing your dream island in detail and I will add it!",
+		"version": "v1.6",
 		"updated": "Dec 24, 2026",
 		"clips": ["res://assets/launcher_previews/goober_1.webp", "res://assets/launcher_previews/goober_2.webp"],
 	},

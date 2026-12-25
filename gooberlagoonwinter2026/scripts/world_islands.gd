@@ -33,6 +33,7 @@ const FAR_SCRIPTS := [
 	"sky_flotilla", "sky_quests", "sky_zipline", "sky_island",
 	"sky_whale", "sub_lagoon", "sky_chaos", "goober_gp",
 	"space_prince", "space_galaxy", "space_xwing",
+	"ghibli_seaplane", "skater_island", "mirrors_island", "katamari_island", "crazycab_island",
 ]
 
 const SAND := Color("f2dc9b")
@@ -95,6 +96,10 @@ var lullaby_isle   # lullaby_island.gd (Lullaby Island, cell 4,2)
 var pikpik_isle    # pikpik_island.gd (Pikpik Island, cell 0,5)
 var falldudes_isle   # falldudes_island.gd (Fall Dudes, southern cell 0,6)
 var cats_isle   # cats_island.gd (Cats of various sizes, southern cell 1,6)
+var skater_isle # skater_island.gd (Hawk's Bay Skatepark — THPS2, cell 2,5)
+var mirrors_isle # mirrors_island.gd (Prism Run City — 1st-person Mirror's Edge, cell 3,5)
+var katamari_isle # katamari_island.gd (Roll-a-Mari Atoll — Katamari Damacy, cell 4,5)
+var crazycab_isle # crazycab_island.gd (Crazy Cabby Isle — Crazy Taxi, cell 2,6)
 var sky_island  # sky_island.gd (Cloudperch Sky Market high above Windmere)
 var sky_whale   # sky_whale.gd (Roaming Giant Flying Sky Whale)
 var sub_lagoon  # sub_lagoon.gd (Yellow Submarine & Sunken Reef)
@@ -127,6 +132,10 @@ const CRANK_LINES := {
 	Vector2i(3, 0): "Stormwatch Spire. Lightning hits that thing twice a day. Let's not be the third. And Frostbite Islet next door: my planks are freezing. I can't feel my keel.",
 	Vector2i(3, 4): "Hoofbeat Isle. Horses. Jumping. On PURPOSE. And they call ME unseaworthy.",
 	Vector2i(2, 3): "Dolphin Disco Isle. Is that a MIRROR BALL? Wren, my hull is tapping. I can't stop it. Don't look at me.",
+	Vector2i(2, 5): "Hawk's Bay Skatepark! Frosted tips, giant brick phones, and ska horns! Try not to kickflip into my mast, Wren!",
+	Vector2i(3, 5): "Prism Run City. Blinding white towers and red stripes everywhere. Somebody REALLY loves minimalist architecture.",
+	Vector2i(4, 5): "Roll-a-Mari Atoll! Hold onto your rudder — that giant sticky ball just swallowed a seagull and a moped!",
+	Vector2i(2, 6): "Crazy Cabby Isle! Steep hills, yellow cabs flying thirty feet in the air, and a giant pink donut! Classic!",
 }
 const SQUALL_LINES := [
 	"Squall: You narrate every island, bathtub? That's sad. Even for a boat.",
@@ -243,6 +252,10 @@ func _boot_steps() -> Array:
 	s.append(["Monkeysphere Island", _st_monkeysphere, false])
 	s.append(["Fall Dudes", _st_falldudes, false])
 	s.append(["Cats of various sizes", _st_cats, false])
+	s.append(["Hawk's Bay Skatepark", _st_skater, false])
+	s.append(["Prism Run City", _st_mirrors, false])
+	s.append(["Roll-a-Mari Atoll", _st_katamari, false])
+	s.append(["Crazy Cabby Isle", _st_crazycab, false])
 	if staged:
 		# seen from Gullhaven's dock: the sea landmarks (side_content.gd) and
 		# the sea rocks; the buoys wait for every island
@@ -376,6 +389,54 @@ func _st_cats() -> void:
 	cats_isle.position = Game.cell_center(1, 6)
 	add_child(cats_isle)
 	_run_isle("Cats of various sizes", cats_isle)
+
+
+## Hawk's Bay Skatepark (THPS2 knockoff, cell 2,5 / Chart C6)
+func _st_skater() -> void:
+	var cell := Vector2i(2, 5)
+	Game.island_names[cell] = "Hawk's Bay Skatepark"
+	Game.island_kinds[cell] = "skater"
+	Game.add_island_spot("Hawk's Bay Skatepark", Game.cell_center(2, 5), 175.0)
+	skater_isle = load("res://scripts/skater_island.gd").new()
+	skater_isle.position = Game.cell_center(2, 5)
+	add_child(skater_isle)
+	_run_isle("Hawk's Bay Skatepark", skater_isle)
+
+
+## Prism Run City (First-Person Mirror's Edge parkour island, cell 3,5 / Chart D6)
+func _st_mirrors() -> void:
+	var cell := Vector2i(3, 5)
+	Game.island_names[cell] = "Prism Run City"
+	Game.island_kinds[cell] = "mirrors"
+	Game.add_island_spot("Prism Run City", Game.cell_center(3, 5), 175.0)
+	mirrors_isle = load("res://scripts/mirrors_island.gd").new()
+	mirrors_isle.position = Game.cell_center(3, 5)
+	add_child(mirrors_isle)
+	_run_isle("Prism Run City", mirrors_isle)
+
+
+## Roll-a-Mari Atoll (Katamari Damacy surprise knockoff, cell 4,5 / Chart E6)
+func _st_katamari() -> void:
+	var cell := Vector2i(4, 5)
+	Game.island_names[cell] = "Roll-a-Mari Atoll"
+	Game.island_kinds[cell] = "katamari"
+	Game.add_island_spot("Roll-a-Mari Atoll", Game.cell_center(4, 5), 175.0)
+	katamari_isle = load("res://scripts/katamari_island.gd").new()
+	katamari_isle.position = Game.cell_center(4, 5)
+	add_child(katamari_isle)
+	_run_isle("Roll-a-Mari Atoll", katamari_isle)
+
+
+## Crazy Cabby Isle (Crazy Taxi surprise knockoff, cell 2,6 / Chart C7)
+func _st_crazycab() -> void:
+	var cell := Vector2i(2, 6)
+	Game.island_names[cell] = "Crazy Cabby Isle"
+	Game.island_kinds[cell] = "crazycab"
+	Game.add_island_spot("Crazy Cabby Isle", Game.cell_center(2, 6), 180.0)
+	crazycab_isle = load("res://scripts/crazycab_island.gd").new()
+	crazycab_isle.position = Game.cell_center(2, 6)
+	add_child(crazycab_isle)
+	_run_isle("Crazy Cabby Isle", crazycab_isle)
 
 func _st_land_sea() -> void:
 	LandSea.build(self, isle_nodes)   # sea rocks + buoys between the islands
