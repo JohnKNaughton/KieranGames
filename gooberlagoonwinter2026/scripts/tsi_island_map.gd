@@ -304,7 +304,8 @@ static func _draw_ellipse_ring(ci: CanvasItem, ctr: Vector2, rx: float, ry: floa
 static func draw_island(ci: CanvasItem, rect: Rect2, t: float, time_phase: String, weather_id: String,
 		highlights: Dictionary = {}, selected_id: String = "", hover_id: String = "",
 		scorched: Dictionary = {}, beacons: Dictionary = {}, drop_pt: Vector2 = Vector2(-1, -1),
-		full_bleed: bool = true, rescue_id: String = "", goal_nodes: Dictionary = {}) -> void:
+		full_bleed: bool = true, rescue_id: String = "", goal_nodes: Dictionary = {},
+		supply_id: String = "", camp_nodes: Dictionary = {}) -> void:
 	var sx := rect.size.x / MAP_W
 	var sy := rect.size.y / MAP_H
 	var sc := minf(sx, sy)
@@ -491,6 +492,30 @@ static func draw_island(ci: CanvasItem, rect: Rect2, t: float, time_phase: Strin
 
 		_draw_node_clearing(ci, np, nid, biome, pal, sc, t, time_phase, is_hi, highlights.get(nid, P.MINT), is_sel, is_hov, is_scorch, has_beacon)
 
+		# Cozy crackling campfire perched on the clearing rim during Sunset Camp & Night!
+		if time_phase in ["sunset", "night"] and bool(camp_nodes.get(nid, false)):
+			var fp := np + Vector2(35.0 * sc, 11.0 * sc)
+			var fl := 1.0 + sin(t * 14.0 + np.x) * 0.16
+			ci.draw_circle(fp, 24.0 * sc * fl, Color(1.0, 0.68, 0.22, 0.26))
+			ci.draw_line(fp + Vector2(-9, 3) * sc, fp + Vector2(9, -3) * sc, Color("6b3f22"), 3.6 * sc, true)
+			ci.draw_line(fp + Vector2(-9, -3) * sc, fp + Vector2(9, 3) * sc, Color("6b3f22"), 3.6 * sc, true)
+			ci.draw_circle(fp + Vector2(0, -4) * sc, 7.2 * sc * fl, Color("ff6b35"))
+			ci.draw_circle(fp + Vector2(0, -5) * sc, 4.2 * sc * fl, P.BUTTER)
+
+		# Physical Day 7 Golden Supply Drop Crate + tiny billowing parachute on the clearing's left shoulder!
+		if supply_id != "" and nid == supply_id:
+			var sp := np + Vector2(-64.0 * sc, -12.0 * sc + sin(t * 4.0) * 2.5 * sc)
+			ci.draw_arc(sp + Vector2(0, -20) * sc, 13.0 * sc, PI, TAU, 14, P.PAPER, 8.0 * sc, true)
+			ci.draw_arc(sp + Vector2(0, -20) * sc, 17.0 * sc, PI, TAU, 14, P.INK, 1.8 * sc, true)
+			ci.draw_line(sp + Vector2(-10, -20) * sc, sp + Vector2(-6, -4) * sc, P.INK, 1.5 * sc)
+			ci.draw_line(sp + Vector2(10, -20) * sc, sp + Vector2(6, -4) * sc, P.INK, 1.5 * sc)
+			ci.draw_rect(Rect2(sp + Vector2(-10, -6) * sc, Vector2(20, 16) * sc), P.BUTTER)
+			ci.draw_rect(Rect2(sp + Vector2(-10, -6) * sc, Vector2(20, 16) * sc), P.INK, false, 2.2 * sc)
+			ci.draw_line(sp + Vector2(-10, 2) * sc, sp + Vector2(10, 2) * sc, P.ROSE, 3.0 * sc)
+			var sr := Rect2(sp.x - 32.0 * sc, sp.y + 12.0 * sc, 64.0 * sc, 16.0 * sc)
+			P.draw_pill(ci, sr, P.BUTTER, P.INK, 2)
+			P.draw_text_centered(ci, f_ui, sr.get_center(), "CRATE!", int(maxf(8.5, 9.5 * sc)), P.INK)
+
 		# Clean readable location nameplate!
 		# When highlighted (Move/Parachute), sit the nameplate cleanly ABOVE the clearing
 		# so the lower rim is 100% open for the HUGE clickable FORAGE HERE / MOVE & FORAGE button!
@@ -515,7 +540,7 @@ static func draw_island(ci: CanvasItem, rect: Rect2, t: float, time_phase: Strin
 			P.draw_pill(ci, gr, P.BUTTER, P.INK, 2)
 			P.draw_text_centered(ci, f_ui, gr.get_center(), "★ GOAL", int(maxf(9.0, 10.5 * sc)), P.INK)
 		if rescue_id != "" and nid == rescue_id:
-			var rp_y := (-82.0 * sc) if is_hi else (-50.0 * sc)
+			var rp_y := (-88.0 * sc) if is_hi else (-70.0 * sc)
 			var r_bob := sin(t * 5.0) * 3.0 * sc
 			var rr := Rect2(np.x - 48.0 * sc, np.y + rp_y + r_bob, 96.0 * sc, 21.0 * sc)
 			P.draw_pill(ci, rr, P.PEACH, P.INK, 2)
@@ -743,7 +768,7 @@ static func _draw_ambient_island_life(ci: CanvasItem, ox: float, oy: float, sc: 
 		ci.draw_circle(top + Vector2(-2, 3) * sc, 2.6 * sc, Color("6b3f22"))
 		ci.draw_circle(top + Vector2(3, 3) * sc, 2.6 * sc, Color("6b3f22"))
 
-	# Vibrant Tropical Hibiscus Blooms dotting the rainforest!
+	# Vibrant Tropical Hibiscus Blooms & Tiny Meadow Grass Tufts dotting the rainforest!
 	if time_phase != "night":
 		var flowers := [
 			Vector2(374, 488), Vector2(564, 384), Vector2(812, 466),
@@ -753,6 +778,24 @@ static func _draw_ambient_island_life(ci: CanvasItem, ox: float, oy: float, sc: 
 			var fp: Vector2 = xf.call(flowers[fi])
 			ci.draw_circle(fp, 4.2 * sc, P.ROSE if fi % 2 == 0 else P.BUTTER)
 			ci.draw_circle(fp, 1.8 * sc, P.PAPER)
+		var tufts := [
+			Vector2(450, 412), Vector2(544, 520), Vector2(726, 444), Vector2(864, 404),
+			Vector2(666, 294), Vector2(1042, 244), Vector2(362, 344), Vector2(1062, 466),
+		]
+		for tu in tufts:
+			var tp_g: Vector2 = xf.call(tu as Vector2)
+			ci.draw_line(tp_g, tp_g + Vector2(-4, -7) * sc, Color("177a47", 0.72), 2.0 * sc, true)
+			ci.draw_line(tp_g, tp_g + Vector2(1, -9) * sc, Color("4cd17a", 0.78), 2.0 * sc, true)
+			ci.draw_line(tp_g, tp_g + Vector2(5, -6) * sc, Color("177a47", 0.72), 2.0 * sc, true)
+
+	# Soft Lazy Tropical Cloud Shadows drifting gently across the island!
+	if time_phase == "day":
+		for cli in 2:
+			var cx := fposmod(float(cli) * 840.0 + t * 14.0, MAP_W + 340.0) - 170.0
+			var cy := 180.0 + float(cli) * 280.0
+			var cp: Vector2 = xf.call(Vector2(cx, cy))
+			_draw_ellipse_fill(ci, cp, 96.0 * sc, 34.0 * sc, Color(0.05, 0.14, 0.22, 0.055))
+			_draw_ellipse_fill(ci, cp + Vector2(44, -10) * sc, 64.0 * sc, 26.0 * sc, Color(0.05, 0.14, 0.22, 0.045))
 
 	# Rising Caldera Steam Rings from Ember Caldera!
 	var vp: Vector2 = xf.call(Vector2(760, 72))

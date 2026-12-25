@@ -32,7 +32,7 @@ const LINES := {
 	# the Start beat: a greeting for every player, then the gag
 	"greet_intro": ["LADIES! GENTLEMEN! PASSENGERS! Welcome aboard FLIGHT TSI-26 to TRIVIA SURVIVAL ISLAND!"],
 	"greet_player": ["Seated and buckled: {nick}, flying as {who}!", "Give a cabin cheer for {nick}, the one and only {who}!", "Behold! {nick} as {who}! Charming. Brilliant. Mostly charming."],
-	"greet_gag": ["Captain Gravesby speaking! Prepare for our island drop in 3... 2...", "...", "Hm. The live island adventure is still under construction, though the Question Bank & UL Topic Map are open below!", "Our mechanics are polishing the parachutes. Browse the Question Bank in the meantime!"],
+	"greet_gag": ["Captain Gravesby speaking! Prepare for our tropical island drop in 3... 2...", "...", "Oh dear, both engines just turned into confetti! Strap on those parachutes!"],
 	"greet_outro": ["Back to your seats in the cabin! Keep those seatbelts fastened."],
 }
 ## ---------------------------------------------------------------------------

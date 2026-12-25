@@ -448,24 +448,71 @@ static func _draw_item_art(ci: CanvasItem, c: Vector2, it: Dictionary, accent: C
 	var kind := str(it.get("kind", "food"))
 	var iid := str(it.get("id", ""))
 	if kind == "food":
+		var h := int(it.get("heal", 1))
 		if str(it.get("diet", "veg")) == "veg":
-			# Plump botanical tropical berry / leaf cluster!
-			var h := int(it.get("heal", 1))
-			ci.draw_circle(c + Vector2(0, 4), 13.0, P.INK)
-			ci.draw_circle(c + Vector2(0, 4), 10.5, P.BUTTER if h >= 3 else (P.MINT if h == 2 else P.SAGE))
-			ci.draw_line(c + Vector2(0, -6), c + Vector2(3, -15), P.INK, 3.0, true)
-			ci.draw_circle(c + Vector2(8, -13), 5.5, P.SAGE)
-			ci.draw_circle(c + Vector2(-6, -12), 4.5, P.MINT)
+			if h >= 3:
+				# Golden tropical pineapple crown (+3 HP)!
+				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, -6), c + Vector2(-12, -17), c + Vector2(-3, -10), c + Vector2(0, -20), c + Vector2(3, -10), c + Vector2(12, -17), c + Vector2(9, -6)]), P.SAGE)
+				ci.draw_circle(c + Vector2(0, 5), 13.5, P.INK)
+				ci.draw_circle(c + Vector2(0, 5), 11.0, P.BUTTER)
+				ci.draw_line(c + Vector2(-6, 1), c + Vector2(6, 9), P.PEACH_DEEP, 2.0)
+				ci.draw_line(c + Vector2(6, 1), c + Vector2(-6, 9), P.PEACH_DEEP, 2.0)
+			elif h == 2:
+				# Twin ripe tropical mangoes (+2 HP)!
+				ci.draw_circle(c + Vector2(-6, 5), 10.5, P.INK)
+				ci.draw_circle(c + Vector2(-6, 5), 8.2, P.MINT)
+				ci.draw_circle(c + Vector2(7, 3), 11.0, P.INK)
+				ci.draw_circle(c + Vector2(7, 3), 8.8, P.BUTTER)
+				ci.draw_circle(c + Vector2(1, -11), 5.5, P.SAGE)
+			else:
+				# Plump botanical berry cluster (+1 HP)!
+				ci.draw_circle(c + Vector2(0, 4), 12.5, P.INK)
+				ci.draw_circle(c + Vector2(0, 4), 10.0, P.SAGE)
+				ci.draw_line(c + Vector2(0, -6), c + Vector2(3, -15), P.INK, 3.0, true)
+				ci.draw_circle(c + Vector2(8, -13), 5.5, P.SAGE)
+				ci.draw_circle(c + Vector2(-6, -12), 4.5, P.MINT)
 		else:
-			# Savory sizzling island meat/seafood drumstick!
-			ci.draw_line(c + Vector2(-14, 7), c + Vector2(8, -7), P.INK, 7.0, true)
-			ci.draw_line(c + Vector2(-14, 7), c + Vector2(8, -7), P.PAPER, 3.5, true)
-			ci.draw_circle(c + Vector2(-15, 8), 4.0, P.PAPER)
-			ci.draw_circle(c + Vector2(5, -4), 12.5, P.INK)
-			ci.draw_circle(c + Vector2(5, -4), 10.0, P.PEACH if int(it.get("heal", 1)) < 3 else P.ROSE)
-			ci.draw_circle(c + Vector2(8, -7), 3.0, P.BUTTER_SOFT)
+			if h >= 3:
+				# Sizzling island roast platter (+3 HP)!
+				ci.draw_line(c + Vector2(-16, 4), c + Vector2(16, 4), P.INK, 7.0, true)
+				ci.draw_line(c + Vector2(-16, 4), c + Vector2(16, 4), P.PAPER, 3.5, true)
+				ci.draw_circle(c + Vector2(0, 2), 14.0, P.INK)
+				ci.draw_circle(c + Vector2(0, 2), 11.5, P.ROSE)
+				ci.draw_circle(c + Vector2(4, -2), 3.6, P.BUTTER)
+			elif h == 2:
+				# Fresh grilled reef fish (+2 HP)!
+				var fpts := PackedVector2Array([c + Vector2(-16, 2), c + Vector2(-6, -10), c + Vector2(10, -8), c + Vector2(16, 2), c + Vector2(10, 12), c + Vector2(-6, 12)])
+				ci.draw_colored_polygon(fpts, P.PEACH)
+				fpts.append(fpts[0])
+				ci.draw_polyline(fpts, P.INK, 2.4, true)
+				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-14, 2), c + Vector2(-22, -7), c + Vector2(-22, 11)]), P.PEACH_DEEP)
+				ci.draw_circle(c + Vector2(9, -1), 2.5, P.INK)
+			else:
+				# Savory island meat drumstick (+1 HP)!
+				ci.draw_line(c + Vector2(-14, 7), c + Vector2(8, -7), P.INK, 7.0, true)
+				ci.draw_line(c + Vector2(-14, 7), c + Vector2(8, -7), P.PAPER, 3.5, true)
+				ci.draw_circle(c + Vector2(-15, 8), 4.0, P.PAPER)
+				ci.draw_circle(c + Vector2(5, -4), 12.0, P.INK)
+				ci.draw_circle(c + Vector2(5, -4), 9.6, P.PEACH)
+				ci.draw_circle(c + Vector2(8, -7), 3.0, P.BUTTER_SOFT)
 		return
 	match iid:
+		"miracle_poultice":
+			# Crisp herbal healing leaf + emerald cross!
+			ci.draw_circle(c, 15.0, P.INK)
+			ci.draw_circle(c, 12.8, P.MINT_SOFT)
+			ci.draw_rect(Rect2(c + Vector2(-3.5, -9.5), Vector2(7.0, 19.0)), P.MINT_DEEP)
+			ci.draw_rect(Rect2(c + Vector2(-9.5, -3.5), Vector2(19.0, 7.0)), P.MINT_DEEP)
+			ci.draw_circle(c + Vector2(11, -11), 4.5, P.BUTTER)
+		"trivia_codex":
+			# Open illustrated Soggy Encyclopedia with golden ribbon & "?" sparkle!
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -9), c + Vector2(0, -12), c + Vector2(0, 11), c + Vector2(-16, 13)]), P.PAPER)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(16, -9), c + Vector2(0, -12), c + Vector2(0, 11), c + Vector2(16, 13)]), P.BUTTER_SOFT)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-16, -9), c + Vector2(0, -12), c + Vector2(16, -9), c + Vector2(16, 13), c + Vector2(0, 11), c + Vector2(-16, 13), c + Vector2(-16, -9)]), P.INK, 2.4, true)
+			ci.draw_line(c + Vector2(0, -12), c + Vector2(0, 11), P.INK, 2.2)
+			ci.draw_line(c + Vector2(5, 11), c + Vector2(8, 17), P.ROSE, 3.0, true)
+			P.draw_text_centered(ci, P.font_ui(), c + Vector2(-8, 1), "?", 13, P.LAVENDER_DEEP)
+			P.draw_text_centered(ci, P.font_ui(), c + Vector2(8, 1), "!", 13, P.MINT_DEEP)
 		"immunity_idol":
 			var pts := PackedVector2Array([c + Vector2(-12, 14), c + Vector2(-15, -8), c + Vector2(-6, 0), c + Vector2(0, -16), c + Vector2(6, 0), c + Vector2(15, -8), c + Vector2(12, 14)])
 			ci.draw_colored_polygon(pts, P.BUTTER)

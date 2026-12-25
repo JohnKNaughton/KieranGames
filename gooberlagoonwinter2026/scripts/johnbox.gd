@@ -394,13 +394,13 @@ func _logo(t: float) -> void:
 		draw_circle(Vector2(sx, sy), 6.0, P.PEACH)
 		draw_circle(Vector2(sx + s * 16.0, sy - 6.0), 4.0, P.MINT)
 		draw_circle(Vector2(sx + s * 14.0, sy + 8.0), 3.5, P.LAVENDER)
-	# Warm cream lift + cocoa-plum editorial serif
-	P.draw_text(self, f, Vector2(800.0 - tw * 0.5, cy + 2.0), title_s, fs, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.9))
-	P.draw_text(self, f, Vector2(800.0 - tw * 0.5, cy), title_s, fs, P.INK)
-	# Pastel ribbon pill beneath title
+	# Bold Tropical-Jackbox comic drop shadow + bright sunlit cream-gold title!
+	P.draw_text(self, f, Vector2(800.0 - tw * 0.5 + 3.0, cy + 4.0), title_s, fs, P.INK)
+	P.draw_text(self, f, Vector2(800.0 - tw * 0.5, cy), title_s, fs, P.BUTTER)
+	# Crisp ribbon pill beneath title
 	var sub_r := Rect2(560.0, 84.0, 480.0, 30.0)
-	P.draw_pill(self, sub_r, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.78), P.BORDER_SOFT, 1)
-	P.draw_text_centered(self, P.font_ui(), sub_r.get_center(), "Pastel Party Edition  •  JohnBOX Collection", 16, P.INK_SOFT)
+	P.draw_pill(self, sub_r, P.PAPER, P.INK, 2)
+	P.draw_text_centered(self, P.font_ui(), sub_r.get_center(), "1–12 Players  •  Tropical Survival Party Game", 16, P.INK)
 
 
 ## The Start Game Hero Card (Trivia Survival Island lobby — Classic or MCAT Mode!)
@@ -429,7 +429,7 @@ func _featured(t: float, fit: Transform2D) -> void:
 	# Editorial eyebrow badge cleanly above "Start Game"
 	var badge_r := Rect2(-446.0, -76.0, 224.0 if is_mcat else 128.0, 26.0)
 	P.draw_pill(self, badge_r, P.PERIWINKLE if is_mcat else P.PEACH, P.PERIWINKLE_DEEP if is_mcat else P.PEACH_DEEP, 1)
-	P.draw_text_centered(self, P.font_ui(), badge_r.get_center(), "🩺 MCAT MODE • CA PRE-MED" if is_mcat else "FEATURED", 13, P.INK)
+	P.draw_text_centered(self, P.font_ui(), badge_r.get_center(), "★ MCAT MODE • CA PRE-MED" if is_mcat else "FEATURED", 13, P.INK)
 	# Editorial hero text
 	var hero_title := "Start Game — MCAT Mode" if is_mcat else "Start Game"
 	P.draw_text(self, P.font_display(), Vector2(-446.0, -8.0), hero_title, 44 if is_mcat else 48, P.INK, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
@@ -438,13 +438,13 @@ func _featured(t: float, fit: Transform2D) -> void:
 	# Tactile Primary Start pill button
 	var play_r := Rect2(-446.0, 40.0, 276.0, 44.0)
 	P.draw_pill(self, play_r, P.BUTTER if on else (P.PERIWINKLE if is_mcat else P.MINT), P.INK if on else accent_bd, 2)
-	P.draw_text_centered(self, P.font_ui(), play_r.get_center(), "✈  Board MCAT Flight" if is_mcat else "✈  Board Cabin Lobby", 20, P.INK)
+	P.draw_text_centered(self, P.font_ui(), play_r.get_center(), "Board MCAT Flight →" if is_mcat else "Board Cabin Lobby →", 20, P.INK)
 	# Tactile Classic <-> MCAT MODE Switcher Pill directly beside Start Game!
 	var mode_r := Rect2(-152.0, 40.0, 344.0, 44.0)
 	var m_bg: Color = P.BUTTER if m_on else (P.PEACH_SOFT if is_mcat else P.PERIWINKLE_SOFT)
 	var m_bd: Color = P.INK if m_on else (P.PEACH_DEEP if is_mcat else P.PERIWINKLE_DEEP)
 	P.draw_pill(self, mode_r, m_bg, m_bd, 2)
-	var m_txt := "🏝 Switch to Classic Trivia [M]" if is_mcat else "🩺 Switch to MCAT MODE (CA) [M]"
+	var m_txt := "Switch to Classic Trivia [M]" if is_mcat else "Switch to MCAT MODE (CA) [M]"
 	P.draw_text_centered(self, P.font_ui(), mode_r.get_center(), m_txt, 17, P.INK)
 	# Peeking cozy winter holiday friends along the right (Tusk-Tusk, Buddy, Flurry, Mallow!)
 	var ids: Array = [8, 9, 10, 12]

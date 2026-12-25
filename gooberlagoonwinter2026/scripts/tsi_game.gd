@@ -87,6 +87,8 @@ var _cur_q_raw: Dictionary = {}
 var _q_rerolled := false
 var _q_eliminated: Array = []    # eliminated wrong option indices (Soggy Encyclopedia!)
 var _q_picked := -1
+var _q_reveal_t := 0.0           # brief 0.90s Green/Red answer reveal flash before result modal!
+var _q_reveal_next := ""
 var _forage_first_item: Dictionary = {}
 var _forage_second_item: Dictionary = {}
 var _forage_note := ""
@@ -276,6 +278,8 @@ func resume_from_autosave(shared_bank = null) -> bool:
 	_popups.clear()
 	_sparks.clear()
 	_pending_forage_t = 0.0
+	_q_reveal_t = 0.0
+	_q_reveal_next = ""
 	show_goal_modal = false
 	show_log_modal = false
 	confirm_quit = false
@@ -366,6 +370,8 @@ func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
 	_popups.clear()
 	_sparks.clear()
 	_pending_forage_t = 0.0
+	_q_reveal_t = 0.0
+	_q_reveal_next = ""
 	_shake_t = 0.0
 	weather = ENC.WEATHERS[0]
 
@@ -451,6 +457,12 @@ func _process(delta: float) -> void:
 		_pending_forage_t -= delta
 		if _pending_forage_t <= 0.0 and phase == "move_hop":
 			phase = "forage_q"
+			_kb_btn = 0
+	if _q_reveal_t > 0.0:
+		_q_reveal_t -= delta
+		if _q_reveal_t <= 0.0 and _q_reveal_next != "":
+			phase = _q_reveal_next
+			_q_reveal_next = ""
 			_kb_btn = 0
 	if _shake_t > 0.0:
 		_shake_t = maxf(0.0, _shake_t - delta)
@@ -880,6 +892,8 @@ func _load_fresh_question(p: Dictionary) -> void:
 	else:
 		_cur_q = draw_arr[0]
 	_q_picked = -1
+	_q_reveal_t = 0.0
+	_q_reveal_next = ""
 	_q_eliminated.clear()
 	if bool(p.get("codex_ready", false)):
 		p["codex_ready"] = false
@@ -893,6 +907,8 @@ func _load_fresh_question(p: Dictionary) -> void:
 
 
 func _answer_forage_q(ci: int) -> void:
+	if _q_reveal_t > 0.0:
+		return
 	var pidx := int(turn_order[turn_pos])
 	var p: Dictionary = players[pidx]
 	_q_picked = ci
@@ -929,6 +945,8 @@ func _answer_forage_q(ci: int) -> void:
 		p["trivia_streak"] = 0
 		p["mood"] = CAST.SAD
 		p["mood_t"] = 0.0
+		_shake_t = 0.20
+		_shake_amp = 7.0
 		_sfx.play("sad", -4.0)
 		var ans_s := str(choices[cidx]) if cidx >= 0 and cidx < choices.size() else str(_cur_q.get("answer", ""))
 		if day >= 6 and bool(p["alive"]):
@@ -938,7 +956,11 @@ func _answer_forage_q(ci: int) -> void:
 			_forage_note = "Missed! Correct answer: %s.%s You still keep %s!" % [ans_s, sc_s, str(_forage_first_item["name"])]
 		else:
 			_forage_note = "Missed! Correct answer: %s. You still keep %s!" % [ans_s, str(_forage_first_item["name"])]
-	phase = "forage_res"
+	if DisplayServer.get_name() == "headless":
+		phase = "forage_res"
+	else:
+		_q_reveal_t = 0.90
+		_q_reveal_next = "forage_res"
 	_kb_btn = 0
 
 
@@ -1051,7 +1073,8 @@ func _pick_mid_passive(choice_i: int) -> void:
 # =================================================================== Sunset Camp Phase
 
 func _begin_camp_for_turn() -> void:
-	while turn_pos < turn_order.size() and not bool(players[int(turn_order[turn_pos])]["alive"]):
+	# Skip fallen players AND anyone entering Sunset Camp with 0 cards (zero click-fatigue!)
+	while turn_pos < turn_order.size() and (not bool(players[int(turn_order[turn_pos])]["alive"]) or (players[int(turn_order[turn_pos])]["items"] as Array).is_empty()):
 		turn_pos += 1
 	if turn_pos >= turn_order.size():
 		# Day 10 SURVIVOR TRIBAL COUNCIL (when >= 3 living players)!
@@ -1768,6 +1791,8 @@ func _resolve_dilemma_choice(ci: int) -> void:
 
 
 func _answer_encounter_q(ci: int) -> void:
+	if _q_reveal_t > 0.0:
+		return
 	_q_picked = ci
 	var choices: Array = _cur_q.get("choices", [])
 	var cidx := int(_cur_q.get("correct_index", 0))
@@ -1804,6 +1829,8 @@ func _answer_encounter_q(ci: int) -> void:
 						break
 			_enc_res_lines.append("%s won: %s!" % [p["nick"], ", ".join(bits)])
 	else:
+		_shake_t = 0.20
+		_shake_amp = 7.0
 		_sfx.play("sad", -3.0)
 		var ans_s := str(choices[cidx]) if cidx >= 0 and cidx < choices.size() else ""
 		_enc_res_lines.append("TRIVIA FAILED! Correct answer: %s" % ans_s)
@@ -1818,7 +1845,11 @@ func _answer_encounter_q(ci: int) -> void:
 			if int(r["taken"]) > 0 and mod in ["poisoned", "confused", "cursed"] and bool(p["alive"]):
 				(p["mods"] as Dictionary)[mod] = 2
 			_enc_res_lines.append("%s took -%d HP%s" % [p["nick"], int(r["taken"]), (" (%s)" % r["blocked"] if str(r["blocked"]) != "" else "")])
-	phase = "encounter_res"
+	if DisplayServer.get_name() == "headless":
+		phase = "encounter_res"
+	else:
+		_q_reveal_t = 0.90
+		_q_reveal_next = "encounter_res"
 	_kb_btn = 0
 
 
@@ -2116,11 +2147,14 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		var q := _to_design(event.position)
+		var prev_h := _hover_btn
 		_hover_btn = -1
 		for i in range(_btns.size() - 1, -1, -1):
 			if (_btns[i]["rect"] as Rect2).has_point(q):
 				_hover_btn = i
 				break
+		if _hover_btn != prev_h and _hover_btn >= 0:
+			UI.play_ui("move")
 		_hover_node = ""
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var q := _to_design(event.position)
@@ -2137,7 +2171,7 @@ func _gui_input(event: InputEvent) -> void:
 			return
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var kc := (event as InputEventKey).keycode
-		if phase in ["forage_q", "encounter_q"]:
+		if phase in ["forage_q", "encounter_q"] and _q_reveal_t <= 0.0:
 			var pick := -1
 			if kc == KEY_1: pick = 0
 			elif kc == KEY_2: pick = 1
@@ -2184,6 +2218,11 @@ func _fire_btn(b: Dictionary) -> void:
 			phase = "morning"
 		"move": _confirm_move(str(arg))
 		"answer_forage": _answer_forage_q(int(arg))
+		"reveal_skip":
+			if _q_reveal_next != "":
+				_q_reveal_t = 0.0
+				phase = _q_reveal_next
+				_q_reveal_next = ""
 		"reroll_q":
 			var p: Dictionary = players[int(turn_order[turn_pos])]
 			_q_rerolled = true
@@ -2364,8 +2403,13 @@ func _draw() -> void:
 			var ts := str(tnid)
 			if not lit_beacons.has(ts) or str(scenario["id"]) in ["hatch_protocol", "limited_chopper", "divided_tribes"]:
 				goal_marks[ts] = true
+	var camp_nodes := {}
+	for pl in players:
+		if bool(pl["alive"]) and str(pl["node"]) != "":
+			camp_nodes[str(pl["node"])] = true
 	MAP.draw_island(self, MAP_RECT, _t, tp, str(weather.get("id", "")),
-		highlights, sel_node, "", scorched_nodes, lit_beacons, _drop_pt, true, rescue_mark, goal_marks)
+		highlights, sel_node, "", scorched_nodes, lit_beacons, _drop_pt, true, rescue_mark, goal_marks,
+		supply_drop_node, camp_nodes)
 
 	# 2) Castaways Milling About in Their Scenic Clearings (and zooming on foot along trails!) + Popups & Sparkles
 	_draw_map_tokens(tp)
@@ -2503,9 +2547,11 @@ func _draw_map_tokens(tp: String) -> void:
 			var p: Dictionary = players[pidx]
 			# Characters organically mill about inside their clearing's open meadow!
 			var base_off := Vector2.ZERO
-			if arr.size() > 1:
-				var ang := -PI * 0.5 + float(k) * (TAU / float(arr.size()))
-				base_off = Vector2(cos(ang) * 26.0, sin(ang) * 13.0)
+			if arr.size() == 2:
+				base_off = Vector2(-23.0 if k == 0 else 23.0, 3.0)
+			elif arr.size() > 2:
+				var ang := float(k) * (TAU / float(arr.size()))
+				base_off = Vector2(cos(ang) * 27.0, sin(ang) * 8.0 + 3.0)
 			var mill_amp := 15.0 if arr.size() == 1 else 7.5
 			var spd := 0.85 + float(pidx % 3) * 0.16
 			var ph := float(pidx) * 2.13
@@ -2894,10 +2940,17 @@ func _draw_turn_choices(anchor_x: float) -> void:
 				var lr := Rect2(clampf(panel_cx - lw * 0.5, 24.0, 1576.0 - lw), panel_y - 38.0, lw, 28.0)
 				P.draw_pill(self, lr, P.BUTTER_SOFT, P.INK, 2)
 				P.draw_text_centered(self, f_u, lr.get_center(), cl, 12, P.INK)
+			var next_camp_i := -1
+			for k in range(turn_pos + 1, turn_order.size()):
+				var cpi := int(turn_order[k])
+				if bool(players[cpi]["alive"]) and not (players[cpi]["items"] as Array).is_empty():
+					next_camp_i = cpi
+					break
+			var camp_end_lbl := ("NEXT: %s →" % str(players[next_camp_i]["nick"])) if next_camp_i >= 0 else (("TO TRIBAL COUNCIL! →") if (day == 10 and not _tribal_done and _living_indices().size() >= 3) else ("BEGIN NIGHT %d →" % day))
 			var er := Rect2(clampf(panel_cx - btn_w * 0.5, 24.0, 1576.0 - btn_w), panel_y, btn_w, 52.0)
 			var ebi := _add_btn(er, "camp_end")
 			P.draw_pill(self, er, P.BUTTER if _btn_hot(ebi) else P.MINT, P.INK, 4 if _btn_hot(ebi) else 3)
-			P.draw_text_centered(self, f_d, er.get_center(), "END %s'S TURN →" % p["nick"], 18, P.INK)
+			P.draw_text_centered(self, f_d, er.get_center(), camp_end_lbl, 18, P.INK)
 
 
 ## Compact Quick-Inspect Popover when clicking any player's bottom card!
@@ -3084,7 +3137,7 @@ func _draw_title_card() -> void:
 	P.draw_pill(self, tr, P.MINT if (bank != null and bank.is_mcat()) else P.LAVENDER, P.INK, 2)
 	P.draw_text_centered(self, P.font_ui(), tr.get_center(), mode_tag, 15, P.INK)
 	P.draw_text_centered(self, P.font_display(), Vector2(800, 355), "TRIVIA SURVIVAL ISLAND", 60, P.INK, true)
-	P.draw_text_centered(self, P.font_body(), Vector2(800, 422), "15 Days  •  12 Locations  •  Cooperate, Betray, Answer Tough Trivia, Escape Alive!", 20, P.INK_SOFT)
+	P.draw_text_centered(self, P.font_body(), Vector2(800, 422), "15 Days  •  12 Clearings  •  Cooperate, Betray & Escape Alive!", 20, P.INK_SOFT)
 	P.draw_text_centered(self, P.font_body(), Vector2(800, 460), "%d Castaways drifting down with Parachutes — Rescue Rules reveal on Day 5!" % players.size(), 18, P.MINT_DEEP)
 	var br := Rect2(610, 540, 380, 68)
 	var bi := _add_btn(br, "title_go")
@@ -3094,52 +3147,6 @@ func _draw_title_card() -> void:
 
 func _draw_morning_modal() -> void:
 	_draw_modal_scrim(Color(0.18, 0.14, 0.28, 0.46))
-	var r := Rect2(260, 146, 1080, 548)
-	P.draw_card(self, r, P.PAPER, P.MINT_DEEP, 28, 4, 0.24)
-	P.draw_text_centered(self, P.font_display(), Vector2(800, 206), "DAWN OF DAY %d" % day, 48, P.INK)
-	P.draw_text_centered(self, P.font_body(), Vector2(800, 248), "Today's Scrambled Turn Order:", 17, P.INK_SOFT)
-
-	# Visual mini-portrait lineup of today's turn order (#1, #2, #3...)!
-	var show_n := mini(8, turn_order.size())
-	var step_x := minf(122.0, 920.0 / float(maxi(1, show_n)))
-	for si in show_n:
-		var pl: Dictionary = players[int(turn_order[si])]
-		var cx := 800.0 + (float(si) - float(show_n - 1) * 0.5) * step_x
-		var cy := 326.0
-		draw_circle(Vector2(cx, cy), 34.0, P.BUTTER_SOFT if si == 0 else P.PAPER_WARM)
-		draw_arc(Vector2(cx, cy), 34.0, 0.0, TAU, 24, P.INK, 2.6, true)
-		CAST.draw(self, int(pl["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.42, 0.42), 0.0, Vector2(cx, cy + 4.0)), _t, CAST.HAPPY if si == 0 else CAST.IDLE, 0.0, pl["passives"])
-		draw_set_transform_matrix(_cur_fit)
-		var bdg := Rect2(cx - 18, cy - 48, 36, 20)
-		P.draw_pill(self, bdg, P.BUTTER if si == 0 else P.MINT_SOFT, P.INK, 2)
-		P.draw_text_centered(self, P.font_ui(), bdg.get_center(), "#%d" % (si + 1), 12, P.INK)
-		P.draw_text_centered(self, P.font_ui(), Vector2(cx, cy + 48), str(pl["nick"]), 13, P.INK)
-		if si + 1 < show_n:
-			P.draw_text_centered(self, P.font_ui(), Vector2(cx + step_x * 0.5, cy), "→", 16, P.INK_FAINT)
-
-	# Crisp Day 5+ Goal Progress Reminder Bar!
-	var note_y := 424.0
-	if not scenario.is_empty():
-		var rname := MAP.node_name(str(scenario["rescue_node"]))
-		var days_left := maxi(0, 15 - day)
-		var g_txt := ""
-		if str(scenario["id"]) == "divided_tribes":
-			g_txt = "CORAL %d★ vs MINT %d★  •  Rescue Raft launches Day 15 (%d day%s left!)" % [int(tribe_stars["coral"]), int(tribe_stars["mint"]), days_left, ("" if days_left == 1 else "s")]
-		elif scenario_progress >= int(scenario["goal_count"]):
-			g_txt = "OBJECTIVE COMPLETE! Gather at %s by Day 15 (%d day%s left!)" % [rname, days_left, ("" if days_left == 1 else "s")]
-		else:
-			g_txt = "%s: %d/%d  •  Rescue at %s on Day 15 (%d day%s left)" % [str(scenario["name"]), scenario_progress, int(scenario["goal_count"]), rname, days_left, ("" if days_left == 1 else "s")]
-		var gr := Rect2(330, 404, 940, 40)
-		P.draw_pill(self, gr, P.MINT_SOFT if scenario_progress >= int(scenario.get("goal_count", 99)) else P.BUTTER_SOFT, P.INK, 2)
-		P.draw_text_centered(self, P.font_ui(), gr.get_center(), g_txt, 14, P.INK)
-		note_y = 468.0
-	else:
-		var w_active := int(weather.get("dmg", 0)) > 0 or int(weather.get("heal_all", 0)) > 0 or bool(weather.get("coastal_bonus", false))
-		if w_active:
-			P.draw_text_centered(self, P.font_body(), Vector2(800, 424), "Weather: %s — %s" % [weather["name"], weather["desc"]], 16, P.PERIWINKLE_DEEP)
-			note_y = 464.0
-
-	# Milestone / Countdown Alert Banner
 	var alert_txt := ""
 	var alert_col := P.ROSE_DEEP
 	if day == 4:
@@ -3160,13 +3167,60 @@ func _draw_morning_modal() -> void:
 		alert_txt = "RESCUE OVERTIME (DAY %d/20)! Complete your goal & stand at %s to escape before time runs out!" % [day, MAP.node_name(str(scenario["rescue_node"]))]
 	elif day >= 12 and not scenario.is_empty():
 		alert_txt = "RESCUE COUNTDOWN: %d days left — head toward %s!" % [15 - day, MAP.node_name(str(scenario["rescue_node"]))]
+	var w_active := int(weather.get("dmg", 0)) > 0 or int(weather.get("heal_all", 0)) > 0 or bool(weather.get("coastal_bonus", false))
+	var has_mid := (not scenario.is_empty()) or w_active
+	var modal_h := 548.0 if (has_mid and alert_txt != "") else (496.0 if (has_mid or alert_txt != "") else 448.0)
+	var modal_y := 424.0 - modal_h * 0.5
+	var r := Rect2(260, modal_y, 1080, modal_h)
+	P.draw_card(self, r, P.PAPER, P.MINT_DEEP, 28, 4, 0.24)
+	P.draw_text_centered(self, P.font_display(), Vector2(800, modal_y + 60.0), "DAWN OF DAY %d" % day, 48, P.INK)
+	P.draw_text_centered(self, P.font_body(), Vector2(800, modal_y + 102.0), "Today's Scrambled Turn Order:", 17, P.INK_SOFT)
+
+	# Visual mini-portrait lineup of today's turn order (#1, #2, #3...)!
+	var show_n := mini(8, turn_order.size())
+	var step_x := minf(122.0, 920.0 / float(maxi(1, show_n)))
+	for si in show_n:
+		var pl: Dictionary = players[int(turn_order[si])]
+		var cx := 800.0 + (float(si) - float(show_n - 1) * 0.5) * step_x
+		var cy := modal_y + 180.0
+		draw_circle(Vector2(cx, cy), 34.0, P.BUTTER_SOFT if si == 0 else P.PAPER_WARM)
+		draw_arc(Vector2(cx, cy), 34.0, 0.0, TAU, 24, P.INK, 2.6, true)
+		CAST.draw(self, int(pl["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.42, 0.42), 0.0, Vector2(cx, cy + 4.0)), _t, CAST.HAPPY if si == 0 else CAST.IDLE, 0.0, pl["passives"])
+		draw_set_transform_matrix(_cur_fit)
+		var bdg := Rect2(cx - 18, cy - 48, 36, 20)
+		P.draw_pill(self, bdg, P.BUTTER if si == 0 else P.MINT_SOFT, P.INK, 2)
+		P.draw_text_centered(self, P.font_ui(), bdg.get_center(), "#%d" % (si + 1), 12, P.INK)
+		P.draw_text_centered(self, P.font_ui(), Vector2(cx, cy + 48), str(pl["nick"]), 13, P.INK)
+		if si + 1 < show_n:
+			P.draw_text_centered(self, P.font_ui(), Vector2(cx + step_x * 0.5, cy), "→", 16, P.INK_FAINT)
+
+	# Crisp Day 5+ Goal Progress Reminder Bar!
+	var note_y := modal_y + 264.0
+	if not scenario.is_empty():
+		var rname := MAP.node_name(str(scenario["rescue_node"]))
+		var days_left := maxi(0, 15 - day)
+		var g_txt := ""
+		if str(scenario["id"]) == "divided_tribes":
+			g_txt = "CORAL %d★ vs MINT %d★  •  Rescue Raft launches Day 15 (%d day%s left!)" % [int(tribe_stars["coral"]), int(tribe_stars["mint"]), days_left, ("" if days_left == 1 else "s")]
+		elif scenario_progress >= int(scenario["goal_count"]):
+			g_txt = "OBJECTIVE COMPLETE! Gather at %s by Day 15 (%d day%s left!)" % [rname, days_left, ("" if days_left == 1 else "s")]
+		else:
+			g_txt = "%s: %d/%d  •  Rescue at %s on Day 15 (%d day%s left)" % [str(scenario["name"]), scenario_progress, int(scenario["goal_count"]), rname, days_left, ("" if days_left == 1 else "s")]
+		var gr := Rect2(330, note_y - 6.0, 940, 40)
+		P.draw_pill(self, gr, P.MINT_SOFT if scenario_progress >= int(scenario.get("goal_count", 99)) else P.BUTTER_SOFT, P.INK, 2)
+		P.draw_text_centered(self, P.font_ui(), gr.get_center(), g_txt, 14, P.INK)
+		note_y += 56.0
+	elif w_active:
+		P.draw_text_centered(self, P.font_body(), Vector2(800, note_y + 14.0), "Weather: %s — %s" % [weather["name"], weather["desc"]], 16, P.PERIWINKLE_DEEP)
+		note_y += 46.0
+
 	if alert_txt != "":
 		var al := P.wrap_text(alert_txt, P.font_ui(), 16, 940.0)
 		for ln in al.slice(0, 2):
 			P.draw_text_centered(self, P.font_ui(), Vector2(800, note_y + 12.0), ln, 16, alert_col)
 			note_y += 24.0
 
-	var br := Rect2(590, 606, 420, 64)
+	var br := Rect2(590, r.end.y - 86.0, 420, 64)
 	var bi := _add_btn(br, "morning_go")
 	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 4 if _btn_hot(bi) else 3)
 	P.draw_text_centered(self, P.font_display(), br.get_center(), "Begin Day %d →" % day, 26, P.INK)
@@ -3225,30 +3279,52 @@ func _draw_day5_modal() -> void:
 
 func _draw_trivia_modal(is_encounter: bool) -> void:
 	_draw_modal_scrim(Color(0.18, 0.14, 0.28, 0.52))
+	var revealing := _q_reveal_t > 0.0 and _q_picked >= 0
+	var cidx := int(_cur_q.get("correct_index", 0))
+	var picked_ok := (_q_picked == cidx)
 	var r := Rect2(200, 82, 1200, 646)
-	P.draw_card(self, r, P.PAPER, P.ROSE_DEEP if is_encounter else P.MINT_DEEP, 28, 3, 0.24)
+	var card_bd := (P.MINT_DEEP if picked_ok else P.ROSE_DEEP) if revealing else (P.ROSE_DEEP if is_encounter else P.MINT_DEEP)
+	P.draw_card(self, r, P.PAPER, card_bd, 28, 4 if revealing else 3, 0.24)
 	var p: Dictionary = players[_active_pidx()]
 	var hdr := ("ENCOUNTER TRIVIA: " + str(_cur_enc.get("title", ""))) if is_encounter else ("%s's FORAGE TRIVIA  •  Found: %s!" % [p["nick"], str(_forage_first_item.get("name", ""))])
+	if revealing:
+		hdr = ("CORRECT!! %s NAILED IT!" % p["nick"]) if picked_ok else ("NOT QUITE! %s MISSED IT!" % p["nick"])
 	var hr := Rect2(240, 104, 1120, 40)
-	P.draw_pill(self, hr, P.ROSE_SOFT if is_encounter else P.MINT_SOFT, P.ROSE_DEEP if is_encounter else P.MINT_DEEP, 2)
+	var hr_bg := (P.MINT if picked_ok else P.ROSE) if revealing else (P.ROSE_SOFT if is_encounter else P.MINT_SOFT)
+	P.draw_pill(self, hr, hr_bg, card_bd, 2)
 	P.draw_text_centered(self, P.font_ui(), hr.get_center(), hdr, 17, P.INK)
 
-	# Jackbox Character Reaction: active survivor sweating & thinking with animated "?" bubbles!
+	# Jackbox Character Reaction: sweats & thinks while choosing, then LEAPS (green) or SLUMPS (red) on reveal!
 	var cpos := Vector2(284.0, 238.0)
-	draw_circle(cpos + Vector2(0, 4), 52.0, P.BUTTER_SOFT if not is_encounter else P.ROSE_SOFT)
+	var cbg := (P.MINT_SOFT if picked_ok else P.ROSE_SOFT) if revealing else (P.BUTTER_SOFT if not is_encounter else P.ROSE_SOFT)
+	draw_circle(cpos + Vector2(0, 4), 52.0, cbg)
 	draw_arc(cpos + Vector2(0, 4), 52.0, 0.0, TAU, 28, P.INK, 3.0, true)
-	var wobble := sin(_t * 4.5) * 0.07
-	CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D(wobble, Vector2(0.62, 0.62), 0.0, cpos + Vector2(0, 6)), _t, CAST.CONFUSED, 0.0, p["passives"])
-	draw_set_transform_matrix(_cur_fit)
-	# Animated cartoon sweat-drop & bobbing "?" thought bubbles!
-	var drop_y := cpos.y - 26.0 + fposmod(_t * 24.0, 18.0)
-	draw_circle(Vector2(cpos.x + 34.0, drop_y), 5.0, Color("56d0ff"))
-	draw_colored_polygon(PackedVector2Array([Vector2(cpos.x + 34.0, drop_y - 10.0), Vector2(cpos.x + 29.0, drop_y - 1.0), Vector2(cpos.x + 39.0, drop_y - 1.0)]), Color("56d0ff"))
-	var q_bob := sin(_t * 6.0) * 5.0
-	P.draw_pill(self, Rect2(cpos.x - 48, cpos.y - 68 + q_bob, 30, 26), P.BUTTER, P.INK, 2)
-	P.draw_text_centered(self, P.font_display(), Vector2(cpos.x - 33, cpos.y - 55 + q_bob), "?", 18, P.INK)
-	P.draw_pill(self, Rect2(cpos.x + 24, cpos.y - 62 - q_bob, 26, 24), P.LAVENDER_SOFT, P.INK, 2)
-	P.draw_text_centered(self, P.font_display(), Vector2(cpos.x + 37, cpos.y - 50 - q_bob), "?", 15, P.INK)
+	if revealing and picked_ok:
+		var leap := -absf(sin(_t * 11.0)) * 12.0
+		CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D(sin(_t * 11.0) * 0.12, Vector2(0.66, 0.66), 0.0, cpos + Vector2(0, 6.0 + leap)), _t * 1.5, CAST.HAPPY, 0.0, p["passives"])
+		draw_set_transform_matrix(_cur_fit)
+		for si in 4:
+			var sa := float(si) * TAU / 4.0 + _t * 2.6
+			P.draw_text_centered(self, P.font_ui(), cpos + Vector2(cos(sa) * 58.0, sin(sa) * 52.0), "★", 17, P.BUTTER if si % 2 == 0 else P.MINT_DEEP)
+	elif revealing:
+		CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D(sin(_t * 18.0) * 0.06, Vector2(0.60, 0.60), 0.0, cpos + Vector2(0, 8.0)), _t, CAST.SCARED, 0.0, p["passives"])
+		draw_set_transform_matrix(_cur_fit)
+		draw_circle(cpos + Vector2(-10, -56), 13.0, Color("8a8aa8"))
+		draw_circle(cpos + Vector2(6, -60), 16.0, Color("767696"))
+		draw_circle(cpos + Vector2(19, -55), 11.0, Color("8a8aa8"))
+	else:
+		var wobble := sin(_t * 4.5) * 0.07
+		CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D(wobble, Vector2(0.62, 0.62), 0.0, cpos + Vector2(0, 6)), _t, CAST.CONFUSED, 0.0, p["passives"])
+		draw_set_transform_matrix(_cur_fit)
+		# Animated cartoon sweat-drop & bobbing "?" thought bubbles!
+		var drop_y := cpos.y - 26.0 + fposmod(_t * 24.0, 18.0)
+		draw_circle(Vector2(cpos.x + 34.0, drop_y), 5.0, Color("56d0ff"))
+		draw_colored_polygon(PackedVector2Array([Vector2(cpos.x + 34.0, drop_y - 10.0), Vector2(cpos.x + 29.0, drop_y - 1.0), Vector2(cpos.x + 39.0, drop_y - 1.0)]), Color("56d0ff"))
+		var q_bob := sin(_t * 6.0) * 5.0
+		P.draw_pill(self, Rect2(cpos.x - 48, cpos.y - 68 + q_bob, 30, 26), P.BUTTER, P.INK, 2)
+		P.draw_text_centered(self, P.font_display(), Vector2(cpos.x - 33, cpos.y - 55 + q_bob), "?", 18, P.INK)
+		P.draw_pill(self, Rect2(cpos.x + 24, cpos.y - 62 - q_bob, 26, 24), P.LAVENDER_SOFT, P.INK, 2)
+		P.draw_text_centered(self, P.font_display(), Vector2(cpos.x + 37, cpos.y - 50 - q_bob), "?", 15, P.INK)
 	P.draw_text_centered(self, P.font_ui(), Vector2(cpos.x, cpos.y + 70), str(p["nick"]), 14, P.INK)
 
 	# Auto-scaled question stem (inset safely to the right of the reacting character!)
@@ -3267,31 +3343,59 @@ func _draw_trivia_modal(is_encounter: bool) -> void:
 		P.draw_text_centered(self, f_q, Vector2(858, qy), ln, q_fs, P.INK)
 		qy += float(q_fs) * 1.32
 
-	# 4 Crisp Answer Cards (2x2 grid — also press 1-4!)
+	# 4 Crisp Answer Cards (2x2 grid — also press 1-4!) with instant Green ✓ / Red ✗ Reveal!
 	var choices: Array = _cur_q.get("choices", [])
 	var letters := ["1 • A", "2 • B", "3 • C", "4 • D"]
 	var ay0 := maxf(352.0, qy + 16.0)
+	if revealing:
+		_add_btn(r, "reveal_skip")
 	for ci in mini(4, choices.size()):
 		var col_i := ci % 2
 		var row_i := ci / 2
 		var cr := Rect2(250.0 + float(col_i) * 560.0, ay0 + float(row_i) * 114.0, 540.0, 96.0)
 		var elim := ci in _q_eliminated
-		var bi := _add_btn(cr, "answer_enc" if is_encounter else "answer_forage", ci) if not elim else -1
+		var bi := _add_btn(cr, "answer_enc" if is_encounter else "answer_forage", ci) if (not elim and not revealing) else -1
 		var hot := bi >= 0 and _btn_hot(bi)
 		var bg := Color("e6e0ec") if elim else (P.BUTTER if hot else P.PAPER_WARM)
-		P.draw_card(self, cr, bg, P.INK if hot else P.LAVENDER, 18, 3 if hot else 2, 0.08)
+		var bd := P.INK if hot else P.LAVENDER
+		var bw_i := 3 if hot else 2
+		var lp_bg := P.LAVENDER if not elim else Color("dad3e6")
+		var lp_txt: String = str(letters[ci])
+		var txt_col := P.INK_FAINT if elim else P.INK
+		if revealing:
+			if ci == cidx:
+				bg = P.MINT
+				bd = P.INK
+				bw_i = 4
+				lp_bg = P.BUTTER
+				lp_txt = "✓"
+				txt_col = P.INK
+			elif ci == _q_picked and not picked_ok:
+				bg = P.ROSE
+				bd = P.INK
+				bw_i = 4
+				lp_bg = P.PAPER
+				lp_txt = "✗"
+				txt_col = P.INK
+			else:
+				bg = Color("f1ecf6")
+				bd = Color("c9c0d8")
+				bw_i = 2
+				lp_bg = Color("dfd8ea")
+				txt_col = P.INK_FAINT
+		P.draw_card(self, cr, bg, bd, 18, bw_i, 0.08)
 		var lp := Rect2(cr.position.x + 14, cr.get_center().y - 16, 62, 32)
-		P.draw_pill(self, lp, P.LAVENDER if not elim else P.BORDER_SOFT, P.INK, 1)
-		P.draw_text_centered(self, P.font_ui(), lp.get_center(), letters[ci], 13, P.INK)
+		P.draw_pill(self, lp, lp_bg, P.INK, 2 if revealing and (ci == cidx or ci == _q_picked) else 1)
+		P.draw_text_centered(self, P.font_ui(), lp.get_center(), lp_txt, 18 if revealing and (ci == cidx or ci == _q_picked) else 13, P.INK)
 		var txt := "(Eliminated by Encyclopedia)" if elim else str(choices[ci])
 		var cl := P.wrap_text(txt, P.font_body(), 18, cr.size.x - 102.0)
 		var cy := cr.get_center().y - float(cl.size() - 1) * 11.0
 		for cln in cl:
-			P.draw_text(self, P.font_body(), Vector2(cr.position.x + 88, cy + 5), cln, 18, P.INK_FAINT if elim else P.INK)
+			P.draw_text(self, P.font_body(), Vector2(cr.position.x + 88, cy + 5), cln, 18, txt_col)
 			cy += 22.0
 
 	# Optional Scholar's Monocle 1/Forage Reroll Button!
-	if not is_encounter and not _q_rerolled and _has_passive(p, "monocle"):
+	if not revealing and not is_encounter and not _q_rerolled and _has_passive(p, "monocle"):
 		var rr := Rect2(620, r.end.y - 52, 360, 40)
 		var rbi := _add_btn(rr, "reroll_q")
 		P.draw_pill(self, rr, P.LAVENDER if _btn_hot(rbi) else P.LAVENDER_SOFT, P.LAVENDER_DEEP, 2)
@@ -3357,10 +3461,21 @@ func _draw_forage_result_modal() -> void:
 			var off_x := (float(ci) - float(cards_won.size() - 1) * 0.5) * 168.0
 			var rot := (-0.06 if ci == 0 else 0.06) if cards_won.size() == 2 else 0.0
 			ITEMS.draw_item_card(self, _cur_fit, Vector2(rx + off_x, card_y), Vector2(132.0, 158.0), rot, cards_won[ci], ci == 1, false, _t)
+	var next_forage_lbl := "Enter Sunset Camp →"
+	if supply_drop_node != "" and str(p["node"]) == supply_drop_node:
+		next_forage_lbl = "Open Supply Drop! →"
+	elif not bool(p["mid_passive_done"]) and day >= int(p["mid_passive_day"]) and (p["passives"] as Array).size() < 2:
+		next_forage_lbl = "Open Washed-Up Crate! →"
+	else:
+		for k in range(turn_pos + 1, turn_order.size()):
+			var npi := int(turn_order[k])
+			if bool(players[npi]["alive"]):
+				next_forage_lbl = "Next: %s →" % str(players[npi]["nick"])
+				break
 	var br := Rect2(716, 588, 380, 58)
 	var bi := _add_btn(br, "forage_next")
 	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
-	P.draw_text_centered(self, P.font_display(), br.get_center(), "Next Survivor →", 24, P.INK)
+	P.draw_text_centered(self, P.font_display(), br.get_center(), next_forage_lbl, 24, P.INK)
 
 
 func _draw_supply_drop_modal() -> void:
@@ -3471,21 +3586,21 @@ func _draw_tribal_council_modal() -> void:
 
 func _draw_weather_modal() -> void:
 	_draw_modal_scrim(Color(0.10, 0.10, 0.22, 0.58))
-	var r := Rect2(290, 152, 1020, 524)
+	var r := Rect2(300, 174, 1000, 468)
 	var w_dmg := int(weather.get("dmg", 0))
 	var w_good := int(weather.get("heal_all", 0)) > 0 or bool(weather.get("coastal_bonus", false))
 	var bd := P.ROSE_DEEP if w_dmg > 0 else (P.MINT_DEEP if w_good else P.PERIWINKLE_DEEP)
 	P.draw_card(self, r, P.PAPER, bd, 28, 4, 0.26)
 
 	var tag_lbl := "STORM HAZARD!" if w_dmg > 0 else ("ISLAND BLESSING!" if w_good else "CALM NIGHT")
-	var tr := Rect2(640, 178, 320, 34)
+	var tr := Rect2(640, 198, 320, 34)
 	P.draw_pill(self, tr, P.ROSE_SOFT if w_dmg > 0 else (P.MINT_SOFT if w_good else P.LAVENDER_SOFT), P.INK, 2)
 	P.draw_text_centered(self, P.font_ui(), tr.get_center(), "NIGHT %d  •  %s" % [day, tag_lbl], 14, P.INK)
 
 	# Bespoke Illustrated Weather Emblem!
-	var ic := Vector2(800, 272)
-	draw_circle(ic, 46.0, P.ROSE_SOFT if w_dmg > 0 else (P.MINT_SOFT if w_good else P.BUTTER_SOFT))
-	draw_arc(ic, 46.0, 0.0, TAU, 28, P.INK, 3.0, true)
+	var ic := Vector2(800, 286)
+	draw_circle(ic, 44.0, P.ROSE_SOFT if w_dmg > 0 else (P.MINT_SOFT if w_good else P.BUTTER_SOFT))
+	draw_arc(ic, 44.0, 0.0, TAU, 28, P.INK, 3.0, true)
 	var wid := str(weather.get("id", ""))
 	if wid == "rainbow":
 		for ri in 4:
@@ -3513,17 +3628,17 @@ func _draw_weather_modal() -> void:
 			var sa := float(st) * 2.1 + _t * 0.9
 			P.draw_text_centered(self, P.font_ui(), ic + Vector2(cos(sa) * 26.0, sin(sa) * 20.0), "✦", 14, P.LAVENDER_DEEP)
 
-	P.draw_text_centered(self, P.font_display(), Vector2(800, 354), str(weather.get("name", "")), 42, P.INK)
-	var wl := P.wrap_text(_weather_log, P.font_body(), 19, 900.0)
-	var y := 406.0
-	for ln in wl.slice(0, 5):
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 364), str(weather.get("name", "")), 40, P.INK)
+	var wl := P.wrap_text(_weather_log, P.font_body(), 19, 880.0)
+	var y := 412.0
+	for ln in wl.slice(0, 4):
 		P.draw_text_centered(self, P.font_body(), Vector2(800, y), ln, 19, P.INK_SOFT)
 		y += 28.0
-	var br := Rect2(540, 588, 520, 62)
+	var br := Rect2(540, 554, 520, 62)
 	var bi := _add_btn(br, "weather_go")
 	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.LAVENDER, P.INK, 4 if _btn_hot(bi) else 3)
 	var gcnt := _ghost_indices().size()
-	var wbtn_lbl := ("Ghost Spirits (%d) & Encounters (%d) →" % [gcnt, _enc_nodes.size()]) if gcnt > 0 else ("Resolve Night Encounters (%d) →" % _enc_nodes.size())
+	var wbtn_lbl := "See Final Fate →" if _enc_nodes.is_empty() else (("Ghost Spirits (%d) & Encounters (%d) →" % [gcnt, _enc_nodes.size()]) if gcnt > 0 else ("Resolve Night Encounters (%d) →" % _enc_nodes.size()))
 	P.draw_text_centered(self, P.font_display(), br.get_center(), wbtn_lbl, 21, P.INK)
 
 
@@ -3554,17 +3669,43 @@ func _draw_ghost_turn_modal() -> void:
 		]
 		for pi in powers.size():
 			var pw: Dictionary = powers[pi]
-			var cr := Rect2(268.0 + float(pi) * 362.0, 326.0, 340.0, 268.0)
+			var cr := Rect2(268.0 + float(pi) * 362.0, 322.0, 340.0, 276.0)
 			var bi := _add_btn(cr, "ghost_power", pw["id"])
 			var hot := _btn_hot(bi)
 			P.draw_card(self, cr, pw["col"] if hot else pw["soft"], P.INK, 22, 4 if hot else 2, 0.10)
-			P.draw_text_centered(self, P.font_display(), Vector2(cr.get_center().x, cr.position.y + 68), str(pw["title"]), 25, P.INK)
-			var pl := P.wrap_text(str(pw["sub"]), P.font_body(), 17, 290.0)
-			var py := cr.position.y + 132.0
+			# Bespoke circular vector emblem at top of each Ghost Spirit Power card!
+			var ec := Vector2(cr.get_center().x, cr.position.y + 48.0)
+			draw_circle(ec, 30.0, P.PAPER)
+			draw_arc(ec, 30.0, 0.0, TAU, 24, P.INK, 2.5, true)
+			var pwid := str(pw["id"])
+			if pwid == "breeze":
+				draw_arc(ec + Vector2(-4, -3), 14.0, PI * 0.9, PI * 2.1, 14, P.MINT_DEEP, 3.2, true)
+				draw_arc(ec + Vector2(3, 6), 11.0, PI * 0.85, PI * 1.95, 14, Color("3ec9a7"), 2.8, true)
+				P.draw_text_centered(self, P.font_ui(), ec + Vector2(10, -10), "♥", 14, P.ROSE)
+			elif pwid == "haunt":
+				var g_poly := PackedVector2Array([
+					ec + Vector2(-13, 14), ec + Vector2(-13, -3), ec + Vector2(-9, -14), ec + Vector2(0, -17),
+					ec + Vector2(9, -14), ec + Vector2(13, -3), ec + Vector2(13, 14),
+					ec + Vector2(7, 9), ec + Vector2(0, 15), ec + Vector2(-7, 9),
+				])
+				draw_colored_polygon(g_poly, P.LAVENDER)
+				g_poly.append(g_poly[0])
+				draw_polyline(g_poly, P.INK, 2.2, true)
+				draw_circle(ec + Vector2(-5, -3), 2.8, P.INK)
+				draw_circle(ec + Vector2(5, -3), 2.8, P.INK)
+				draw_circle(ec + Vector2(0, 4), 2.6, P.INK)
+			else:
+				draw_circle(ec, 20.0, P.BUTTER)
+				draw_arc(ec, 20.0, 0.0, TAU, 20, P.INK, 2.0, true)
+				P.draw_text_centered(self, P.font_ui(), ec, "50/50", 12, P.INK)
+				P.draw_text_centered(self, P.font_ui(), ec + Vector2(20, -18), "★", 13, P.BUTTER_DEEP)
+			P.draw_text_centered(self, P.font_display(), Vector2(cr.get_center().x, cr.position.y + 104), str(pw["title"]), 23, P.INK)
+			var pl := P.wrap_text(str(pw["sub"]), P.font_body(), 16, 294.0)
+			var py := cr.position.y + 138.0
 			for pln in pl:
-				P.draw_text_centered(self, P.font_body(), Vector2(cr.get_center().x, py), pln, 17, P.INK_SOFT)
-				py += 26.0
-			var pill_r := Rect2(cr.position.x + 68, cr.end.y - 58, cr.size.x - 136, 38)
+				P.draw_text_centered(self, P.font_body(), Vector2(cr.get_center().x, py), pln, 16, P.INK_SOFT)
+				py += 23.0
+			var pill_r := Rect2(cr.position.x + 68, cr.end.y - 54, cr.size.x - 136, 38)
 			P.draw_pill(self, pill_r, P.BUTTER if hot else P.PAPER, P.INK, 2)
 			P.draw_text_centered(self, P.font_ui(), pill_r.get_center(), "Choose Power →", 14, P.INK)
 		var pr := Rect2(670, 646, 260, 44)
@@ -3668,11 +3809,14 @@ func _draw_encounter_modal() -> void:
 
 	if kind == "dilemma":
 		var chs: Array = _cur_enc.get("choices", [])
+		var ch_h := 56.0 if chs.size() >= 3 else 68.0
+		var ch_step := 66.0 if chs.size() >= 3 else 82.0
+		var ch_y0 := 512.0 if chs.size() >= 3 else 534.0
 		for ci in chs.size():
-			var cr := Rect2(340, 526 + float(ci) * 86, 920, 70)
+			var cr := Rect2(330, ch_y0 + float(ci) * ch_step, 940, ch_h)
 			var bi := _add_btn(cr, "enc_dilemma", ci)
-			P.draw_pill(self, cr, P.BUTTER if _btn_hot(bi) else P.LAVENDER_SOFT, P.INK if _btn_hot(bi) else P.LAVENDER_DEEP, 2)
-			P.draw_text_centered(self, P.font_ui(), cr.get_center(), str(chs[ci]["label"]), 18, P.INK)
+			P.draw_pill(self, cr, P.BUTTER if _btn_hot(bi) else P.LAVENDER_SOFT, P.INK if _btn_hot(bi) else P.LAVENDER_DEEP, 3 if _btn_hot(bi) else 2)
+			P.draw_text_centered(self, P.font_ui(), cr.get_center(), str(chs[ci]["label"]), 17 if chs.size() >= 3 else 18, P.INK)
 	else:
 		var lbl := "Face the Trivia Trial! →" if kind == "trivia" else ("Claim Blessing! →" if kind == "boon" else "Brace for Impact! →")
 		var br := Rect2(570, 624, 460, 64)

@@ -693,6 +693,64 @@ func _run() -> void:
 	var rematch_ok: bool = g.day == 1 and g.phase == "draft_passive" and g.players.size() == 4 and str(g.players[0]["nick"]) == "AAA"
 	_check(vic_audio_ok and fates_ok and rematch_ok, "tsi_game v1.5: Victory fanfare track, detailed per-player Finale fates (escaped/stranded/ghost) & 1-click rematch work!")
 
+	# 9) Verify v1.6 Craft & Stress Tests: Empty-Hand Camp Auto-Skip, All 6 Scenarios Detailed Fates, & 1P/8P Full State-Machine Simulations!
+	g.start_match(test_roster, hbank2, 1601)
+	for _pi in 4:
+		g._pick_draft_passive(0)
+	g._begin_parachute_drop()
+	for _li in 4:
+		g._land_on_node("coral_reef")
+	g.day = 3
+	g.turn_order = [0, 1, 2, 3]
+	g.turn_pos = 0
+	g.players[0]["items"] = []
+	g.players[1]["items"] = [{"id": "veg1_0", "name": "Test Berry", "kind": "food", "diet": "veg", "heal": 1, "col": "a7e6c9"}]
+	g.players[2]["items"] = []
+	g.players[3]["items"] = []
+	g._begin_camp_for_turn()
+	var skip_to_p1 := (g.phase == "camp" and g.turn_pos == 1)
+	g.turn_pos = 2
+	g._begin_camp_for_turn()
+	var skip_to_night := (g.phase == "weather")
+	_check(skip_to_p1 and skip_to_night, "tsi_game v1.6: Sunset Camp auto-skips empty-hand players and advances straight to Night when all hands are empty")
+
+	# Every single one of the 6 Day-5 Scenarios returns a clear verdict + valid fate & reason for all 4 players!
+	var all_sc_ok := true
+	for sc_v in ENC.SCENARIOS:
+		g.scenario = (sc_v as Dictionary).duplicate(true)
+		g.scenario_progress = int(g.scenario.get("goal_count", 3))
+		g.tribe_stars = {"coral": 6, "mint": 4}
+		for pi in 4:
+			g.players[pi]["alive"] = (pi != 3)
+			g.players[pi]["hp"] = 5 if pi != 3 else 0
+			g.players[pi]["fell_day"] = 0 if pi != 3 else 11
+			g.players[pi]["node"] = str(g.scenario.get("rescue_node", "signal_cliff")) if pi < 2 else "mangrove_marsh"
+			g.players[pi]["trivia_ok"] = 6 if pi == 0 else 2
+			g.players[pi]["has_idol_relic"] = (pi == 0)
+			g.players[pi]["tribe"] = "coral" if pi % 2 == 0 else "mint"
+		var det: Dictionary = g._evaluate_rescue_detailed()
+		var fdict: Dictionary = det.get("fates", {})
+		if str(det.get("verdict", "")).strip_edges() == "" or fdict.size() != 4:
+			all_sc_ok = false
+			break
+		for pi in 4:
+			var fp: Dictionary = fdict.get(pi, {})
+			if not (str(fp.get("status", "")) in ["escaped", "stranded", "ghost"]) or str(fp.get("reason", "")).strip_edges() == "":
+				all_sc_ok = false
+				break
+	_check(all_sc_ok, "tsi_game v1.6: All 6 Day-5 scenarios produce a clear verdict & per-player fate/reason with zero gaps")
+
+	# Full End-to-End 1-Player Solo & 8-Player Full-Table State-Machine Stress Simulation (Days 1..Finale)!
+	var solo_ok := _sim_full_match(g, hbank2, [{"nick": "SOLO", "cast_id": 4}], 20261)
+	var eight_roster := [
+		{"nick": "KIE", "cast_id": 0}, {"nick": "SAM", "cast_id": 1},
+		{"nick": "LEE", "cast_id": 8}, {"nick": "MAX", "cast_id": 9},
+		{"nick": "AVA", "cast_id": 3}, {"nick": "LEO", "cast_id": 5},
+		{"nick": "ZOE", "cast_id": 11}, {"nick": "RAY", "cast_id": 14},
+	]
+	var eight_ok := _sim_full_match(g, hbank2, eight_roster, 20268)
+	_check(solo_ok and eight_ok, "tsi_game v1.6: Full 1-player solo AND 8-player table state-machine runs reach Finale cleanly with zero softlocks")
+
 	g.queue_free()
 
 	# Clean up temp files
@@ -705,3 +763,95 @@ func _run() -> void:
 
 	print("==== TSI BANK TEST DONE ==== pass %d fail %d" % [_pass, _fail])
 	get_tree().quit(0 if _fail == 0 else 1)
+
+
+func _sim_full_match(g, hbank, roster: Array, seed_val: int) -> bool:
+	g.start_match(roster, hbank, seed_val)
+	var steps := 0
+	var max_steps := 4500
+	while g.phase != "finale" and steps < max_steps:
+		steps += 1
+		match g.phase:
+			"draft_passive":
+				g._fire_btn({"action": "draft", "arg": steps % 2})
+			"crash":
+				g._fire_btn({"action": "crash_skip", "arg": null})
+			"title_card":
+				g._fire_btn({"action": "title_go", "arg": null})
+			"parachute":
+				if g._drop_choices.is_empty():
+					return false
+				g._fire_btn({"action": "land", "arg": str(g._drop_choices[0])})
+			"day5_reveal":
+				g._fire_btn({"action": "day5_go", "arg": null})
+			"morning":
+				g._fire_btn({"action": "morning_go", "arg": null})
+			"move":
+				if g._reachable.is_empty():
+					return false
+				var pick_n := str(g._reachable[steps % g._reachable.size()])
+				if g.supply_drop_node != "" and (g.supply_drop_node in g._reachable):
+					pick_n = g.supply_drop_node
+				g._fire_btn({"action": "move", "arg": pick_n})
+			"forage_q":
+				var cidx := int(g._cur_q.get("correct_index", 0))
+				var act_i: int = g._active_pidx()
+				# Mix high-accuracy brainiacs (even players ~85%) and low-accuracy players (odd ~25%)!
+				var ans_i := cidx if (act_i % 2 == 0 or steps % 4 == 0) else ((cidx + 1) % 4)
+				g._fire_btn({"action": "answer_forage", "arg": ans_i})
+			"forage_res":
+				g._fire_btn({"action": "forage_next", "arg": null})
+			"supply_drop":
+				g._fire_btn({"action": "supply_drop", "arg": (steps % 2 == 0)})
+			"mid_passive":
+				g._fire_btn({"action": "mid_passive", "arg": steps % 2})
+			"camp":
+				var pidx := int(g.turn_order[g.turn_pos])
+				var inv: Array = g.players[pidx]["items"]
+				if not inv.is_empty() and int(g.players[pidx]["hp"]) < int(g.players[pidx]["max_hp"]):
+					for ii in inv.size():
+						if str((inv[ii] as Dictionary).get("kind", "")) == "food":
+							g._use_camp_item(ii, pidx)
+							break
+				g._fire_btn({"action": "camp_end", "arg": null})
+			"tribal_council":
+				if g._tribal_step == "idols":
+					g._fire_btn({"action": "tribal_to_vote", "arg": null})
+				elif g._tribal_step == "vote":
+					var alive: Array = g._living_indices()
+					var voter := int(alive[g._tribal_voter_pos])
+					var tgt := int(alive[0]) if int(alive[0]) != voter else int(alive[1])
+					g._fire_btn({"action": "tribal_vote", "arg": tgt})
+				else:
+					g._fire_btn({"action": "tribal_done", "arg": null})
+			"weather":
+				g._fire_btn({"action": "weather_go", "arg": null})
+			"ghost_turn":
+				var alive_g: Array = g._living_indices()
+				if alive_g.is_empty():
+					g._fire_btn({"action": "ghost_power", "arg": "pass"})
+				else:
+					var pws := ["breeze", "haunt", "hint"]
+					g._fire_btn({"action": "ghost_power", "arg": pws[steps % 3]})
+					g._fire_btn({"action": "ghost_target", "arg": int(alive_g[steps % alive_g.size()])})
+			"encounter":
+				if str(g._cur_enc.get("kind", "")) == "dilemma":
+					var chs: Array = g._cur_enc.get("choices", [])
+					g._fire_btn({"action": "enc_dilemma", "arg": steps % maxi(1, chs.size())})
+				else:
+					g._fire_btn({"action": "enc_go", "arg": null})
+			"encounter_q":
+				var cidx2 := int(g._cur_q.get("correct_index", 0))
+				g._fire_btn({"action": "answer_enc", "arg": cidx2 if steps % 3 != 0 else ((cidx2 + 1) % 4)})
+			"encounter_res":
+				g._fire_btn({"action": "enc_next", "arg": null})
+			"jury_vote":
+				var alive_j: Array = g._living_indices()
+				if alive_j.is_empty():
+					return false
+				g._fire_btn({"action": "jury_vote", "arg": int(alive_j[steps % alive_j.size()])})
+			"rescue_cutscene":
+				g._fire_btn({"action": "rescue_to_finale", "arg": null})
+			_:
+				return false
+	return g.phase == "finale" and g._finale_verdict != "" and g._finale_fates.size() == roster.size()
