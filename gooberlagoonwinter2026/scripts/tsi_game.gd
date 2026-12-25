@@ -32,14 +32,12 @@ const TSI_AUDIO := preload("res://scripts/tsi_audio.gd")
 const BANK_CLS := preload("res://scripts/tsi_question_bank.gd")
 const UI := preload("res://scripts/ui_kit.gd")
 
-# FULLSCREEN ISLAND LAYOUT — Island lifted cleanly above y=600 so ALL 12 nodes stay 100% unobstructed!
-# Bottom cards show active dancing survivor + worn passive chips + glowing Ghost · Jury cards;
-# Move/Parachute tucks item cards neatly behind the active card (popping full-size on hover)!
-const MAP_RECT := Rect2(0.0, 0.0, 1600.0, 680.0)
-const ROSTER_RECT := Rect2(20.0, 770.0, 1560.0, 118.0)
-const QUIT_RECT := Rect2(1468.0, 14.0, 114.0, 38.0)
-const LOG_RECT := Rect2(1346.0, 14.0, 112.0, 38.0)
-const GOAL_RECT := Rect2(1134.0, 14.0, 202.0, 38.0)
+# FULLSCREEN WIDESCREEN ISLAND LAYOUT — Island fills nearly the whole screen!
+# Only active choices are selectable: huge on-location FORAGE HERE / LAND HERE buttons,
+# center-stage Sunset Camp cards, & clean non-clickable bottom character plaques!
+const MAP_RECT := Rect2(0.0, 0.0, 1600.0, 766.0)
+const ROSTER_RECT := Rect2(20.0, 774.0, 1560.0, 114.0)
+const MENU_RECT := Rect2(1540.0, 14.0, 44.0, 38.0)
 const AUTOSAVE_PATH := "user://tsi_autosave.json"
 
 var bank = null
@@ -1993,30 +1991,20 @@ func _gui_input(event: InputEvent) -> void:
 			if (_btns[i]["rect"] as Rect2).has_point(q):
 				_hover_btn = i
 				break
-		_hover_node = MAP.hit_test_node(MAP_RECT, q) if (_hover_btn < 0 and MAP_RECT.has_point(q)) else ""
+		_hover_node = ""
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var q := _to_design(event.position)
-		# Check modal/UI buttons top-down first (including fanned hand cards!)
+		# Only active center-stage choices in _btns are selectable!
 		for i in range(_btns.size() - 1, -1, -1):
 			if (_btns[i]["rect"] as Rect2).has_point(q):
 				_fire_btn(_btns[i])
 				accept_event()
 				return
-		# Clicking open map dismisses any quick-inspect popover
-		if inspect_p >= 0:
-			inspect_p = -1
-		# Direct island node click during Parachute Drop OR Move!
-		if MAP_RECT.has_point(q) and not show_goal_modal and not show_log_modal and not confirm_quit:
-			var nid := MAP.hit_test_node(MAP_RECT, q, 46.0)
-			if nid != "":
-				if phase == "parachute" and nid in _drop_choices:
-					_land_on_node(nid)
-					accept_event()
-					return
-				elif phase == "move" and nid in _reachable:
-					_confirm_move(nid)
-					accept_event()
-					return
+		# Unobtrusive corner pause-menu trigger (kept outside _btns so nothing steals choice focus!)
+		if not show_goal_modal and not show_log_modal and not confirm_quit and MENU_RECT.has_point(q):
+			confirm_quit = true
+			accept_event()
+			return
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var kc := (event as InputEventKey).keycode
 		if phase in ["forage_q", "encounter_q"]:
@@ -2043,9 +2031,11 @@ func _fire_btn(b: Dictionary) -> void:
 		"goal_toggle":
 			show_goal_modal = not show_goal_modal
 			show_log_modal = false
+			confirm_quit = false
 		"log_toggle":
 			show_log_modal = not show_log_modal
 			show_goal_modal = false
+			confirm_quit = false
 		"inspect":
 			var target_i := int(arg)
 			inspect_p = -1 if inspect_p == target_i else target_i
@@ -2210,7 +2200,7 @@ func _draw() -> void:
 		_draw_finale_screen()
 		return
 
-	# 1) FULLSCREEN BOLD TROPICAL ISLAND (fills the entire screen edge-to-edge!)
+	# 1) HUGE WIDESCREEN SCENIC ISLAND (12 lush clearings filling the whole screen!)
 	var highlights := {}
 	if supply_drop_node != "":
 		highlights[supply_drop_node] = P.BUTTER
@@ -2223,55 +2213,26 @@ func _draw() -> void:
 			highlights[nid] = P.BUTTER if nid == str(ap["node"]) else P.MINT
 	var sel_node := str(players[_active_pidx()]["node"]) if not players.is_empty() else ""
 	MAP.draw_island(self, MAP_RECT, _t, tp, str(weather.get("id", "")),
-		highlights, sel_node, _hover_node, scorched_nodes, lit_beacons, _drop_pt, true)
+		highlights, sel_node, "", scorched_nodes, lit_beacons, _drop_pt, true)
 
-	# 2) Character Tokens (including live Zoom-on-Foot trail runners!) + Floating Popups & Sparkles
+	# 2) Castaways Milling About in Their Scenic Clearings (and zooming on foot along trails!) + Popups & Sparkles
 	_draw_map_tokens(tp)
 	_draw_fx_layer()
 
-	# 3) Minimal Corner Top Chips (ZERO bulky header bar!)
+	# 3) Ultra-Minimal Top Corner Info (ZERO superfluous pills or clutter!)
 	_draw_top_bar(tp)
 
-	# 4) Tucked Item Cards during Move/Parachute peek neatly BEHIND the active bottom card (popping full-size on hover!)
+	# 4) Clean Bottom Character Plaques (non-selectable; active survivor glows Gold & DANCES!)
+	var act_card_center_x := _draw_roster_strip(tp)
+
+	# 5) HUGE, CENTER-STAGE CHOICES ONLY (On-Clearing FORAGE HERE / LAND HERE, or Sunset Camp Cards!)
 	var modal_blocking := phase in ["draft_passive", "mid_passive", "morning", "day5_reveal", "forage_q", "forage_res", "supply_drop", "tribal_council", "weather", "ghost_turn", "encounter", "encounter_q", "encounter_res", "jury_vote"] or show_goal_modal or show_log_modal or confirm_quit
-	var act_card_center_x := _roster_active_center_x()
-	var tucked_hot := {}
-	if not modal_blocking and not players.is_empty() and phase in ["move", "move_hop", "parachute"]:
-		tucked_hot = _draw_active_card_hand(act_card_center_x, true)
-
-	# 5) Bottom Character Cards (active player pops up, glows Gold, & DANCES! Plus worn passive chips & Ghost · Jury!)
-	act_card_center_x = _draw_roster_strip(tp)
-
-	# 6) Full Sunset Camp Fanned Hand + Clean Action Buttons + Popped Hovered Tucked Card ALWAYS ON TOP!
-	if not modal_blocking and not players.is_empty() and phase in ["move", "move_hop", "camp", "parachute"]:
-		if phase == "camp":
+	if not modal_blocking and not players.is_empty() and phase in ["move", "camp", "parachute"]:
+		if phase == "camp" and _camp_target_item_idx < 0:
 			_draw_active_card_hand(act_card_center_x, false)
 		_draw_turn_choices(act_card_center_x)
-		if not tucked_hot.is_empty():
-			ITEMS.draw_item_card(self, _cur_fit, tucked_hot["pos"] as Vector2, tucked_hot["sz"] as Vector2, 0.0, tucked_hot["item"] as Dictionary, true, false, _t)
 
-	# 7) Crisp Biome Loot Specialty Hover Tooltip on Map Nodes (only when no modal covers map!)
-	if not modal_blocking and _hover_node != "":
-		var occ: Array = []
-		for pl in players:
-			if bool(pl["alive"]) and str(pl["node"]) == _hover_node:
-				occ.append(str(pl["nick"]))
-		MAP.draw_node_tooltip(self, MAP_RECT, _hover_node, bool(scorched_nodes.get(_hover_node, false)),
-			bool(lit_beacons.get(_hover_node, false)), supply_drop_node == _hover_node, occ)
-		# Clear action ribbon right above hovered reachable node during Move!
-		if phase == "move" and _hover_node in _reachable:
-			var np := MAP.map_to_screen(MAP_RECT, MAP.node_pos(_hover_node))
-			var is_here := _hover_node == str(players[_active_pidx()]["node"])
-			var lbl := "FORAGE HERE" if is_here else "MOVE HERE & FORAGE"
-			var rr := Rect2(np.x - 92, np.y - 68, 184, 28)
-			P.draw_pill(self, rr, P.BUTTER if is_here else P.MINT, P.INK, 2)
-			P.draw_text_centered(self, P.font_ui(), rr.get_center(), lbl, 13, P.INK)
-
-	# 8) Optional Quick-Inspect Popover when clicking another player's bottom card!
-	if not modal_blocking and inspect_p >= 0 and inspect_p < players.size():
-		_draw_quick_inspect_popover(inspect_p)
-
-	# 9) Contextual Modals (Drafts, Morning, Day 5, Trivia, Supply Drop, Tribal Council, Ghost Spirits, Night & Jury!)
+	# 6) Contextual Modals (Drafts, Morning, Day 5, Trivia, Supply Drop, Tribal Council, Ghost Spirits, Night & Jury!)
 	match phase:
 		"draft_passive":
 			_draw_passive_draft_modal(false)
@@ -2313,44 +2274,46 @@ func _draw() -> void:
 func _draw_top_bar(tp: String) -> void:
 	var f_ui := P.font_ui()
 	var ph_map := {
-		"draft_passive": "GEAR DRAFT", "parachute": "LANDING", "morning": "DAWN",
-		"day5_reveal": "DAY 5 TWIST", "move": "MOVE & FORAGE", "move_hop": "TRAVELING...",
+		"draft_passive": "GEAR DRAFT", "parachute": "PICK LANDING", "morning": "DAWN",
+		"day5_reveal": "DAY 5 TWIST", "move": "PICK WHERE TO FORAGE", "move_hop": "TRAVELING...",
 		"forage_q": "FORAGE TRIVIA", "forage_res": "FORAGE LOOT", "mid_passive": "CRATE!",
 		"supply_drop": "SUPPLY DROP!", "camp": "SUNSET CAMP", "tribal_council": "TRIBAL COUNCIL",
 		"weather": "NIGHT WEATHER", "ghost_turn": "GHOST SPIRITS", "encounter": "ENCOUNTER",
 		"encounter_q": "TRIVIA TRIAL", "encounter_res": "OUTCOME", "jury_vote": "SURVIVOR JURY",
 	}
-	# Top-Left: Ultra-clean minimal Day/Phase pill + tiny Weather chip!
-	var day_r := Rect2(18, 14, 248, 38)
+	# Top-Left: ONE crisp essential pill (Day + Active Player or Phase!)
+	var day_txt := "DAY %d · %s" % [day, str(ph_map.get(phase, phase))]
+	if phase in ["move", "camp", "parachute"] and not players.is_empty():
+		var act_nick := str(players[_active_pidx()]["nick"])
+		var act_verb := "FORAGE" if phase == "move" else ("CAMP" if phase == "camp" else "LAND")
+		day_txt = "DAY %d · %s — %s" % [day, act_nick, act_verb]
+	var day_w := maxf(216.0, f_ui.get_string_size(day_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 34.0)
+	var day_r := Rect2(18, 14, day_w, 38)
 	var day_bg := P.PEACH if tp == "sunset" else (P.LAVENDER if tp == "night" else P.BUTTER)
 	P.draw_pill(self, day_r, day_bg, P.INK, 3)
-	P.draw_text_centered(self, f_ui, day_r.get_center(), "DAY %d · %s" % [day, str(ph_map.get(phase, phase))], 15, P.PAPER if tp == "night" else P.INK)
+	P.draw_text_centered(self, f_ui, day_r.get_center(), day_txt, 15, P.PAPER if tp == "night" else P.INK)
 
-	var w_str := "%s" % str(weather.get("name", "Calm"))
-	var w_w := maxf(152.0, f_ui.get_string_size(w_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28.0)
-	var w_r := Rect2(276, 14, w_w, 38)
-	P.draw_pill(self, w_r, P.PAPER, P.INK, 2)
-	P.draw_text_centered(self, f_ui, w_r.get_center(), w_str, 13, P.INK)
+	# Only show Weather chip when weather has an ACTUAL mechanical effect (zero superfluous "Calm" clutter!)
+	var w_active := int(weather.get("dmg", 0)) > 0 or int(weather.get("heal_all", 0)) > 0 or bool(weather.get("coastal_bonus", false))
+	if w_active:
+		var w_str := str(weather.get("name", ""))
+		var w_w := maxf(140.0, f_ui.get_string_size(w_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 26.0)
+		var w_r := Rect2(day_r.end.x + 10.0, 14, w_w, 38)
+		var w_col := P.ROSE_SOFT if int(weather.get("dmg", 0)) > 0 else P.MINT_SOFT
+		P.draw_pill(self, w_r, w_col, P.INK, 2)
+		P.draw_text_centered(self, f_ui, w_r.get_center(), w_str, 13, P.INK)
 
-	# Top-Right: 3 crisp compact floating pills (Goal, Chronicle Log, Lobby)
-	var g_idx := _add_btn(GOAL_RECT, "goal_toggle")
-	var g_lbl := "Day 5 Goal · Rules"
+	# Top-Right: ONLY show Rescue Goal tracker starting Day 5 (once revealed!) + tiny non-intrusive Pause icon (≡)
 	if not scenario.is_empty():
-		if str(scenario["id"]) == "divided_tribes":
-			g_lbl = "CORAL %d★ vs MINT %d★" % [int(tribe_stars["coral"]), int(tribe_stars["mint"])]
-		else:
-			g_lbl = "Goal %d/%d · Info" % [scenario_progress, int(scenario["goal_count"])]
-	P.draw_pill(self, GOAL_RECT, P.BUTTER if (_btn_hot(g_idx) or not scenario.is_empty()) else P.PAPER, P.INK, 3)
-	P.draw_text_centered(self, f_ui, GOAL_RECT.get_center(), g_lbl, 13, P.INK)
+		var g_lbl := "CORAL %d★ vs MINT %d★" % [int(tribe_stars["coral"]), int(tribe_stars["mint"])] if str(scenario["id"]) == "divided_tribes" else ("Goal %d/%d" % [scenario_progress, int(scenario["goal_count"])])
+		var g_w := maxf(118.0, f_ui.get_string_size(g_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 26.0)
+		var g_r := Rect2(MENU_RECT.position.x - g_w - 10.0, 14, g_w, 38)
+		P.draw_pill(self, g_r, P.BUTTER, P.INK, 2)
+		P.draw_text_centered(self, f_ui, g_r.get_center(), g_lbl, 13, P.INK)
 
-	var l_idx := _add_btn(LOG_RECT, "log_toggle")
-	var l_lbl := "Log (%d)" % chronicle.size() if not chronicle.is_empty() else "Log"
-	P.draw_pill(self, LOG_RECT, P.LAVENDER_SOFT if _btn_hot(l_idx) else P.PAPER, P.INK, 2)
-	P.draw_text_centered(self, f_ui, LOG_RECT.get_center(), l_lbl, 13, P.INK)
-
-	var q_idx := _add_btn(QUIT_RECT, "quit_ask")
-	P.draw_pill(self, QUIT_RECT, P.ROSE if _btn_hot(q_idx) else P.PAPER, P.INK, 2)
-	P.draw_text_centered(self, f_ui, QUIT_RECT.get_center(), "← Lobby", 14, P.PAPER if _btn_hot(q_idx) else P.INK)
+	# Tiny subtle corner Menu icon (Esc / click for Pause, Rules, Chronicle, or Lobby — NEVER steals choice focus!)
+	P.draw_pill(self, MENU_RECT, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.90), P.INK, 2)
+	P.draw_text_centered(self, f_ui, MENU_RECT.get_center(), "≡", 20, P.INK)
 
 
 func _draw_map_tokens(tp: String) -> void:
@@ -2375,22 +2338,39 @@ func _draw_map_tokens(tp: String) -> void:
 		var arr: Array = by_node[nid]
 		var center := MAP.map_to_screen(MAP_RECT, MAP.node_pos(str(nid)))
 		if tp == "sunset" or bool(_node_flares.get(str(nid), false)):
-			var fr := 36.0 + sin(_t * 9.0 + center.x) * 5.0
-			draw_circle(center, fr, Color(1.0, 0.72, 0.28, 0.34))
+			var fr := 44.0 + sin(_t * 9.0 + center.x) * 5.0
+			draw_circle(center, fr, Color(1.0, 0.72, 0.28, 0.28))
 		for k in arr.size():
 			var pidx: int = int(arr[k])
 			var p: Dictionary = players[pidx]
-			var ang := -PI * 0.5 + float(k) * (TAU / float(maxi(1, arr.size())))
-			var off := Vector2.ZERO if arr.size() == 1 else Vector2(cos(ang) * 32.0, sin(ang) * 22.0 - 6.0)
-			var pos := center + off + Vector2(0, -18.0)
+			# Characters organically mill about inside their clearing's open meadow!
+			var base_off := Vector2.ZERO
+			if arr.size() > 1:
+				var ang := -PI * 0.5 + float(k) * (TAU / float(arr.size()))
+				base_off = Vector2(cos(ang) * 26.0, sin(ang) * 13.0)
+			var mill_amp := 15.0 if arr.size() == 1 else 7.5
+			var spd := 0.85 + float(pidx % 3) * 0.16
+			var ph := float(pidx) * 2.13
+			var mx := sin(_t * spd + ph) * mill_amp
+			var my := cos(_t * spd * 0.72 + ph * 0.8) * (mill_amp * 0.45)
+			var step_bob := -absf(sin(_t * 4.4 + ph)) * 3.0
+			var ground_pos := center + base_off + Vector2(mx, my + 5.0)
+			var pos := ground_pos + Vector2(0, -12.0 + step_bob)
+			var facing_lean := cos(_t * spd + ph) * 0.06
+
+			# Ground shadow & active Mango-Gold clearing spotlight ring!
+			draw_circle(ground_pos + Vector2(0, 6), 14.0, Color(P.INK.r, P.INK.g, P.INK.b, 0.28))
 			if pidx == act_i:
-				draw_circle(pos + Vector2(0, 8), 28.0, Color(P.BUTTER.r, P.BUTTER.g, P.BUTTER.b, 0.85))
-				draw_arc(pos + Vector2(0, 8), 28.0, 0.0, TAU, 24, P.INK, 3.5, true)
-			var xf := _cur_fit * Transform2D(0.0, Vector2(0.35, 0.35), 0.0, pos)
-			CAST.draw(self, int(p["cast_id"]), xf, _t, int(p["mood"]), float(p["mood_t"]), p["passives"])
+				draw_circle(ground_pos + Vector2(0, 4), 23.0, Color(P.BUTTER.r, P.BUTTER.g, P.BUTTER.b, 0.45))
+				draw_arc(ground_pos + Vector2(0, 4), 23.0, 0.0, TAU, 24, P.BUTTER, 3.2, true)
+			var mood_use := int(p["mood"])
+			if mood_use == CAST.IDLE and absf(cos(_t * spd + ph)) > 0.35:
+				mood_use = CAST.WALK
+			var xf := _cur_fit * Transform2D(facing_lean, Vector2(0.35, 0.35), 0.0, pos)
+			CAST.draw(self, int(p["cast_id"]), xf, _t, mood_use, float(p["mood_t"]), p["passives"])
 			draw_set_transform_matrix(_cur_fit)
 			var nbg := P.PEACH if str(p["tribe"]) == "coral" else (P.MINT if str(p["tribe"]) == "mint" else (P.BUTTER if pidx == act_i else P.PAPER))
-			var nr := Rect2(pos.x - 24, pos.y - 36, 48, 16)
+			var nr := Rect2(pos.x - 24, pos.y - 31, 48, 15)
 			P.draw_pill(self, nr, nbg, P.INK, 2)
 			P.draw_text_centered(self, f_ui, nr.get_center(), str(p["nick"]), 11, P.INK)
 
@@ -2482,7 +2462,6 @@ func _draw_roster_strip(tp: String) -> float:
 		var r := Rect2(x0 + float(slot_i) * (cw + gap), ROSTER_RECT.position.y - lift, cw, ROSTER_RECT.size.y + lift * 0.6)
 		if is_act:
 			act_cx = r.get_center().x
-		_add_btn(r, "inspect", pidx)
 		var bg := (P.BUTTER if alive else Color("58458a")) if is_act else (P.PAPER if alive else Color("3a2f5c"))
 		var bd := P.INK if alive else Color("8ff0ff")
 		if is_act:
@@ -2540,38 +2519,38 @@ func _draw_roster_strip(tp: String) -> float:
 			var hp := int(p["hp"])
 			var mhp := int(p["max_hp"])
 			var h_col := P.ROSE_DEEP if hp <= 2 else P.MINT_DEEP
-			var hp_txt := "♥ %d/%d • %d Card%s" % [hp, mhp, (p["items"] as Array).size(), ("" if (p["items"] as Array).size() == 1 else "s")]
-			P.draw_text(self, f_u, Vector2(tx, r.position.y + 45), hp_txt, 12, h_col if not is_act else P.INK)
-			# Mini visual heart dots
+			var hp_txt := "♥ %d/%d" % [hp, mhp]
+			P.draw_text(self, f_u, Vector2(tx, r.position.y + 46), hp_txt, 14, h_col if not is_act else P.INK)
+			# Crisp visual heart dots
 			var max_dots := mini(mhp, 10)
 			for hi in max_dots:
-				var hx := tx + float(hi) * 12.0 + 4.5
-				var hy := r.position.y + 59.0
-				draw_circle(Vector2(hx, hy), 4.2, P.ROSE if hi < hp else Color(P.INK.r, P.INK.g, P.INK.b, 0.22))
+				var hx := tx + float(hi) * 12.5 + 4.5
+				var hy := r.position.y + 62.0
+				draw_circle(Vector2(hx, hy), 4.4, P.ROSE if hi < hp else Color(P.INK.r, P.INK.g, P.INK.b, 0.22))
 			# Visible Color-Coded Worn Passive Chips (e.g. [Veg+1] [Move2])!
 			var p_arr: Array = p["passives"]
 			var chip_x := tx
-			var chip_y := r.position.y + 70.0
+			var chip_y := r.position.y + 74.0
 			for pi in mini(2, p_arr.size()):
 				var pid := str(p_arr[pi])
 				var pa := ITEMS.get_passive(pid)
 				var clbl := ITEMS.passive_short_chip(pid)
-				var ch_w := maxf(44.0, f_u.get_string_size(clbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0)
+				var ch_w := maxf(46.0, f_u.get_string_size(clbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0)
 				if chip_x + ch_w <= r.end.x - 6.0:
 					var cr := Rect2(chip_x, chip_y, ch_w, 18.0)
 					P.draw_pill(self, cr, Color(str(pa.get("col", "b8e3cc"))), P.INK, 1)
 					P.draw_text_centered(self, f_u, cr.get_center(), clbl, 10, P.INK)
 					chip_x += ch_w + 4.0
-			# Location OR Hunger / Tribe micro-tag cleanly below passive chips
-			var sub_s := MAP.node_name(str(p["node"])) if str(p["node"]) != "" else "Plane"
+			# ONLY show urgent status tag (Hungry on Day 6+ or Divided Tribes — zero superfluous text!)
+			var alert_s := ""
+			var alert_c := P.ROSE_DEEP
 			if day >= 6 and not bool(p["ate_today"]) and not (p["mods"] as Dictionary).has("blessed"):
-				sub_s = "HUNGRY! (-1 HP)"
+				alert_s = "HUNGRY! (-1 HP)"
 			elif str(p["tribe"]) != "":
-				sub_s = "%s TRIBE" % str(p["tribe"]).to_upper()
-			if sub_s.length() > 21:
-				sub_s = sub_s.substr(0, 19) + "…"
-			var sub_c := P.ROSE_DEEP if sub_s.begins_with("HUNGRY") else P.INK_SOFT
-			P.draw_text(self, f_b, Vector2(tx, r.position.y + 106), sub_s, 11, sub_c)
+				alert_s = "%s TRIBE" % str(p["tribe"]).to_upper()
+				alert_c = P.PEACH_DEEP if str(p["tribe"]) == "coral" else P.MINT_DEEP
+			if alert_s != "":
+				P.draw_text(self, f_u, Vector2(tx, r.position.y + 107), alert_s, 11, alert_c)
 		else:
 			var gpr := Rect2(tx, r.position.y + 38, minf(116.0, r.end.x - tx - 8.0), 22.0)
 			P.draw_pill(self, gpr, Color("8ff0ff"), P.INK, 2)
@@ -2634,59 +2613,65 @@ func _draw_active_card_hand(anchor_x: float, tucked: bool = false) -> Dictionary
 	return {}
 
 
-## Simple, Crystal-Clear Pop-Up Choice Buttons cleanly BELOW the south coast & ABOVE the bottom cards!
+## HUGE, CENTER-STAGE CHOICES ONLY — directly ON the island clearings during Move & Parachute,
+## and bold center-stage card actions during Sunset Camp! Zero redundant bottom buttons!
 func _draw_turn_choices(anchor_x: float) -> void:
 	var pidx := _active_pidx()
 	var p: Dictionary = players[pidx]
 	var f_u := P.font_ui()
+	var f_d := P.font_display()
 	var inv: Array = p["items"]
 
 	if phase == "parachute":
-		var bw := 215.0
-		var gap := 12.0
-		var n := _drop_choices.size()
-		var tw := bw * float(n) + gap * float(maxi(0, n - 1))
-		var bx0 := clampf(anchor_x - tw * 0.5, 24.0, 1576.0 - tw)
-		var by := 634.0
-		var pr := Rect2(bx0 + tw * 0.5 - 165, by - 34, 330, 26)
-		P.draw_pill(self, pr, P.PAPER, P.INK, 2)
-		P.draw_text_centered(self, f_u, pr.get_center(), "%s: PICK WHERE TO LAND!" % p["nick"], 13, P.INK)
-		for ci in n:
+		# HUGE pulsing "LAND HERE!" buttons right on the 3 closest clearings — nothing else selectable!
+		for ci in _drop_choices.size():
 			var nid := str(_drop_choices[ci])
-			var br := Rect2(bx0 + float(ci) * (bw + gap), by, bw, 44)
-			var bi := _add_btn(br, "land", nid)
-			P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.PEACH, P.INK, 3)
-			P.draw_text_centered(self, f_u, br.get_center(), "LAND: " + MAP.node_name(nid), 13, P.INK)
+			var np := MAP.map_to_screen(MAP_RECT, MAP.node_pos(nid))
+			var bw := 170.0
+			var bh := 42.0
+			var br := Rect2(clampf(np.x - bw * 0.5, 16.0, 1584.0 - bw), clampf(np.y + 28.0, 62.0, 718.0), bw, bh)
+			var hit_r := br.merge(Rect2(np.x - 58.0, np.y - 40.0, 116.0, 80.0))
+			var bi := _add_btn(hit_r, "land", nid)
+			var hot := _btn_hot(bi)
+			var grow := 5.0 if hot else (sin(_t * 4.5 + float(ci)) * 1.8)
+			var draw_r := br.grow(grow)
+			if hot:
+				P.draw_pill(self, draw_r.grow(4.0), Color(1.0, 1.0, 1.0, 0.85), P.INK, 2)
+			P.draw_pill(self, draw_r, P.BUTTER if hot else P.PEACH, P.INK, 4 if hot else 3)
+			P.draw_text_centered(self, f_d, draw_r.get_center(), "LAND HERE!", 17 if hot else 15, P.INK)
 
 	elif phase == "move":
-		# Always sits cleanly at y=626..672 — ZERO overlap over south coast (<=599) AND clear above tucked cards (>=687)!
+		# HUGE clickable "FORAGE HERE" buttons directly ON each reachable clearing (current + neighbors)!
+		# Zero bottom button strip — nothing else on screen is selectable!
 		var cur_n := str(p["node"])
 		var opts: Array = [cur_n]
 		for nid in _reachable:
 			if str(nid) != cur_n:
 				opts.append(str(nid))
-		var show_opts := opts.slice(0, mini(5, opts.size()))
-		var bw := minf(260.0, (1480.0 - float(show_opts.size() - 1) * 10.0) / float(show_opts.size()))
-		var gap := 10.0
-		var tw := bw * float(show_opts.size()) + gap * float(maxi(0, show_opts.size() - 1))
-		var bx0 := clampf(anchor_x - tw * 0.5, 24.0, 1576.0 - tw)
-		var by := 626.0
-		for oi in show_opts.size():
-			var nid := str(show_opts[oi])
+		for oi in opts.size():
+			var nid := str(opts[oi])
 			var is_stay := (nid == cur_n)
-			var br := Rect2(bx0 + float(oi) * (bw + gap), by, bw, 46)
-			var bi := _add_btn(br, "move", nid)
-			var lbl := "FORAGE HERE" if is_stay else ("MOVE & FORAGE: " + MAP.node_name(nid))
-			if lbl.length() > 30:
-				lbl = "MOVE & FORAGE: " + MAP.node_name(nid).substr(0, 13) + "…"
-			var bg := P.BUTTER if _btn_hot(bi) else (P.BUTTER_SOFT if is_stay else P.MINT)
-			P.draw_pill(self, br, bg, P.INK, 3)
-			P.draw_text_centered(self, f_u, br.get_center(), lbl, 11 if lbl.length() > 24 else 13, P.INK)
+			var np := MAP.map_to_screen(MAP_RECT, MAP.node_pos(nid))
+			var bw := 172.0
+			var bh := 42.0
+			var br := Rect2(clampf(np.x - bw * 0.5, 16.0, 1584.0 - bw), clampf(np.y + 28.0, 62.0, 718.0), bw, bh)
+			var hit_r := br.merge(Rect2(np.x - 58.0, np.y - 40.0, 116.0, 80.0))
+			var bi := _add_btn(hit_r, "move", nid)
+			var hot := _btn_hot(bi)
+			var pulse := 5.0 if hot else (sin(_t * 4.8 + float(oi) * 0.7) * 1.8)
+			var draw_r := br.grow(pulse)
+			# Drop shadow + crisp glowing halo on focus/hover!
+			P.draw_pill(self, Rect2(draw_r.position + Vector2(0, 4.0), draw_r.size), Color(P.INK.r, P.INK.g, P.INK.b, 0.40), Color(0, 0, 0, 0), 0)
+			if hot:
+				P.draw_pill(self, draw_r.grow(4.5), Color(1.0, 1.0, 1.0, 0.92), P.INK, 2)
+			var bg := P.BUTTER if (hot or is_stay) else P.MINT
+			P.draw_pill(self, draw_r, bg, P.INK, 4 if hot else 3)
+			P.draw_text_centered(self, f_d, draw_r.get_center(), "FORAGE HERE", 17 if hot else 15, P.INK)
 
 	elif phase == "camp":
-		# Individual Sunset Camp turn controls! Keep ALL 12 island nodes 100% unobstructed!
-		var bar_y := 604.0 if not inv.is_empty() else 676.0
+		# Individual Sunset Camp turn controls — huge & center stage!
 		if _camp_target_item_idx >= 0 and _camp_target_item_idx < inv.size():
+			_draw_modal_scrim(Color(0.12, 0.08, 0.22, 0.58))
 			var it: Dictionary = inv[_camp_target_item_idx]
 			var iid := str(it.get("id", ""))
 			var allies := _allies_at_node(pidx)
@@ -2714,20 +2699,23 @@ func _draw_turn_choices(anchor_x: float) -> void:
 				for aid in allies.slice(0, 2):
 					actions.append({"lbl": "Gift -> %s" % str(players[int(aid)]["nick"]), "act": "camp_gift", "arg": int(aid), "col": P.LAVENDER_SOFT})
 			actions.append({"lbl": "Cancel", "act": "camp_cancel_target", "arg": null, "col": P.ROSE_SOFT})
-			var bw := minf(165.0, (1240.0 - float(actions.size() - 1) * 8.0) / float(maxi(1, actions.size())))
-			var tw := bw * float(actions.size()) + 8.0 * float(maxi(0, actions.size() - 1))
-			var bx0 := clampf(anchor_x - tw * 0.5, 24.0, 1576.0 - tw)
-			var hdr_r := Rect2(bx0 + tw * 0.5 - 190, bar_y - 36, 380, 28)
-			P.draw_pill(self, hdr_r, P.PAPER, P.INK, 2)
-			P.draw_text_centered(self, f_u, hdr_r.get_center(), "PLAYING: %s" % str(it["name"]).to_upper(), 13, P.INK)
+
+			# Showcase the played card HUGE right in the center of the screen above giant action buttons!
+			var modal_r := Rect2(260, 174, 1080, 444)
+			P.draw_card(self, modal_r, P.PAPER, P.PEACH_DEEP, 28, 4, 0.28)
+			P.draw_text_centered(self, f_d, Vector2(800, 226), "PLAYING: %s" % str(it["name"]).to_upper(), 30, P.INK)
+			ITEMS.draw_item_card(self, _cur_fit, Vector2(800, 356), Vector2(148.0, 178.0), 0.0, it, true, false, _t)
+			var bw := minf(210.0, (980.0 - float(actions.size() - 1) * 14.0) / float(maxi(1, actions.size())))
+			var tw := bw * float(actions.size()) + 14.0 * float(maxi(0, actions.size() - 1))
+			var bx0 := 800.0 - tw * 0.5
 			for ai in actions.size():
 				var a: Dictionary = actions[ai]
-				var ar := Rect2(bx0 + float(ai) * (bw + 8.0), bar_y, bw, 44)
+				var ar := Rect2(bx0 + float(ai) * (bw + 14.0), 506.0, bw, 62.0)
 				var abi := _add_btn(ar, str(a["act"]), a["arg"])
-				P.draw_pill(self, ar, P.BUTTER if _btn_hot(abi) else a["col"], P.INK, 3)
-				P.draw_text_centered(self, f_u, ar.get_center(), str(a["lbl"]), 13, P.INK)
+				P.draw_pill(self, ar, P.BUTTER if _btn_hot(abi) else a["col"], P.INK, 4 if _btn_hot(abi) else 3)
+				P.draw_text_centered(self, f_u, ar.get_center(), str(a["lbl"]), 16, P.INK)
 		else:
-			# Place Camp Toast + "END CAMP TURN" cleanly in the open ocean BESIDE the fanned card hand (zero island overlap!)
+			# Big clean END CAMP TURN button right beside the fanned card hand!
 			var btn_w := 284.0
 			var hand_w := 0.0
 			if not inv.is_empty():
@@ -2738,20 +2726,14 @@ func _draw_turn_choices(anchor_x: float) -> void:
 			var panel_y := 664.0
 			if not inv.is_empty():
 				if hand_cx <= 800.0:
-					panel_cx = minf(1380.0, hand_cx + hand_w * 0.5 + 178.0)
+					panel_cx = minf(1380.0, hand_cx + hand_w * 0.5 + 188.0)
 				else:
-					panel_cx = maxf(220.0, hand_cx - hand_w * 0.5 - 178.0)
-				panel_y = 668.0
-			if _camp_log != "":
-				var cl := _camp_log if _camp_log.length() <= 60 else (_camp_log.substr(0, 57) + "...")
-				var lw := clampf(f_u.get_string_size(cl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28.0, 280.0, 520.0)
-				var lr := Rect2(clampf(panel_cx - lw * 0.5, 24.0, 1576.0 - lw), panel_y - 38.0, lw, 28.0)
-				P.draw_pill(self, lr, P.PAPER, P.INK, 2)
-				P.draw_text_centered(self, f_u, lr.get_center(), cl, 12, P.INK)
-			var er := Rect2(clampf(panel_cx - btn_w * 0.5, 24.0, 1576.0 - btn_w), panel_y, btn_w, 46.0)
+					panel_cx = maxf(220.0, hand_cx - hand_w * 0.5 - 188.0)
+				panel_y = 674.0
+			var er := Rect2(clampf(panel_cx - btn_w * 0.5, 24.0, 1576.0 - btn_w), panel_y, btn_w, 52.0)
 			var ebi := _add_btn(er, "camp_end")
-			P.draw_pill(self, er, P.BUTTER if _btn_hot(ebi) else P.MINT, P.INK, 3)
-			P.draw_text_centered(self, f_u, er.get_center(), "END %s'S CAMP TURN →" % p["nick"], 14, P.INK)
+			P.draw_pill(self, er, P.BUTTER if _btn_hot(ebi) else P.MINT, P.INK, 4 if _btn_hot(ebi) else 3)
+			P.draw_text_centered(self, f_d, er.get_center(), "END %s'S TURN →" % p["nick"], 18, P.INK)
 
 
 ## Compact Quick-Inspect Popover when clicking any player's bottom card!
@@ -3499,19 +3481,22 @@ func _draw_goal_details_modal() -> void:
 
 
 func _draw_quit_modal() -> void:
-	_draw_modal_scrim(Color(0.16, 0.14, 0.26, 0.56))
-	var r := Rect2(480, 290, 640, 280)
-	P.draw_card(self, r, P.PAPER, P.ROSE_DEEP, 28, 3, 0.24)
-	P.draw_text_centered(self, P.font_display(), Vector2(800, 356), "Return to Cabin Lobby?", 32, P.INK)
-	P.draw_text_centered(self, P.font_body(), Vector2(800, 400), "Your answered questions are already saved in the Question Bank!", 17, P.INK_SOFT)
-	var b1 := Rect2(540, 466, 230, 56)
-	var b2 := Rect2(830, 466, 230, 56)
-	var i1 := _add_btn(b1, "quit_no")
-	var i2 := _add_btn(b2, "quit_yes")
-	P.draw_pill(self, b1, P.MINT if _btn_hot(i1) else P.PAPER_WARM, P.INK, 2)
-	P.draw_text_centered(self, P.font_ui(), b1.get_center(), "Keep Playing", 18, P.INK)
-	P.draw_pill(self, b2, P.ROSE if _btn_hot(i2) else P.ROSE_SOFT, P.ROSE_DEEP, 2)
-	P.draw_text_centered(self, P.font_ui(), b2.get_center(), "Exit to Lobby", 18, P.INK)
+	_draw_modal_scrim(Color(0.14, 0.12, 0.24, 0.62))
+	var r := Rect2(470, 204, 660, 444)
+	P.draw_card(self, r, P.PAPER, P.INK, 28, 4, 0.28)
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 266), "ISLAND MENU", 36, P.INK)
+	var rows := [
+		{"lbl": "Resume Game", "act": "quit_no", "col": P.MINT},
+		{"lbl": "Rescue Goal & Rules", "act": "goal_toggle", "col": P.BUTTER_SOFT},
+		{"lbl": "Island Chronicle (%d)" % chronicle.size(), "act": "log_toggle", "col": P.LAVENDER_SOFT},
+		{"lbl": "Exit to Cabin Lobby", "act": "quit_yes", "col": P.ROSE_SOFT},
+	]
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		var br := Rect2(560, 316 + float(i) * 76, 480, 58)
+		var bi := _add_btn(br, str(row["act"]))
+		P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else row["col"], P.INK, 4 if _btn_hot(bi) else 3)
+		P.draw_text_centered(self, P.font_display(), br.get_center(), str(row["lbl"]), 21, P.INK)
 
 
 func _draw_finale_screen() -> void:
