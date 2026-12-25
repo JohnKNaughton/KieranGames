@@ -193,6 +193,8 @@ static func _get_track(id: String) -> AudioStreamWAV:
 				_music_streams[id] = _synth_sunset_waltz()
 			"night":
 				_music_streams[id] = _synth_night_mystery()
+			"victory":
+				_music_streams[id] = _synth_victory_fanfare()
 			_:
 				_music_streams[id] = _synth_island_day()
 	return _music_streams[id]
@@ -349,6 +351,50 @@ static func _synth_cabin_bossa() -> AudioStreamWAV:
 	for mn in mel:
 		_add_note(bl, br, float(mn[0]) * spb, float(mn[2]) * spb, int(mn[1]), 0.26, 0.28, "kalimba")
 	return _finish_stereo(bl, br, spb * 0.75, 0.20)
+
+
+## 5. RESCUE VICTORY FANFARE: Triumphant calypso steel-pan & sparkling celesta celebration (C major, 126 bpm)
+static func _synth_victory_fanfare() -> AudioStreamWAV:
+	var spb := 60.0 / 126.0
+	var bars := 8
+	var n := int(float(bars * 4) * spb * SR)
+	var bl := PackedFloat32Array(); bl.resize(n)
+	var br := PackedFloat32Array(); br.resize(n)
+	var rng := RandomNumberGenerator.new(); rng.seed = 202699
+	var chords := [
+		[60, 64, 67, 71], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 67],
+		[60, 64, 67, 72], [53, 57, 60, 65], [55, 59, 62, 67], [60, 64, 67, 72],
+	]
+	var bass_roots := [48, 45, 41, 43, 48, 41, 43, 48]
+	var mel := [
+		[0.0, 72, 0.5], [0.5, 76, 0.5], [1.0, 79, 1.0], [2.0, 84, 1.0], [3.0, 83, 0.75],
+		[4.0, 81, 1.0], [5.0, 79, 0.75], [6.0, 76, 1.5],
+		[8.0, 77, 0.75], [9.0, 81, 0.75], [10.0, 84, 1.0], [11.0, 81, 0.75],
+		[12.0, 79, 1.25], [13.5, 74, 0.5], [14.0, 79, 1.5],
+		[16.0, 84, 0.75], [17.0, 83, 0.75], [18.0, 81, 0.75], [19.0, 79, 0.75],
+		[20.0, 81, 1.0], [21.0, 84, 0.75], [22.0, 86, 1.5],
+		[24.0, 83, 0.75], [25.0, 86, 0.75], [26.0, 88, 1.25], [27.5, 86, 0.5],
+		[28.0, 84, 2.5], [31.0, 79, 0.75],
+	]
+	for b in bars:
+		var t0 := float(b * 4) * spb
+		for m in chords[b]:
+			_add_note(bl, br, t0, spb * 1.2, int(m), 0.13, -0.32, "rhodes")
+			_add_note(bl, br, t0 + spb * 1.5, spb * 0.9, int(m), 0.11, 0.32, "rhodes")
+			_add_note(bl, br, t0 + spb * 2.5, spb * 1.0, int(m), 0.12, -0.20, "rhodes")
+		_add_note(bl, br, t0, spb * 1.2, bass_roots[b], 0.28, 0.0, "bass")
+		_add_note(bl, br, t0 + spb * 1.5, spb * 0.7, bass_roots[b] + 7, 0.22, 0.0, "bass")
+		_add_note(bl, br, t0 + spb * 2.5, spb * 1.0, bass_roots[b], 0.26, 0.0, "bass")
+		for s in 8:
+			_add_perc(bl, br, t0 + float(s) * spb * 0.5, "shaker", 0.07 if s % 2 == 0 else 0.04, 0.42, rng)
+		_add_perc(bl, br, t0, "drum", 0.22, 0.0, rng)
+		_add_perc(bl, br, t0 + spb * 2.0, "drum", 0.18, 0.0, rng)
+		_add_perc(bl, br, t0 + spb * 1.0, "wood", 0.10, -0.38, rng)
+		_add_perc(bl, br, t0 + spb * 3.0, "wood", 0.10, 0.38, rng)
+	for mn in mel:
+		_add_note(bl, br, float(mn[0]) * spb, float(mn[2]) * spb, int(mn[1]), 0.28, 0.20, "kalimba")
+		_add_note(bl, br, float(mn[0]) * spb, float(mn[2]) * spb * 0.9, int(mn[1]) + 12, 0.10, -0.25, "celesta")
+	return _finish_stereo(bl, br, spb * 0.5, 0.22)
 
 
 ## 2. SUNNY ISLAND DAY: Joyful pastel steel-pan / kalimba + breezy ukulele strums (G major, 118 bpm)

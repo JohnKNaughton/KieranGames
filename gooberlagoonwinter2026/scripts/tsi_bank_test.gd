@@ -667,6 +667,32 @@ func _run() -> void:
 			break
 	_check(one_step_ok, "tsi_game v1.3: Night Hazards & Boons resolve immediately in 1 snappy step straight into encounter_res")
 
+	# 8) Verify v1.5 Features: Victory Fanfare 5th Soundtrack, Detailed Per-Player Finale Fates, & 1-Click Same-Crew Rematch!
+	var vic_audio_ok: bool = AUDIO_CLS._get_track("victory") != null
+	g.start_match(test_roster, hbank2, 1515)
+	for _pi in 4:
+		g._pick_draft_passive(0)
+	g._begin_parachute_drop()
+	for _li in 4:
+		g._land_on_node("signal_cliff")
+	g.day = 15
+	g.scenario = ENC.SCENARIOS[0] # signal_beacons -> Signal Bluffs
+	g.scenario_progress = 3
+	g.players[0]["node"] = "signal_cliff"   # Escapes!
+	g.players[1]["node"] = "mangrove_marsh" # Stranded!
+	g.players[2]["hp"] = 1
+	g._damage_player(g.players[2], 5, "none", "") # Falls Day 15 -> Ghost!
+	g.players[3]["node"] = "signal_cliff"   # Escapes!
+	g._jury_done = true
+	g._trigger_finale(true, true)
+	var f0: Dictionary = g._finale_fates.get(0, {})
+	var f1: Dictionary = g._finale_fates.get(1, {})
+	var f2: Dictionary = g._finale_fates.get(2, {})
+	var fates_ok: bool = str(f0.get("status", "")) == "escaped" and str(f1.get("status", "")) == "stranded" and str(f1.get("reason", "")).contains("Signal Bluffs") and str(f2.get("status", "")) == "ghost" and int(g.players[2].get("fell_day", 0)) == 15 and g._finale_verdict != ""
+	g._fire_btn({"action": "finale_rematch", "arg": null})
+	var rematch_ok: bool = g.day == 1 and g.phase == "draft_passive" and g.players.size() == 4 and str(g.players[0]["nick"]) == "AAA"
+	_check(vic_audio_ok and fates_ok and rematch_ok, "tsi_game v1.5: Victory fanfare track, detailed per-player Finale fates (escaped/stranded/ghost) & 1-click rematch work!")
+
 	g.queue_free()
 
 	# Clean up temp files

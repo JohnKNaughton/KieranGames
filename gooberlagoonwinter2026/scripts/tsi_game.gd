@@ -96,6 +96,7 @@ var _mid_passive_pidx := -1
 # Camp & Survivor Event state
 var _camp_target_item_idx := -1  # when choosing use/feed/gift/bait target at Sunset Camp
 var _camp_log := ""
+var _camp_toast_t := 0.0         # brief 3.8s toast shown ONLY right after playing a Camp card!
 var _node_flares := {}           # node_id -> true (lit tonight!)
 var _node_bait := {}             # node_id -> planter_nick (planted Poisoned Mango Tart!)
 var supply_drop_node := ""       # Day 7 Golden Supply Drop location!
@@ -132,9 +133,12 @@ var lit_beacons := {}            # node_id -> true
 var scorched_nodes := {}         # node_id -> true (Volcano Sinking Island!)
 var tribe_stars := {"coral": 0, "mint": 0}
 var _finale_rescued: Array = []
+var _finale_fates := {}          # pidx -> {status: "escaped"|"stranded"|"ghost", reason: String}
+var _finale_verdict := ""
 var _finale_title := ""
 var _finale_sub := ""
 var _finale_awards: Array = []
+var _rescue_t := 0.0             # animated rescue vehicle arrival timer
 
 # Clickable button hitboxes rebuilt cleanly each draw pass: [{rect: Rect2, action: String, arg: Variant}]
 var _btns: Array = []
@@ -234,6 +238,7 @@ func resume_from_autosave(shared_bank = null) -> bool:
 			pd["got_poisoned"] = int(pd.get("got_poisoned", 0))
 			pd["min_hp_seen"] = int(pd.get("min_hp_seen", pd["hp"]))
 			pd["jury_votes"] = int(pd.get("jury_votes", 0))
+			pd["fell_day"] = int(pd.get("fell_day", 0))
 			pd["mood"] = int(pd.get("mood", CAST.IDLE))
 			players.append(pd)
 	if players.is_empty():
@@ -393,6 +398,7 @@ func start_match(roster: Array, shared_bank = null, seed_val: int = 0) -> void:
 			"got_poisoned": 0,
 			"min_hp_seen": 8,
 			"jury_votes": 0,
+			"fell_day": 0,
 			"smoke_safe": false,
 			"idol_safe": false,
 			"codex_ready": false,
@@ -435,6 +441,12 @@ func _process(delta: float) -> void:
 		if _crash_t >= 4.2:
 			phase = "title_card"
 			_sfx.play("organ", -3.0)
+	if phase == "rescue_cutscene":
+		_rescue_t += delta
+		if not _finale_rescued.is_empty() and int(floor(_rescue_t * 3.0)) != int(floor((_rescue_t - delta) * 3.0)):
+			_spawn_sparks(Vector2(_rng.randf_range(280.0, 1320.0), _rng.randf_range(160.0, 420.0)), P.BUTTER if _rng.randf() < 0.5 else P.MINT, 10)
+	if _camp_toast_t > 0.0:
+		_camp_toast_t = maxf(0.0, _camp_toast_t - delta)
 	if _pending_forage_t > 0.0:
 		_pending_forage_t -= delta
 		if _pending_forage_t <= 0.0 and phase == "move_hop":
@@ -672,6 +684,7 @@ func _damage_player(p: Dictionary, base_dmg: int, atk_type: String = "none", nod
 		p["min_hp_seen"] = mini(int(p.get("min_hp_seen", 8)), int(p["hp"]))
 	if int(p["hp"]) <= 0:
 		p["alive"] = false
+		p["fell_day"] = day
 		p["mood"] = CAST.SAD
 		p["mood_t"] = 0.0
 		_spawn_popup(str(p.get("node", "")), "FALLEN!", P.ROSE)
@@ -1048,7 +1061,8 @@ func _begin_camp_for_turn() -> void:
 		_begin_night()
 		return
 	_camp_target_item_idx = -1
-	_camp_log = "Click a card in your hand below to play, or End Turn."
+	_camp_log = ""
+	_camp_toast_t = 0.0
 	inspect_p = -1
 	phase = "camp"
 	_kb_btn = 0
@@ -1071,6 +1085,7 @@ func _gift_camp_item(inv_idx: int, target_pidx: int) -> void:
 	tp["mood"] = CAST.HAPPY
 	tp["mood_t"] = 0.0
 	_camp_log = "%s gifted %s straight into %s's bag!" % [p["nick"], it["name"], tp["nick"]]
+	_camp_toast_t = 3.8
 	_log_event("HERO", "%s gifted %s to %s at %s." % [p["nick"], it["name"], tp["nick"], MAP.node_name(str(p["node"]))])
 	_spawn_popup(str(p["node"]), "GIFTED!", P.LAVENDER)
 	_sfx.play("pop", -3.0)
@@ -1100,6 +1115,7 @@ func _use_bluff_tart(inv_idx: int, target_pidx: int) -> void:
 		_camp_log = "%s generously handed %s a 'Golden Mango Tart (+3 HP)'!" % [p["nick"], tp["nick"]]
 		_sfx.play("pop", -3.0)
 	_camp_target_item_idx = -1
+	_camp_toast_t = 3.8
 
 
 func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
@@ -1129,6 +1145,7 @@ func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
 				if str(pl["nick"]) == who:
 					pl["betrayals"] = int(pl.get("betrayals", 0)) + 2
 			_camp_log = "BLUFF SPRUNG!! %s's Golden Mango Tart was POISONED! %s took -%d HP & Poisoned!" % [who, tp["nick"], int(pr["taken"])]
+			_camp_toast_t = 4.2
 			_log_event("POISON", "%s bit into %s's disguised Poisoned Mango Tart (-%d HP)!" % [tp["nick"], who, int(pr["taken"])])
 			_spawn_popup(str(tp["node"]), "POISONED!", P.ROSE)
 			_shake_t = 0.30
@@ -1149,6 +1166,7 @@ func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
 			_camp_log = "%s ate %s (+%d HP%s — Well Fed!)" % [p["nick"], it["name"], gained, (" incl. passive!" if bonus > 0 else "")]
 		_sfx.play("pop", -3.0)
 		_camp_target_item_idx = -1
+		_camp_toast_t = 3.8
 		return
 
 	# Special Tactical Items!
@@ -1263,6 +1281,7 @@ func _use_camp_item(inv_idx: int, target_pidx: int = -1) -> void:
 			_camp_log = "%s studied the Soggy Encyclopedia! 2 wrong choices eliminated on next Trivia!" % p["nick"]
 	_sfx.play("pop", -3.0)
 	_camp_target_item_idx = -1
+	_camp_toast_t = 3.8
 
 
 # =================================================================== Day 10 Survivor Tribal Council!
@@ -1806,42 +1825,121 @@ func _answer_encounter_q(ci: int) -> void:
 # =================================================================== Day 15+ Rescue Evaluation & Finale
 
 func _evaluate_rescue() -> Array:
+	return _evaluate_rescue_detailed()["escaped"] as Array
+
+
+## Returns {escaped: Array, verdict: String, fates: Dictionary(pidx -> {status, reason})}
+## so every single player understands EXACTLY why they escaped, were left behind, or fell!
+func _evaluate_rescue_detailed() -> Dictionary:
 	var escaped: Array = []
+	var fates := {}
 	var sid := str(scenario.get("id", ""))
 	var rnode := str(scenario.get("rescue_node", "signal_cliff"))
+	var rname := MAP.node_name(rnode)
+	var verdict := ""
+
+	# Pre-populate eliminated Island Ghosts with exact Day fallen + Jury Vote!
+	for i in players.size():
+		var p: Dictionary = players[i]
+		if not bool(p["alive"]):
+			var fday := int(p.get("fell_day", 0))
+			var jstr := (" • Voted %s" % players[int(_jury_votes[i])]["nick"]) if _jury_votes.has(i) else ""
+			var fstr := ("Fell Day %d%s" % [fday, jstr]) if fday > 0 else ("Island Ghost%s" % jstr)
+			fates[i] = {"status": "ghost", "reason": fstr}
+
 	match sid:
 		"signal_beacons":
-			if scenario_progress >= int(scenario["goal_count"]):
-				for i in players.size():
-					if bool(players[i]["alive"]) and str(players[i]["node"]) == rnode:
-						escaped.append(i)
+			var goal_met := scenario_progress >= int(scenario["goal_count"])
+			if goal_met:
+				verdict = "All 3 Signal Beacons lit — Rescue Helicopter landed at %s!" % rname
+			else:
+				verdict = "Only %d/3 Signal Beacons lit — the search plane passed over %s!" % [scenario_progress, rname]
+			for i in players.size():
+				if not bool(players[i]["alive"]): continue
+				if goal_met and str(players[i]["node"]) == rnode:
+					escaped.append(i)
+					fates[i] = {"status": "escaped", "reason": "Boarded chopper at %s!" % rname}
+				elif not goal_met:
+					fates[i] = {"status": "stranded", "reason": "Beacons unfinished (%d/3)" % scenario_progress}
+				else:
+					fates[i] = {"status": "stranded", "reason": "At %s (needed %s)" % [MAP.node_name(str(players[i]["node"])), rname]}
+
 		"divided_tribes":
-			var win_tr := "coral" if int(tribe_stars["coral"]) >= int(tribe_stars["mint"]) else "mint"
+			var c_stars := int(tribe_stars.get("coral", 0))
+			var m_stars := int(tribe_stars.get("mint", 0))
+			var c_jury := 0
+			var m_jury := 0
+			for p in players:
+				if bool(p["alive"]):
+					if str(p["tribe"]) == "coral": c_jury += int(p.get("jury_votes", 0))
+					elif str(p["tribe"]) == "mint": m_jury += int(p.get("jury_votes", 0))
+			var win_tr := "coral" if (c_stars > m_stars or (c_stars == m_stars and c_jury >= m_jury)) else "mint"
+			var tie_note := (" (won Jury tiebreak!)" if c_stars == m_stars and c_jury != m_jury else "")
+			verdict = "%s TRIBE won %d★ to %d★%s and claimed the %s rescue raft!" % [
+				win_tr.to_upper(), (c_stars if win_tr == "coral" else m_stars),
+				(m_stars if win_tr == "coral" else c_stars), tie_note, rname]
 			for i in players.size():
-				if bool(players[i]["alive"]) and str(players[i]["tribe"]) == win_tr:
+				if not bool(players[i]["alive"]): continue
+				if str(players[i]["tribe"]) == win_tr:
 					escaped.append(i)
+					fates[i] = {"status": "escaped", "reason": "Winning %s Tribe!" % win_tr.to_upper()}
+				else:
+					fates[i] = {"status": "stranded", "reason": "Outscored (%s Tribe)" % str(players[i]["tribe"]).to_upper()}
+
 		"hatch_protocol":
-			if scenario_progress >= int(scenario["goal_count"]):
-				for i in players.size():
-					if bool(players[i]["alive"]) and str(players[i]["node"]) == rnode:
-						escaped.append(i)
-		"volcano_eruption":
+			var goal_met := scenario_progress >= int(scenario["goal_count"])
+			if goal_met:
+				verdict = "All %d Dharma Codes entered — Rescue Submarine surfaced at %s!" % [int(scenario["goal_count"]), rname]
+			else:
+				verdict = "Only %d/%d Dharma Codes entered — the submarine stayed submerged!" % [scenario_progress, int(scenario["goal_count"])]
 			for i in players.size():
-				if bool(players[i]["alive"]) and str(players[i]["node"]) == rnode and int(players[i]["trivia_ok"]) >= 4:
+				if not bool(players[i]["alive"]): continue
+				if goal_met and str(players[i]["node"]) == rnode:
 					escaped.append(i)
+					fates[i] = {"status": "escaped", "reason": "Boarded sub at %s!" % rname}
+				elif not goal_met:
+					fates[i] = {"status": "stranded", "reason": "Codes incomplete (%d/%d)" % [scenario_progress, int(scenario["goal_count"])]}
+				else:
+					fates[i] = {"status": "stranded", "reason": "At %s (needed %s)" % [MAP.node_name(str(players[i]["node"])), rname]}
+
+		"volcano_eruption":
+			verdict = "Ember Caldera erupted! Coast Guard Cutter boarded survivors at %s with 4+ Trivia!" % rname
+			for i in players.size():
+				if not bool(players[i]["alive"]): continue
+				var at_r := str(players[i]["node"]) == rnode
+				var tok := int(players[i]["trivia_ok"])
+				if at_r and tok >= 4:
+					escaped.append(i)
+					fates[i] = {"status": "escaped", "reason": "Boarded Cutter (%d Trivia)!" % tok}
+				elif not at_r:
+					fates[i] = {"status": "stranded", "reason": "At %s (needed %s)" % [MAP.node_name(str(players[i]["node"])), rname]}
+				else:
+					fates[i] = {"status": "stranded", "reason": "Needed 4+ Trivia (had %d)" % tok}
+
 		"golden_idols":
+			verdict = "The Billionaire Yacht anchored off %s (Idols or 5+ Trivia boarded, +1 guest per Idol!)" % rname
 			var extra_seats := 0
 			for i in players.size():
-				if bool(players[i]["alive"]) and str(players[i]["node"]) == rnode:
+				if not bool(players[i]["alive"]): continue
+				if str(players[i]["node"]) == rnode:
 					if bool(players[i]["has_idol_relic"]):
 						escaped.append(i)
 						extra_seats += 1
+						fates[i] = {"status": "escaped", "reason": "Bribed aboard w/ Golden Idol!"}
 					elif int(players[i]["trivia_ok"]) >= 5:
 						escaped.append(i)
+						fates[i] = {"status": "escaped", "reason": "VIP pass (%d Trivia correct)!" % int(players[i]["trivia_ok"])}
 			for i in players.size():
-				if extra_seats > 0 and bool(players[i]["alive"]) and str(players[i]["node"]) == rnode and not (i in escaped):
+				if not bool(players[i]["alive"]) or (i in escaped): continue
+				if extra_seats > 0 and str(players[i]["node"]) == rnode:
 					escaped.append(i)
 					extra_seats -= 1
+					fates[i] = {"status": "escaped", "reason": "Saved via ally's Golden Idol!"}
+				elif str(players[i]["node"]) != rnode:
+					fates[i] = {"status": "stranded", "reason": "At %s (needed %s)" % [MAP.node_name(str(players[i]["node"])), rname]}
+				else:
+					fates[i] = {"status": "stranded", "reason": "Needed Idol or 5+ Trivia (%d)" % int(players[i]["trivia_ok"])}
+
 		"limited_chopper":
 			var at_pad: Array = []
 			for i in players.size():
@@ -1849,6 +1947,13 @@ func _evaluate_rescue() -> Array:
 					at_pad.append(i)
 			if scenario_progress >= int(scenario["goal_count"]):
 				escaped = at_pad
+				verdict = "All 6 Fuel Cells loaded — EVERYONE at %s fit aboard the helicopter!" % rname
+				for i in players.size():
+					if not bool(players[i]["alive"]): continue
+					if i in escaped:
+						fates[i] = {"status": "escaped", "reason": "Full fuel — boarded at %s!" % rname}
+					else:
+						fates[i] = {"status": "stranded", "reason": "At %s (needed %s)" % [MAP.node_name(str(players[i]["node"])), rname]}
 			else:
 				var seats := maxi(1, int(ceili(float(maxi(1, _living_indices().size())) * 0.5)))
 				at_pad.sort_custom(func(a, b):
@@ -1858,10 +1963,27 @@ func _evaluate_rescue() -> Array:
 						return sa > sb
 					return int(players[int(a)]["hp"]) > int(players[int(b)]["hp"]))
 				escaped = at_pad.slice(0, mini(seats, at_pad.size()))
-	return escaped
+				verdict = "Fuel %d/6: Helicopter only had %d seat%s at %s — highest Rescue Scores boarded!" % [
+					scenario_progress, seats, ("" if seats == 1 else "s"), rname]
+				for i in players.size():
+					if not bool(players[i]["alive"]): continue
+					if i in escaped:
+						fates[i] = {"status": "escaped", "reason": "Claimed seat (Score %d)!" % rescue_score(players[i])}
+					elif str(players[i]["node"]) != rnode:
+						fates[i] = {"status": "stranded", "reason": "At %s (needed %s)" % [MAP.node_name(str(players[i]["node"])), rname]}
+					else:
+						fates[i] = {"status": "stranded", "reason": "Bumped off pad (Score %d)" % rescue_score(players[i])}
+
+		_:
+			verdict = "The island claimed the castaways before Day 5's rescue signal even arrived."
+			for i in players.size():
+				if bool(players[i]["alive"]):
+					fates[i] = {"status": "stranded", "reason": "Stranded on the island"}
+
+	return {"escaped": escaped, "verdict": verdict, "fates": fates}
 
 
-func _trigger_finale(skip_jury: bool = false) -> void:
+func _trigger_finale(skip_jury: bool = false, skip_cutscene: bool = false) -> void:
 	# Day 15 Survivor Jury Vote! Eliminated Ghosts each cast +2 Rescue Score for their favorite living survivor!
 	if not skip_jury and not _jury_done and not _ghost_indices().is_empty() and _living_indices().size() >= 2:
 		_jury_queue = _ghost_indices()
@@ -1873,20 +1995,23 @@ func _trigger_finale(skip_jury: bool = false) -> void:
 		_kb_btn = 0
 		return
 	clear_autosave()
-	_finale_rescued = _evaluate_rescue()
+	var eval := _evaluate_rescue_detailed()
+	_finale_rescued = eval["escaped"] as Array
+	_finale_fates = eval["fates"] as Dictionary
+	_finale_verdict = str(eval["verdict"])
 	var alive := _living_indices()
 	if alive.is_empty():
 		_finale_title = "LOST TO THE ISLAND..."
-		_finale_sub = "Everyone succumbed by Day %d. The island keeps its secrets for another flight!" % day
+		_finale_sub = "Everyone succumbed by Day %d — the castaways now haunt Trivia Survival Island forever!" % day
 	elif _finale_rescued.is_empty():
 		_finale_title = "RESCUE MISSED ON DAY %d!" % day
-		_finale_sub = "The rescue vessel sailed past the horizon. Better pack more snacks next run!"
+		_finale_sub = _finale_verdict
+	elif _finale_rescued.size() == players.size():
+		_finale_title = "EVERYONE ESCAPED ON DAY %d!!" % day
+		_finale_sub = _finale_verdict
 	else:
 		_finale_title = "RESCUED ON DAY %d!!" % day
-		var names: Array = []
-		for i in _finale_rescued:
-			names.append(str(players[int(i)]["nick"]))
-		_finale_sub = "Escaped safely: %s! (%d / %d survivors made it home!)" % [", ".join(names), _finale_rescued.size(), players.size()]
+		_finale_sub = _finale_verdict
 
 	# Compute hilarious Jackbox-style Finale Superlative Awards!
 	_finale_awards.clear()
@@ -1915,7 +2040,7 @@ func _trigger_finale(skip_jury: bool = false) -> void:
 	if int(top_betray.get("betrayals", 0)) > 0:
 		_finale_awards.append("Most Ruthless Betrayer: %s (%d cutthroat moves!)" % [top_betray["nick"], int(top_betray["betrayals"])])
 	if not miracle_p.is_empty():
-		_finale_awards.append("Knife's-Edge Miracle: %s (survived after hitting 1 HP!)" % miracle_p["nick"])
+		_finale_awards.append("Knife's-Edge Miracle: %s (survived 1 HP!)" % miracle_p["nick"])
 	if int(top_poison.get("got_poisoned", 0)) > 0:
 		_finale_awards.append("Poisoned Tart Victim: %s (fell for the bluff!)" % top_poison["nick"])
 	var top_jury: Dictionary = {}
@@ -1927,7 +2052,12 @@ func _trigger_finale(skip_jury: bool = false) -> void:
 		_finale_awards.append("Survivor Jury Champion: %s (%d Jury vote%s!)" % [top_jury["nick"], jv, ("s" if jv != 1 else "")])
 	if _finale_awards.size() < 4:
 		_finale_awards.append("Island Gourmet: %s (%d snacks)" % [top_food["nick"], int(top_food["food_eaten"])])
-	phase = "finale"
+
+	_rescue_t = 0.0
+	if not skip_cutscene and DisplayServer.get_name() != "headless":
+		phase = "rescue_cutscene"
+	else:
+		phase = "finale"
 	_spawn_sparks(Vector2(800, 320), P.BUTTER, 32)
 	_sfx.play("organ", -2.0)
 	_kb_btn = 0
@@ -2116,6 +2246,15 @@ func _fire_btn(b: Dictionary) -> void:
 		"enc_next":
 			_enc_node_pos += 1
 			_next_node_encounter()
+		"rescue_to_finale":
+			phase = "finale"
+			_spawn_sparks(Vector2(800, 260), P.BUTTER, 28)
+			_sfx.play("pop", -2.0)
+		"finale_rematch":
+			var rematch_roster: Array = []
+			for pl in players:
+				rematch_roster.append({"nick": str(pl["nick"]), "cast_id": int(pl["cast_id"])})
+			start_match(rematch_roster, bank)
 		"finale_exit":
 			_exit_game()
 	_kb_btn = 0
@@ -2146,6 +2285,8 @@ func _draw_modal_scrim(col: Color) -> void:
 
 
 func _time_phase() -> String:
+	if phase in ["rescue_cutscene", "finale"]:
+		return "victory"
 	if phase in ["camp", "tribal_council", "jury_vote"]:
 		return "sunset"
 	if phase in ["weather", "ghost_turn", "encounter", "encounter_q", "encounter_res"]:
@@ -2182,7 +2323,8 @@ func _draw() -> void:
 	var tp := _time_phase()
 
 	# Fullscreen edge-to-edge tropical ocean fill (zero boxes, zero letterbox bars!)
-	var oc := MAP.ocean_colors(tp)
+	var bg_tp := ("night" if _living_indices().is_empty() else "sunset") if phase in ["rescue_cutscene", "finale"] else tp
+	var oc := MAP.ocean_colors(bg_tp)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	draw_rect(Rect2(Vector2.ZERO, size), oc["sea_deep"])
 	draw_set_transform_matrix(fit)
@@ -2196,11 +2338,14 @@ func _draw() -> void:
 	if phase == "title_card":
 		_draw_title_card()
 		return
+	if phase == "rescue_cutscene":
+		_draw_rescue_cutscene()
+		return
 	if phase == "finale":
 		_draw_finale_screen()
 		return
 
-	# 1) HUGE WIDESCREEN SCENIC ISLAND (12 lush clearings filling the whole screen!)
+	# 1) HUGE WIDESCREEN SCENIC ISLAND (12 lush clearings + Day 5+ Goal & Rescue markers!)
 	var highlights := {}
 	if supply_drop_node != "":
 		highlights[supply_drop_node] = P.BUTTER
@@ -2212,8 +2357,15 @@ func _draw() -> void:
 		for nid in _reachable:
 			highlights[nid] = P.BUTTER if nid == str(ap["node"]) else P.MINT
 	var sel_node := str(players[_active_pidx()]["node"]) if not players.is_empty() else ""
+	var rescue_mark := str(scenario.get("rescue_node", "")) if not scenario.is_empty() else ""
+	var goal_marks := {}
+	if not scenario.is_empty() and scenario_progress < int(scenario.get("goal_count", 0)):
+		for tnid in (scenario.get("target_nodes", []) as Array):
+			var ts := str(tnid)
+			if not lit_beacons.has(ts) or str(scenario["id"]) in ["hatch_protocol", "limited_chopper", "divided_tribes"]:
+				goal_marks[ts] = true
 	MAP.draw_island(self, MAP_RECT, _t, tp, str(weather.get("id", "")),
-		highlights, sel_node, "", scorched_nodes, lit_beacons, _drop_pt, true)
+		highlights, sel_node, "", scorched_nodes, lit_beacons, _drop_pt, true, rescue_mark, goal_marks)
 
 	# 2) Castaways Milling About in Their Scenic Clearings (and zooming on foot along trails!) + Popups & Sparkles
 	_draw_map_tokens(tp)
@@ -2305,10 +2457,16 @@ func _draw_top_bar(tp: String) -> void:
 
 	# Top-Right: ONLY show Rescue Goal tracker starting Day 5 (once revealed!) + tiny non-intrusive Pause icon (≡)
 	if not scenario.is_empty():
-		var g_lbl := "CORAL %d★ vs MINT %d★" % [int(tribe_stars["coral"]), int(tribe_stars["mint"])] if str(scenario["id"]) == "divided_tribes" else ("Goal %d/%d" % [scenario_progress, int(scenario["goal_count"])])
-		var g_w := maxf(118.0, f_ui.get_string_size(g_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 26.0)
+		var g_lbl := ""
+		if str(scenario["id"]) == "divided_tribes":
+			g_lbl = "CORAL %d★ vs MINT %d★" % [int(tribe_stars["coral"]), int(tribe_stars["mint"])]
+		elif scenario_progress >= int(scenario["goal_count"]):
+			g_lbl = "READY! → %s" % MAP.node_name(str(scenario["rescue_node"]))
+		else:
+			g_lbl = "Goal %d/%d • %s" % [scenario_progress, int(scenario["goal_count"]), MAP.node_name(str(scenario["rescue_node"]))]
+		var g_w := maxf(138.0, f_ui.get_string_size(g_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28.0)
 		var g_r := Rect2(MENU_RECT.position.x - g_w - 10.0, 14, g_w, 38)
-		P.draw_pill(self, g_r, P.BUTTER, P.INK, 2)
+		P.draw_pill(self, g_r, P.MINT if scenario_progress >= int(scenario["goal_count"]) else P.BUTTER, P.INK, 2)
 		P.draw_text_centered(self, f_ui, g_r.get_center(), g_lbl, 13, P.INK)
 
 	# Tiny subtle corner Menu icon (Esc / click for Pause, Rules, Chronicle, or Lobby — NEVER steals choice focus!)
@@ -2576,12 +2734,12 @@ func _draw_active_card_hand(anchor_x: float, tucked: bool = false) -> Dictionary
 	if inv.is_empty():
 		return {}
 	var is_camp := (not tucked and phase == "camp" and _camp_target_item_idx < 0)
-	var card_sz := Vector2(96.0, 114.0) if tucked else Vector2(118.0, 140.0)
+	var card_sz := Vector2(96.0, 114.0) if tucked else Vector2(122.0, 146.0)
 	var count := inv.size()
-	var spread := minf(card_sz.x * (0.80 if tucked else 0.86), (480.0 if tucked else 580.0) / float(maxi(1, count)))
+	var spread := minf(card_sz.x * (0.80 if tucked else 0.96), (480.0 if tucked else 660.0) / float(maxi(1, count)))
 	var total_w := spread * float(maxi(0, count - 1)) + card_sz.x
 	var cx := clampf(anchor_x, total_w * 0.5 + 24.0, 1600.0 - total_w * 0.5 - 24.0)
-	var base_y := 744.0 if tucked else 660.0
+	var base_y := 744.0 if tucked else 664.0
 
 	var card_infos: Array = []
 	var hot_ii := -1
@@ -2719,8 +2877,8 @@ func _draw_turn_choices(anchor_x: float) -> void:
 			var btn_w := 284.0
 			var hand_w := 0.0
 			if not inv.is_empty():
-				var sp_c := minf(118.0 * 0.86, 580.0 / float(maxi(1, inv.size())))
-				hand_w = sp_c * float(maxi(0, inv.size() - 1)) + 118.0
+				var sp_c := minf(122.0 * 0.96, 660.0 / float(maxi(1, inv.size())))
+				hand_w = sp_c * float(maxi(0, inv.size() - 1)) + 122.0
 			var hand_cx := clampf(anchor_x, hand_w * 0.5 + 24.0, 1600.0 - hand_w * 0.5 - 24.0)
 			var panel_cx := anchor_x
 			var panel_y := 664.0
@@ -2730,6 +2888,12 @@ func _draw_turn_choices(anchor_x: float) -> void:
 				else:
 					panel_cx = maxf(220.0, hand_cx - hand_w * 0.5 - 188.0)
 				panel_y = 674.0
+			if _camp_toast_t > 0.0 and _camp_log != "":
+				var cl := _camp_log if _camp_log.length() <= 60 else (_camp_log.substr(0, 57) + "...")
+				var lw := clampf(f_u.get_string_size(cl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28.0, 260.0, 520.0)
+				var lr := Rect2(clampf(panel_cx - lw * 0.5, 24.0, 1576.0 - lw), panel_y - 38.0, lw, 28.0)
+				P.draw_pill(self, lr, P.BUTTER_SOFT, P.INK, 2)
+				P.draw_text_centered(self, f_u, lr.get_center(), cl, 12, P.INK)
 			var er := Rect2(clampf(panel_cx - btn_w * 0.5, 24.0, 1576.0 - btn_w), panel_y, btn_w, 52.0)
 			var ebi := _add_btn(er, "camp_end")
 			P.draw_pill(self, er, P.BUTTER if _btn_hot(ebi) else P.MINT, P.INK, 4 if _btn_hot(ebi) else 3)
@@ -2842,41 +3006,72 @@ func _draw_passive_draft_modal(is_mid: bool) -> void:
 
 
 func _draw_crash_cutscene() -> void:
-	# Dramatic pastel airplane explosion + cute parachuting survivors over the ocean!
+	# Ocean horizon & fluffy clouds behind Flight TSI-26!
+	draw_rect(Rect2(0, 620, 1600, 280), Color("158ea8"))
+	draw_rect(Rect2(0, 620, 1600, 16), Color("d8fcf6", 0.55))
+	for ci in 5:
+		var clx := fposmod(float(ci) * 360.0 - _t * 36.0, 1820.0) - 110.0
+		var cly := 120.0 + float(ci % 3) * 78.0
+		draw_circle(Vector2(clx, cly), 36.0, Color(1, 1, 1, 0.72))
+		draw_circle(Vector2(clx + 30, cly - 12), 42.0, Color(1, 1, 1, 0.78))
+		draw_circle(Vector2(clx + 62, cly + 2), 32.0, Color(1, 1, 1, 0.72))
+
 	var boom_t := _crash_t - 1.3
 	if boom_t < 0.0:
-		# Flight TSI-26 sputtering across sunlit clouds!
-		var px := lerpf(200.0, 820.0, clampf(_crash_t / 1.3, 0.0, 1.0))
-		var py := 280.0 + sin(_t * 18.0) * 14.0
-		P.draw_pill(self, Rect2(px - 150, py - 38, 300, 76), P.PAPER, P.INK, 3)
-		draw_colored_polygon(PackedVector2Array([Vector2(px - 30, py - 10), Vector2(px - 80, py - 110), Vector2(px + 30, py - 10)]), P.PEACH)
-		draw_colored_polygon(PackedVector2Array([Vector2(px - 150, py - 24), Vector2(px - 190, py - 88), Vector2(px - 110, py - 24)]), P.MINT)
-		draw_circle(Vector2(px - 140, py + 10), 26.0 + sin(_t * 25.0) * 8.0, P.ROSE)
-		P.draw_text_centered(self, P.font_display(), Vector2(800, 560), "FLIGHT TSI-26 IS LOSING ALTITUDE!!", 44, P.ROSE_DEEP, true)
+		# Flight TSI-26 sputtering across sunlit clouds with billowing smoke puffs!
+		var px := lerpf(160.0, 820.0, clampf(_crash_t / 1.3, 0.0, 1.0))
+		var py := 290.0 + sin(_t * 18.0) * 14.0
+		for sm in 5:
+			var sm_x := px - 140.0 - float(sm) * 44.0
+			var sm_y := py + 6.0 + sin(_t * 9.0 + float(sm)) * 12.0 - float(sm) * 6.0
+			draw_circle(Vector2(sm_x, sm_y), 16.0 + float(sm) * 6.0, Color(0.28, 0.25, 0.34, 0.55 - float(sm) * 0.08))
+		# Wings, tail fin, striped fuselage & cabin porthole windows!
+		draw_colored_polygon(PackedVector2Array([Vector2(px - 24, py - 8), Vector2(px - 88, py - 116), Vector2(px + 34, py - 8)]), P.PEACH)
+		draw_polyline(PackedVector2Array([Vector2(px - 24, py - 8), Vector2(px - 88, py - 116), Vector2(px + 34, py - 8)]), P.INK, 3.0, true)
+		draw_colored_polygon(PackedVector2Array([Vector2(px - 146, py - 20), Vector2(px - 196, py - 92), Vector2(px - 106, py - 20)]), P.MINT)
+		draw_polyline(PackedVector2Array([Vector2(px - 146, py - 20), Vector2(px - 196, py - 92), Vector2(px - 106, py - 20)]), P.INK, 3.0, true)
+		P.draw_pill(self, Rect2(px - 154, py - 38, 308, 76), P.PAPER, P.INK, 3)
+		draw_line(Vector2(px - 134, py + 12), Vector2(px + 134, py + 12), P.PEACH, 7.0, true)
+		# Cockpit windshield + cabin passenger windows
+		P.draw_pill(self, Rect2(px + 92, py - 22, 40, 22), Color("70d6ff"), P.INK, 2)
+		for wi in 5:
+			draw_circle(Vector2(px - 96 + float(wi) * 38, py - 10), 9.0, Color("a8ecff"))
+			draw_arc(Vector2(px - 96 + float(wi) * 38, py - 10), 9.0, 0.0, TAU, 14, P.INK, 2.0, true)
+		# Sputtering engine fire!
+		draw_circle(Vector2(px - 144, py + 14), 24.0 + sin(_t * 28.0) * 8.0, P.ROSE)
+		draw_circle(Vector2(px - 140, py + 12), 13.0 + cos(_t * 32.0) * 4.0, P.BUTTER)
+		P.draw_text_centered(self, P.font_display(), Vector2(800, 540), "FLIGHT TSI-26 IS LOSING ALTITUDE!!", 46, P.BUTTER, true)
 	else:
-		# KABOOM!! Pastel Ghibli cloud burst + everyone drifting down on cute parachutes!!
-		var r := clampf(boom_t * 260.0, 20.0, 320.0)
+		# KABOOM!! Comic starburst + adorable survivors drifting down under pastel parachutes!!
+		var r := clampf(boom_t * 270.0, 20.0, 330.0)
 		var fade := clampf(1.0 - boom_t / 2.2, 0.0, 1.0)
 		if fade > 0.01:
-			draw_circle(Vector2(800, 300), r, Color(P.BUTTER.r, P.BUTTER.g, P.BUTTER.b, fade * 0.7))
-			draw_circle(Vector2(720, 260), r * 0.65, Color(P.PEACH.r, P.PEACH.g, P.PEACH.b, fade * 0.8))
-			draw_circle(Vector2(890, 280), r * 0.62, Color(P.ROSE.r, P.ROSE.g, P.ROSE.b, fade * 0.8))
-			P.draw_text_centered(self, P.font_display(), Vector2(800, 290), "KABOOM!!", 76, P.INK)
+			var star := PackedVector2Array()
+			for k in 16:
+				var a := float(k) * TAU / 16.0
+				var rad := r * (1.05 if k % 2 == 0 else 0.64)
+				star.append(Vector2(800, 290) + Vector2(cos(a), sin(a)) * rad)
+			draw_colored_polygon(star, Color(P.BUTTER.r, P.BUTTER.g, P.BUTTER.b, fade * 0.82))
+			draw_circle(Vector2(720, 260), r * 0.56, Color(P.PEACH.r, P.PEACH.g, P.PEACH.b, fade * 0.85))
+			draw_circle(Vector2(885, 275), r * 0.54, Color(P.ROSE.r, P.ROSE.g, P.ROSE.b, fade * 0.85))
+			P.draw_text_centered(self, P.font_display(), Vector2(800, 292), "KABOOM!!", 78, P.INK)
 		# Adorable characters drifting down under pastel parachutes!
 		for i in players.size():
 			var p: Dictionary = players[i]
 			var cx := 260.0 + (float(i) + 0.5) * (1080.0 / float(maxi(1, players.size())))
-			var cy := 320.0 + boom_t * 95.0 + sin(_t * 3.0 + float(i)) * 18.0
-			# Parachute canopy + cords!
-			draw_arc(Vector2(cx, cy - 58), 40.0, PI, TAU, 20, P.MINT if i % 2 == 0 else P.PEACH, 24.0, true)
-			draw_line(Vector2(cx - 32, cy - 58), Vector2(cx - 10, cy - 18), P.INK, 2.0)
-			draw_line(Vector2(cx + 32, cy - 58), Vector2(cx + 10, cy - 18), P.INK, 2.0)
-			CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.45, 0.45), 0.0, Vector2(cx, cy)), _t, CAST.SCARED, 0.0, p["passives"])
+			var cy := 320.0 + boom_t * 92.0 + sin(_t * 3.0 + float(i)) * 16.0
+			draw_arc(Vector2(cx, cy - 58), 42.0, PI, TAU, 20, P.MINT if i % 2 == 0 else P.PEACH, 24.0, true)
+			draw_arc(Vector2(cx, cy - 58), 53.0, PI, TAU, 20, P.INK, 2.5, true)
+			draw_line(Vector2(cx - 34, cy - 58), Vector2(cx - 10, cy - 18), P.INK, 2.0)
+			draw_line(Vector2(cx + 34, cy - 58), Vector2(cx + 10, cy - 18), P.INK, 2.0)
+			CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D(sin(_t * 4.0 + float(i)) * 0.1, Vector2(0.46, 0.46), 0.0, Vector2(cx, cy)), _t, CAST.SCARED, 0.0, p["passives"])
 			draw_set_transform_matrix(_cur_fit)
-	var sr := Rect2(680, 790, 240, 48)
+			P.draw_pill(self, Rect2(cx - 28, cy + 28, 56, 18), P.PAPER, P.INK, 2)
+			P.draw_text_centered(self, P.font_ui(), Vector2(cx, cy + 37), str(p["nick"]), 11, P.INK)
+	var sr := Rect2(680, 790, 240, 50)
 	var bi := _add_btn(sr, "crash_skip")
-	P.draw_pill(self, sr, P.BUTTER if _btn_hot(bi) else P.PAPER, P.INK, 2)
-	P.draw_text_centered(self, P.font_ui(), sr.get_center(), "Continue →", 18, P.INK)
+	P.draw_pill(self, sr, P.BUTTER if _btn_hot(bi) else P.PAPER, P.INK, 3)
+	P.draw_text_centered(self, P.font_display(), sr.get_center(), "Continue →", 20, P.INK)
 
 
 func _draw_title_card() -> void:
@@ -2898,71 +3093,131 @@ func _draw_title_card() -> void:
 
 
 func _draw_morning_modal() -> void:
-	_draw_modal_scrim(Color(0.22, 0.18, 0.30, 0.35))
-	var r := Rect2(340, 190, 920, 480)
-	P.draw_card(self, r, P.PAPER, P.MINT_DEEP, 28, 3, 0.20)
-	P.draw_text_centered(self, P.font_display(), Vector2(800, 252), "DAWN OF DAY %d" % day, 46, P.INK)
-	var sub := "Today's Fair Scrambled Turn Order (nobody repeats yesterday's slot!):"
-	P.draw_text_centered(self, P.font_body(), Vector2(800, 298), sub, 18, P.INK_SOFT)
-	var ord_names: Array = []
-	for si in turn_order.size():
-		ord_names.append("#%d %s" % [si + 1, players[int(turn_order[si])]["nick"]])
-	var ol := P.wrap_text("   →   ".join(ord_names), P.font_ui(), 20, 820.0)
-	var oy := 352.0
-	for ln in ol:
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, oy), ln, 20, P.LAVENDER_DEEP)
-		oy += 30.0
-	P.draw_text_centered(self, P.font_body(), Vector2(800, 456), "Active Weather: %s — %s" % [weather["name"], weather["desc"]], 16, P.PERIWINKLE_DEEP)
+	_draw_modal_scrim(Color(0.18, 0.14, 0.28, 0.46))
+	var r := Rect2(260, 146, 1080, 548)
+	P.draw_card(self, r, P.PAPER, P.MINT_DEEP, 28, 4, 0.24)
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 206), "DAWN OF DAY %d" % day, 48, P.INK)
+	P.draw_text_centered(self, P.font_body(), Vector2(800, 248), "Today's Scrambled Turn Order:", 17, P.INK_SOFT)
+
+	# Visual mini-portrait lineup of today's turn order (#1, #2, #3...)!
+	var show_n := mini(8, turn_order.size())
+	var step_x := minf(122.0, 920.0 / float(maxi(1, show_n)))
+	for si in show_n:
+		var pl: Dictionary = players[int(turn_order[si])]
+		var cx := 800.0 + (float(si) - float(show_n - 1) * 0.5) * step_x
+		var cy := 326.0
+		draw_circle(Vector2(cx, cy), 34.0, P.BUTTER_SOFT if si == 0 else P.PAPER_WARM)
+		draw_arc(Vector2(cx, cy), 34.0, 0.0, TAU, 24, P.INK, 2.6, true)
+		CAST.draw(self, int(pl["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.42, 0.42), 0.0, Vector2(cx, cy + 4.0)), _t, CAST.HAPPY if si == 0 else CAST.IDLE, 0.0, pl["passives"])
+		draw_set_transform_matrix(_cur_fit)
+		var bdg := Rect2(cx - 18, cy - 48, 36, 20)
+		P.draw_pill(self, bdg, P.BUTTER if si == 0 else P.MINT_SOFT, P.INK, 2)
+		P.draw_text_centered(self, P.font_ui(), bdg.get_center(), "#%d" % (si + 1), 12, P.INK)
+		P.draw_text_centered(self, P.font_ui(), Vector2(cx, cy + 48), str(pl["nick"]), 13, P.INK)
+		if si + 1 < show_n:
+			P.draw_text_centered(self, P.font_ui(), Vector2(cx + step_x * 0.5, cy), "→", 16, P.INK_FAINT)
+
+	# Crisp Day 5+ Goal Progress Reminder Bar!
+	var note_y := 424.0
+	if not scenario.is_empty():
+		var rname := MAP.node_name(str(scenario["rescue_node"]))
+		var days_left := maxi(0, 15 - day)
+		var g_txt := ""
+		if str(scenario["id"]) == "divided_tribes":
+			g_txt = "CORAL %d★ vs MINT %d★  •  Rescue Raft launches Day 15 (%d day%s left!)" % [int(tribe_stars["coral"]), int(tribe_stars["mint"]), days_left, ("" if days_left == 1 else "s")]
+		elif scenario_progress >= int(scenario["goal_count"]):
+			g_txt = "OBJECTIVE COMPLETE! Gather at %s by Day 15 (%d day%s left!)" % [rname, days_left, ("" if days_left == 1 else "s")]
+		else:
+			g_txt = "%s: %d/%d  •  Rescue at %s on Day 15 (%d day%s left)" % [str(scenario["name"]), scenario_progress, int(scenario["goal_count"]), rname, days_left, ("" if days_left == 1 else "s")]
+		var gr := Rect2(330, 404, 940, 40)
+		P.draw_pill(self, gr, P.MINT_SOFT if scenario_progress >= int(scenario.get("goal_count", 99)) else P.BUTTER_SOFT, P.INK, 2)
+		P.draw_text_centered(self, P.font_ui(), gr.get_center(), g_txt, 14, P.INK)
+		note_y = 468.0
+	else:
+		var w_active := int(weather.get("dmg", 0)) > 0 or int(weather.get("heal_all", 0)) > 0 or bool(weather.get("coastal_bonus", false))
+		if w_active:
+			P.draw_text_centered(self, P.font_body(), Vector2(800, 424), "Weather: %s — %s" % [weather["name"], weather["desc"]], 16, P.PERIWINKLE_DEEP)
+			note_y = 464.0
+
+	# Milestone / Countdown Alert Banner
+	var alert_txt := ""
+	var alert_col := P.ROSE_DEEP
 	if day == 4:
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "Heads up: Rescue Parameters reveal TOMORROW (Day 5) — & hidden Passive Crates start appearing!", 15, P.PEACH_DEEP)
+		alert_txt = "TOMORROW (Day 5): Rescue Scenario reveals — & washed-up 2nd Passive Crates start appearing!"
+		alert_col = P.PEACH_DEEP
 	elif day == 6:
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "THE SQUEEZE BEGINS! Eat food at Camp to avoid -1 Hunger HP — & a Golden Supply Drop lands TOMORROW at Emerald Falls!", 14, P.ROSE_DEEP)
+		alert_txt = "THE SQUEEZE BEGINS! Eat at Camp to avoid -1 Hunger HP — & a Golden Supply Drop lands TOMORROW!"
 	elif day == 7 and supply_drop_node != "":
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "GOLDEN SUPPLY DROP LANDED AT EMERALD FALLS! First survivor there chooses: Solo Feast + Idol, or Share with All!", 15, P.BUTTER_DEEP)
+		alert_txt = "GOLDEN SUPPLY DROP AT EMERALD FALLS! First survivor there chooses: Solo Feast + Idol, or Share All!"
+		alert_col = P.BUTTER_DEEP
 	elif day == 10 and _living_indices().size() >= 3:
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "TONIGHT AFTER CAMP: SURVIVOR TRIBAL COUNCIL! Vote 1 survivor to Exile (Hidden Immunity Idols can block votes!)", 15, P.ROSE_DEEP)
+		alert_txt = "TONIGHT AFTER CAMP: SURVIVOR TRIBAL COUNCIL! Vote 1 rival to Exile (Hidden Immunity Idols work!)"
 	elif day == 11:
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "FINAL STRETCH (DAYS 11–15)! Night exposure (-1 Weather HP), harsher storms, & missed Forage costs -2 HP!", 14, P.ROSE_DEEP)
-	elif day >= 13 and not scenario.is_empty():
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, 496), "RESCUE COUNTDOWN: Reach %s by Day 15!" % MAP.node_name(str(scenario["rescue_node"])), 17, P.ROSE_DEEP)
-	var br := Rect2(610, 566, 380, 62)
+		alert_txt = "FINAL STRETCH (DAYS 11–15)! Night exposure (-1 Weather HP), harsher storms, & missed Forage costs -2 HP!"
+	elif day == 14 and not scenario.is_empty():
+		alert_txt = "FINAL DAY BEFORE RESCUE! Finish your objective & reach %s BEFORE TOMORROW MORNING!" % MAP.node_name(str(scenario["rescue_node"]))
+	elif day >= 15 and not scenario.is_empty():
+		alert_txt = "RESCUE OVERTIME (DAY %d/20)! Complete your goal & stand at %s to escape before time runs out!" % [day, MAP.node_name(str(scenario["rescue_node"]))]
+	elif day >= 12 and not scenario.is_empty():
+		alert_txt = "RESCUE COUNTDOWN: %d days left — head toward %s!" % [15 - day, MAP.node_name(str(scenario["rescue_node"]))]
+	if alert_txt != "":
+		var al := P.wrap_text(alert_txt, P.font_ui(), 16, 940.0)
+		for ln in al.slice(0, 2):
+			P.draw_text_centered(self, P.font_ui(), Vector2(800, note_y + 12.0), ln, 16, alert_col)
+			note_y += 24.0
+
+	var br := Rect2(590, 606, 420, 64)
 	var bi := _add_btn(br, "morning_go")
-	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
-	P.draw_text_centered(self, P.font_display(), br.get_center(), "Begin Move & Forage →", 24, P.INK)
+	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 4 if _btn_hot(bi) else 3)
+	P.draw_text_centered(self, P.font_display(), br.get_center(), "Begin Day %d →" % day, 26, P.INK)
 
 
 func _draw_day5_modal() -> void:
-	_draw_modal_scrim(Color(0.18, 0.14, 0.28, 0.56))
-	var r := Rect2(220, 120, 1160, 640)
+	_draw_modal_scrim(Color(0.18, 0.14, 0.28, 0.58))
+	var r := Rect2(200, 96, 1200, 640)
 	P.draw_card(self, r, P.PAPER, P.BUTTER_DEEP, 30, 4, 0.25)
-	var badge := Rect2(570, 150, 460, 38)
-	P.draw_pill(self, badge, P.BUTTER, P.BUTTER_DEEP, 2)
+	var badge := Rect2(560, 122, 480, 36)
+	P.draw_pill(self, badge, P.BUTTER, P.INK, 2)
 	P.draw_text_centered(self, P.font_ui(), badge.get_center(), "DAY 5 RESCUE PARAMETERS REVEALED!", 16, P.INK)
-	P.draw_text_centered(self, P.font_display(), Vector2(800, 240), str(scenario.get("name", "")), 42, P.INK)
-	P.draw_text_centered(self, P.font_ui(), Vector2(800, 282), str(scenario.get("subtitle", "")), 19, P.PEACH_DEEP)
-	var lines := P.wrap_text(str(scenario.get("summary", "")), P.font_body(), 20, 1020.0)
-	var y := 342.0
-	for ln in lines:
-		P.draw_text_centered(self, P.font_body(), Vector2(800, y), ln, 20, P.INK)
-		y += 32.0
-	var tw_r := Rect2(290, y + 14, 1020, 72)
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 206), str(scenario.get("name", "")), 42, P.INK)
+	P.draw_text_centered(self, P.font_ui(), Vector2(800, 246), str(scenario.get("subtitle", "")), 18, P.PEACH_DEEP)
+
+	# 3-Card Instant-Read Briefing (1. PICKUP ZONE • 2. HOW TO ESCAPE • 3. THE TWIST)
+	var rname := MAP.node_name(str(scenario.get("rescue_node", "signal_cliff")))
+	var chips := [
+		{"hdr": "RESCUE PICKUP", "txt": "%s\n(Marked ★ RESCUE! on map)" % rname, "col": P.PEACH_SOFT},
+		{"hdr": "WHEN RESCUE ARRIVES", "txt": "Dawn of Day 15\n(Overtime up to Day 20)", "col": P.MINT_SOFT},
+		{"hdr": "OBJECTIVE NODES", "txt": "Look for ★ GOAL badges\non the island map!", "col": P.BUTTER_SOFT},
+	]
+	for ci in 3:
+		var cr := Rect2(256.0 + float(ci) * 372.0, 278.0, 344.0, 96.0)
+		P.draw_card(self, cr, chips[ci]["col"], P.INK, 16, 2, 0.04)
+		P.draw_text_centered(self, P.font_ui(), Vector2(cr.get_center().x, cr.position.y + 24), chips[ci]["hdr"], 12, P.INK_SOFT)
+		var sp_l := str(chips[ci]["txt"]).split("\n")
+		P.draw_text_centered(self, P.font_ui(), Vector2(cr.get_center().x, cr.position.y + 52), sp_l[0], 16, P.INK)
+		if sp_l.size() > 1:
+			P.draw_text_centered(self, P.font_body(), Vector2(cr.get_center().x, cr.position.y + 76), sp_l[1], 13, P.INK_SOFT)
+
+	var lines := P.wrap_text(str(scenario.get("summary", "")), P.font_body(), 18, 1060.0)
+	var y := 412.0
+	for ln in lines.slice(0, 4):
+		P.draw_text_centered(self, P.font_body(), Vector2(800, y), ln, 18, P.INK)
+		y += 28.0
+	var tw_r := Rect2(260, maxf(y + 8.0, 514.0), 1080, 62)
 	P.draw_card(self, tw_r, P.LAVENDER_SOFT, P.LAVENDER_DEEP, 16, 2, 0.04)
-	var tw_lines := P.wrap_text("TWIST: " + str(scenario.get("twist", "")), P.font_ui(), 16, tw_r.size.x - 44.0)
-	var tw_y := tw_r.get_center().y - float(tw_lines.size() - 1) * 12.0
+	var tw_lines := P.wrap_text("TWIST: " + str(scenario.get("twist", "")), P.font_ui(), 15, tw_r.size.x - 40.0)
+	var tw_y := tw_r.get_center().y - float(tw_lines.size() - 1) * 11.0
 	for tw_ln in tw_lines:
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, tw_y), tw_ln, 16, P.LAVENDER_DEEP)
-		tw_y += 24.0
+		P.draw_text_centered(self, P.font_ui(), Vector2(800, tw_y), tw_ln, 15, P.LAVENDER_DEEP)
+		tw_y += 22.0
 	if str(scenario.get("id", "")) == "divided_tribes":
 		var c_n: Array = []
 		var m_n: Array = []
 		for p in players:
 			if str(p["tribe"]) == "coral": c_n.append(str(p["nick"]))
 			elif str(p["tribe"]) == "mint": m_n.append(str(p["nick"]))
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, tw_r.end.y + 34), "CORAL TRIBE: %s   vs.   MINT TRIBE: %s" % [", ".join(c_n), ", ".join(m_n)], 18, P.PEACH_DEEP)
-	elif str(scenario.get("id", "")) == "limited_chopper":
-		var seats := maxi(1, int(ceili(float(maxi(1, _living_indices().size())) * 0.5)))
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, tw_r.end.y + 34), "BASE SEATS: %d / %d survivors  •  FUEL 6 CELLS = UNLIMITED SEATS FOR EVERYONE AT SIGNAL BLUFFS!" % [seats, _living_indices().size()], 16, P.MINT_DEEP)
-	var br := Rect2(600, 668, 400, 60)
+		P.draw_text_centered(self, P.font_ui(), Vector2(800, tw_r.end.y + 24), "CORAL TRIBE: %s   vs.   MINT TRIBE: %s" % [", ".join(c_n), ", ".join(m_n)], 16, P.PEACH_DEEP)
+	var br := Rect2(600, 654, 400, 60)
 	var bi := _add_btn(br, "day5_go")
 	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
 	P.draw_text_centered(self, P.font_display(), br.get_center(), "Got It — Start Day 5! →", 23, P.INK)
@@ -3215,19 +3470,58 @@ func _draw_tribal_council_modal() -> void:
 
 
 func _draw_weather_modal() -> void:
-	_draw_modal_scrim(Color(0.10, 0.10, 0.22, 0.56))
-	var r := Rect2(310, 200, 980, 460)
-	P.draw_card(self, r, P.PAPER, P.PERIWINKLE_DEEP, 28, 3, 0.24)
-	P.draw_text_centered(self, P.font_ui(), Vector2(800, 248), "NIGHT %d WEATHER FORECAST (PERSISTS INTO TOMORROW)" % day, 16, P.PERIWINKLE_DEEP)
-	P.draw_text_centered(self, P.font_display(), Vector2(800, 304), str(weather.get("name", "")), 44, P.INK)
-	var wl := P.wrap_text(_weather_log, P.font_body(), 19, 880.0)
-	var y := 366.0
-	for ln in wl:
+	_draw_modal_scrim(Color(0.10, 0.10, 0.22, 0.58))
+	var r := Rect2(290, 152, 1020, 524)
+	var w_dmg := int(weather.get("dmg", 0))
+	var w_good := int(weather.get("heal_all", 0)) > 0 or bool(weather.get("coastal_bonus", false))
+	var bd := P.ROSE_DEEP if w_dmg > 0 else (P.MINT_DEEP if w_good else P.PERIWINKLE_DEEP)
+	P.draw_card(self, r, P.PAPER, bd, 28, 4, 0.26)
+
+	var tag_lbl := "STORM HAZARD!" if w_dmg > 0 else ("ISLAND BLESSING!" if w_good else "CALM NIGHT")
+	var tr := Rect2(640, 178, 320, 34)
+	P.draw_pill(self, tr, P.ROSE_SOFT if w_dmg > 0 else (P.MINT_SOFT if w_good else P.LAVENDER_SOFT), P.INK, 2)
+	P.draw_text_centered(self, P.font_ui(), tr.get_center(), "NIGHT %d  •  %s" % [day, tag_lbl], 14, P.INK)
+
+	# Bespoke Illustrated Weather Emblem!
+	var ic := Vector2(800, 272)
+	draw_circle(ic, 46.0, P.ROSE_SOFT if w_dmg > 0 else (P.MINT_SOFT if w_good else P.BUTTER_SOFT))
+	draw_arc(ic, 46.0, 0.0, TAU, 28, P.INK, 3.0, true)
+	var wid := str(weather.get("id", ""))
+	if wid == "rainbow":
+		for ri in 4:
+			var rcs := [P.ROSE, P.BUTTER, P.MINT, P.PERIWINKLE]
+			draw_arc(ic + Vector2(0, 14), 30.0 - float(ri) * 5.0, PI, TAU, 18, rcs[ri], 4.5, true)
+	elif wid in ["monsoon", "cyclone", "squall", "sunshower"]:
+		draw_circle(ic + Vector2(-12, -6), 14.0, Color("7b85a8"))
+		draw_circle(ic + Vector2(8, -10), 18.0, Color("667096"))
+		draw_circle(ic + Vector2(20, -4), 12.0, Color("7b85a8"))
+		for dr in 4:
+			var dx := ic.x - 16.0 + float(dr) * 11.0
+			var dy := ic.y + 10.0 + fposmod(_t * 40.0 + float(dr) * 6.0, 14.0)
+			draw_line(Vector2(dx, dy), Vector2(dx - 3, dy + 8), Color("3a86ff"), 2.8, true)
+	elif wid in ["heatwave", "ashfall"]:
+		draw_circle(ic, 20.0 + sin(_t * 5.0) * 2.5, P.PEACH if wid == "heatwave" else Color("6e5c6b"))
+		draw_arc(ic, 20.0, 0.0, TAU, 20, P.INK, 2.4, true)
+		for ray in 8:
+			var a := float(ray) * TAU / 8.0 + _t * 0.6
+			draw_line(ic + Vector2(cos(a), sin(a)) * 25.0, ic + Vector2(cos(a), sin(a)) * 34.0, P.ROSE, 3.0, true)
+	else:
+		# Crescent moon & sparkling fireflies/stars!
+		draw_circle(ic + Vector2(-4, 0), 20.0, P.BUTTER)
+		draw_circle(ic + Vector2(6, -5), 17.0, P.MINT_SOFT if w_good else P.BUTTER_SOFT)
+		for st in 3:
+			var sa := float(st) * 2.1 + _t * 0.9
+			P.draw_text_centered(self, P.font_ui(), ic + Vector2(cos(sa) * 26.0, sin(sa) * 20.0), "✦", 14, P.LAVENDER_DEEP)
+
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 354), str(weather.get("name", "")), 42, P.INK)
+	var wl := P.wrap_text(_weather_log, P.font_body(), 19, 900.0)
+	var y := 406.0
+	for ln in wl.slice(0, 5):
 		P.draw_text_centered(self, P.font_body(), Vector2(800, y), ln, 19, P.INK_SOFT)
-		y += 29.0
-	var br := Rect2(540, 572, 520, 60)
+		y += 28.0
+	var br := Rect2(540, 588, 520, 62)
 	var bi := _add_btn(br, "weather_go")
-	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.LAVENDER, P.INK, 3)
+	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.LAVENDER, P.INK, 4 if _btn_hot(bi) else 3)
 	var gcnt := _ghost_indices().size()
 	var wbtn_lbl := ("Ghost Spirits (%d) & Encounters (%d) →" % [gcnt, _enc_nodes.size()]) if gcnt > 0 else ("Resolve Night Encounters (%d) →" % _enc_nodes.size())
 	P.draw_text_centered(self, P.font_display(), br.get_center(), wbtn_lbl, 21, P.INK)
@@ -3499,26 +3793,190 @@ func _draw_quit_modal() -> void:
 		P.draw_text_centered(self, P.font_display(), br.get_center(), str(row["lbl"]), 21, P.INK)
 
 
+## BEAT 1 OF CONCLUSION: Dramatic Animated Rescue Vehicle Arrival over the Sunset Island!
+func _draw_rescue_cutscene() -> void:
+	var tp_c := "night" if _living_indices().is_empty() else "sunset"
+	var w_c := "shooting_stars" if _living_indices().is_empty() else "rainbow"
+	MAP.draw_island(self, Rect2(0, 0, 1600, 740), _t, tp_c, w_c, {}, "", "", scorched_nodes, lit_beacons, Vector2(-1, -1), true)
+
+	var sid := str(scenario.get("id", ""))
+	var rnode := str(scenario.get("rescue_node", "signal_cliff"))
+	var target_pt := MAP.map_to_screen(Rect2(0, 0, 1600, 740), MAP.node_pos(rnode))
+	var arr_u := clampf(_rescue_t / 2.2, 0.0, 1.0)
+	var ease_u := 1.0 - pow(1.0 - arr_u, 3.0)
+
+	# Draw the scenario's bespoke Rescue Vehicle arriving right at the pickup clearing!
+	if _living_indices().is_empty():
+		# Total Wipe: All castaways float gracefully upward as glowing Island Ghosts!
+		for i in players.size():
+			var pl: Dictionary = players[i]
+			var gx := 380.0 + (float(i) + 0.5) * (840.0 / float(maxi(1, players.size())))
+			var gy := 440.0 - minf(_rescue_t * 24.0, 70.0) + sin(_t * 3.0 + float(i)) * 12.0
+			draw_circle(Vector2(gx, gy), 38.0, Color(0.56, 0.94, 1.0, 0.28))
+			CAST.draw(self, int(pl["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.56, 0.56), 0.0, Vector2(gx, gy)), _t, CAST.SAD, 0.0, pl["passives"])
+			draw_set_transform_matrix(_cur_fit)
+	else:
+		# Show castaways celebrating at the rescue clearing (or waving stranded elsewhere!)
+		for i in players.size():
+			var pl: Dictionary = players[i]
+			if not bool(pl["alive"]): continue
+			var escaped := i in _finale_rescued
+			var np := MAP.map_to_screen(Rect2(0, 0, 1600, 740), MAP.node_pos(str(pl["node"])))
+			var off := Vector2((float(i % 4) - 1.5) * 34.0, 0.0)
+			var hop := -absf(sin(_t * 9.0 + float(i))) * (18.0 if escaped else 4.0)
+			CAST.draw(self, int(pl["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.50, 0.50), 0.0, np + off + Vector2(0, -14.0 + hop)), _t * 1.4, CAST.HAPPY if escaped else CAST.SCARED, 0.0, pl["passives"])
+			draw_set_transform_matrix(_cur_fit)
+			P.draw_pill(self, Rect2(np.x + off.x - 32, np.y + off.y - 54 + hop, 64, 18), P.MINT if escaped else P.ROSE_SOFT, P.INK, 2)
+			P.draw_text_centered(self, P.font_ui(), Vector2(np.x + off.x, np.y + off.y - 45 + hop), "SAVED!" if escaped else str(pl["nick"]), 11, P.INK)
+
+		# Animate the Rescue Vehicle based on Day 5 Scenario!
+		if sid in ["signal_beacons", "limited_chopper", ""]:
+			# Rescue Helicopter flying in with spinning rotor & golden spotlight beam!
+			var hpos := Vector2(1680.0, 90.0).lerp(target_pt + Vector2(0, -96.0), ease_u) + Vector2(0, sin(_t * 5.0) * 6.0)
+			# Golden spotlight cone onto rescue clearing
+			draw_colored_polygon(PackedVector2Array([
+				hpos + Vector2(0, 18), target_pt + Vector2(-78, 22), target_pt + Vector2(78, 22)
+			]), Color(1.0, 0.94, 0.52, 0.24))
+			# Tail boom & spinning tail rotor
+			draw_line(hpos + Vector2(36, -2), hpos + Vector2(104, -14), P.INK, 12.0, true)
+			draw_line(hpos + Vector2(36, -2), hpos + Vector2(104, -14), P.BUTTER, 7.0, true)
+			draw_circle(hpos + Vector2(106, -14), 13.0, Color(0.95, 0.95, 0.98, 0.6))
+			# Skids & body
+			draw_line(hpos + Vector2(-34, 34), hpos + Vector2(38, 34), P.INK, 5.0, true)
+			P.draw_pill(self, Rect2(hpos.x - 52, hpos.y - 26, 100, 50), P.ROSE, P.INK, 3)
+			P.draw_pill(self, Rect2(hpos.x - 46, hpos.y - 18, 42, 24), Color("90e8ff"), P.INK, 2)
+			# Spinning top main rotor blur!
+			var rw := 54.0 + absf(sin(_t * 42.0)) * 52.0
+			draw_line(hpos + Vector2(0, -26), hpos + Vector2(0, -38), P.INK, 5.0, true)
+			draw_line(hpos + Vector2(-rw, -38), hpos + Vector2(rw, -38), P.INK, 6.0, true)
+			draw_line(hpos + Vector2(-rw * 0.85, -38), hpos + Vector2(rw * 0.85, -38), P.PAPER, 2.5, true)
+		elif sid == "hatch_protocol":
+			# Yellow/Teal Rescue Submarine surfacing off Coral Lagoon!
+			var spos := Vector2(60.0, 650.0).lerp(target_pt + Vector2(-72.0, 44.0), ease_u) + Vector2(0, sin(_t * 3.5) * 4.0)
+			draw_circle(spos + Vector2(0, 12), 54.0, Color(0.85, 0.99, 0.96, 0.38))
+			P.draw_pill(self, Rect2(spos.x - 58, spos.y - 20, 116, 40), P.BUTTER, P.INK, 3)
+			P.draw_pill(self, Rect2(spos.x - 16, spos.y - 44, 34, 28), P.BUTTER, P.INK, 3)
+			draw_line(spos + Vector2(2, -44), spos + Vector2(2, -62), P.INK, 4.0, true)
+			draw_line(spos + Vector2(2, -62), spos + Vector2(14, -62), P.INK, 4.0, true)
+			for wi in 3:
+				draw_circle(spos + Vector2(-28 + float(wi) * 28, 0), 7.5, Color("70d6ff"))
+		elif sid in ["golden_idols", "volcano_eruption"]:
+			# Billionaire Yacht / Coast Guard Cutter cruising in with white sea wake!
+			var start_p := Vector2(60.0, 680.0) if sid == "golden_idols" else Vector2(1540.0, 690.0)
+			var bpos := start_p.lerp(target_pt + Vector2(0, 56.0), ease_u) + Vector2(0, sin(_t * 3.8) * 4.0)
+			draw_colored_polygon(PackedVector2Array([
+				bpos + Vector2(-68, 4), bpos + Vector2(68, 4), bpos + Vector2(52, 28), bpos + Vector2(-54, 28)
+			]), P.PAPER if sid == "golden_idols" else Color("ff6b35"))
+			draw_polyline(PackedVector2Array([
+				bpos + Vector2(-68, 4), bpos + Vector2(68, 4), bpos + Vector2(52, 28), bpos + Vector2(-54, 28), bpos + Vector2(-68, 4)
+			]), P.INK, 3.0, true)
+			P.draw_pill(self, Rect2(bpos.x - 36, bpos.y - 22, 72, 26), P.BUTTER if sid == "golden_idols" else P.PAPER, P.INK, 3)
+			draw_line(bpos + Vector2(0, -22), bpos + Vector2(0, -64), P.INK, 3.5, true)
+			draw_colored_polygon(PackedVector2Array([bpos + Vector2(0, -62), bpos + Vector2(32, -48), bpos + Vector2(0, -36)]), P.BUTTER if sid == "golden_idols" else P.MINT)
+		else:
+			# Divided Tribes: Winning Tribe Rescue Raft launching off Wreckage Beach!
+			var rpos := target_pt + Vector2(0, 56.0) + Vector2(0, sin(_t * 4.0) * 5.0)
+			var wcol := P.PEACH if int(tribe_stars.get("coral", 0)) >= int(tribe_stars.get("mint", 0)) else P.MINT
+			P.draw_pill(self, Rect2(rpos.x - 56, rpos.y - 10, 112, 26), Color("c47d3b"), P.INK, 3)
+			draw_line(rpos + Vector2(0, -10), rpos + Vector2(0, -64), P.INK, 4.0, true)
+			draw_colored_polygon(PackedVector2Array([rpos + Vector2(0, -62), rpos + Vector2(46, -40), rpos + Vector2(0, -24)]), wcol)
+
+	_draw_fx_layer()
+
+	# Crisp Bottom Verdict Banner + Huge "See Final Results & Awards →" Button!
+	var br_card := Rect2(140, 728, 1320, 152)
+	P.draw_card(self, br_card, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.96), P.BUTTER_DEEP, 28, 4, 0.28)
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 770), _finale_title, 36, P.INK)
+	P.draw_text_centered(self, P.font_ui(), Vector2(800, 808), _finale_sub, 17, P.INK_SOFT)
+	var btn_r := Rect2(600, 826, 400, 44)
+	var bi := _add_btn(btn_r, "rescue_to_finale")
+	P.draw_pill(self, btn_r, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
+	P.draw_text_centered(self, P.font_display(), btn_r.get_center(), "See Final Results & Awards →", 20, P.INK)
+
+
+## BEAT 2 OF CONCLUSION: Crystal-Clear, Satisfying Finale Dossier & Superlative Awards!
 func _draw_finale_screen() -> void:
-	MAP.draw_island(self, Rect2(140, 60, 1320, 780), _t, "sunset", "rainbow")
-	var r := Rect2(240, 120, 1120, 650)
-	P.draw_card(self, r, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.95), P.BUTTER_DEEP, 32, 4, 0.25)
-	P.draw_text_centered(self, P.font_display(), Vector2(800, 200), _finale_title, 52, P.INK, true)
-	P.draw_text_centered(self, P.font_body(), Vector2(800, 256), _finale_sub, 20, P.INK_SOFT)
-	var show_arr := _finale_rescued if not _finale_rescued.is_empty() else range(players.size())
-	var m := mini(8, show_arr.size())
-	for k in m:
-		var p: Dictionary = players[int(show_arr[k])]
-		var cx := 800.0 + (float(k) - float(m - 1) * 0.5) * 116.0
-		var md := CAST.HAPPY if not _finale_rescued.is_empty() else CAST.SAD
-		CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(0.65, 0.65), 0.0, Vector2(cx, 376.0)), _t, md, 0.0, p["passives"])
+	MAP.draw_island(self, Rect2(0, 0, 1600, 900), _t, "sunset" if not _finale_rescued.is_empty() else "night", "rainbow" if not _finale_rescued.is_empty() else "shooting_stars", {}, "", "", scorched_nodes, lit_beacons, Vector2(-1, -1), true)
+	_draw_modal_scrim(Color(0.10, 0.08, 0.20, 0.44))
+	var r := Rect2(96, 36, 1408, 828)
+	P.draw_card(self, r, Color(P.PAPER.r, P.PAPER.g, P.PAPER.b, 0.96), P.BUTTER_DEEP, 32, 4, 0.28)
+
+	# 1) Bold Conclusion Headline + Exact 1-Sentence Scenario Verdict!
+	var title_col := P.MINT_DEEP if not _finale_rescued.is_empty() else P.ROSE_DEEP
+	P.draw_text_centered(self, P.font_display(), Vector2(800, 96), _finale_title, 48, title_col)
+	var vr := Rect2(180, 132, 1240, 40)
+	P.draw_pill(self, vr, P.BUTTER_SOFT if not _finale_rescued.is_empty() else P.ROSE_SOFT, P.INK, 2)
+	P.draw_text_centered(self, P.font_ui(), vr.get_center(), _finale_sub, 16, P.INK)
+
+	# 2) Per-Player Fate Cards — EVERY castaway gets a clear ESCAPED / LEFT BEHIND / GHOST badge + exact WHY!
+	var n_pl := players.size()
+	var max_cols := mini(6, maxi(1, n_pl))
+	var rows_cnt := int(ceili(float(n_pl) / float(max_cols)))
+	var cw := minf(290.0, (1320.0 - float(max_cols - 1) * 14.0) / float(max_cols))
+	var ch := 214.0 if rows_cnt == 1 else 156.0
+	var top_y := 196.0
+	for i in n_pl:
+		var p: Dictionary = players[i]
+		var fate: Dictionary = _finale_fates.get(i, {"status": "stranded", "reason": ""})
+		var st := str(fate.get("status", "stranded"))
+		var row_i := i / max_cols
+		var col_i := i % max_cols
+		var in_row := mini(max_cols, n_pl - row_i * max_cols)
+		var row_w := float(in_row) * cw + float(in_row - 1) * 14.0
+		var rx0 := 800.0 - row_w * 0.5
+		var cr := Rect2(rx0 + float(col_i) * (cw + 14.0), top_y + float(row_i) * (ch + 12.0), cw, ch)
+
+		var cbg := P.MINT_SOFT if st == "escaped" else (Color("3a2f5c") if st == "ghost" else P.PEACH_SOFT)
+		var cbd := P.MINT_DEEP if st == "escaped" else (Color("8ff0ff") if st == "ghost" else P.ROSE_DEEP)
+		var txt_c := P.PAPER if st == "ghost" else P.INK
+		var sub_c := Color("d8f8ff") if st == "ghost" else P.INK_SOFT
+		P.draw_card(self, cr, cbg, cbd, 20, 3, 0.10)
+
+		# Fate Status Pill at top of card
+		var pill_lbl := "★ ESCAPED!" if st == "escaped" else ("✦ GHOST" if st == "ghost" else "LEFT BEHIND")
+		var pill_col := P.MINT if st == "escaped" else (Color("8ff0ff") if st == "ghost" else P.ROSE)
+		var pr := Rect2(cr.get_center().x - 66, cr.position.y + 10, 132, 24)
+		P.draw_pill(self, pr, pill_col, P.INK, 2)
+		P.draw_text_centered(self, P.font_ui(), pr.get_center(), pill_lbl, 12, P.INK)
+
+		# Character Portrait (celebrating if escaped, floating if ghost, sad if stranded!)
+		var char_sc := 0.50 if rows_cnt == 1 else 0.38
+		var cy := cr.position.y + (78.0 if rows_cnt == 1 else 58.0)
+		var hop := -absf(sin(_t * 8.0 + float(i))) * 8.0 if st == "escaped" else (sin(_t * 3.0 + float(i)) * 4.0 if st == "ghost" else 0.0)
+		var md := CAST.HAPPY if st == "escaped" else (CAST.IDLE if st == "ghost" else CAST.SAD)
+		CAST.draw(self, int(p["cast_id"]), _cur_fit * Transform2D(0.0, Vector2(char_sc, char_sc), 0.0, Vector2(cr.get_center().x, cy + hop)), _t, md, 0.0, p["passives"])
 		draw_set_transform_matrix(_cur_fit)
-		P.draw_text_centered(self, P.font_ui(), Vector2(cx, 444.0), str(p["nick"]), 16, P.INK)
-	var ay := 502.0
-	for aw in _finale_awards:
-		P.draw_text_centered(self, P.font_ui(), Vector2(800, ay), "★  " + str(aw), 20, P.LAVENDER_DEEP)
-		ay += 34.0
-	var br := Rect2(600, 678, 400, 62)
-	var bi := _add_btn(br, "finale_exit")
-	P.draw_pill(self, br, P.BUTTER if _btn_hot(bi) else P.MINT, P.INK, 3)
-	P.draw_text_centered(self, P.font_display(), br.get_center(), "Back to Cabin Lobby →", 24, P.INK)
+
+		# Name + Exact Reason WHY + Trivia & HP Stats!
+		var ny := cr.position.y + (136.0 if rows_cnt == 1 else 100.0)
+		P.draw_text_centered(self, P.font_display(), Vector2(cr.get_center().x, ny), str(p["nick"]), 20 if rows_cnt == 1 else 16, txt_c)
+		var rsn := str(fate.get("reason", ""))
+		var rl := P.wrap_text(rsn, P.font_ui(), 12, cr.size.x - 22.0)
+		var ry := ny + 22.0
+		for rln in rl.slice(0, 2):
+			P.draw_text_centered(self, P.font_ui(), Vector2(cr.get_center().x, ry), rln, 12, sub_c)
+			ry += 16.0
+		var st_txt := "Trivia %d/%d  •  Score %d" % [int(p["trivia_ok"]), int(p["trivia_total"]), rescue_score(p)]
+		P.draw_text_centered(self, P.font_body(), Vector2(cr.get_center().x, cr.end.y - 16.0), st_txt, 12, sub_c)
+
+	# 3) 2x2 Jackbox Superlative Awards Showcase!
+	var aw_top := top_y + float(rows_cnt) * (ch + 12.0) + 18.0
+	P.draw_text_centered(self, P.font_display(), Vector2(800, aw_top + 14.0), "ISLAND SUPERLATIVE AWARDS", 24, P.LAVENDER_DEEP)
+	var aw_show := _finale_awards.slice(0, 4)
+	for ai in aw_show.size():
+		var acol := ai % 2
+		var arow := ai / 2
+		var ar := Rect2(180.0 + float(acol) * 630.0, aw_top + 38.0 + float(arow) * 66.0, 610.0, 52.0)
+		var bg_a: Color = [P.BUTTER_SOFT, P.MINT_SOFT, P.LAVENDER_SOFT, P.PEACH_SOFT][ai % 4]
+		P.draw_pill(self, ar, bg_a, P.INK, 2)
+		P.draw_text_centered(self, P.font_ui(), ar.get_center(), "★  " + str(aw_show[ai]), 16, P.INK)
+
+	# 4) TWO Crisp Action Buttons: Instant Rematch (Same Crew!) OR Cabin Lobby!
+	var b1 := Rect2(370, 774, 410, 64)
+	var b2 := Rect2(820, 774, 410, 64)
+	var i1 := _add_btn(b1, "finale_rematch")
+	var i2 := _add_btn(b2, "finale_exit")
+	P.draw_pill(self, b1, P.BUTTER if _btn_hot(i1) else P.MINT, P.INK, 4 if _btn_hot(i1) else 3)
+	P.draw_text_centered(self, P.font_display(), b1.get_center(), "Play Again (Same Crew!) →", 22, P.INK)
+	P.draw_pill(self, b2, P.BUTTER if _btn_hot(i2) else P.PAPER_WARM, P.INK, 4 if _btn_hot(i2) else 3)
+	P.draw_text_centered(self, P.font_display(), b2.get_center(), "Back to Cabin Lobby", 22, P.INK)

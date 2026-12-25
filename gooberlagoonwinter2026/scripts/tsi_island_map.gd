@@ -304,7 +304,7 @@ static func _draw_ellipse_ring(ci: CanvasItem, ctr: Vector2, rx: float, ry: floa
 static func draw_island(ci: CanvasItem, rect: Rect2, t: float, time_phase: String, weather_id: String,
 		highlights: Dictionary = {}, selected_id: String = "", hover_id: String = "",
 		scorched: Dictionary = {}, beacons: Dictionary = {}, drop_pt: Vector2 = Vector2(-1, -1),
-		full_bleed: bool = true) -> void:
+		full_bleed: bool = true, rescue_id: String = "", goal_nodes: Dictionary = {}) -> void:
 	var sx := rect.size.x / MAP_W
 	var sy := rect.size.y / MAP_H
 	var sc := minf(sx, sy)
@@ -509,6 +509,17 @@ static func draw_island(ci: CanvasItem, rect: Rect2, t: float, time_phase: Strin
 			ci.draw_circle(bp, 12.0 * sc, P.BUTTER)
 			ci.draw_arc(bp, 12.0 * sc, 0.0, TAU, 18, P.INK, 2.4 * sc, true)
 			P.draw_text_centered(ci, f_ui, bp, "★", int(maxf(11.0, 14.0 * sc)), P.INK)
+		elif bool(goal_nodes.get(nid, false)):
+			var gp := np + Vector2(48.0 * sc, -26.0 * sc + sin(t * 4.5 + np.x) * 3.0 * sc)
+			var gr := Rect2(gp.x - 28.0 * sc, gp.y - 10.0 * sc, 56.0 * sc, 20.0 * sc)
+			P.draw_pill(ci, gr, P.BUTTER, P.INK, 2)
+			P.draw_text_centered(ci, f_ui, gr.get_center(), "★ GOAL", int(maxf(9.0, 10.5 * sc)), P.INK)
+		if rescue_id != "" and nid == rescue_id:
+			var rp_y := (-82.0 * sc) if is_hi else (-50.0 * sc)
+			var r_bob := sin(t * 5.0) * 3.0 * sc
+			var rr := Rect2(np.x - 48.0 * sc, np.y + rp_y + r_bob, 96.0 * sc, 21.0 * sc)
+			P.draw_pill(ci, rr, P.PEACH, P.INK, 2)
+			P.draw_text_centered(ci, f_ui, rr.get_center(), "★ RESCUE!", int(maxf(9.5, 11.5 * sc)), P.INK)
 		if is_scorch:
 			var lr := Rect2(np.x - 30 * sc, np.y - 68 * sc, 60 * sc, 18 * sc)
 			P.draw_pill(ci, lr, P.ROSE, P.INK, 2)
